@@ -303,9 +303,12 @@
             padding: 0 8px;
             font-weight: bold;
             white-space: nowrap;
-            // The theme's color for words on a button filled with its main color, as these are, or
-            // black on a page with no theme, whose buttons have no background.
-            color: var(--game-button-correct-color, black);
+        }
+        // The class is repeated so that this wins over bloom-player's own rule for the color, which
+        // is for books that carry an older Games.css. A page with no theme has no button background,
+        // and gets black.
+        &.game-finished-buttons .game-button {
+            color: var(--game-control-button-color, black);
         }
         .game-button + .game-button {
             margin-left: 8px;
@@ -679,6 +682,66 @@
 }
 .game-button {
     background-color: var(--game-control-button-bg-color);
+}
+
+// The icons on the buttons are pictures with white lines. Where the browser can, we show the shape of
+// the icon in the theme's color instead: the picture itself is moved out of sight in its box, and the
+// background of the box is cut to the icon's shape. Elsewhere the white icon stays. An author can put
+// another picture on a button, and that one is left alone. (Books store the src with or without %20.)
+.themed-icon(@shape) {
+    object-position: -1000px 0;
+    background-color: var(--game-control-button-color, white);
+    -webkit-mask-image: @shape;
+    -webkit-mask-size: 100% 100%;
+}
+@supports (-webkit-mask-image: url("")) and (color: var(--a)) {
+    .game-button img {
+        &[src*="Check Answer Symbol.svg"],
+        &[src*="Check%20Answer%20Symbol.svg"] {
+            .themed-icon(data-uri(
+                "image/svg+xml;charset=UTF-8",
+                "Check Answer Symbol.svg"
+            ));
+        }
+        &[src*="Try Again Symbol.svg"],
+        &[src*="Try%20Again%20Symbol.svg"] {
+            .themed-icon(data-uri(
+                "image/svg+xml;charset=UTF-8",
+                "Try Again Symbol.svg"
+            ));
+        }
+        &[src*="Show Answer Symbol.svg"],
+        &[src*="Show%20Answer%20Symbol.svg"] {
+            .themed-icon(data-uri(
+                "image/svg+xml;charset=UTF-8",
+                "Show Answer Symbol.svg"
+            ));
+        }
+    }
+}
+
+// The page-turn buttons are a red disk with a white arrow. The disk takes the color of the other buttons,
+// with a hole for the arrow, and through the hole one sees the color of their icons, which is a spot
+// on the button behind the picture.
+@page-turn-shape: ~'url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2225%22%20height%3D%2225%22%20viewBox%3D%220%200%2025%2025%22%3E%3Cpath%20fill-rule%3D%22evenodd%22%20d%3D%22M24.5%2012.5C24.5%2019.1274%2019.1274%2024.5%2012.5%2024.5C5.87258%2024.5%200.5%2019.1274%200.5%2012.5C0.5%205.87258%205.87258%200.5%2012.5%200.5C19.1274%200.5%2024.5%205.87258%2024.5%2012.5ZM13.8787%2012.5L7.93934%206.56066L10.0607%204.43934L18.1213%2012.5L9.56066%2021.0607L7.43934%2018.9393L13.8787%2012.5Z%22%2F%3E%3C%2Fsvg%3E")';
+@supports selector(:has(a)) and (-webkit-mask-image: url("")) {
+    .bloom-page[class*="game-theme-"]
+        .page-turn-button:has(
+            > img:is([src*="Page Nav.svg"], [src*="Page%20Nav.svg"])
+        ) {
+        background: radial-gradient(
+            circle,
+            var(--game-control-button-color) 7px,
+            transparent 7.5px
+        );
+        > img {
+            display: block; // so that it is in the middle of the button
+            object-position: -1000px 0;
+            background-color: var(--game-control-button-bg-color);
+            -webkit-mask-image: @page-turn-shape;
+            -webkit-mask-size: 100% 100%;
+        }
+    }
 }
 
 .activeButton {

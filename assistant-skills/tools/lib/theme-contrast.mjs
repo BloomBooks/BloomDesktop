@@ -118,6 +118,23 @@ export const themeChecks = [
     },
 
     {
+        // Check, Try Again, Show Answer, Next and Play again. A button that is not in use yet is faded on
+        // purpose, as WCAG allows, so only the button in use is checked.
+        label: "Control button",
+        fg: "--game-control-button-bg-color",
+        bg: PAGE_BG,
+        kind: "graphic",
+        shape: "button",
+        startsGroup: true,
+    },
+    {
+        label: "Control button text/icon",
+        fg: "--game-control-button-color",
+        bg: "--game-control-button-bg-color",
+        kind: "text-large",
+    },
+
+    {
         label: "Draggable",
         fg: "--game-draggable-bg-color",
         bg: PAGE_BG,

@@ -339,7 +339,8 @@ def build(theme):
             chk("text on correct", "--game-button-correct-color", "--game-button-correct-bg-color", 4.5),
             chk("text on wrong", "--game-button-wrong-color", "--game-button-wrong-bg-color", 4.5)]},
         {"title": "Control button (Check)", "kind": "control", "checks": [
-            chk("control button vs page", "--game-control-button-bg-color", "--game-page-bg-color", 3.0)]},
+            chk("control button vs page", "--game-control-button-bg-color", "--game-page-bg-color", 3.0),
+            chk("icon or words on control button", "--game-control-button-color", "--game-control-button-bg-color", 3.0)]},
         {"title": "Checkbox", "kind": "checkbox", "checks": [
             chk("checkbox outline vs page", "--game-checkbox-outline-color", "--game-page-bg-color", 3.0),
             chk("checkbox text vs page", "--game-checkbox-text-color", "--game-page-bg-color", 4.5)]},

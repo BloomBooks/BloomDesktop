@@ -159,7 +159,7 @@ export const themeVariables: ThemeVariableDef[] = [
     },
     {
         name: "--game-control-button-color",
-        displayName: "Control Button Icon",
+        displayName: "Control Button Text/Icon",
         level: 1,
         parent: "--game-secondary-color",
     },
