@@ -97,7 +97,9 @@ enough contrast with words. Let the pictures stand out: do not put mostly green 
 black, white and grey, keep to the color that the cover has, and do not bring many colors into the book.
 
 **Let the person choose, before you change the book.** Copy the book's folder and the collection's `.bloomCollection` file into your work folder.
-Make two to four sets of colors there that differ clearly, take a picture of the same page in each, and let the person choose from the pictures.
+Make two to four sets of colors there that differ clearly, take a picture of the same page in each, and let the person choose from the pictures. The
+pictures show what `appearance.css` says and not `appearance.json`: in the copy, change a color in both. For another theme, run
+`bloom.mjs finish` on the copy before the picture.
 Then give the book itself the chosen one. Leave this out only when they named the colors or left the choice to you.
 
 Look at the changed page once. Then tell the person in a few words where the colors came from, and how to change them.

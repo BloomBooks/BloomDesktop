@@ -32,8 +32,8 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 | picture-bubbles-and-buttons | root | 5,142 | pictures |
 | page-layout | root | 5,052 | remove-empty-panes |
 | fonts-and-styles | root | 4,984 | make-text-fit |
+| book-theme-and-colors | root | 4,890 | page-layout |
 | games | root | 4,880 |  |
-| book-theme-and-colors | root | 4,844 | page-layout |
 | check-before-publishing | root | 4,633 |  |
 | front-and-back-matter | root | 4,529 | book-theme-and-colors, fonts-and-styles, pictures |
 | redraw-pictures-with-ai | root | 4,281 |  |
