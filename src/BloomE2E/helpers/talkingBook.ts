@@ -26,6 +26,7 @@ import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { apiPost, getUiString } from "./api";
 import { clickInGroup, editablePageFrame } from "./bookMaking";
 import { cssColorToHex } from "./cssValues";
+import { showToolbox } from "./toolbox";
 import { slowed } from "../fixtures/slowMode";
 
 /** The mp3 the suite uses when a test just needs SOME narration. Relative to src/BloomE2E. */
@@ -56,7 +57,7 @@ export interface INarrationSentence {
 }
 
 /**
- * Open the Edit tab's toolbox, the way a person clicks the hamburger at its top right, and wait
+ * Open the Edit tab's toolbox with the Tools tab, as a person does, and wait
  * until the Talking Book tool has marked at least one sentence on the page.
  *
  * The toolbox starts closed for a new book, and its first tool is Talking Book, already expanded;
@@ -67,15 +68,7 @@ export interface INarrationSentence {
  * already open.
  */
 export async function openToolboxWithTalkingBook(page: Page): Promise<void> {
-    if (!(await toolboxToggle(page).isChecked())) {
-        await page
-            .locator('label.pure-toggle-label[for="pure-toggle-right"]')
-            .click();
-        await expect(
-            toolboxToggle(page),
-            "Clicking the toolbox hamburger did not open the toolbox.",
-        ).toBeChecked({ timeout: slowed(30000) });
-    }
+    await showToolbox(page);
     await expect
         .poll(async () => (await getNarrationSentences(page)).length, {
             timeout: slowed(60000),
@@ -1332,11 +1325,6 @@ function toolboxFrame(page: Page) {
                     .join(", ")}.`,
         );
     return frame;
-}
-
-/** The hidden check box behind the toolbox hamburger; it reports whether the toolbox is open. */
-function toolboxToggle(page: Page): Locator {
-    return page.locator("#pure-toggle-right");
 }
 
 /**
