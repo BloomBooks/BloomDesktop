@@ -311,11 +311,36 @@ namespace BloomTests.AiChat
             // It does not end by itself, not even when nothing can write to it.
             codex.Exe = MakeProgram("setInterval(() => {}, 1000)");
             codex.TimeToTryHiding = TimeSpan.FromSeconds(1);
-            Assert.That(codex.CanHideFiles(""), Is.False, "it did not end");
+            var diag =
+                $"FindExe={codex.FindExe()} Exe={codex.Exe} e2e={Program.RunningE2eTests} standIns={Environment.GetEnvironmentVariable(AiProgram.kFolderOfStandInsVariable)} NodePath={AssistantSkills.NodePath} cwd={Environment.CurrentDirectory} PATHnode={string.Join(";", (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';').Where(p => File.Exists(Path.Combine(p, "node.exe"))))} ComSpec={Environment.GetEnvironmentVariable("ComSpec")} NoDefCwd={Environment.GetEnvironmentVariable("NoDefaultCurrentDirectoryInExePath")}";
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var first = codex.CanHideFiles("");
+            diag += $" first={first} after {watch.ElapsedMilliseconds} ms";
+            {
+                var start = ProcessExtra.GetHiddenStartInfo(codex.Exe);
+                foreach (var a in new[] { "sandbox", "cmd.exe", "/d", "/c", "exit 7" })
+                    start.ArgumentList.Add(a);
+                var w2 = System.Diagnostics.Stopwatch.StartNew();
+                try
+                {
+                    using var t = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                    var (code, o, e) = ProcessExtra
+                        .RunHidden(start, t.Token)
+                        .GetAwaiter()
+                        .GetResult();
+                    diag +=
+                        $" direct: exit={code} after {w2.ElapsedMilliseconds} ms out=<{o}> err=<{e}>";
+                }
+                catch (Exception ex)
+                {
+                    diag += $" direct: {ex.GetType().Name} after {w2.ElapsedMilliseconds} ms";
+                }
+            }
+            Assert.That(first, Is.False, "it did not end " + diag);
 
             codex.TimeToTryHiding = TimeSpan.FromMinutes(2);
             MakeProgram("process.exit(7)");
-            Assert.That(codex.CanHideFiles(""), Is.True);
+            Assert.That(codex.CanHideFiles(""), Is.True, diag);
 
             MakeProgram("process.exit(1)");
             Assert.That(codex.CanHideFiles(""), Is.True, "it is not asked again");
