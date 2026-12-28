@@ -122,7 +122,14 @@ export const AiChatLargeChoice: React.FunctionComponent<{
                     `}
                 >
                     {props.choose && (
-                        <Button variant="contained" onClick={props.choose}>
+                        <Button
+                            variant="contained"
+                            onClick={props.choose}
+                            css={css`
+                                font-size: 15px;
+                                font-weight: 700;
+                            `}
+                        >
                             Choose this one
                         </Button>
                     )}
