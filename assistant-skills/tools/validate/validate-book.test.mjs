@@ -73,6 +73,11 @@ const GOOD = `<!DOCTYPE html>
   </body>
 </html>`;
 
+/** The background picture on GOOD's canvas. What a test adds to that canvas goes after it. */
+const BACKGROUND =
+    /<div class="bloom-canvas-element [\s\S]*?<\/div>\s*<\/div>/.exec(GOOD)[0];
+assert.match(BACKGROUND, /bloom-backgroundImage/);
+
 let bookCount = 0;
 /** Write a book folder and return its path. `files` adds, changes or (with undefined) removes files. */
 const makeBook = (
@@ -217,8 +222,9 @@ describe("a valid book", () => {
     allows(
         "a rectangle as a canvas element",
         change(GOOD, [
-            '<div class="bloom-canvas bloom-has-canvas-element">',
-            '<div class="bloom-canvas bloom-has-canvas-element"><div class="bloom-canvas-element drag-item-correct"><div tabindex="0" class="bloom-rectangle bloom-theme-background"></div></div>',
+            BACKGROUND,
+            BACKGROUND +
+                '<div class="bloom-canvas-element drag-item-correct"><div tabindex="0" class="bloom-rectangle bloom-theme-background"></div></div>',
         ]),
     );
     allows(
@@ -800,16 +806,17 @@ describe("canvases", () => {
         "an empty element",
         ["canvas/element-content"],
         change(GOOD, [
-            '<div class="bloom-canvas bloom-has-canvas-element">',
-            '<div class="bloom-canvas bloom-has-canvas-element"><div class="bloom-canvas-element"></div>',
+            BACKGROUND,
+            BACKGROUND + '<div class="bloom-canvas-element"></div>',
         ]),
     );
     breaks(
         "an element on an ordinary page that holds only what belongs on a cover",
         ["canvas/element-content"],
         change(GOOD, [
-            '<div class="bloom-canvas bloom-has-canvas-element">',
-            '<div class="bloom-canvas bloom-has-canvas-element"><div class="bloom-canvas-element"><div data-derived="languagesOfBook">Tok Pisin</div></div>',
+            BACKGROUND,
+            BACKGROUND +
+                '<div class="bloom-canvas-element"><div data-derived="languagesOfBook">Tok Pisin</div></div>',
         ]),
     );
     breaks(
@@ -847,13 +854,8 @@ describe("canvases", () => {
             "width: 250px; left: -50px; top: -10px",
         ),
     );
-    const BACKGROUND =
-        /<div class="bloom-canvas-element [\s\S]*?<\/div>\s*<\/div>/.exec(
-            GOOD,
-        )[0];
     const TEXT_BOX =
         '<div class="bloom-canvas-element"><div class="bloom-translationGroup"><div class="bloom-editable bloom-content1" lang="tpi"><p>Hi</p></div></div></div>';
-    assert.match(BACKGROUND, /bloom-backgroundImage/);
     breaks(
         "a text box after the background picture",
         [],
@@ -1044,10 +1046,7 @@ describe("canvases", () => {
                 'side-left" data-page=""',
                 `side-left ${classes}" data-activity="${activity}" data-page=""`,
             ],
-            [
-                '<div class="bloom-canvas bloom-has-canvas-element">',
-                `<div class="bloom-canvas bloom-has-canvas-element">${content}`,
-            ],
+            [BACKGROUND, BACKGROUND + content],
         );
     const thing = (id) =>
         `<div class="bloom-canvas-element" data-draggable-id="${id}"><div class="bloom-imageContainer">${IMG}</div></div>`;
