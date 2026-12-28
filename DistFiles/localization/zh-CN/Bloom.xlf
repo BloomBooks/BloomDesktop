@@ -6040,6 +6040,11 @@
         <target xml:lang="zh-CN" state="translated">该字体需要更大的行间距</target>
         <note>ID: ScriptSettingsDialog.TallerLinesCheckBox</note>
       </trans-unit>
+      <trans-unit id="SideTabs.Tools" translate="no">
+        <source xml:lang="en">Tools</source>
+        <target xml:lang="zh-CN" state="needs-translation">Tools</target>
+        <note>ID: SideTabs.Tools</note>
+      </trans-unit>
       <trans-unit id="Common.BloomSubscription">
         <source xml:lang="en">Bloom Subscription</source>
         <target xml:lang="zh-CN" state="needs-translation">Bloom Subscription</target>
