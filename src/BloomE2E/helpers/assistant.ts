@@ -3,7 +3,7 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 
-/** The strip down the right side of Bloom's window that opens the panel. */
+/** The tab at the right of Bloom's window that opens and closes the panel. */
 export const assistantTab = (page: Page): Locator =>
     page.getByTestId("assistant-tab");
 
@@ -35,7 +35,9 @@ export const downloadHelpersButton = (page: Page): Locator =>
  * AI has been chosen. The programs that the Assistant needs must be on this computer (build/get-assistant-programs.mjs).
  */
 export async function openAssistant(page: Page): Promise<void> {
-    if (await assistantTab(page).isVisible()) await assistantTab(page).click();
+    await expect(assistantTab(page)).toBeVisible();
+    if ((await assistantTab(page).getAttribute("aria-expanded")) === "false")
+        await assistantTab(page).click();
     const claude = page.getByTestId("ai-chat-card-claude").getByRole("radio");
     await expect(messageBox(page).or(claude)).toBeVisible();
     if (await claude.isVisible()) {
@@ -52,7 +54,6 @@ export async function closeAssistant(page: Page): Promise<void> {
         .getByTestId("ai-chat-sidebar")
         .getByRole("button", { name: "Close", exact: true })
         .click();
-    await expect(assistantTab(page)).toBeVisible();
     await expect(page.getByTestId("ai-chat-sidebar")).toHaveCount(0);
 }
 

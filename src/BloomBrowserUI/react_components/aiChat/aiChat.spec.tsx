@@ -406,24 +406,6 @@ describe("AiChatSidebar", () => {
         } as featureStatus.FeatureStatus);
     };
 
-    it("starts closed, and tells Bloom when the person opens it", () => {
-        const post = vi
-            .spyOn(bloomApi, "post")
-            .mockImplementation(() => undefined as never);
-        vi.spyOn(bloomApi, "get").mockImplementation(() => undefined as never);
-        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
-            visible: true,
-        } as featureStatus.FeatureStatus);
-        const page = show(<AiChatSidebar />);
-        act(() =>
-            page
-                .querySelector<HTMLElement>('[data-testid="assistant-tab"]')!
-                .click(),
-        );
-        expect(post.mock.calls).toEqual([["aiChat/opened"]]);
-        expect(page.querySelector('[data-testid="assistant-tab"]')).toBeNull();
-    });
-
     it("is there from the moment it opens until it has shrunk, unless the person opens it again meanwhile", () => {
         vi.useFakeTimers();
         try {
@@ -440,17 +422,14 @@ describe("AiChatSidebar", () => {
 
             open(false);
             expect(has("ai-chat-sidebar")).toBe(true);
-            expect(has("assistant-tab")).toBe(true);
             open(true);
             act(() => vi.runAllTimers());
             expect(has("ai-chat-sidebar")).toBe(true);
-            expect(has("assistant-tab")).toBe(false);
 
             // jsdom has no transitions, so no event says that one ended.
             open(false);
             act(() => vi.runAllTimers());
             expect(has("ai-chat-sidebar")).toBe(false);
-            expect(has("assistant-tab")).toBe(true);
         } finally {
             vi.useRealTimers();
         }
@@ -1695,7 +1674,7 @@ describe("setting up the Assistant", () => {
         ["the helper programs have gone", kHelpersGone, true, true, false],
     ])(
         "when %s, shows only the settings, with what the person can do now",
-        (_, readiness, offersDownload, canChooseAi, canCopyPrompt) => {
+        async (_, readiness, offersDownload, canChooseAi, canCopyPrompt) => {
             const { page, find, opened } = showSidebar(readiness);
 
             expect(find("ai-chat-title")!.textContent).toBe(
@@ -1724,7 +1703,7 @@ describe("setting up the Assistant", () => {
                     .querySelector<HTMLElement>('button[title="Close"]')!
                     .click(),
             );
-            expect(find("assistant-tab")).not.toBeNull();
+            await vi.waitFor(() => expect(find("ai-chat-sidebar")).toBeNull());
         },
     );
 

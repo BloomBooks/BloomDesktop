@@ -26,7 +26,8 @@ import {
     expectExpandedTool,
     getExpandedTool,
     isToolboxShowing,
-    pressToolboxToggle,
+    pressToolboxX,
+    toolsTab,
     pressToolHeader,
 } from "../helpers/toolbox";
 
@@ -103,11 +104,12 @@ test("Play disables the toolbox, the top bar's editing controls and editing keys
         "In Play, clicking a tool's header should not expand it",
     ).toBe(toolBefore);
     // Showing a hidden toolbox would restart its tool, which might show image descriptions.
-    await pressToolboxToggle(page);
+    await pressToolboxX(page);
     expect(
         await isToolboxShowing(page),
-        "In Play, the toolbox toggle should not hide the toolbox",
+        "In Play, the X of the toolbox should not hide the toolbox",
     ).toBe(true);
+    await expect(toolsTab(page)).toBeHidden();
     await pressKeyOnDraggableItem(page, itemId, "Delete");
 
     await clickGameTab(page, "Start");
@@ -142,9 +144,9 @@ test("Play disables the toolbox, the top bar's editing controls and editing keys
         false,
         "In Start, Delete should remove the selected item",
     );
-    await pressToolboxToggle(page);
+    await pressToolboxX(page);
     expect(
         await isToolboxShowing(page),
-        "In Start, the toolbox toggle should have hidden the toolbox by the time it returns",
+        "In Start, the X of the toolbox should have hidden the toolbox by the time it returns",
     ).toBe(false);
 });
