@@ -45,12 +45,12 @@ import {
 import { setCopyrightHolder } from "../helpers/copyrightAndLicense";
 import {
     chooseImageFile,
+    expectPictureCopyright,
     FIRST_IMAGE,
     getImagePlacement,
     getPictureLoad,
     type IPictureLoad,
 } from "../helpers/images";
-import { readUnlessDocumentReplaced } from "../helpers/pageThumbnails";
 import { realClick } from "../helpers/realClick";
 import {
     getCurrentUiLanguageTag,
@@ -205,21 +205,11 @@ test("a cover picture whose file is missing shows as a broken picture, with Chan
         );
         await realClick(imageInfoButton(page, coverCanvas(page)));
         await setCopyrightHolder(page, kHolder);
-        // OK saves the copyright and reloads the page; a read that lands during the reload is no
-        // answer yet, so the poll asks again.
-        await expect
-            .poll(
-                async () =>
-                    (await readUnlessDocumentReplaced(() =>
-                        editCoverPicture(page).getAttribute("data-copyright"),
-                    )) ?? "",
-                {
-                    timeout: slowed(30000),
-                    message:
-                        "OK in the Copyright and License dialog did not put the copyright on the cover picture.",
-                },
-            )
-            .toContain(kHolder);
+        await expectPictureCopyright(
+            editCoverPicture(page),
+            kHolder,
+            "OK in the Copyright and License dialog did not put the copyright on the cover picture.",
+        );
     });
 
     await step(
