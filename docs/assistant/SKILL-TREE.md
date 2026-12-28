@@ -5,105 +5,13 @@
 The Assistant's AI always reads the root, `assistant-skills/SKILL.md`. Every other skill is for one kind of job. The number is the size of
 a skill in tokens (characters divided by 4).
 
-- **A solid arrow** goes from a skill to one that it names as a choice.
+- **A line** goes from a skill to one that it names as a choice.
 - **↑** marks a skill that says to read the skill before it first.
-- **A dotted arrow** goes to a skill elsewhere in the tree, to which a skill sends the AI for a part of the job.
+- **→** beside a skill names others, elsewhere in the tree, to which it sends the AI for a part of the job.
 - **A dashed box** is a skill that we want and do not have yet.
 - **A round box** is a page that is not a skill yet.
 
-```mermaid
-flowchart LR
-    root["root<br/>3,119"]
-    games["games<br/>1,689"]:::page
-    add-or-remove-pages["add-or-remove-pages<br/>2,075"]
-    big-book["↑ big-book<br/>1,016"]
-    black-and-white["↑ black-and-white<br/>1,353"]
-    book-theme-and-colors["book-theme-and-colors<br/>1,517"]
-    check-before-publishing["check-before-publishing<br/>1,441"]
-    decodable-and-leveled-readers["decodable-and-leveled-readers<br/>1,009"]
-    fonts-and-styles["fonts-and-styles<br/>1,802"]
-    front-and-back-matter["front-and-back-matter<br/>1,338"]
-    get-books-from-bloom-library["get-books-from-bloom-library<br/>441"]
-    make-text-fit["make-text-fit<br/>539"]
-    many-books["many-books<br/>2,585"]
-    page-layout["page-layout<br/>1,860"]
-    page-size["↑ page-size<br/>671"]
-    picture-bubbles-and-buttons["picture-bubbles-and-buttons<br/>1,951"]
-    picture-descriptions["picture-descriptions<br/>682"]
-    pictures["pictures<br/>2,485"]
-    recordings["recordings<br/>1,991"]
-    redraw-pictures-with-ai["redraw-pictures-with-ai<br/>1,090"]
-    remove-empty-panes["↑ remove-empty-panes<br/>1,603"]
-    tables["tables<br/>674"]
-    team-collections["team-collections<br/>670"]
-    text-and-languages["text-and-languages<br/>1,990"]
-    upload-to-bloom-library["↑ upload-to-bloom-library<br/>559"]
-    games-quiz["games-quiz"]:::gap
-    games-drag["games-drag"]:::gap
-    games-scripted["games-scripted"]:::gap
-    games-colors["games-colors"]:::gap
-    games-modernize["games-modernize"]:::gap
-    games-widget["games-widget"]:::gap
-    export-files["export-files"]:::gap
-    videos-and-sign-language["videos-and-sign-language"]:::gap
-    spreadsheets["spreadsheets"]:::gap
-    root --> text-and-languages
-    root --> recordings
-    root --> pictures
-    root --> redraw-pictures-with-ai
-    root --> picture-bubbles-and-buttons
-    root --> picture-descriptions
-    root --> games
-    root --> add-or-remove-pages
-    root --> page-layout
-    root --> tables
-    root --> fonts-and-styles
-    root --> make-text-fit
-    root --> book-theme-and-colors
-    root --> front-and-back-matter
-    root --> decodable-and-leveled-readers
-    root --> many-books
-    root --> check-before-publishing
-    root --> get-books-from-bloom-library
-    root --> team-collections
-    check-before-publishing --> upload-to-bloom-library
-    many-books --> page-size
-    many-books --> big-book
-    many-books --> black-and-white
-    many-books --> remove-empty-panes
-    games --> games-quiz
-    games --> games-drag
-    games --> games-scripted
-    games --> games-colors
-    games --> games-modernize
-    games --> games-widget
-    check-before-publishing --> export-files
-    root --> videos-and-sign-language
-    root --> spreadsheets
-    add-or-remove-pages -.-> page-layout
-    add-or-remove-pages -.-> check-before-publishing
-    big-book -.-> page-size
-    big-book -.-> fonts-and-styles
-    big-book -.-> redraw-pictures-with-ai
-    black-and-white -.-> redraw-pictures-with-ai
-    black-and-white -.-> page-size
-    book-theme-and-colors -.-> page-layout
-    front-and-back-matter -.-> book-theme-and-colors
-    front-and-back-matter -.-> fonts-and-styles
-    front-and-back-matter -.-> pictures
-    make-text-fit -.-> add-or-remove-pages
-    page-layout -.-> remove-empty-panes
-    page-size -.-> page-layout
-    page-size -.-> fonts-and-styles
-    picture-bubbles-and-buttons -.-> pictures
-    pictures -.-> picture-bubbles-and-buttons
-    pictures -.-> redraw-pictures-with-ai
-    remove-empty-panes -.-> page-layout
-    tables -.-> pictures
-    text-and-languages -.-> recordings
-    classDef gap stroke-dasharray: 5 5,fill:none
-    classDef page rx:20,ry:20
-```
+![The tree of the skills](SKILL-TREE.svg)
 
 ## What each job costs to read
 

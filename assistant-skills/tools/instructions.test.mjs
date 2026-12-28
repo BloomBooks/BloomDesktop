@@ -9,9 +9,11 @@ import { fileURLToPath } from "node:url";
 import {
     findPaths,
     kGaps,
+    kPicturePath,
     kTreePath,
     lengthOfPath,
     makeTreePage,
+    makeTreePicture,
     readPage,
     readSkills,
 } from "../../build/assistant-skill-tree.mjs";
@@ -128,11 +130,15 @@ test("no job makes the AI read too much", () => {
 });
 
 test("docs/assistant/SKILL-TREE.md shows the skills as they are", () => {
-    assert.equal(
-        fs.readFileSync(kTreePath, "utf8").replaceAll("\r\n", "\n"),
-        makeTreePage(),
-        "run this: node build/assistant-skill-tree.mjs",
-    );
+    for (const [file, expected] of [
+        [kTreePath, makeTreePage()],
+        [kPicturePath, makeTreePicture()],
+    ])
+        assert.equal(
+            fs.readFileSync(file, "utf8").replaceAll("\r\n", "\n"),
+            expected,
+            "run this: node build/assistant-skill-tree.mjs",
+        );
     for (const { name, parent } of kGaps) {
         assert.ok(
             !skills.has(name),
