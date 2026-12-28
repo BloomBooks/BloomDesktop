@@ -90,6 +90,30 @@
             "tier": "Pro"
         },
         {
+            "id": "modernize-game",
+            "name": "Turn an older game page into the new kind",
+            "says": [
+                "modernize this game",
+                "upgrade the quiz",
+                "convert the old game",
+                "make it like the new ones",
+                "the new kind of game",
+                "it says legacy",
+                "I can't move the answers",
+                "add a picture to this quiz",
+                "I want four answers",
+                "make the question of the quiz bigger",
+                "why can't I change this game page"
+            ],
+            "where": "Bloom has no command for it, and the person cannot do it in the window. Its older game pages are Comprehension Quiz, Choose Word from Image and Choose Image from Word. On these everything has a fixed place",
+            "stores": "data-activity=\"multiple-choice\" on the page, in place of simple-checkbox-quiz or simple-dom-choice",
+            "see": "skills/modernize-game/SKILL.md",
+            "agent": "files",
+            "how": "skills/modernize-game/modernize-game.mjs",
+            "feature": "Game",
+            "tier": "Pro"
+        },
+        {
             "id": "drag-images",
             "name": "Drag images to targets, words or shadows",
             "says": [

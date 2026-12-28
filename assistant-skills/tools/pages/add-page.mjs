@@ -39,7 +39,7 @@ const kUsage = `Adds a page from one of Bloom's template books, such as a game, 
 It prints the id of each new page. The page has the template's sample text and empty pictures.`;
 
 /** The "browser" folder of the Bloom that this package came with, or else of an installed Bloom. */
-function findBrowserFolder() {
+export function findBrowserFolder() {
     const found = bloomFolders()
         .map((bloom) => path.join(bloom, "browser"))
         .find((folder) =>
@@ -57,7 +57,7 @@ const labelOf = (page) => {
     return label ? rawText(label).replace(/\s+/g, " ").trim() : "";
 };
 const isPage = (n) => has(n, "bloom-page");
-const orientationOf = (sizeClass) =>
+export const orientationOf = (sizeClass) =>
     /Landscape$/.test(sizeClass) ? "landscape" : "portrait";
 const kSizeClass = /^\w+(Portrait|Landscape)$/;
 
@@ -212,7 +212,7 @@ function makePage({ page, html }, sizeClass) {
 }
 
 /** The changes to the head of the book: links to the template's stylesheets, and the rules of its styles. */
-function headEdits(source, document, html) {
+export function headEdits(source, document, html) {
     const linked = new Set(
         all(document, (n) => n.tagName === "link").map((n) =>
             (attr(n, "href") ?? "").toLowerCase(),
@@ -263,7 +263,7 @@ function headEdits(source, document, html) {
 }
 
 /** The files that the page needs, those that the book lacks: [{ from, to }]. */
-function filesFor(
+export function filesFor(
     { page, folder: templateFolder },
     sheets,
     bookFolder,

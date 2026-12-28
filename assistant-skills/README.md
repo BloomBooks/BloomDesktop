@@ -34,6 +34,7 @@ layout job needs it. Advice for one kind of request does not belong in the core.
 | `remove-empty-panes` | Text left touching the picture or the paper's edge, while all checks pass. The tools save writing some 300 lines of a pane parser. Their verdicts are suggestions: in a trial 7 of 96 were wrong, and the agent's own rehearsal found it |
 | `big-book` | Text far too small, front pages for phones in a paper book, logos lost without a word |
 | `black-and-white` | Muddy or broken pictures from the usual conversion, which no command in our first version avoided |
+| `modernize-game` | An Assistant that converted one quiz page by itself took 11 turns, read 100,000 characters of instructions, surveyed all the books and wrote its own program, whose first try hid the words. Not tried with an Assistant yet |
 | `choosing-colors` | Colors that have nothing to do with the book: without it an Assistant looked at every page, guessed the values, and John saw no relation to the book. Not tried with an Assistant yet |
 
 **The first condition is assumed for all of them.** John gave these requests as examples, and nobody has counted how often

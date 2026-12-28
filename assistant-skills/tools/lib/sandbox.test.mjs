@@ -63,6 +63,7 @@ for (const [tool, args] of [
     ["pictures/text-sizes.mjs", ["x"]],
     ["pictures/try-themes.mjs", ["x"]],
     ["pictures/list-pictures.mjs", ["x"]],
+    ["pictures/old-game-places.mjs", ["x"]],
     ["pictures/picture-colors.mjs", ["x"]],
     ["snapshot/snapshot.mjs", ["take", "x", "Before"]],
 ])

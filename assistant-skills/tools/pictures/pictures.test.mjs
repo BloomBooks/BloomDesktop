@@ -59,6 +59,7 @@ for (const tool of [
     "text-sizes",
     "picture-colors",
     "check-theme",
+    "old-game-places",
     "try-themes",
 ])
     test(`${tool}: usage`, () => checkUsage(import.meta.url, `./${tool}.mjs`));

@@ -31,6 +31,7 @@ namespace Bloom.AiChat
             "pictures/check-fit.mjs",
             "pictures/check-theme.mjs",
             "pictures/list-pictures.mjs",
+            "pictures/old-game-places.mjs",
             "pictures/page-pictures.mjs",
             "pictures/picture-colors.mjs",
             "pictures/text-sizes.mjs",
