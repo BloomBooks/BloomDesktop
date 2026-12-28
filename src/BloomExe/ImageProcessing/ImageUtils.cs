@@ -1650,6 +1650,51 @@ namespace Bloom.ImageProcessing
             }
         }
 
+        /// <summary>
+        /// True when GetUnusedFilename(folder, basenameIn, extension, defaultName) returns
+        /// candidate for some folder, that is, when candidate is a name that it gives a file
+        /// named after basenameIn.
+        /// </summary>
+        internal static bool CouldBeUnusedFilenameFor(
+            string candidate,
+            string basenameIn,
+            string extension,
+            string defaultName = "image"
+        )
+        {
+            if (extension == null)
+                extension = "";
+            if (!candidate.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+                return false;
+            var candidateBasename = candidate.Substring(0, candidate.Length - extension.Length);
+            var basename = MiscUtils.TruncateFileBasename(basenameIn, extension, defaultName);
+            string newBasename;
+            int first;
+            try
+            {
+                newBasename = ParseFilename(basename, out first);
+            }
+            catch (System.OverflowException)
+            {
+                newBasename = basename + "-";
+                first = 1;
+            }
+            if (!candidateBasename.StartsWith(newBasename, StringComparison.OrdinalIgnoreCase))
+                return false;
+            var counter = candidateBasename.Substring(newBasename.Length);
+            if (counter.Length == 0)
+                return first == 0;
+            return counter[0] != '0'
+                && counter.All(c => c >= '0' && c <= '9')
+                && int.TryParse(
+                    counter,
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out var number
+                )
+                && number >= first;
+        }
+
         private static string ConstructFilename(
             string folderPath,
             string basename,

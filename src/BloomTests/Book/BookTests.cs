@@ -2194,6 +2194,42 @@ namespace BloomTests.Book
         }
 
         [Test]
+        public void InsertPageAfter_DifferentSoundOfSameNameMatchesOnlyANarration_DoesNotShareTheNarration()
+        {
+            var book = CreateBook();
+            var existingPage = book.GetPages().First();
+            using (var sourceFolder = new TemporaryFolder("InsertPage_SoundMatchesNarration"))
+            {
+                var bookAudio = Directory.CreateDirectory(Path.Combine(book.FolderPath, "audio"));
+                var sourceAudio = Directory.CreateDirectory(
+                    Path.Combine(sourceFolder.FolderPath, "audio")
+                );
+                File.WriteAllText(Path.Combine(bookAudio.FullName, "ding.mp3"), "this book's ding");
+                // A narration recording that happens to hold the same bytes as the page's sound.
+                // Clearing that narration deletes its file, so the page must not use it.
+                var narration = "i1f2a3b4c-5d6e-7f80-91a2-b3c4d5e6f708.mp3";
+                File.WriteAllText(Path.Combine(bookAudio.FullName, narration), "other ding");
+                File.WriteAllText(Path.Combine(sourceAudio.FullName, "ding.mp3"), "other ding");
+                var templatePage = CreateTemplatePageInFolder(
+                    MakePageWithSound("data-correct-sound", "ding.mp3"),
+                    sourceFolder.FolderPath
+                );
+
+                book.InsertPageAfter(existingPage, templatePage.Object);
+
+                var sound = GetSoundOfPage(
+                    (SafeXmlElement)GetPageFromBookDom(book, 1),
+                    "data-correct-sound"
+                );
+                Assert.That(sound, Is.Not.EqualTo("ding.mp3").And.Not.EqualTo(narration));
+                Assert.That(
+                    File.ReadAllText(Path.Combine(bookAudio.FullName, sound)),
+                    Is.EqualTo("other ding")
+                );
+            }
+        }
+
+        [Test]
         public void InsertPageAfter_FromBookWithDifferentLicensePicture_KeepsLicenseName()
         {
             var book = CreateBook();

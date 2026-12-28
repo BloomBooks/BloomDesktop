@@ -4131,8 +4131,7 @@ namespace Bloom.Book
         /// - the file's own name, when this book has no file of that name (it is copied), or has
         ///   one with the same content (so that copying many pages does not fill the book with
         ///   duplicates);
-        /// - else the name of another file of this book with the same content, such as the copy
-        ///   that an earlier insert of the same page made;
+        /// - else the name of a copy of it that an earlier insert of the same page made;
         /// - else an unused name, which the file is copied under.
         /// </summary>
         private static string CopyFileKeepingThisBooks(
@@ -4151,21 +4150,32 @@ namespace Bloom.Book
             }
             if (MiscUtils.FilesHaveSameContent(sourcePath, destPath))
                 return fileName;
-            // An earlier copy may have any name, since GetUnusedFilename also tidies and shortens
-            // names. The listing gives each file's length, so only files of the source's length
-            // are read.
+            var basename = Path.GetFileNameWithoutExtension(fileName);
             var extension = Path.GetExtension(fileName);
+            // A copy that an earlier insert of the same page made. Only names that
+            // GetUnusedFilename gives this file count: another file of the book with the same
+            // content may belong to something else, such as a narration recording, which is
+            // deleted with its narration. The listing gives each file's length, so only files of
+            // the source's length are read.
             var sourceLength = new FileInfo(sourcePath).Length;
             var earlierCopy = new DirectoryInfo(destFolder)
                 .EnumerateFiles("*" + extension)
-                .Where(file => file.Length == sourceLength)
-                .Select(file => file.FullName)
-                .FirstOrDefault(path => MiscUtils.FilesHaveSameContent(sourcePath, path));
+                .FirstOrDefault(file =>
+                    file.Length == sourceLength
+                    && !file.Name.Equals(fileName, StringComparison.OrdinalIgnoreCase)
+                    && ImageUtils.CouldBeUnusedFilenameFor(
+                        file.Name,
+                        basename,
+                        extension,
+                        defaultName
+                    )
+                    && MiscUtils.FilesHaveSameContent(sourcePath, file.FullName)
+                );
             if (earlierCopy != null)
-                return Path.GetFileName(earlierCopy);
+                return earlierCopy.Name;
             var newName = ImageUtils.GetUnusedFilename(
                 destFolder,
-                Path.GetFileNameWithoutExtension(fileName),
+                basename,
                 extension,
                 defaultName
             );
