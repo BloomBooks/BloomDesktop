@@ -74,6 +74,9 @@ nothing else in the book to check. How much to say is in [core/talking-with-the-
 say that you are done. After `bloom.mjs refresh`, send its id to Bloom, with the port that `bloom.mjs find` prints:
 `curl -sS --fail-with-body --retry 5 --retry-delay 1 --retry-all-errors -H "Content-Type: text/plain" -d "<page id>" http://localhost:<port>/bloom/api/editView/jumpToPage`.
 
+**Call only the Bloom addresses that these instructions give**, and otherwise use `bloom.mjs`. Never guess one: for an
+address that Bloom does not have, it puts an error message in front of the person.
+
 **When the person says "this page" or "this book"**, they mean what Bloom is showing at that moment. If their message
 does not come with a line from Bloom that says what that is, `bloom.mjs find` tells you. Both also tell which tool is open beside the page, and which mode a game
 page is in: Start, Correct, Wrong or Play. The person sees different things on the page in each mode.
