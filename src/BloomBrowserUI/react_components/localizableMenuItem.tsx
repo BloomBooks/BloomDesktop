@@ -33,15 +33,22 @@ const NestedMenuItem = NestedMenuItemRaw as React.ComponentType<
 import CheckIcon from "@mui/icons-material/Check";
 import CheckBoxOutlineBlankIcon from "@mui/icons-material/CheckBoxOutlineBlank";
 import CheckBoxIcon from "@mui/icons-material/CheckBox";
-import { getBoolean, postBoolean } from "../utils/bloomApi";
+import { get, getBoolean, postBoolean } from "../utils/bloomApi";
 import { kBloomDisabledOpacity } from "../utils/colorUtils";
 import { kUiFontStack } from "../bloomMaterialUITheme";
 import { Variant } from "@mui/material/styles/createTypography";
 import {
+    type FeatureStatus,
+    featureStatusUrl,
     openBloomSubscriptionSettings,
     useGetFeatureStatus,
     useGetFeatureAvailabilityMessage,
 } from "./featureStatus";
+
+// A feature whose status has not arrived yet counts as enabled, so its item looks enabled.
+function isFeatureEnabled(status: FeatureStatus | undefined) {
+    return status?.enabled ?? true;
+}
 
 interface IBaseLocalizableMenuItemProps {
     english: string;
@@ -144,7 +151,7 @@ export const LocalizableMenuItem: React.FunctionComponent<
         props.l10nParam0,
     );
     const featureStatus = useGetFeatureStatus(props.featureName);
-    const enabled = featureStatus === undefined ? true : featureStatus.enabled;
+    const enabled = isFeatureEnabled(featureStatus);
     // Make the default true.
     const hasLeadingIconSpace = props.hasLeadingIconSpace ?? true;
 
@@ -231,9 +238,52 @@ export const LocalizableMenuItem: React.FunctionComponent<
     const localizedSubLabel = useL10n("", props.subLabelL10nId ?? null);
     const subLabel =
         props.subLabel ?? props.generatedSubLabel ?? localizedSubLabel;
-    const menuClickHandler = enabled
-        ? props.onClick
-        : openBloomSubscriptionSettings;
+    // Until the feature status arrives the item looks enabled, so a click can come first. That
+    // click asks for the status and acts on the answer, so that it never runs a command the
+    // subscription lacks. The menu stays open meanwhile, and a second click is ignored. When the
+    // answer comes after the item stopped showing (its menu closed, or the page that it acts on
+    // went away), the click is dropped, since its command would act on whatever is there now.
+    const statusPending = !!props.featureName && featureStatus === undefined;
+    const clickWaitingForStatus = React.useRef(false);
+    const runOrOpenSubscription = (
+        status: FeatureStatus | undefined,
+        event: React.MouseEvent<Element>,
+    ) => {
+        if (isFeatureEnabled(status)) {
+            props.onClick?.(event);
+        } else {
+            openBloomSubscriptionSettings();
+        }
+    };
+    const menuClickHandler: React.MouseEventHandler = (event) => {
+        // The item's own status can arrive while a click still waits for its request; a click
+        // then must not run the command a second time.
+        if (clickWaitingForStatus.current) return;
+        if (!statusPending) {
+            runOrOpenSubscription(featureStatus, event);
+            return;
+        }
+        clickWaitingForStatus.current = true;
+        const item = event.currentTarget;
+        get(
+            featureStatusUrl(props.featureName),
+            (result) => {
+                clickWaitingForStatus.current = false;
+                const stillShowing =
+                    item.isConnected &&
+                    getComputedStyle(item).visibility !== "hidden";
+                if (stillShowing) runOrOpenSubscription(result.data, event);
+            },
+            (error) => {
+                // The click does nothing, and a later click asks again.
+                clickWaitingForStatus.current = false;
+                console.error(
+                    `Could not get the status of feature ${props.featureName}`,
+                    error,
+                );
+            },
+        );
+    };
 
     // The "div" wrapper is necessary to get the tooltip to work on a disabled MenuItem.
     return (
@@ -250,13 +300,9 @@ export const LocalizableMenuItem: React.FunctionComponent<
                 // A tier-gated item stays clickable (see menuClickHandler), so nothing else in the
                 // DOM tells a test that the command itself is not on offer.
                 data-subscription-gated={enabled ? undefined : "true"}
-                // Until the feature status arrives the item looks enabled. A test that reads the
-                // menu the moment it opens needs to know the answer is not in yet.
-                data-feature-status-pending={
-                    props.featureName && featureStatus === undefined
-                        ? "true"
-                        : undefined
-                }
+                // A test that reads the menu the moment it opens needs to know that the feature
+                // status is not in yet.
+                data-feature-status-pending={statusPending ? "true" : undefined}
             >
                 <React.Fragment>
                     {iconElement}

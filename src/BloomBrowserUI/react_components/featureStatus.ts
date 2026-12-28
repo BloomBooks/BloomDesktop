@@ -22,6 +22,16 @@ export interface FeatureStatus {
     firstPageNumber?: string;
 }
 
+// The API request that answers with a feature's FeatureStatus.
+export function featureStatusUrl(
+    featureName: string | undefined,
+    forPublishing: boolean = false,
+): string {
+    return `features/status?featureName=${featureName}&forPublishing=${
+        forPublishing ? "true" : "false"
+    }`;
+}
+
 /**
  * Non-React version of useGetFeatureStatus for use in non-React contexts.
  * Returns a Promise that resolves to the FeatureStatus or undefined.
@@ -33,14 +43,9 @@ export async function getFeatureStatusAsync(
     if (!featureName) return undefined;
 
     return new Promise<FeatureStatus | undefined>((resolve) => {
-        get(
-            `features/status?featureName=${featureName}&forPublishing=${
-                forPublishing ? "true" : "false"
-            }`,
-            (result) => {
-                resolve(result.data);
-            },
-        );
+        get(featureStatusUrl(featureName, forPublishing), (result) => {
+            resolve(result.data);
+        });
     });
 }
 
@@ -49,9 +54,7 @@ export function useGetFeatureStatus(
     forPublishing: boolean = false,
 ): FeatureStatus | undefined {
     const featureStatus = useApiObject<FeatureStatus | undefined>(
-        `features/status?featureName=${featureName}&forPublishing=${
-            forPublishing ? "true" : "false"
-        }`,
+        featureStatusUrl(featureName, forPublishing),
         undefined,
         !featureName, // skip the query if we don't have a feature name
     );

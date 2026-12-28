@@ -3,11 +3,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderRoot, unmountRoot } from "../../../utils/reactRender";
 import { CustomPageLayoutMenu } from "./customPageLayoutMenu";
 
-// The menu asks the server whether the CustomXMatterPage feature is available. Returning
-// undefined is what the component treats as "no information yet, so not blocked", which is the
-// state we want for these tests: both items live and clickable.
+// The menu asks the server whether the CustomXMatterPage feature is available. An enabled status
+// is the state we want for these tests: both items live and clickable at once.
 vi.mock("../../../react_components/featureStatus", () => ({
-    useGetFeatureStatus: () => undefined,
+    useGetFeatureStatus: () => ({
+        localizedFeature: "CustomXMatterPage",
+        localizedTier: "",
+        subscriptionTier: "Pro",
+        enabled: true,
+        visible: true,
+    }),
     useGetFeatureAvailabilityMessage: () => "",
 }));
 
