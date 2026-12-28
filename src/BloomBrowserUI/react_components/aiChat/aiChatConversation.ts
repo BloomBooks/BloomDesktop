@@ -242,12 +242,14 @@ export function openChat(id?: string) {
     postJson("aiChat/openChat", { id });
 }
 
-// Returns whether Bloom took the message. If not, the chat says why.
+// Returns whether Bloom took the message. If not, the chat says why. `keepUnsent` is for a message that is not what the
+// person had typed in the message box, so that Bloom still keeps that.
 export async function sendToAi(
     text: string,
     images: string[],
+    keepUnsent = false,
 ): Promise<boolean> {
-    const result = await postJson("aiChat/send", { text, images });
+    const result = await postJson("aiChat/send", { text, images, keepUnsent });
     return !!result && result.data;
 }
 

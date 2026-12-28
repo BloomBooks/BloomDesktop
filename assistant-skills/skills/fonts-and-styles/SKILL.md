@@ -66,8 +66,7 @@ knew.
   lists the pages.
 - **A language that does not show now can still be chosen by readers on a phone**, if the Publish tab has it ticked. So
   ask whether it should grow too, and measure it with `check-fit.mjs --show fr --hide snk`.
-- Then see that everything still fits: "When text does not fit" in
-  [core/looking-at-pages.md](../../core/looking-at-pages.md).
+- Then see that everything still fits: the skill [make-text-fit](../make-text-fit/SKILL.md).
 
 ### For another page size
 

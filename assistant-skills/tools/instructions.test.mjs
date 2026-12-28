@@ -22,12 +22,12 @@ const kPackage = fileURLToPath(new URL("..", import.meta.url));
 const skills = readSkills();
 const realSkills = [...skills].filter(([, { isStandIn }]) => !isStandIn);
 
-const kMostInRoot = 12500;
+const kMostInRoot = 12800;
 /** The root and what an AI reads after it for one job: some 6,000 tokens. */
 const kMostForOneJob = 24000;
 /** The jobs that may take more, because they change many pages and need the order of work in many-books too. */
 const kMostForBigJobs = {
-    "page-size": 26000,
+    "page-size": 26300,
     "big-book": 28000,
     "black-and-white": 29000,
     "remove-empty-panes": 30000,

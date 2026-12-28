@@ -1297,7 +1297,8 @@ namespace Bloom.AiChat
                     }
                 );
                 _waiting.Enqueue((showing + "\n\n" + text, text, images));
-                SetUnsent(null);
+                if ((bool?)data["keepUnsent"] != true)
+                    SetUnsent(null);
                 if (_status == "idle")
                     SendNextWaiting();
             }

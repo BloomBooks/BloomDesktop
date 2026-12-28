@@ -2656,6 +2656,38 @@ namespace BloomTests.AiChat
                 );
             });
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public Task Send_WhatThePersonHadTyped_IsKeptOnlyIfThatIsNotWhatWasSent(bool keepUnsent) =>
+            WithSavedChats(async collection =>
+            {
+                await AskAndAnswer("Make it blue", "Which blue?");
+                await Post(
+                    "unsent",
+                    new
+                    {
+                        id = "u",
+                        text = "And big",
+                        images = new string[0],
+                    }
+                );
+                async Task<string> GetUnsent() =>
+                    (string)(await GetConversation()).SelectToken("unsent.text");
+                Assert.That(await GetUnsent(), Is.EqualTo("And big"), "sanity check");
+
+                await Post(
+                    "send",
+                    new
+                    {
+                        text = "Sky",
+                        images = new string[0],
+                        keepUnsent,
+                    }
+                );
+
+                Assert.That(await GetUnsent(), Is.EqualTo(keepUnsent ? "And big" : null));
+            });
+
         [Test]
         public Task DamagedFiles_AreSkipped() =>
             WithSavedChats(async collection =>

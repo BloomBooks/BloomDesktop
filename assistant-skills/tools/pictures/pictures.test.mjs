@@ -680,6 +680,33 @@ test("a page that Bloom has not saved yet shows what Bloom will show", (t) => {
     assert.doesNotMatch(sizesWith("auto"), /"fr"/);
 });
 
+test("a new customBookStyles2.css shows before Bloom has linked it, unless the theme does not use it", async (t) => {
+    const colorWith = async (head) => {
+        const { makeBook } = makeCollection(t);
+        const book = makeBook("Cat", {
+            pages: kTwoPages,
+            head: head + kStyle(),
+            files: {
+                "customBookStyles2.css":
+                    ".marginBox{background-color:rgb(1, 2, 3)}",
+            },
+        });
+        return withBrowser(async (browser) => {
+            const { tab } = await openBook(browser, book);
+            return tab.run(
+                () =>
+                    getComputedStyle(document.querySelector(".marginBox"))
+                        .backgroundColor,
+            );
+        });
+    };
+    assert.equal(
+        await colorWith('<link rel="stylesheet" href="appearance.css">'),
+        "rgb(1, 2, 3)",
+    );
+    assert.equal(await colorWith(""), "rgba(0, 0, 0, 0)");
+});
+
 test("--show turns a language on in the picture, and leaves the book alone", (t) => {
     const { root, folder, makeBook } = makeCollection(t);
     const book = makeBook("Cat", { pages: kTwoPages, head: kStyle() });

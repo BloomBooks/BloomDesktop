@@ -58,8 +58,8 @@ A job on one page has shorter steps, which you have read. If the job changes not
 
    `done` tells the snapshots that these changes were yours and not the person's. Undoing depends on it. Run it before
    anything else touches the books, and again after Bloom has finished them.
-9. **If more books are to follow, show the person, and wait for the answer.** Pictures of before and after are quickest. If they want to look in
-   Bloom instead, they can once you have run `refresh`. Lock the book again before you go on.
+9. **If more books are to follow, run `refresh`, show the person, and wait for the answer.** Pictures of before and after are quickest, or they
+   can look in Bloom. Lock the books again before you go on.
 10. **Do the rest with the same program** ([how to write it](../../core/writing-a-program.md)), **in stages**, and repeat step 8 for each stage, so that you can undo the last stage and
     keep the ones before it. Have Bloom finish the books: `tools/bloom/bloom.mjs finish` lays out pages after a change to panes,
     page size, margins or the shape of a picture. Then check in four ways, since each misses what the others find:

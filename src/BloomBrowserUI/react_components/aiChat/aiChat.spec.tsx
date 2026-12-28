@@ -590,7 +590,7 @@ describe("choices", () => {
             showMessages([ask(text)]);
             await act(async () => findButtons()[1].click());
             expect(post.mock.calls).toEqual([
-                ["aiChat/send", { text: name, images: [] }],
+                ["aiChat/send", { text: name, images: [], keepUnsent: true }],
             ]);
             // Before the message of the person comes back from Bloom.
             expect(getChosen()).toEqual([name]);

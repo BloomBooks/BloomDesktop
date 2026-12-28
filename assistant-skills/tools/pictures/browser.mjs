@@ -329,12 +329,20 @@ export async function openBook(
     const html = readText(bookFile(folder));
     const base = `<base href="${pathToFileURL(path.resolve(folder)).href.replace(/"/g, "%22")}/">`;
     const styles = `<style>${fontRules()}\n${kPlainPages}${isRefitted ? kRefitPictures : ""}</style>`;
+    // Bloom links to this file the next time that it reads the book, if the theme uses appearance.css.
+    const isLinked = (name) => html.includes(`href="${name}"`);
+    const bookStyles =
+        fs.existsSync(path.join(folder, "customBookStyles2.css")) &&
+        isLinked("appearance.css") &&
+        !isLinked("customBookStyles2.css")
+            ? '<link rel="stylesheet" href="customBookStyles2.css">'
+            : "";
     const copy = path.join(browser.folder, `book${++copies}.htm`);
     fs.writeFileSync(
         copy,
         html
             .replace(/<head[^>]*>/i, (head) => head + base)
-            .replace(/<\/head>/i, () => `${styles}</head>`),
+            .replace(/<\/head>/i, () => `${bookStyles}${styles}</head>`),
     );
     const tab = await browser.open(copy);
     const found = await tab.run(

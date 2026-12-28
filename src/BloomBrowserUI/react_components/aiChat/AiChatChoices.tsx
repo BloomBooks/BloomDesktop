@@ -24,7 +24,7 @@ export const AiChatChoices: React.FunctionComponent<{
         // The button that had the focus cannot keep it.
         focusMessageBox();
         // If Bloom did not take it, the chat says why, and the person can try again.
-        if (!(await sendToAi(name, []))) setClicked(undefined);
+        if (!(await sendToAi(name, [], true))) setClicked(undefined);
     };
 
     return (
