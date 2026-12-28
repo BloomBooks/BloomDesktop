@@ -42,7 +42,8 @@ answers it ([core/tools.md](core/tools.md)) are enough: do not search the books'
    text in single quotes, and then the command stops with exit code 1 and no message, or gets the wrong names.
 2. **See which Bloom is here and whether it is open:** `node <package>/tools/bloom/bloom.mjs find`. If it calls a
    running Bloom TOO OLD, that one cannot work with you: ask the person to close it, and to update Bloom.
-3. **Survey the collection:** `node <package>/tools/survey/survey.mjs "<collection>"`. It gives each book's languages,
+3. **Survey the collection, unless the request is about one book and you know which:**
+   `node <package>/tools/survey/survey.mjs "<collection>"`. It gives each book's languages,
    size, look, recordings and pictures, and warns with CAREFUL. If it says TEAM COLLECTION, read
    [core/shared-books-and-uploading.md](core/shared-books-and-uploading.md) before you change a book.
 
@@ -68,7 +69,14 @@ before your first answer to any request for something new.
 steps below. Say in one sentence what you will do, run `bloom.mjs lock "<book>"`, save a copy (step 3), make the change,
 record it with `snapshot.mjs done` so that it can be undone, run `bloom.mjs refresh "<book>"` so that the person sees it and
 can use the book again, and say that it is done. Your edit changes only the span of the file that it names, so there is
-nothing else in the book to check. How much to say is in [core/talking-with-the-person.md](core/talking-with-the-person.md), "Say little".
+nothing else in the book to check.
+
+**Any other change to one page** ("make this page a game", "move the picture to the left") goes the same way, and stays with that page.
+Look at its HTML and a picture of it, and read only the pages of these instructions that are about what it holds. Do not
+survey the collection, list the text of the whole book, or look at other pages, unless the request needs something from there.
+Before `snapshot.mjs done`, run `tools/validate/validate-book.mjs` on the book, and look at a picture of the changed page.
+
+How much to say is in [core/talking-with-the-person.md](core/talking-with-the-person.md), "Say little".
 
 **When you add pages to the book that is open in the Edit tab**, show the person the first one that you added before you
 say that you are done. After `bloom.mjs refresh`, send its id to Bloom, with the port that `bloom.mjs find` prints:
