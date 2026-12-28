@@ -4,7 +4,6 @@ import SentimentVeryDissatisfiedIcon from "@mui/icons-material/SentimentVeryDiss
 import SentimentVerySatisfiedIcon from "@mui/icons-material/SentimentVerySatisfied";
 import UndoIcon from "@mui/icons-material/Undo";
 import { Button, IconButton } from "@mui/material";
-import * as MarkdownItNS from "markdown-it";
 import {
     kBloomBlue,
     kBloomBlueTextBackground,
@@ -21,19 +20,9 @@ import {
     kChatProblemText,
     kChatQuietText,
 } from "./aiChatTheme";
+import { AiChatChoices, PictureOrName } from "./AiChatChoices";
 import { IAiChatMessage, openChat, splitIntoParts } from "./aiChatConversation";
-
-// markdown.tsx explains this way of getting the constructor.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const MarkdownIt = (MarkdownItNS as any).default || MarkdownItNS;
-const markdown = new MarkdownIt({ breaks: true, linkify: true });
-// What an AI says can come from a web page or a book that it read, and a link can name a program or a script. So any
-// other link shows as the text that the AI wrote. (Bloom refuses to open one too: ExternalLinkController.MayOpen.)
-markdown.validateLink = (url: string) => /^(https?|mailto):/i.test(url);
-
-export function renderMarkdown(text: string): string {
-    return markdown.render(text);
-}
+import { renderMarkdown } from "./aiChatMarkdown";
 
 export function describeAnswer(answer: IAiChatMessage["answer"]): string {
     return answer === "allowed" ? "You allowed this" : "You did not allow this";
@@ -52,6 +41,14 @@ export const AiChatMessage = React.memo<{
     canUndo: boolean;
     busy: boolean;
     canStartAgain: boolean;
+    // The AI is still writing this.
+    isGrowing: boolean;
+    // Of an answer with choices: whether the person can click one now, and whether the time for that has passed.
+    canChoose: boolean;
+    choosingIsOver: boolean;
+    // What the person chose, in the answer that offered it and in their own message. The picture is the path of its file.
+    chosenName?: string;
+    chosenPicture?: string;
     enlarge: (url: string) => void;
 }>((props) => {
     const message = props.message;
@@ -73,7 +70,20 @@ export const AiChatMessage = React.memo<{
                                     white-space: pre-wrap;
                                 `}
                             >
-                                {message.text}
+                                {props.chosenPicture ? (
+                                    <div
+                                        css={css`
+                                            width: 64px;
+                                        `}
+                                    >
+                                        <PictureOrName
+                                            path={props.chosenPicture}
+                                            name={message.text}
+                                        />
+                                    </div>
+                                ) : (
+                                    message.text
+                                )}
                             </div>
                         </Bubble>
                     )}
@@ -82,29 +92,41 @@ export const AiChatMessage = React.memo<{
         case "assistant":
             return (
                 <>
-                    {splitIntoParts(message.text).map((part, index) => {
-                        if (part.kind === "words")
+                    {splitIntoParts(message.text, props.isGrowing).map(
+                        (part, index) => {
+                            if (part.kind === "words")
+                                return (
+                                    <Bubble key={index}>
+                                        <Words text={part.text} />
+                                    </Bubble>
+                                );
+                            if (part.kind === "picture")
+                                return (
+                                    <Picture
+                                        key={index}
+                                        url={getBloomLocalFileUrl(part.path)}
+                                        enlarge={props.enlarge}
+                                    />
+                                );
+                            if (part.kind === "choices")
+                                return (
+                                    <AiChatChoices
+                                        key={index}
+                                        choices={part.choices}
+                                        canChoose={props.canChoose}
+                                        isOver={props.choosingIsOver}
+                                        chosenName={props.chosenName}
+                                    />
+                                );
                             return (
-                                <Bubble key={index}>
-                                    <Words text={part.text} />
-                                </Bubble>
-                            );
-                        if (part.kind === "picture")
-                            return (
-                                <Picture
+                                <WebPage
                                     key={index}
                                     url={getBloomLocalFileUrl(part.path)}
                                     enlarge={props.enlarge}
                                 />
                             );
-                        return (
-                            <WebPage
-                                key={index}
-                                url={getBloomLocalFileUrl(part.path)}
-                                enlarge={props.enlarge}
-                            />
-                        );
-                    })}
+                        },
+                    )}
                     <RowBelowAnswer
                         message={message}
                         canUndo={props.canUndo}

@@ -24,6 +24,12 @@ namespace BloomTests.AiChat
         // Text without a report stays as it is.
         [TestCase("Is 2 < 3?\n", "Is 2 < 3?\n", null)]
         [TestCase("I put in <!-- a comment -->", "I put in <!-- a comment -->", null)]
+        // The sidebar reads this line.
+        [TestCase(
+            "Which?\n<!--choose-->\n- ![Sky](<C:/a/sky.png>)\n- Sea\n<!--helped:not-a-request-->",
+            "Which?\n<!--choose-->\n- ![Sky](<C:/a/sky.png>)\n- Sea",
+            "not-a-request"
+        )]
         public void RemoveLinesForBloom_GivesTheRestAndAFixedValue(
             string text,
             string expectedText,
@@ -40,6 +46,7 @@ namespace BloomTests.AiChat
         [TestCase("Done.\n\n<!--helped:not-a-request-->")]
         [TestCase("Done.\n\n<!-- helped: yes -->")]
         [TestCase("Done.\n\n<!--name:Los gatos-->")]
+        [TestCase("Done.\n<!--choose-->")]
         public void RemoveLinesForBloom_WhileTheTextArrives_NeverShowsAnyOfIt(string text)
         {
             for (var length = "Done.".Length; length <= text.Length; length++)
