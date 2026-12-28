@@ -134,6 +134,8 @@ describe("makeTranscript", () => {
             {
                 text: "Which?\n<!--choose-->\n- ![Cat](<C:/my work/cat.png>)\n- ![Dog](<C:/work/dog.png>)\n- ![Gone](<C:/work/gone.png>)",
             },
+            { kind: "person", text: "Cat" },
+            { text: "Done." },
             { kind: "person", text: "Dog" },
             { text: "And?\n<!--choose-->\n- Quiz\n- Drag game" },
             { kind: "person", text: "Neither" },
@@ -150,7 +152,10 @@ describe("makeTranscript", () => {
             "Drag game",
         ]);
         expect(describeAll(".choices .chosen")).toEqual([asData("dog")]);
-        expect(describeAll(".person .chosen")).toEqual([asData("dog")]);
+        expect(describeAll(".person .chosen")).toEqual([
+            asData("cat"),
+            asData("dog"),
+        ]);
         expect(describeAll(".person .words")).toEqual(["Neither"]);
         expect(page.querySelector("button")).toBeNull();
         expect(page.body.textContent).not.toContain("choose");

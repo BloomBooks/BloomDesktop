@@ -1,16 +1,16 @@
 import { css } from "@emotion/react";
 import * as React from "react";
-import { Dialog } from "@mui/material";
 import { useMountEffect } from "../../utils/useMountEffect";
 import { ClaudeAvatar, kClaudeAvatarSize } from "./ClaudeAvatar";
 import { AiChatExamples } from "./AiChatExamples";
+import { AiChatLargePicture } from "./AiChatLargePicture";
 import { AiChatMessage } from "./AiChatMessage";
 import { kChatBubble, kChatQuietText } from "./aiChatTheme";
 import {
-    findChosen,
     getStateOfAnswer,
     IAiChatConversation,
     IAiChatMessage,
+    readChoosing,
 } from "./aiChatConversation";
 
 // The room at the left for the avatar, with the gap after it.
@@ -59,6 +59,7 @@ export const AiChatMessages: React.FunctionComponent<{
     // What the AI had changed before its program ended is reported after the problem, so this need not be the last message.
     const latestProblem = messages.findLast((m) => m.kind === "problem");
 
+    const choosing = readChoosing(messages);
     const isClaude = props.conversation.models.assistant === "claude";
     const waitingForPerson = messages.some((m) => m.answer === "asking");
     return (
@@ -106,7 +107,7 @@ export const AiChatMessages: React.FunctionComponent<{
                 </div>
                 {messages.length === 0 && <AiChatExamples />}
                 {messages.map((message, index) => {
-                    const chosen = findChosen(messages, index);
+                    const chosen = choosing.chosen[index];
                     return (
                         <div
                             key={message.id}
@@ -143,7 +144,12 @@ export const AiChatMessages: React.FunctionComponent<{
                                     status === "off" &&
                                     message === latestProblem
                                 }
-                                {...getStateOfAnswer(messages, index, status)}
+                                {...getStateOfAnswer(
+                                    messages,
+                                    index,
+                                    status,
+                                    choosing,
+                                )}
                                 chosenName={chosen?.name}
                                 chosenPicture={chosen?.path}
                                 enlarge={setLargePicture}
@@ -172,30 +178,10 @@ export const AiChatMessages: React.FunctionComponent<{
                         </div>
                     )}
             </div>
-            <Dialog
-                open={!!largePicture}
-                onClose={() => setLargePicture(undefined)}
-                maxWidth={false}
-                PaperProps={{
-                    onClick: () => setLargePicture(undefined),
-                    style: { background: "white", margin: 24 },
-                }}
-            >
-                <img
-                    src={largePicture}
-                    alt=""
-                    data-testid="ai-chat-large-picture"
-                    css={css`
-                        display: block;
-                        // Small pictures grow too, since that is why the person clicked.
-                        min-width: min(60vw, 700px);
-                        max-width: 92vw;
-                        max-height: 92vh;
-                        object-fit: contain;
-                        cursor: zoom-out;
-                    `}
-                />
-            </Dialog>
+            <AiChatLargePicture
+                url={largePicture}
+                close={() => setLargePicture(undefined)}
+            />
         </div>
     );
 };

@@ -45,7 +45,7 @@ export const AiChatMessage = React.memo<{
     isGrowing: boolean;
     // Of an answer with choices: whether the person can click one now, and whether the time for that has passed.
     canChoose: boolean;
-    choosingIsOver: boolean;
+    choicesAreLocked: boolean;
     // What the person chose, in the answer that offered it and in their own message. The picture is the path of its file.
     chosenName?: string;
     chosenPicture?: string;
@@ -114,7 +114,7 @@ export const AiChatMessage = React.memo<{
                                         key={index}
                                         choices={part.choices}
                                         canChoose={props.canChoose}
-                                        isOver={props.choosingIsOver}
+                                        isLocked={props.choicesAreLocked}
                                         chosenName={props.chosenName}
                                     />
                                 );
