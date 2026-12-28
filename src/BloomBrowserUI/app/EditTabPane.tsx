@@ -13,6 +13,7 @@ import {
 import { createPageFrame, numberPageLoad } from "../bookEdit/js/pageFrame";
 import { takePageViewSettingsFromBloom } from "../bookEdit/js/pageViewSettings";
 import { AbovePageControls } from "../bookEdit/js/AbovePageControls";
+import { panelTransitionCss } from "../react_components/sideTabs/panelTransition";
 
 interface IEditFrameSources {
     pageListSrc: string;
@@ -149,8 +150,9 @@ export const EditTabPane: React.FunctionComponent<{ active: boolean }> = (
                     bottom: 0;
                 }
 
-                [data-effect="pure-effect-slide"] div#pusherContainer {
-                    transition-duration: 500ms;
+                [data-effect="pure-effect-slide"] div#pusherContainer,
+                [data-effect="pure-effect-slide"] .pure-drawer {
+                    ${panelTransitionCss(toolboxIsShowing)}
                 }
 
                 .pure-toggle[data-toggle="right"]:checked
