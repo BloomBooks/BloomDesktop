@@ -707,6 +707,33 @@ test("a new customBookStyles2.css shows before Bloom has linked it, unless the t
     assert.equal(await colorWith(""), "rgba(0, 0, 0, 0)");
 });
 
+test("the flower for a missing picture shows only where nothing else lies on the canvas", async (t) => {
+    const { makeBook } = makeCollection(t);
+    const item = (more, content) =>
+        `<div class="bloom-canvas-element ${more}">${content}</div>`;
+    const flower = item(
+        "bloom-backgroundImage",
+        '<div class="bloom-imageContainer"><img src="placeHolder.png" alt=""></div>',
+    );
+    const canvas = (content) => `<div class="bloom-canvas">${content}</div>`;
+    const book = makeBook("Cat", {
+        pages: [
+            page(1, canvas(flower)),
+            page(2, canvas(flower + item("", "Quiz"))),
+        ],
+        head: kStyle(),
+    });
+    const found = await withBrowser(async (browser) => {
+        const { tab } = await openBook(browser, book);
+        return tab.run(() =>
+            [...document.querySelectorAll(".bloom-imageContainer")].map(
+                (container) => getComputedStyle(container).visibility,
+            ),
+        );
+    });
+    assert.deepEqual(found, ["visible", "hidden"]);
+});
+
 test("--show turns a language on in the picture, and leaves the book alone", (t) => {
     const { root, folder, makeBook } = makeCollection(t);
     const book = makeBook("Cat", { pages: kTwoPages, head: kStyle() });

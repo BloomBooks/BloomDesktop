@@ -77,7 +77,8 @@ structures. If a job is easier with the new one, have Bloom finish the book firs
    frame as long as it is there, with the old shape, and taking out only its numbers or `data-imgsizebasedon` does not
    help. Then have Bloom lay out the book.
 4. The cover's picture is also in the data div: see [data-div.md](../../format/data-div.md).
-5. Leave `placeHolder.png` as it is. It marks a place with no picture.
+5. Leave `placeHolder.png` as it is. It marks a place with no picture. The person sees its gray flower only while nothing else
+   lies on that canvas, so not on a game page, and readers never see it.
 6. **Run `tools/pictures/check-credits.mjs` at the end**, because the comparison of books does not see inside picture files. Most programs drop the
    credit, Bloom's `gm.exe` too when it writes a PNG or changes the type of a file.
 7. **Look at the license.** One with `-nd` (no derivatives) does not allow changed pictures to be shared, so tell the person.

@@ -273,6 +273,10 @@ const fontRules = () =>
 
 // The space that Bloom's preview puts between pages is not part of a page.
 const kPlainPages = "div.bloom-page{border-bottom-width:0!important}";
+// As placeHolderImages.less does in Bloom: the flower for a missing picture does not show behind other things on a canvas.
+// Bloom draws it as the background of the container.
+const kHidePlaceholders =
+    '.bloom-canvas:has(>.bloom-canvas-element:not(.bloom-backgroundImage))>.bloom-backgroundImage .bloom-imageContainer:has(img[src*="placeHolder.png"]){visibility:hidden!important}';
 // About where Bloom will put the main picture of a pane when it lays the page out again: as large as fits.
 // A cropped picture keeps its numbers, because its frame has the shape of the part that shows.
 const kRefitPictures = `.bloom-canvas>.bloom-backgroundImage:not(:has(img[style*=width])){width:100%!important;height:100%!important;left:0!important;top:0!important}
@@ -328,7 +332,7 @@ export async function openBook(
 ) {
     const html = readText(bookFile(folder));
     const base = `<base href="${pathToFileURL(path.resolve(folder)).href.replace(/"/g, "%22")}/">`;
-    const styles = `<style>${fontRules()}\n${kPlainPages}${isRefitted ? kRefitPictures : ""}</style>`;
+    const styles = `<style>${fontRules()}\n${kPlainPages}${kHidePlaceholders}${isRefitted ? kRefitPictures : ""}</style>`;
     // Bloom links to this file the next time that it reads the book, if the theme uses appearance.css.
     const isLinked = (name) => html.includes(`href="${name}"`);
     const bookStyles =

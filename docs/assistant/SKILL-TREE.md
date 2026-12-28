@@ -24,7 +24,7 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 | big-book | root, many-books | 6,784 | page-size, fonts-and-styles, redraw-pictures-with-ai |
 | page-size | root, many-books | 6,557 | page-layout, front-and-back-matter, fonts-and-styles |
 | many-books | root | 5,768 |  |
-| pictures | root | 5,676 | picture-bubbles-and-buttons, redraw-pictures-with-ai |
+| pictures | root | 5,708 | picture-bubbles-and-buttons, redraw-pictures-with-ai |
 | add-or-remove-pages | root | 5,266 | page-layout, check-before-publishing |
 | upload-to-bloom-library | root, check-before-publishing | 5,191 |  |
 | recordings | root | 5,182 |  |
