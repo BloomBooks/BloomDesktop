@@ -57,7 +57,8 @@ namespace Bloom.AiChat
 
         /// <summary>
         /// Say how much of the person's week was used between two answers, such as "1.3%". Less than 1% is in thousandths if the
-        /// service tells that much, such as "4/1000", since a small fraction of a percent says little to people. Null if they do not tell that, as when there is no limit for a week, or when it has started over.
+        /// service tells that much, such as "4/1000", since a small fraction of a percent says little to people. Null if we
+        /// cannot tell, as when there is no limit for a week, or when it has started over.
         /// </summary>
         internal static string DescribeUseOfWeek(
             List<AiUsageLimit> before,

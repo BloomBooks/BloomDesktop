@@ -17,6 +17,7 @@ using Bloom.ErrorReporter;
 using Bloom.ExternalPrograms;
 using Bloom.Properties;
 using Bloom.SubscriptionAndFeatures;
+using Bloom.ToPalaso;
 using Bloom.Utils;
 using Bloom.web.controllers;
 using BloomTemp;
@@ -201,10 +202,7 @@ namespace Bloom.AiChat
         internal Func<AiChatMessage, bool, bool> PutBooksBack;
         internal Func<string, string> ChooseFileToSave = suggestedPath =>
             MiscUtils.GetOutputFilePathOutsideCollectionFolder(suggestedPath, "Web page|*.html");
-        internal Action<string> ShowInFolder = Bloom
-            .ToPalaso
-            .ProcessExtra
-            .ShowFileInExplorerInFront;
+        internal Action<string> ShowInFolder = ProcessExtra.ShowFileInExplorerInFront;
         internal Action<string, string[]> ShowProblemReport = ShowProblemReportDialog;
         internal Action<EndedConversation> SendTranscript = conversation =>
             AiTranscriptSender.Default.Send(conversation);
