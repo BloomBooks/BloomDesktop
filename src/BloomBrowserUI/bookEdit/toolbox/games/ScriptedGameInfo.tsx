@@ -29,19 +29,22 @@ export const ScriptedGameInfo: React.FunctionComponent = () => {
         <div
             data-testid="scripted-game-info"
             css={css`
-                margin: 5px 10px 10px 0;
+                margin: 12px 10px 16px 0;
+                line-height: 1.4;
             `}
         >
             <div
                 css={css`
                     display: flex;
                     align-items: center;
-                    gap: 6px;
+                    gap: 4px;
                 `}
             >
                 <CodeBlocksIcon
                     css={css`
                         color: ${kBloomLightBlue};
+                        // The drawing has this much space inside it, so this puts its edge above the text's.
+                        margin-left: -3px;
                     `}
                 />
                 <Div
@@ -56,7 +59,7 @@ export const ScriptedGameInfo: React.FunctionComponent = () => {
             </div>
             <Div
                 css={css`
-                    margin-top: 5px;
+                    margin-top: 6px;
                 `}
                 l10nKey="EditTab.Toolbox.GameTool.ScriptedGameInfo"
             >
@@ -67,7 +70,8 @@ export const ScriptedGameInfo: React.FunctionComponent = () => {
                 <>
                     <Div
                         css={css`
-                            margin: 5px 0 8px;
+                            // Farther from what is above, because this belongs with the button.
+                            margin: 14px 0 8px;
                         `}
                         l10nKey="EditTab.Toolbox.GameTool.ScriptedGameAskAssistant"
                     >
