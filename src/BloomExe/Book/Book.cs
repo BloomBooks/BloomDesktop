@@ -4044,13 +4044,12 @@ namespace Bloom.Book
                 if (!newPaths.TryGetValue(url.PathOnly.NotEncoded, out var newPath))
                     continue;
                 var newUrl = UrlPathString.CreateFromUnencodedString(newPath);
-                var query = url.QueryOnly.NotEncoded;
-                // SetImageElementUrl would encode the "?" of a query, so an img that has one
-                // gets its src written here.
-                if (query.Length > 0 && elt.Name.ToLowerInvariant() == "img")
-                    elt.SetAttribute("src", newUrl.UrlEncoded + query);
+                // Not SetImageElementUrl, which would encode the "?" of an img's query and drop
+                // a background picture's other inline styles, such as its size.
+                if (elt.Name.ToLowerInvariant() == "img")
+                    elt.SetAttribute("src", newUrl.UrlEncoded + url.QueryOnly.NotEncoded);
                 else
-                    HtmlDom.SetImageElementUrl(elt, newUrl);
+                    HtmlDom.ReplaceBackgroundImageUrl(elt, newUrl);
             }
         }
 
@@ -4152,19 +4151,21 @@ namespace Bloom.Book
             }
             if (MiscUtils.FilesHaveSameContent(sourcePath, destPath))
                 return fileName;
-            // GetUnusedFilename numbers a copy after the name without its trailing digits
-            // (cat.jpg -> cat1.jpg, cat2.jpg), so an earlier copy starts with that stem.
+            // An earlier copy may have any name, since GetUnusedFilename also tidies and shortens
+            // names. The listing gives each file's length, so only files of the source's length
+            // are read.
             var extension = Path.GetExtension(fileName);
-            var basename = Path.GetFileNameWithoutExtension(fileName);
-            var stem = basename.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
-            var earlierCopy = Directory
-                .EnumerateFiles(destFolder, stem + "*" + extension)
+            var sourceLength = new FileInfo(sourcePath).Length;
+            var earlierCopy = new DirectoryInfo(destFolder)
+                .EnumerateFiles("*" + extension)
+                .Where(file => file.Length == sourceLength)
+                .Select(file => file.FullName)
                 .FirstOrDefault(path => MiscUtils.FilesHaveSameContent(sourcePath, path));
             if (earlierCopy != null)
                 return Path.GetFileName(earlierCopy);
             var newName = ImageUtils.GetUnusedFilename(
                 destFolder,
-                basename,
+                Path.GetFileNameWithoutExtension(fileName),
                 extension,
                 defaultName
             );

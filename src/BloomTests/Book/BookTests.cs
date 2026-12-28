@@ -2147,10 +2147,17 @@ namespace BloomTests.Book
                 );
                 File.WriteAllText(Path.Combine(book.FolderPath, "cat.jpg"), "this book's cat");
                 File.WriteAllText(Path.Combine(sourceFolder.FolderPath, "cat.jpg"), "other cat");
-                File.WriteAllText(Path.Combine(bookAudio.FullName, "ding.mp3"), "this book's ding");
-                File.WriteAllText(Path.Combine(sourceAudio.FullName, "ding.mp3"), "other ding");
+                File.WriteAllText(
+                    Path.Combine(bookAudio.FullName, "ding  dong.mp3"),
+                    "this book's ding"
+                );
+                File.WriteAllText(
+                    Path.Combine(sourceAudio.FullName, "ding  dong.mp3"),
+                    "other ding"
+                );
                 var templatePage = CreateTemplatePageInFolder(
-                    "<div class='bloom-page' data-correct-sound='ding.mp3'><img src='cat.jpg'/></div>",
+                    "<div class='bloom-page' data-correct-sound='ding  dong.mp3'><img src='cat.jpg'/>"
+                        + "<div class='bloom-canvas' style=\"background-image:url('cat.jpg'); width: 200px\"></div></div>",
                     sourceFolder.FolderPath
                 );
 
@@ -2170,10 +2177,19 @@ namespace BloomTests.Book
                     Is.EqualTo(pictures[0]),
                     "the second insert reuses the copy"
                 );
-                Assert.That(sounds[0], Is.Not.EqualTo("ding.mp3"));
+                Assert.That(sounds[0], Is.Not.EqualTo("ding  dong.mp3"));
                 Assert.That(sounds[1], Is.EqualTo(sounds[0]), "the second insert reuses the copy");
                 Assert.That(Directory.GetFiles(book.FolderPath, "cat*.jpg"), Has.Length.EqualTo(2));
                 Assert.That(Directory.GetFiles(bookAudio.FullName), Has.Length.EqualTo(2));
+                foreach (var page in pages)
+                {
+                    var canvas = (SafeXmlElement)page.SafeSelectNodes(".//div[@style]")[0];
+                    Assert.That(
+                        canvas.GetAttribute("style"),
+                        Is.EqualTo($"background-image:url('{pictures[0]}'); width: 200px"),
+                        "only the picture's url changes in the style"
+                    );
+                }
             }
         }
 
