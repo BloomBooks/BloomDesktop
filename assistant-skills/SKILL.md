@@ -70,6 +70,10 @@ record it with `snapshot.mjs done` so that it can be undone, run `bloom.mjs refr
 can use the book again, and say that it is done. Your edit changes only the span of the file that it names, so there is
 nothing else in the book to check. How much to say is in [core/talking-with-the-person.md](core/talking-with-the-person.md), "Say little".
 
+**When you add pages to the book that is open in the Edit tab**, show the person the first one that you added before you
+say that you are done. After `bloom.mjs refresh`, send its id to Bloom, with the port that `bloom.mjs find` prints:
+`curl -sS --fail-with-body --retry 5 --retry-delay 1 --retry-all-errors -H "Content-Type: text/plain" -d "<page id>" http://localhost:<port>/bloom/api/editView/jumpToPage`.
+
 **When the person says "this page" or "this book"**, they mean what Bloom is showing at that moment. If their message
 does not come with a line from Bloom that says what that is, `bloom.mjs find` tells you.
 
