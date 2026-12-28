@@ -101,12 +101,11 @@ export const AiChatMessage = React.memo<{
                             />
                         );
                     })}
-                    <UndoRow
+                    <RowBelowAnswer
                         message={message}
                         canUndo={props.canUndo}
                         busy={props.busy}
                     />
-                    {message.feedback && <Feedback message={message} />}
                 </>
             );
         case "permission":
@@ -305,71 +304,49 @@ const WebPage: React.FunctionComponent<{
     );
 };
 
-const UndoRow: React.FunctionComponent<{
+const UndoButton: React.FunctionComponent<{
     message: IAiChatMessage;
-    canUndo: boolean;
     busy: boolean;
 }> = (props) => {
     const { id, undo } = props.message;
-    if (undo === "undone")
-        return (
-            <div
-                css={css`
-                    color: ${kChatQuietText};
-                    font-size: 12px;
-                    padding-left: 13px;
-                `}
-            >
-                Undone
-            </div>
-        );
-    if (!props.canUndo) return null;
     const changedSince = undo === "changedSince";
     return (
-        <>
-            {changedSince && (
-                <div
-                    css={css`
-                        padding-left: 13px;
-                    `}
-                >
-                    You have changed this book since then. Undoing this would
-                    undo your changes too.
-                </div>
-            )}
-            <Button
-                size="small"
-                variant="outlined"
-                startIcon={<UndoIcon />}
-                disabled={props.busy}
-                onClick={() =>
-                    postJson("aiChat/undo", {
-                        id,
-                        overwriteLaterEdits: changedSince,
-                    })
-                }
-                data-testid="ai-chat-undo"
-                css={css`
-                    border-radius: 16px;
-                    padding: 2px 12px;
-                `}
-            >
-                {undo === "undoing" && "Undoing…"}
-                {undo === "available" && "Undo"}
-                {changedSince && "Undo both"}
-            </Button>
-        </>
+        <Button
+            size="small"
+            variant="outlined"
+            startIcon={<UndoIcon />}
+            disabled={props.busy}
+            onClick={() =>
+                postJson("aiChat/undo", {
+                    id,
+                    overwriteLaterEdits: changedSince,
+                })
+            }
+            data-testid="ai-chat-undo"
+            css={css`
+                flex-shrink: 0;
+                border-radius: 16px;
+                padding: 2px 12px;
+            `}
+        >
+            {undo === "undoing" && "Undoing…"}
+            {undo === "available" && "Undo"}
+            {changedSince && "Undo both"}
+        </Button>
     );
 };
 
 // The yellow of the usual smiley.
 const kChosenFace = "#f2c94c";
 
-// Lets the person say how they like an answer, and then tell the developers more if they do not.
-const Feedback: React.FunctionComponent<{ message: IAiChatMessage }> = (
-    props,
-) => {
-    const { id, feedback, usedOfWeek } = props.message;
+// What goes with an answer, in one row: undoing what the AI did, how the person likes it, and what it took of their
+// plan. If they do not like it, they can then tell the developers more.
+const RowBelowAnswer: React.FunctionComponent<{
+    message: IAiChatMessage;
+    canUndo: boolean;
+    busy: boolean;
+}> = (props) => {
+    const { id, undo, feedback, usedOfWeek } = props.message;
     const [asking, setAsking] = React.useState(false);
 
     const makeButton = (
@@ -402,26 +379,57 @@ const Feedback: React.FunctionComponent<{ message: IAiChatMessage }> = (
         </IconButton>
     );
 
+    const showUndoButton = props.canUndo && undo !== "undone";
+    if (!showUndoButton && undo !== "undone" && !feedback) return null;
+
     return (
         <>
+            {showUndoButton && undo === "changedSince" && (
+                <div
+                    css={css`
+                        padding-left: 13px;
+                    `}
+                >
+                    You have changed this book since then. Undoing this would
+                    undo your changes too.
+                </div>
+            )}
             <div
                 css={css`
                     align-self: stretch;
                     display: flex;
+                    align-items: center;
                     gap: 4px;
-                    margin-top: -3px;
-                    padding-left: 8px;
+                    padding-left: ${showUndoButton ? 0 : 8}px;
                 `}
             >
-                {makeButton(
-                    "happy",
-                    "This helped",
-                    <SentimentVerySatisfiedIcon />,
+                {showUndoButton && (
+                    <UndoButton message={props.message} busy={props.busy} />
                 )}
-                {makeButton(
-                    "sad",
-                    "This did not help",
-                    <SentimentVeryDissatisfiedIcon />,
+                {undo === "undone" && (
+                    <div
+                        css={css`
+                            color: ${kChatQuietText};
+                            font-size: 12px;
+                            padding: 0 5px;
+                        `}
+                    >
+                        Undone
+                    </div>
+                )}
+                {feedback && (
+                    <>
+                        {makeButton(
+                            "happy",
+                            "This helped",
+                            <SentimentVerySatisfiedIcon />,
+                        )}
+                        {makeButton(
+                            "sad",
+                            "This did not help",
+                            <SentimentVeryDissatisfiedIcon />,
+                        )}
+                    </>
                 )}
                 {usedOfWeek && (
                     <div
@@ -429,7 +437,7 @@ const Feedback: React.FunctionComponent<{ message: IAiChatMessage }> = (
                         title="How much of your plan’s weekly limit this took. It includes anything else that you did with the same plan at the same time."
                         css={css`
                             margin-left: auto;
-                            align-self: center;
+                            text-align: right;
                             color: ${kChatQuietText};
                             font-size: 12px;
                         `}
