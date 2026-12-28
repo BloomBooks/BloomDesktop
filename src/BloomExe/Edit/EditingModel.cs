@@ -2122,6 +2122,12 @@ namespace Bloom.Edit
         }
 
         /// <summary>
+        /// The page with this id tells us which mode its game is in. See PageSelection.GameMode.
+        /// </summary>
+        public void ReceiveGameMode(string pageId, string mode) =>
+            _pageSelection.SetGameMode(pageId, mode);
+
+        /// <summary>
         /// Show the page with this id in the Edit tab. The page being left is saved on the way,
         /// which is how anything typed on it reaches the file.
         ///

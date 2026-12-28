@@ -75,7 +75,8 @@ say that you are done. After `bloom.mjs refresh`, send its id to Bloom, with the
 `curl -sS --fail-with-body --retry 5 --retry-delay 1 --retry-all-errors -H "Content-Type: text/plain" -d "<page id>" http://localhost:<port>/bloom/api/editView/jumpToPage`.
 
 **When the person says "this page" or "this book"**, they mean what Bloom is showing at that moment. If their message
-does not come with a line from Bloom that says what that is, `bloom.mjs find` tells you.
+does not come with a line from Bloom that says what that is, `bloom.mjs find` tells you. Both also tell which tool is open beside the page, and which mode a game
+page is in: Start, Correct, Wrong or Play. The person sees different things on the page in each mode.
 
 The steps are for a job that covers many books, or whose effects spread: layout, page size, styles, pictures.
 If the job changes nothing (a list, a count, a question), do steps 1, 2 and 8 only.

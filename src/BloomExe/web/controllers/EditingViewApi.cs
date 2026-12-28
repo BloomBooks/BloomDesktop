@@ -138,6 +138,19 @@ namespace Bloom.web.controllers
                 false
             );
             apiHandler.RegisterEndpointHandler("editView/jumpToPage", HandleJumpToPage, true);
+            // The browser tells us which mode a game page is in, each time that this is set.
+            apiHandler.RegisterEndpointHandler(
+                "editView/gameMode",
+                request =>
+                {
+                    View.Model.ReceiveGameMode(
+                        request.RequiredParam("pageId"),
+                        request.RequiredPostString()
+                    );
+                    request.PostSucceeded();
+                },
+                true
+            );
             apiHandler.RegisterEndpointHandler(
                 "editView/addImageFromUrl",
                 HandleAddImageFromUrl,
