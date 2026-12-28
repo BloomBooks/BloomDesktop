@@ -154,6 +154,7 @@ export const AiChatMessages: React.FunctionComponent<{
                                 <AvatarAtLeft />
                             )}
                             <Thinking />
+                            <StillWorking messages={messages} />
                         </div>
                     )}
             </div>
@@ -197,6 +198,47 @@ const AvatarAtLeft: React.FunctionComponent = () => (
         <ClaudeAvatar />
     </div>
 );
+
+// Words beside the dots when nothing new has come for a while, so that the person does not think that the AI is stuck.
+// `messages` is another array each time that something new comes.
+const StillWorking: React.FunctionComponent<{ messages: IAiChatMessage[] }> = (
+    props,
+) => {
+    const [words, setWords] = React.useState("");
+    // An effect, because it runs a timer, which starts again with each change of the messages.
+    React.useEffect(() => {
+        const start = Date.now();
+        setWords("");
+        const timer = window.setInterval(
+            () => setWords(describeWait(Date.now() - start)),
+            1000,
+        );
+        return () => window.clearInterval(timer);
+    }, [props.messages]);
+    return (
+        <span
+            data-testid="ai-chat-still-working"
+            // A screen reader would read each change aloud. It has the status "Working" already.
+            aria-hidden
+            css={css`
+                align-self: center;
+                margin-left: 10px;
+                color: ${kChatQuietText};
+                font-size: 12px;
+            `}
+        >
+            {words}
+        </span>
+    );
+};
+
+function describeWait(milliseconds: number): string {
+    const seconds = Math.floor(milliseconds / 1000);
+    if (seconds < 20) return "";
+    const minutes = Math.floor(seconds / 60);
+    if (minutes === 0) return "Still working";
+    return `Still working, ${minutes} minute${minutes === 1 ? "" : "s"}`;
+}
 
 const Thinking: React.FunctionComponent = () => (
     <div

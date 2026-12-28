@@ -103,25 +103,26 @@ describe("AiChatMessages", () => {
         more?: Partial<IAiChatMessage>,
     ): IAiChatMessage => ({ id, kind, text: id, images: [], ...more });
 
-    const showMessages = (
+    const makeMessages = (
         messages: IAiChatMessage[],
         assistant: AiAssistantId = "claude",
         status: AiChatStatus = "idle",
-    ) =>
-        show(
-            <AiChatMessages
-                conversation={{
-                    assistant,
-                    readiness: kReady,
-                    account: "",
-                    status,
-                    messages,
-                    usage: [],
-                    models: { assistant, models: [], model: "", thinking: "" },
-                    inTeamCollection: false,
-                }}
-            />,
-        );
+    ) => (
+        <AiChatMessages
+            conversation={{
+                assistant,
+                readiness: kReady,
+                account: "",
+                status,
+                messages,
+                usage: [],
+                models: { assistant, models: [], model: "", thinking: "" },
+                inTeamCollection: false,
+            }}
+        />
+    );
+    const showMessages = (...args: Parameters<typeof makeMessages>) =>
+        show(makeMessages(...args));
 
     beforeEach(() => {
         // jsdom has none.
@@ -151,6 +152,68 @@ describe("AiChatMessages", () => {
             expect(!!page.querySelector('[role="status"]')).toBe(isAtWork);
         },
     );
+
+    describe("when the AI is silent for long", () => {
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+        const wait = (seconds: number) =>
+            act(() => vi.advanceTimersByTime(seconds * 1000));
+        const update = (messages: IAiChatMessage[]) =>
+            act(() =>
+                root!.render(makeMessages(messages, "claude", "working")),
+            );
+        const getWords = (page: HTMLElement) =>
+            page.querySelector('[data-testid="ai-chat-still-working"]')
+                ?.textContent;
+        const request = message("a", "person");
+
+        it("says that it still works, and for how many minutes", () => {
+            const page = showMessages([request], "claude", "working");
+            wait(19);
+            expect(getWords(page)).toBe("");
+            wait(1);
+            expect(getWords(page)).toBe("Still working");
+            wait(39);
+            expect(getWords(page)).toBe("Still working");
+            wait(1);
+            expect(getWords(page)).toBe("Still working, 1 minute");
+            wait(60);
+            expect(getWords(page)).toBe("Still working, 2 minutes");
+        });
+
+        it("counts again from the latest words of the AI", () => {
+            const page = showMessages([request], "claude", "working");
+            for (const text of ["I'm", "I'm reading"]) {
+                wait(30);
+                expect(getWords(page)).toBe("Still working");
+                update([request, message("b", "assistant", { text })]);
+                expect(getWords(page)).toBe("");
+                wait(19);
+                expect(getWords(page)).toBe("");
+            }
+        });
+
+        it("says nothing while it waits for the person's permission, and counts from the answer", () => {
+            const page = showMessages([request], "claude", "working");
+            wait(30);
+            expect(getWords(page)).toBe("Still working");
+            update([request, message("b", "permission", { answer: "asking" })]);
+            wait(90);
+            expect(getWords(page)).toBeUndefined();
+            update([
+                request,
+                message("b", "permission", { answer: "allowed" }),
+            ]);
+            wait(19);
+            expect(getWords(page)).toBe("");
+            wait(1);
+            expect(getWords(page)).toBe("Still working");
+        });
+    });
 
     it("makes links only of web pages and email addresses in what an AI says", () => {
         const post = vi
