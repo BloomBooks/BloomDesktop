@@ -6040,6 +6040,11 @@
         <target xml:lang="fr" state="final">Cette écriture a besoin d’un interligne particulier</target>
         <note>ID: ScriptSettingsDialog.TallerLinesCheckBox</note>
       </trans-unit>
+      <trans-unit id="SideTabs.Tools" translate="no">
+        <source xml:lang="en">Tools</source>
+        <target xml:lang="fr" state="needs-translation">Tools</target>
+        <note>ID: SideTabs.Tools</note>
+      </trans-unit>
       <trans-unit id="Common.BloomSubscription" approved="yes">
         <source xml:lang="en">Bloom Subscription</source>
         <target xml:lang="fr" state="final">Abonnement Bloom</target>
