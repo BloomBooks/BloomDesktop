@@ -6038,6 +6038,11 @@
         <target xml:lang="bn" state="translated">এই লিপিটির দীর্ঘ সারির প্রয়োজন আছে</target>
         <note>ID: ScriptSettingsDialog.TallerLinesCheckBox</note>
       </trans-unit>
+      <trans-unit id="SideTabs.Tools" translate="no">
+        <source xml:lang="en">Tools</source>
+        <target xml:lang="bn" state="needs-translation">Tools</target>
+        <note>ID: SideTabs.Tools</note>
+      </trans-unit>
       <trans-unit id="Common.BloomSubscription">
         <source xml:lang="en">Bloom Subscription</source>
         <target xml:lang="bn" state="needs-translation">Bloom Subscription</target>
