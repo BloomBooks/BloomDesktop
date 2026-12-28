@@ -7,6 +7,7 @@
 // The actual function is injected by C#.
 /// <reference path="../collectionSettings.d.ts"/>
 
+import { isNeededByGameScript } from "../../toolbox/games/scriptedGames";
 import { getTarget } from "bloom-player";
 import {
     doesAnotherPieceShareTarget,
@@ -3120,6 +3121,10 @@ export class CanvasElementManager {
         textElement: HTMLElement,
         sameLocation?: boolean,
     ): HTMLElement | undefined {
+        // The menu and toolbar disable their commands; this is for dragging with Alt.
+        if (isNeededByGameScript(textElement)) {
+            return undefined;
+        }
         return this.duplication.duplicateCanvasElementBox(
             textElement,
             sameLocation,
@@ -3395,7 +3400,8 @@ export class CanvasElementManager {
             return;
         }
         const active = this.getActiveElement();
-        if (active) {
+        // The menu and toolbar disable their commands; this is for the Delete key.
+        if (active && !isNeededByGameScript(active)) {
             this.deleteCanvasElement(active);
         }
     }

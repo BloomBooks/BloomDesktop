@@ -333,3 +333,31 @@ describe("getPageIdOfLink", () => {
         expect(getPageIdOfLink("")).toBeUndefined();
     });
 });
+
+// A scripted game names the settings that its script uses.
+test.each([
+    [[], []],
+    [["theme"], []],
+    [
+        ["allowTriesPerTask", "offerShowAnswer"],
+        ["game-setting-allowTriesPerTask", "game-setting-offerShowAnswer"],
+    ],
+])("given only %j, shows only those settings, at once", (only, expected) => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    const c = container;
+    act(() => {
+        renderRoot(
+            <GamePageAdvancedSettings
+                page={makePage()}
+                choosePage={() => {}}
+                only={only}
+            />,
+            c,
+        );
+    });
+    const shown = Array.from(
+        c.querySelectorAll('[data-testid^="game-setting-"]'),
+    ).map((e) => e.getAttribute("data-testid"));
+    expect(shown).toEqual(expected);
+});

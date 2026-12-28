@@ -8,6 +8,7 @@ import {
     hideColorPickerDialog as doHideColorPickerDialog,
 } from "../react_components/color-picking/colorPickerDialog";
 import { postJson } from "../utils/bloomApi";
+import { openAiChat } from "../react_components/aiChat/aiChatOpen";
 import { Link } from "../react_components/BookGridSetup/BookLinkTypes";
 import "../modified_libraries/jquery-ui/jquery-ui-1.10.3.custom.min.js"; //for dialog()
 import $ from "jquery";
@@ -16,6 +17,7 @@ import { css, SerializedStyles } from "@emotion/react";
 import { kBloomDisabledOpacity } from "../utils/colorUtils";
 
 export interface IWorkspaceExports {
+    openAiChat(): void;
     showDialog(
         dialogContents: string | JQuery,
         options: JQueryUI.DialogOptions,
@@ -559,6 +561,7 @@ interface WorkspaceBundleApi {
     listenForAllPagesShown: typeof listenForAllPagesShown;
     showDialog: typeof showDialog;
     closeDialog: typeof closeDialog;
+    openAiChat: typeof openAiChat;
     setEditingDisabled: typeof setEditingDisabled;
     toolboxIsShowing: typeof toolboxIsShowing;
     doWhenToolboxLoaded: typeof doWhenToolboxLoaded;
@@ -622,6 +625,7 @@ window.workspaceBundle = {
     listenForAllPagesShown,
     showDialog,
     closeDialog,
+    openAiChat,
     setEditingDisabled,
     updateAbovePageControls,
     showTemplatePageLabel,

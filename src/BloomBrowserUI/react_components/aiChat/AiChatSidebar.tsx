@@ -33,7 +33,7 @@ import { AiChatUsage } from "./AiChatUsage";
 import { OpenRouterCreditInChat } from "./OpenRouterCredit";
 import { NewChatIcon } from "./NewChatIcon";
 import { aiChatTheme, kChatQuietText, kChatText } from "./aiChatTheme";
-import { setAiChatOpen, useAiChatOpen } from "./aiChatOpen";
+import { openAiChat, setAiChatOpen, useAiChatOpen } from "./aiChatOpen";
 
 const kAiChatSidebarWidth = 380;
 
@@ -61,11 +61,7 @@ const OpenerTab: React.FunctionComponent = () => (
     <button
         type="button"
         data-testid="assistant-tab"
-        onClick={() => {
-            setAiChatOpen(true);
-            // For analytics.
-            post("aiChat/opened");
-        }}
+        onClick={openAiChat}
         css={css`
             position: absolute;
             right: 0;

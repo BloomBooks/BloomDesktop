@@ -88,6 +88,15 @@ Use the Custom Game template when the page needs its own rule, such as rememberi
 `node <package>/tools/pages/add-page.mjs "<book>" "Custom Game" --write`. Keep the template's canvas and result
 controls. Put the instruction and pieces on the canvas so they are visible on the Start tab and on paper.
 Give each piece the script needs a `data-game-role` on its canvas element. Its words can then change in translation.
+Bloom lets nobody delete or duplicate an element with a role, and lets people do both with one that has none. So give a
+role to everything that the script would miss, and to nothing else. People can move and resize every element, and add
+pictures, text and videos of their own, so find elements by role and read their places when play starts.
+
+On a scripted page the Game Tool hides the theme and the play options, because the script may ignore them. Name the ones that
+do work in `data-game-script-uses` on the page div, with spaces between: `theme` when the game takes its colors from the
+page's theme, and the names of settings, such as `data-game-script-uses="theme allowTriesPerTask"`. The settings that the tool
+can show are `allowTriesPerTask`, `shuffleOptions`, `tryAgainKeepsPlayersWork`, `offerShowAnswer`,
+`keepPlayerOnPageUntilFinished`, `addScoreTo` and `goToPageWhenFinished`.
 
 The page div's `data-game-script="activity.js"` names an **ES module beside the book's .htm file**. The player
 loads it when play starts. For a game that judges a tap immediately, set `data-game-settings='{"showCheckButton":false,"offerShowAnswer":false}'`

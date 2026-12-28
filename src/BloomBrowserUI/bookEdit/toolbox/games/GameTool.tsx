@@ -89,6 +89,8 @@ import { kCanvasElementSelector } from "../canvas/canvasElementConstants";
 import { copyContentToTargetAndCleanup } from "../../js/dragActivityRuntimeUtils";
 import { ThemeChooser } from "./ThemeChooser";
 import { GamePageAdvancedSettings } from "./GamePageAdvancedSettings";
+import { ScriptedGameInfo } from "./ScriptedGameInfo";
+import { getWhatGameScriptUses, isScriptedGamePage } from "./scriptedGames";
 import { GameMarkControls } from "./GameMarkControls";
 import { getWorkspaceBundleExports } from "../../js/workspaceFrames";
 import { SoundSelect } from "./SoundSelect";
@@ -1180,7 +1182,14 @@ const DragActivityControls: React.FunctionComponent<{
         setShowChoiceMarkers(getBloomPageElement()!, newShowChoiceMarkers);
     };
 
-    const isMultipleChoice = activityType === kMultipleChoiceActivity;
+    // The rules of a scripted game are its own, so the parts of this tool that are for the rules of a
+    // drag game or a multiple-choice page do not show for it.
+    const page = getBloomPageElement();
+    const isScripted = isScriptedGamePage(page);
+    const whatScriptUses = isScripted ? getWhatGameScriptUses(page!) : [];
+
+    const isMultipleChoice =
+        activityType === kMultipleChoiceActivity && !isScripted;
 
     // Does this activity type have items that should be dragged to a specific location during play?
     // Sentence sorting actually does involve dragging things, but not items that the author can add manually;
@@ -1189,14 +1198,15 @@ const DragActivityControls: React.FunctionComponent<{
     // doing so confuses typescript about the type of activityType, and we get spurious errors.
     let anyDraggables = false;
     if (
-        activityType === "drag-letter-to-target" ||
-        activityType === "drag-image-to-target" ||
-        // anticipating
-        activityType === "drag-to-destination"
+        !isScripted &&
+        (activityType === "drag-letter-to-target" ||
+            activityType === "drag-image-to-target" ||
+            // anticipating
+            activityType === "drag-to-destination")
     ) {
         anyDraggables = true;
     }
-    let anyFixedInPlace = anyDraggables;
+    let anyFixedInPlace = anyDraggables || isScripted;
     if (activityType === "drag-sort-sentence") {
         anyFixedInPlace = true;
     }
@@ -1216,7 +1226,6 @@ const DragActivityControls: React.FunctionComponent<{
     const showImageDraggable = activityType !== "drag-letter-to-target";
     const showVideoDraggable = true;
     const showSoundDraggable = activityType !== "drag-letter-to-target";
-    const pageForAdvancedSettings = getBloomPageElement();
     const legacyGame =
         activityType === "simple-dom-choice" ||
         activityType === "simple-checkbox-quiz";
@@ -1362,13 +1371,16 @@ const DragActivityControls: React.FunctionComponent<{
                         overflow-x: hidden;
                     `}
                 >
-                    <GameIntroText
-                        gameType={getGameType(
-                            activityType,
-                            getBloomPageElement(),
-                        )}
-                    />
-                    <ThemeChooser pageGeneration={props.pageGeneration} />
+                    {isScripted ? (
+                        <ScriptedGameInfo />
+                    ) : (
+                        <GameIntroText
+                            gameType={getGameType(activityType, page)}
+                        />
+                    )}
+                    {(!isScripted || whatScriptUses.includes("theme")) && (
+                        <ThemeChooser pageGeneration={props.pageGeneration} />
+                    )}
                     {isMultipleChoice && (
                         <MultipleChoiceOptions
                             choiceMode={choiceMode}
@@ -1464,8 +1476,9 @@ const DragActivityControls: React.FunctionComponent<{
                     {(anyFixedInPlace || isMultipleChoice) && (
                         <GamePageAdvancedSettings
                             // Each page has its own settings.
-                            key={pageForAdvancedSettings?.id}
-                            page={pageForAdvancedSettings}
+                            key={page?.id}
+                            page={page}
+                            only={isScripted ? whatScriptUses : undefined}
                             choosePage={(currentLink, onChosen) =>
                                 getWorkspaceBundleExports().showLinkTargetChooserDialog(
                                     currentLink,

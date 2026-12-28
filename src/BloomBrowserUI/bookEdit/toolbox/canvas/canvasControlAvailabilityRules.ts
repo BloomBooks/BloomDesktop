@@ -196,6 +196,7 @@ export const layerAvailabilityRules: AvailabilityRulesMap = {
 export const wholeElementAvailabilityRules: AvailabilityRulesMap = {
     duplicate: {
         visible: (ctx) => !ctx.isBackgroundImage && !ctx.isSpecialGameElement,
+        enabled: (ctx) => !ctx.isNeededByGameScript,
     },
     delete: {
         surfacePolicy: {
@@ -211,7 +212,7 @@ export const wholeElementAvailabilityRules: AvailabilityRulesMap = {
             if (ctx.isBackgroundImage) {
                 return ctx.hasRealImage;
             }
-            if (ctx.isSpecialGameElement) {
+            if (ctx.isSpecialGameElement || ctx.isNeededByGameScript) {
                 return false;
             }
             return true;

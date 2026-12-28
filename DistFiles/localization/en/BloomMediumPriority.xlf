@@ -474,6 +474,31 @@
         <note>ID: EditTab.Toolbox.DragActivity.NextGoesToChosenPage</note>
         <note>Follows "Next goes to".</note>
       </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScriptedGame" translate="no">
+        <source xml:lang="en">Scripted Game</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScriptedGame</note>
+        <note>Heading in the Game Tool for a game page whose rules are in a small computer program. Here "script" means a program, not a writing system.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScriptedGameInfo" translate="no">
+        <source xml:lang="en">This game has its own rules. You can change its words, recordings and pictures, rearrange it, and add your own objects.</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScriptedGameInfo</note>
+        <note>Shown in the Game Tool under the heading "Scripted Game".</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScriptedGameAskAssistant" translate="no">
+        <source xml:lang="en">To change how it plays, ask the Assistant.</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScriptedGameAskAssistant</note>
+        <note>Shown in the Game Tool for a scripted game. The Assistant is Bloom's AI helper.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.AskTheAssistant" translate="no">
+        <source xml:lang="en">Ask the Assistant</source>
+        <note>ID: EditTab.Toolbox.GameTool.AskTheAssistant</note>
+        <note>Button that opens the Assistant, which is Bloom's AI helper.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.NeededByGame" translate="no">
+        <source xml:lang="en">The game needs this</source>
+        <note>ID: EditTab.Toolbox.GameTool.NeededByGame</note>
+        <note>Tooltip of the disabled Duplicate and Delete buttons for an object that a scripted game cannot do without.</note>
+      </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.ChoosePage" translate="no">
         <source xml:lang="en">Choose page...</source>
         <note>ID: EditTab.Toolbox.DragActivity.ChoosePage</note>

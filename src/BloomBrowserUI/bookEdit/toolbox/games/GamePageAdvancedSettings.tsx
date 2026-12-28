@@ -21,15 +21,23 @@ import {
 // or "" for none), and calls back with the chosen link, or "" for none. children, if any, come first
 // in the Advanced part: the controls for the selected piece.
 //
+// only, if given, names the settings to show, and they show at once, with nothing to open. A scripted game
+// gives the settings that its script uses, which can be none.
+//
 // page is null or undefined while the page's frame has yet to load, as it can when Bloom starts. There is
 // nothing to show then: the Game tool renders again when the page is there.
 export const GamePageAdvancedSettings: React.FunctionComponent<{
     page: HTMLElement | null | undefined;
     choosePage: (currentLink: string, onChosen: (link: string) => void) => void;
+    only?: string[];
     children?: React.ReactNode;
 }> = (props) =>
     props.page ? (
-        <SettingsOfPage page={props.page} choosePage={props.choosePage}>
+        <SettingsOfPage
+            page={props.page}
+            choosePage={props.choosePage}
+            only={props.only}
+        >
             {props.children}
         </SettingsOfPage>
     ) : null;
@@ -38,8 +46,11 @@ export const GamePageAdvancedSettings: React.FunctionComponent<{
 const SettingsOfPage: React.FunctionComponent<{
     page: HTMLElement;
     choosePage: (currentLink: string, onChosen: (link: string) => void) => void;
+    only?: string[];
     children?: React.ReactNode;
 }> = (props) => {
+    const shows = (name: keyof WritableGamePageSettings) =>
+        !props.only || props.only.includes(name);
     const [settings, setSettings] = useState<WritableGamePageSettings>(() =>
         readWritableGamePageSettings(props.page),
     );
@@ -70,6 +81,150 @@ const SettingsOfPage: React.FunctionComponent<{
         "the page you chose",
         "EditTab.Toolbox.DragActivity.NextGoesToChosenPage",
     );
+    const controls = (
+        <>
+            {props.children}
+            {shows("allowTriesPerTask") && (
+                <>
+                    <Div
+                        css={labelCss}
+                        l10nKey="EditTab.Toolbox.DragActivity.AllowTriesPerTask"
+                    >
+                        Tries allowed (empty for no limit)
+                    </Div>
+                    <input
+                        css={inputCss}
+                        type="number"
+                        min={1}
+                        step={1}
+                        data-testid="game-setting-allowTriesPerTask"
+                        aria-label={triesLabel}
+                        value={settings.allowTriesPerTask ?? ""}
+                        onChange={(e) => {
+                            const tries = parseInt(e.target.value, 10);
+                            change(
+                                "allowTriesPerTask",
+                                tries >= 1 ? tries : undefined,
+                            );
+                        }}
+                    />
+                </>
+            )}
+            {kCheckboxSettings
+                .filter(
+                    (checkbox) =>
+                        shows(checkbox.setting) &&
+                        (checkbox.setting !== "shuffleOptions" ||
+                            !isOrderWordsPage(props.page)),
+                )
+                .map((checkbox) => (
+                    <div
+                        key={checkbox.setting}
+                        data-testid={`game-setting-${checkbox.setting}`}
+                    >
+                        <BloomCheckbox
+                            label={checkbox.label}
+                            l10nKey={`EditTab.Toolbox.DragActivity.${checkbox.l10nId}`}
+                            checked={settings[checkbox.setting]}
+                            onCheckChanged={(checked) =>
+                                change(checkbox.setting, !!checked)
+                            }
+                        />
+                    </div>
+                ))}
+            {shows("addScoreTo") && (
+                <>
+                    <Div
+                        css={labelCss}
+                        l10nKey="EditTab.Toolbox.DragActivity.AddScoreTo"
+                    >
+                        Add the score to (pages with the same name share one
+                        score)
+                    </Div>
+                    <input
+                        css={inputCss}
+                        type="text"
+                        data-testid="game-setting-addScoreTo"
+                        aria-label={scoreLabel}
+                        value={scoreText}
+                        onChange={(e) => {
+                            // The field shows what the author types; the page gets it trimmed.
+                            setScoreText(e.target.value);
+                            change(
+                                "addScoreTo",
+                                e.target.value.trim() || undefined,
+                            );
+                        }}
+                    />
+                </>
+            )}
+            {shows("goToPageWhenFinished") && (
+                <>
+                    <Div
+                        css={labelCss}
+                        l10nKey="EditTab.Toolbox.DragActivity.NextGoesTo"
+                    >
+                        Next goes to
+                    </Div>
+                    <div
+                        css={css`
+                            display: flex;
+                            align-items: center;
+                            flex-wrap: wrap;
+                            gap: 4px;
+                        `}
+                    >
+                        <span
+                            data-testid="game-setting-goToPageWhenFinished"
+                            data-page-id={settings.goToPageWhenFinished ?? ""}
+                        >
+                            {settings.goToPageWhenFinished
+                                ? chosenPageLabel
+                                : nextPageLabel}
+                        </span>
+                        <button
+                            data-testid="game-setting-choosePage"
+                            onClick={() =>
+                                props.choosePage(
+                                    settings.goToPageWhenFinished
+                                        ? `#${settings.goToPageWhenFinished}`
+                                        : "",
+                                    (link) => {
+                                        // Only a page of this book can be where Next goes; any other
+                                        // choice leaves the setting as it was. Use the next page is
+                                        // the way back to the default.
+                                        const pageId = getPageIdOfLink(link);
+                                        if (pageId) {
+                                            change(
+                                                "goToPageWhenFinished",
+                                                pageId,
+                                            );
+                                        }
+                                    },
+                                )
+                            }
+                        >
+                            <Div l10nKey="EditTab.Toolbox.DragActivity.ChoosePage">
+                                Choose page...
+                            </Div>
+                        </button>
+                        {settings.goToPageWhenFinished && (
+                            <button
+                                data-testid="game-setting-useNextPage"
+                                onClick={() =>
+                                    change("goToPageWhenFinished", undefined)
+                                }
+                            >
+                                <Div l10nKey="EditTab.Toolbox.DragActivity.UseNextPage">
+                                    Use the next page
+                                </Div>
+                            </button>
+                        )}
+                    </div>
+                </>
+            )}
+        </>
+    );
     return (
         <div
             css={css`
@@ -77,131 +232,13 @@ const SettingsOfPage: React.FunctionComponent<{
             `}
             data-testid="game-advanced-settings"
         >
-            <TriangleCollapse initiallyOpen={false} indented={true}>
-                {props.children}
-                <Div
-                    css={labelCss}
-                    l10nKey="EditTab.Toolbox.DragActivity.AllowTriesPerTask"
-                >
-                    Tries allowed (empty for no limit)
-                </Div>
-                <input
-                    css={inputCss}
-                    type="number"
-                    min={1}
-                    step={1}
-                    data-testid="game-setting-allowTriesPerTask"
-                    aria-label={triesLabel}
-                    value={settings.allowTriesPerTask ?? ""}
-                    onChange={(e) => {
-                        const tries = parseInt(e.target.value, 10);
-                        change(
-                            "allowTriesPerTask",
-                            tries >= 1 ? tries : undefined,
-                        );
-                    }}
-                />
-                {kCheckboxSettings
-                    .filter(
-                        (checkbox) =>
-                            checkbox.setting !== "shuffleOptions" ||
-                            !isOrderWordsPage(props.page),
-                    )
-                    .map((checkbox) => (
-                        <div
-                            key={checkbox.setting}
-                            data-testid={`game-setting-${checkbox.setting}`}
-                        >
-                            <BloomCheckbox
-                                label={checkbox.label}
-                                l10nKey={`EditTab.Toolbox.DragActivity.${checkbox.l10nId}`}
-                                checked={settings[checkbox.setting]}
-                                onCheckChanged={(checked) =>
-                                    change(checkbox.setting, !!checked)
-                                }
-                            />
-                        </div>
-                    ))}
-                <Div
-                    css={labelCss}
-                    l10nKey="EditTab.Toolbox.DragActivity.AddScoreTo"
-                >
-                    Add the score to (pages with the same name share one score)
-                </Div>
-                <input
-                    css={inputCss}
-                    type="text"
-                    data-testid="game-setting-addScoreTo"
-                    aria-label={scoreLabel}
-                    value={scoreText}
-                    onChange={(e) => {
-                        // The field shows what the author types; the page gets it trimmed.
-                        setScoreText(e.target.value);
-                        change(
-                            "addScoreTo",
-                            e.target.value.trim() || undefined,
-                        );
-                    }}
-                />
-                <Div
-                    css={labelCss}
-                    l10nKey="EditTab.Toolbox.DragActivity.NextGoesTo"
-                >
-                    Next goes to
-                </Div>
-                <div
-                    css={css`
-                        display: flex;
-                        align-items: center;
-                        flex-wrap: wrap;
-                        gap: 4px;
-                    `}
-                >
-                    <span
-                        data-testid="game-setting-goToPageWhenFinished"
-                        data-page-id={settings.goToPageWhenFinished ?? ""}
-                    >
-                        {settings.goToPageWhenFinished
-                            ? chosenPageLabel
-                            : nextPageLabel}
-                    </span>
-                    <button
-                        data-testid="game-setting-choosePage"
-                        onClick={() =>
-                            props.choosePage(
-                                settings.goToPageWhenFinished
-                                    ? `#${settings.goToPageWhenFinished}`
-                                    : "",
-                                (link) => {
-                                    // Only a page of this book can be where Next goes; any other
-                                    // choice leaves the setting as it was. Use the next page is
-                                    // the way back to the default.
-                                    const pageId = getPageIdOfLink(link);
-                                    if (pageId) {
-                                        change("goToPageWhenFinished", pageId);
-                                    }
-                                },
-                            )
-                        }
-                    >
-                        <Div l10nKey="EditTab.Toolbox.DragActivity.ChoosePage">
-                            Choose page...
-                        </Div>
-                    </button>
-                    {settings.goToPageWhenFinished && (
-                        <button
-                            data-testid="game-setting-useNextPage"
-                            onClick={() =>
-                                change("goToPageWhenFinished", undefined)
-                            }
-                        >
-                            <Div l10nKey="EditTab.Toolbox.DragActivity.UseNextPage">
-                                Use the next page
-                            </Div>
-                        </button>
-                    )}
-                </div>
-            </TriangleCollapse>
+            {props.only ? (
+                controls
+            ) : (
+                <TriangleCollapse initiallyOpen={false} indented={true}>
+                    {controls}
+                </TriangleCollapse>
+            )}
         </div>
     );
 };

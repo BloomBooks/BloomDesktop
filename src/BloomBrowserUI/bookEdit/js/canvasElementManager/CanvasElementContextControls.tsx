@@ -367,10 +367,15 @@ export const CanvasElementContextControls: React.FunctionComponent<{
             });
         };
 
+        const tipL10nKey =
+            (!item.enabled &&
+                control.getDisabledTooltipL10nId?.(controlContext)) ||
+            (control.tooltipL10nId ?? control.l10nId);
+
         if (typeof icon === "function") {
             return makeToolbarButton({
                 key: `${control.id}-${index}`,
-                tipL10nKey: control.tooltipL10nId ?? control.l10nId,
+                tipL10nKey,
                 icon: icon as React.FunctionComponent<SvgIconProps>,
                 onClick,
                 iconScale: iconScale ?? 1,
@@ -395,7 +400,7 @@ export const CanvasElementContextControls: React.FunctionComponent<{
                 <BloomTooltip
                     placement="top"
                     tip={{
-                        l10nKey: control.tooltipL10nId ?? control.l10nId,
+                        l10nKey: tipL10nKey,
                     }}
                 >
                     <button

@@ -387,6 +387,12 @@ const toggleDraggability = (ctx: IControlContext): void => {
     }
 };
 
+// Says why an object of a scripted game can be neither deleted nor duplicated.
+const getNeededByGameTooltip = (ctx: IControlContext): string | undefined =>
+    ctx.isNeededByGameScript
+        ? "EditTab.Toolbox.GameTool.NeededByGame"
+        : undefined;
+
 const togglePartOfRightAnswer = (ctx: IControlContext): void => {
     const draggableId = ctx.canvasElement.getAttribute(kDraggableIdAttribute);
     if (!draggableId) {
@@ -1453,6 +1459,7 @@ export const controlRegistry: Record<TopLevelControlId, IControlDefinition> = {
         id: "duplicate",
         l10nId: "EditTab.Toolbox.ComicTool.Options.Duplicate",
         englishLabel: "Duplicate",
+        getDisabledTooltipL10nId: getNeededByGameTooltip,
         icon: DuplicateIcon,
         menu: {
             shortcutDisplay: "Ctrl+D",
@@ -1466,6 +1473,7 @@ export const controlRegistry: Record<TopLevelControlId, IControlDefinition> = {
         id: "delete",
         l10nId: "Common.Delete",
         englishLabel: "Delete",
+        getDisabledTooltipL10nId: getNeededByGameTooltip,
         icon: DeleteIcon,
         menu: {
             iconScale: 1.2,
