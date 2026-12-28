@@ -143,6 +143,8 @@ Play again control when the page finishes. Test the starting state, an intermedi
 - **Colors** come from the page's theme, its one class `game-theme-…`. The person can choose another theme in the Theme menu of the
   Game Tool. A page with a script shows that menu only when `data-game-script-uses` lists `theme`.
 
+**Which colors?** Ones that suit the book. A tool measures the colors of its pictures, so do not guess them: [choosing-colors](../skills/choosing-colors/SKILL.md).
+
 **Take a theme of Bloom's own when one fits**: `blue-on-white` (the usual one), `red-on-white`, `white-and-orange-on-blue`,
 `arctic-dawn` (white on dark blue, with pink), `cherry-blossom`, `coral-reef` (white on teal), `garden-path`, `pollinator`. Take the old class off, and the attribute `data-missing-game-theme` if the page has it.
 
@@ -171,8 +173,10 @@ Always set the first two variables. The others follow them, so set one only to m
 | `--game-primary-color` | nothing by itself | `--game-text-color` (words on the page, and the page number), `--game-header-bg-color`, `--game-draggable-bg-color` (pieces to drag, and through it `--game-draggable-target-outline-color`), `--game-button-text-color` and `--game-button-outline-color` (answers to choose), `--game-control-button-bg-color` (Check, Try Again, Show Answer, Next, Play again), `--game-button-correct-bg-color` (a right answer) |
 | `--game-secondary-color` | nothing by itself | `--game-page-bg-color`, `--game-header-color` (words in the header), `--game-draggable-color` (words on a piece), `--game-button-bg-color`, `--game-button-correct-color` (words on a right answer, and on Next and Play again) |
 
-**Every color needs enough contrast with the one behind it**, at least 4.5 to 1 for words: text with the page, header words with the header,
-the words on a piece with the piece. The pictures on Check, Try Again and Show Answer are always white, but the words on Next and Play again
+**A theme is not finished until `node <package>/tools/pictures/check-theme.mjs "<book>"` finds nothing.** Run it after you make or change
+a theme. It checks the contrast that Bloom's own Game Theme Editor checks: 4.5 to 1 for small words (the page number and the words beside
+a checkbox), and 3 to 1 for the other words, and for the header, buttons, pieces and targets against the page. For a color that fails, it names one of the same
+hue that passes. It does not look at pictures, nor at Next and Play again. The pictures on Check, Try Again and Show Answer are always white, but the words on Next and Play again
 follow the theme. So a theme with a pale primary color needs all three button lines above:
 a darker color behind both kinds of button, and white words.
 

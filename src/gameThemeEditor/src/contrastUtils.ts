@@ -1,6 +1,3 @@
-// Minimal WCAG contrast helpers, inlined so the editor needs no extra dependency.
-// See https://www.w3.org/TR/WCAG21/#dfn-contrast-ratio and #dfn-relative-luminance.
-
 // Tools for resolving ANY CSS color the browser understands — named colors, 8-digit hex,
 // rgb()/rgba(), and crucially color-mix() (which the targets use for transparency) — into exact
 // [r,g,b,a] bytes. We let the DOM resolve the color (so color-mix() etc. are evaluated; a
@@ -68,35 +65,4 @@ export function parseColorToRgba(
 export function parseColorToRgb(cssColor: string): [number, number, number] {
     const [r, g, b] = parseColorToRgba(cssColor);
     return [r, g, b];
-}
-
-/**
- * Flatten a (possibly translucent) top color over an opaque bottom color, returning the visible
- * "rgb(...)". Contrast must be measured against what the eye actually sees, so a nearly-transparent
- * color resolves close to its background (and so fails contrast) rather than to its nominal color.
- */
-export function compositeOver(top: string, bottom: string): string {
-    const [tr, tg, tb, ta] = parseColorToRgba(top);
-    if (ta >= 1) return top;
-    const [br, bg, bb] = parseColorToRgb(bottom);
-    const mix = (t: number, b: number) => Math.round(t * ta + b * (1 - ta));
-    return `rgb(${mix(tr, br)}, ${mix(tg, bg)}, ${mix(tb, bb)})`;
-}
-
-/** WCAG relative luminance of an sRGB color. */
-function relativeLuminance([r, g, b]: [number, number, number]): number {
-    const channel = (c: number) => {
-        const s = c / 255;
-        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-    };
-    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-}
-
-/** WCAG contrast ratio (1..21) between two CSS colors. */
-export function contrastRatio(colorA: string, colorB: string): number {
-    const la = relativeLuminance(parseColorToRgb(colorA));
-    const lb = relativeLuminance(parseColorToRgb(colorB));
-    const lighter = Math.max(la, lb);
-    const darker = Math.min(la, lb);
-    return (lighter + 0.05) / (darker + 0.05);
 }

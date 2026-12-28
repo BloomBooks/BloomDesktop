@@ -20,6 +20,7 @@ import {
     textBox,
 } from "../lib/testing.mjs";
 import { take } from "../snapshot/snapshot.mjs";
+import { checkContrast, themeChecks } from "../lib/theme-contrast.mjs";
 import { openBook, withBrowser } from "./browser.mjs";
 import { noteAboutTails, photographBubbles } from "./bubble-pictures.mjs";
 
@@ -56,6 +57,8 @@ for (const tool of [
     "check-credits",
     "copy-credit",
     "text-sizes",
+    "picture-colors",
+    "check-theme",
 ])
     test(`${tool}: usage`, () => checkUsage(import.meta.url, `./${tool}.mjs`));
 
@@ -586,6 +589,58 @@ test("text-sizes gives the size that a reader sees, and names the stylesheet tha
     assert.deepEqual(size.pages, ["page 1", "page 2"]);
     assert.equal(dog.sizes[0].points, 20);
     assert.equal(dog.sizes[0].overriddenBy, null);
+});
+
+// ---- picture-colors ----
+
+/** A picture that is half one color, a quarter another, and the rest white. */
+const twoColors = (half, quarter) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="white"/><rect width="60" height="120" fill="${half}"/><rect x="60" width="60" height="60" fill="${quarter}"/></svg>`;
+
+test("picture-colors gives the exact colors of the pictures, and in how many each one is", (t) => {
+    const { makeBook } = makeCollection(t);
+    const book = makeBook("Cat", {
+        pages: [
+            page(1, picture("one.svg")),
+            page(2, picture("two.svg")),
+            page(3, picture("game.svg")).replace(
+                "<div ",
+                '<div data-activity="drag-image-to-target" ',
+            ),
+        ],
+        head: kStyle(),
+        files: {
+            "one.svg": twoColors("#aee0e9", "#6fb543"),
+            "two.svg": twoColors("#aee0e9", "#ec642c"),
+            "game.svg": twoColors("#744991", "#744991"),
+        },
+    });
+    const { pictures, colors, plain } = run(
+        "picture-colors",
+        book,
+        "--json",
+    ).json();
+    assert.equal(pictures, 2, "the picture on the game page does not count");
+    assert.deepEqual(
+        colors.map((c) => [c.color, c.pictures, c.isStrong]).sort(),
+        [
+            ["#6fb543", 1, true],
+            ["#aee0e9", 2, false],
+            ["#ec642c", 1, true],
+        ],
+    );
+    assert.equal(colors[0].color, "#aee0e9", "the largest comes first");
+    assert.ok(Math.abs(plain - 0.25) < 0.02, `plain is ${plain}`);
+});
+
+test("picture-colors says so when the pictures have no colors", (t) => {
+    const { makeBook } = makeCollection(t);
+    const book = makeBook("Cat", {
+        pages: [page(1, picture("one.svg"))],
+        head: kStyle(),
+        files: { "one.svg": twoColors("black", "#808080") },
+    });
+    assert.match(run("picture-colors", book).out, /have no colors/);
 });
 
 // ---- page-pictures ----
@@ -1335,4 +1390,181 @@ test("copy-credit puts a given credit into pictures, and leaves those of a publi
         made[0],
     ]);
     assert.equal(wrong.code, 1);
+});
+
+// ---- check-theme ----
+
+// What Bloom's gamesThemes.less gives every game page.
+const kGameStyles = `.bloom-page[class*="game-theme-"]{${[
+    ["primary-color", "black"],
+    ["secondary-color", "white"],
+    ["primary-bg-color", "primary-color"],
+    ["text-color", "primary-color"],
+    ["page-number-color", "text-color"],
+    ["page-bg-color", "secondary-color"],
+    ["button-text-color", "primary-color"],
+    ["button-bg-color", "secondary-color"],
+    ["button-correct-color", "secondary-color"],
+    ["button-correct-bg-color", "primary-bg-color"],
+    ["button-wrong-color", "white"],
+    ["button-wrong-bg-color", "#707070"],
+    ["button-outline-color", "button-text-color"],
+    ["draggable-color", "secondary-color"],
+    ["draggable-bg-color", "primary-bg-color"],
+    ["draggable-target-outline-color", "draggable-bg-color"],
+    ["header-color", "secondary-color"],
+    ["header-bg-color", "primary-bg-color"],
+    ["checkbox-text-color", "text-color"],
+    ["checkbox-outline-color", "checkbox-text-color"],
+    ["selected-checkbox-color", "button-correct-color"],
+    ["selected-checkbox-bg-color", "button-correct-bg-color"],
+]
+    .map(
+        ([name, value]) =>
+            `--game-${name}:${value.endsWith("-color") ? `var(--game-${value})` : value}`,
+    )
+    .join(";")}}`;
+
+/** Runs check-theme on a book whose pages have these themes, each { name: "the lines of its rule" }. */
+function checkThemes(t, themes, { isLinked = true, args = [] } = {}) {
+    const { makeBook } = makeCollection(t);
+    const rules = Object.entries(themes)
+        .map(([name, lines]) => `.bloom-page.game-theme-${name}{${lines}}`)
+        .join("\n");
+    const book = makeBook("Game", {
+        pages: Object.keys(themes).map((name, i) =>
+            page(i + 1, "").replace(
+                'class="bloom-page',
+                `class="bloom-page game-theme-${name}`,
+            ),
+        ),
+        head: `${kStyle()}<style>${kGameStyles}</style>${isLinked ? '<link rel="stylesheet" href="customBookStyles2.css"/>' : ""}`,
+        files: {
+            "customBookStyles2.css": rules,
+            "appearance.json": '{"cssThemeName":"default"}',
+        },
+    });
+    const { code, out, json } = run("check-theme", book, ...args, "--json");
+    return { code, out, themes: code === 1 ? [] : json().themes };
+}
+const failuresOf = (theme) => theme.failures.map((f) => f.check);
+
+test("check-theme: a theme that passes, also when Bloom has not linked its stylesheet yet", (t) => {
+    const good = {
+        good: "--game-primary-color:#00467a;--game-secondary-color:white",
+    };
+    for (const isLinked of [true, false]) {
+        const { code, themes } = checkThemes(t, good, { isLinked });
+        assert.equal(code, 0);
+        assert.deepEqual(themes[0].failures, []);
+    }
+});
+
+test("check-theme: names both colors of a pale header, and one of the same hue that passes everything", (t) => {
+    const lines =
+        "--game-primary-color:#1d3b53;--game-secondary-color:#aee0e9;--game-header-bg-color:#6fb543;--game-header-color:white";
+    const { code, themes } = checkThemes(t, { pale: lines });
+    assert.equal(code, 3);
+    assert.deepEqual(failuresOf(themes[0]), ["Header band", "Header text"]);
+    const [band] = themes[0].failures;
+    assert.deepEqual(band.color, {
+        variable: "--game-header-bg-color",
+        color: "#6fb543",
+    });
+    assert.equal(band.behind.color, "#aee0e9");
+    assert.equal(band.contrast.toFixed(2), "1.75");
+    assert.equal(band.needs, 3);
+    const [change, ...others] = themes[0].changes;
+    assert.deepEqual(others, []);
+    assert.equal(change.variable, "--game-header-bg-color");
+    const [red, green, blue] = [1, 3, 5].map((i) =>
+        parseInt(change.color.slice(i, i + 2), 16),
+    );
+    assert.ok(
+        green > red && red > blue,
+        `${change.color} is not a green like #6fb543`,
+    );
+    const again = checkThemes(t, {
+        pale: `${lines};${change.variable}:${change.color}`,
+    });
+    assert.equal(again.code, 0);
+});
+
+test("check-theme: checks the colors that follow another one, and mends them there", (t) => {
+    const lines = "--game-primary-color:#9ec5e8;--game-secondary-color:white";
+    const { themes } = checkThemes(t, { faint: lines });
+    assert.ok(failuresOf(themes[0]).includes("Page number"));
+    assert.equal(themes[0].changes.length, 1);
+    const [{ variable, color }] = themes[0].changes;
+    assert.equal(variable, "--game-primary-color");
+    const again = checkThemes(t, { faint: `${lines};${variable}:${color}` });
+    assert.equal(again.code, 0);
+});
+
+test("check-theme: names no change that would spoil another check", (t) => {
+    // The header can only be told from this page, and its words from it, when both change.
+    const { code, themes } = checkThemes(t, {
+        stuck: "--game-secondary-color:#767676;--game-primary-color:black;--game-text-color:white;--game-checkbox-text-color:white;--game-page-number-color:white;--game-header-bg-color:#707070;--game-header-color:#777777",
+    });
+    assert.equal(code, 3);
+    const mended = themes[0].changes.flatMap((c) => c.mends);
+    const spoiled = mended.filter((m) => !failuresOf(themes[0]).includes(m));
+    assert.deepEqual(spoiled, []);
+    const lines = themes[0].changes
+        .map((c) => `${c.variable}:${c.color}`)
+        .join(";");
+    const again = checkThemes(t, {
+        stuck: `--game-secondary-color:#767676;--game-primary-color:black;--game-text-color:white;--game-checkbox-text-color:white;--game-page-number-color:white;--game-header-bg-color:#707070;--game-header-color:#777777;${lines}`,
+    });
+    assert.deepEqual(
+        failuresOf(again.themes[0]),
+        failuresOf(themes[0]).filter((f) => !mended.includes(f)),
+    );
+});
+
+test("check-theme: --pages leaves out the themes of other pages, and a theme without a rule is a fault", (t) => {
+    const themes = {
+        good: "--game-primary-color:#00467a",
+        faint: "--game-primary-color:#9ec5e8",
+    };
+    const first = checkThemes(t, themes, { args: ["--pages", "1"] });
+    assert.equal(first.code, 0);
+    assert.deepEqual(
+        first.themes.map((theme) => theme.theme),
+        ["good"],
+    );
+    const { makeBook } = makeCollection(t);
+    const book = makeBook("Lost", {
+        pages: [
+            page(1, "").replace(
+                'class="bloom-page',
+                'class="bloom-page game-theme-lost',
+            ),
+        ],
+        head: `${kStyle()}<style>${kGameStyles}</style>`,
+    });
+    const { code, out } = run("check-theme", book);
+    assert.equal(code, 3);
+    assert.match(out, /NO RULE/);
+});
+
+test("a button passes when its border or its fill differs enough from the page", () => {
+    const button = themeChecks.find((c) => c.label === "Normal button");
+    const passes = (fill, border) =>
+        checkContrast(
+            button,
+            (v) =>
+                ({ [button.fg]: fill, [button.border]: border })[v] ?? [
+                    255, 255, 255, 1,
+                ],
+        ).passes;
+    const [white, black] = [
+        [255, 255, 255, 1],
+        [0, 0, 0, 1],
+    ];
+    assert.equal(passes(white, black), true);
+    assert.equal(passes(black, white), true);
+    assert.equal(passes(white, white), false);
+    // A color that hardly shows counts as what one sees of it.
+    assert.equal(passes(white, [0, 0, 0, 0.05]), false);
 });

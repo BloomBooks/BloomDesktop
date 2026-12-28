@@ -6,6 +6,8 @@
         "lib": ["DOM", "DOM.Iterable", "ESNext"],
         "jsx": "react-jsx",
         "jsxImportSource": "@emotion/react",
+        // For the checks that we share with the Assistant's tools, which are plain JavaScript.
+        "allowJs": true,
         "strict": true,
         "noUnusedLocals": true,
         "noUnusedParameters": true,

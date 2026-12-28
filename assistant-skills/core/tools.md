@@ -20,6 +20,7 @@ All the tools with a "before" accept that.
 | Which Bloom is installed, which is open, on what, and what can it do? | `bloom/bloom.mjs find` |
 | Where does a word or a phrase occur? All the text of one language? | `text/extract-text.mjs "<collection>" --lang snk --out text.xlsx` |
 | Which words are there, how often and where? | `text/word-list.mjs "<collection>" --lang snk --out words.xlsx` |
+| Which colors does this book have, so that a theme or a page suits it? | `pictures/picture-colors.mjs "<book>"` |
 | Which pictures are there, whose are they, and are they sharp enough on the page? | `pictures/list-pictures.mjs "<book>" --below 150` |
 | How do the pages look? | `pictures/page-pictures.mjs "<book>" --out <folder>` |
 | Where do I put a speech bubble, and does its tail point at the speaker's mouth? | `pictures/page-pictures.mjs "<book>" --out <folder> --bubbles 4` |
@@ -45,6 +46,7 @@ All the tools with a "before" accept that.
 | Can Bloom open these books? | `validate/validate-book.mjs "<collection>"` |
 | What did I change? Was a word, a picture or a recording lost? | `compare/compare-books.mjs "<collection>@1" --expect-no-text-change` |
 | Is the new book the same as the old one, apart from what I meant? | `compare/compare-books.mjs "<old book>" "<new book>"` |
+| Can people read the colors of a game's theme, and which color would do? | `pictures/check-theme.mjs "<book>"` |
 | Does the text fit, and did a page get worse? | `pictures/check-fit.mjs "<collection>" --before "<collection>@1"` |
 | How did the pages look before, and how do they look now? | `pictures/page-pictures.mjs "<book>" --before "<collection>@1" --out <folder>` |
 | Did a picture lose its artist, copyright or license? | `pictures/check-credits.mjs "<collection>@1" "<collection>"` |

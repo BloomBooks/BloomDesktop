@@ -315,6 +315,23 @@ function shownBySetting(html, collection) {
     );
 }
 
+/**
+ * A link to customBookStyles2.css when the book's file does not have one yet, as after an AI made that stylesheet. Bloom links it
+ * when it reads the book again.
+ */
+function missingStylesLink(folder, html) {
+    const name = "customBookStyles2.css";
+    const appearance = path.join(folder, "appearance.json");
+    if (
+        html.includes(`"${name}"`) ||
+        !fs.existsSync(path.join(folder, name)) ||
+        !fs.existsSync(appearance) ||
+        /"cssThemeName"\s*:\s*"legacy-5-6"/.test(readText(appearance))
+    )
+        return "";
+    return `<link rel="stylesheet" href="${name}">`;
+}
+
 let copies = 0;
 /**
  * Opens a book: { tab, pages, missingFonts, isRefitted, close }. `show` and `hide` are languages to turn
@@ -334,7 +351,10 @@ export async function openBook(
         copy,
         html
             .replace(/<head[^>]*>/i, (head) => head + base)
-            .replace(/<\/head>/i, () => `${styles}</head>`),
+            .replace(
+                /<\/head>/i,
+                () => `${missingStylesLink(folder, html)}${styles}</head>`,
+            ),
     );
     const tab = await browser.open(copy);
     const found = await tab.run(

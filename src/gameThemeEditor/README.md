@@ -9,6 +9,9 @@ This is its own project directory on purpose. It depends on **nothing** in
 [`src/host/IGameThemeEditorHost.ts`](src/host/IGameThemeEditorHost.ts) plus the
 `mount()` / `unmount()` functions exported from [`src/index.tsx`](src/index.tsx).
 
+Its one import from outside is the list of contrast checks, `assistant-skills/tools/lib/theme-contrast.mjs`, which
+Bloom's Assistant uses too. That file is plain JavaScript that imports nothing.
+
 ## How it is consumed
 
 A host (in Bloom: the editable-page iframe — see

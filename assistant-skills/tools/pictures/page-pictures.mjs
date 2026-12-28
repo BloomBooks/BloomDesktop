@@ -114,7 +114,7 @@ async function cellOf(book, page, label = page.name) {
 }
 
 /** The pages that the caller named, in the order of the book. */
-function choosePages(book, wanted) {
+export function choosePages(book, wanted) {
     const names = {
         cover: "front cover",
         title: "title page",
