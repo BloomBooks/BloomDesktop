@@ -14,7 +14,7 @@
 
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import {
     addPage,
@@ -32,7 +32,7 @@ import {
     selectCanvasElement,
 } from "../helpers/canvasElements";
 import { setCopyrightHolder } from "../helpers/copyrightAndLicense";
-import { chooseImageFile } from "../helpers/images";
+import { chooseImageFile, expectPictureCopyright } from "../helpers/images";
 import { realClick } from "../helpers/realClick";
 import {
     getCurrentUiLanguageTag,
@@ -71,10 +71,16 @@ const kBackgroundImage = 0;
 
 /** The copyright Bloom has written onto the background picture of the page being edited. */
 async function getPictureCopyright(page: Page): Promise<string> {
+    return backgroundPicture(page).evaluate(
+        (img) => img.getAttribute("data-copyright") ?? "",
+    );
+}
+
+/** The background picture of the page being edited. */
+function backgroundPicture(page: Page): Locator {
     return editablePageFrame(page)
         .locator(".bloom-backgroundImage .bloom-imageContainer img")
-        .first()
-        .evaluate((img) => img.getAttribute("data-copyright") ?? "");
+        .first();
 }
 
 test("the background picture's image information button in its four states [Test Case ID 341]", async ({
@@ -180,13 +186,11 @@ test("the background picture's image information button in its four states [Test
         async () => {
             await realClick(imageInfoButton(page));
             await setCopyrightHolder(page, kHolder);
-            await expect
-                .poll(async () => getPictureCopyright(page), {
-                    timeout: slowed(30000),
-                    message:
-                        "OK in the dialog opened from the button did not put the copyright on the picture.",
-                })
-                .toContain(kHolder);
+            await expectPictureCopyright(
+                backgroundPicture(page),
+                kHolder,
+                "OK in the dialog opened from the button did not put the copyright on the picture.",
+            );
         },
     );
 

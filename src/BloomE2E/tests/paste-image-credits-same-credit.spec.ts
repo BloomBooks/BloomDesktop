@@ -24,7 +24,11 @@ import {
     pictureCanvasOf,
 } from "../helpers/canvasElements";
 import { setCopyrightHolder } from "../helpers/copyrightAndLicense";
-import { chooseImageFile, FIRST_IMAGE } from "../helpers/images";
+import {
+    chooseImageFile,
+    expectPictureCopyright,
+    FIRST_IMAGE,
+} from "../helpers/images";
 import { realClick } from "../helpers/realClick";
 import {
     getOriginalContributions,
@@ -111,19 +115,11 @@ test("Paste Image Credits names no page when every picture has the same credit [
                 );
                 await realClick(imageInfoButton(page, pictureBox));
                 await setCopyrightHolder(page, kHolder);
-                await expect
-                    .poll(
-                        async () =>
-                            contentPicture(page).evaluate(
-                                (img) =>
-                                    img.getAttribute("data-copyright") ?? "",
-                            ),
-                        {
-                            timeout: slowed(30000),
-                            message: `OK in the Copyright and License dialog did not put the copyright on ${picture}.`,
-                        },
-                    )
-                    .toContain(kHolder);
+                await expectPictureCopyright(
+                    contentPicture(page),
+                    kHolder,
+                    `OK in the Copyright and License dialog did not put the copyright on ${picture}.`,
+                );
             },
         );
     }
