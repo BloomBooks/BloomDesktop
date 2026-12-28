@@ -242,14 +242,14 @@ describe("AiChatMessages", () => {
             message("a", "assistant", { feedback: "offered" }),
             message("b", "assistant", {
                 feedback: "happy",
-                usedOfWeek: "4/1000",
+                usedOfWeek: "1.3%",
             }),
         ]);
         expect(
             Array.from(
                 page.querySelectorAll('[data-testid="ai-chat-used-of-week"]'),
             ).map((e) => e.textContent),
-        ).toEqual(["4/1000 of week"]);
+        ).toEqual(["1.3% of week"]);
     });
 
     describe("feedback", () => {
