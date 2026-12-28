@@ -3,7 +3,7 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 
-/** The tab at the right edge of Bloom's window that opens the panel. */
+/** The strip down the right side of Bloom's window that opens the panel. */
 export const assistantTab = (page: Page): Locator =>
     page.getByTestId("assistant-tab");
 

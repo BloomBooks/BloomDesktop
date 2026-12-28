@@ -7,7 +7,6 @@ import CloseIcon from "@mui/icons-material/Close";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import { Button, IconButton, ThemeProvider } from "@mui/material";
 import {
-    kBloomBlueTextBackground,
     kDarkestBackground,
     kPanelBackground,
     kUiFontStack,
@@ -32,7 +31,13 @@ import { AiChatSettings } from "./AiChatSettings";
 import { AiChatUsage } from "./AiChatUsage";
 import { OpenRouterCreditInChat } from "./OpenRouterCredit";
 import { NewChatIcon } from "./NewChatIcon";
-import { aiChatTheme, kChatQuietText, kChatText } from "./aiChatTheme";
+import {
+    aiChatTheme,
+    kChatBorder,
+    kChatBubble,
+    kChatQuietText,
+    kChatText,
+} from "./aiChatTheme";
 import { setAiChatOpen, useAiChatOpen } from "./aiChatOpen";
 
 const kAiChatSidebarWidth = 380;
@@ -45,19 +50,19 @@ const kFeatureName = "AiAssistant";
 // While this is a prototype, the strings in this folder are not localized.
 export const AiChatSidebar: React.FunctionComponent = () => {
     // Nothing shows until the person has turned on this experimental feature in the settings.
-    return useGetFeatureStatus(kFeatureName)?.visible ? <TabOrSidebar /> : null;
+    return useGetFeatureStatus(kFeatureName)?.visible ? (
+        <StripOrSidebar />
+    ) : null;
 };
 
-const TabOrSidebar: React.FunctionComponent = () => {
+const StripOrSidebar: React.FunctionComponent = () => {
     // The sidebar is not mounted while it is closed, so that no AI starts before the person asks for
     // the chat.
-    return useAiChatOpen() ? <OpenSidebar /> : <OpenerTab />;
+    return useAiChatOpen() ? <OpenSidebar /> : <OpenerStrip />;
 };
 
-// The tab that opens the sidebar. It lies over the right edge of whatever Bloom is showing, so that it
-// takes no room from it. It is low because the Edit tab's toolbox is
-// usually empty there. The parent must be positioned.
-const OpenerTab: React.FunctionComponent = () => (
+// The strip down the right side of Bloom's window that opens the sidebar. It has room of its own, so that it covers nothing.
+const OpenerStrip: React.FunctionComponent = () => (
     <button
         type="button"
         data-testid="assistant-tab"
@@ -67,26 +72,24 @@ const OpenerTab: React.FunctionComponent = () => (
             post("aiChat/opened");
         }}
         css={css`
-            position: absolute;
-            right: 0;
-            bottom: 90px;
-            z-index: 1;
+            flex-shrink: 0;
+            box-sizing: border-box;
+            width: 28px;
+            height: 100%;
             display: flex;
             align-items: center;
             gap: 8px;
             writing-mode: vertical-rl;
-            width: 28px;
-            padding: 14px 0;
+            padding: 10px 0;
             border: none;
-            border-radius: 8px 0 0 8px;
-            background: ${kBloomBlueTextBackground};
-            box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+            border-left: 1px solid ${kChatBorder};
+            background: ${kDarkestBackground};
             color: white;
             font-family: ${kUiFontStack};
             font-size: 13px;
             cursor: pointer;
             &:hover {
-                filter: brightness(1.15);
+                background: ${kChatBubble};
             }
             &:focus-visible {
                 outline: 2px solid white;

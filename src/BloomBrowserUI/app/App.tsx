@@ -69,7 +69,6 @@ export const App: React.FunctionComponent = () => {
                 css={css`
                     flex: 1;
                     min-height: 0;
-                    position: relative;
                     display: flex;
                 `}
             >
