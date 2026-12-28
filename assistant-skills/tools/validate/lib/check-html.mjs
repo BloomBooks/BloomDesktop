@@ -955,6 +955,19 @@ const checkCanvases = ({
                 "This .bloom-canvas has no .bloom-canvas-element. Give it one with bloom-backgroundImage and the picture, or remove the canvas and its pane.",
                 canvas,
             );
+        // Bloom's own Table of Contents page has its link grid before the background picture.
+        const elements = canvas.children.filter(
+            (c) =>
+                c.has("bloom-canvas-element") &&
+                !c.children.some((child) => child.has("bloom-link-grid")),
+        );
+        const background = elements.find((c) => c.has("bloom-backgroundImage"));
+        if (background && background !== elements[0])
+            add(
+                "canvas/background-first",
+                `The background picture comes after ${elements.indexOf(background)} other .bloom-canvas-element, so it lies on top of them and takes their clicks. Move it before them.`,
+                background,
+            );
     }
     for (const el of withClass("bloom-canvas-element")) {
         if (!el.parent.has("bloom-canvas"))

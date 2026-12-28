@@ -1889,8 +1889,8 @@ namespace BloomTests.AiChat
             TellUsage(2, 11.5);
             AnswerAs("b");
             Assert.That(await GetUseOfWeek(), Is.EqualTo(new[] { "1.5%", null }));
-            TellUsage(4, 11.9);
-            Assert.That(await GetUseOfWeek(), Is.EqualTo(new[] { "1.5%", "4/1000" }));
+            TellUsage(4, 13.9);
+            Assert.That(await GetUseOfWeek(), Is.EqualTo(new[] { "1.5%", "2.4%" }));
         }
 
         [TestCase(true, TestName = "UseOfWeek_AiSpokeBeforeWeKnewTheUsage_IsUnknown")]

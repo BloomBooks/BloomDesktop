@@ -375,6 +375,13 @@ export const RULES = [
         why: "An element with nothing in it shows as an empty box that the user cannot fill.",
     },
     {
+        id: "canvas/background-first",
+        severity: "error",
+        page: "canvas.md",
+        rule: "The `.bloom-canvas-element` with `bloom-backgroundImage` comes before the other canvas elements of its `.bloom-canvas`, except a `.bloom-link-grid`.",
+        why: "A later element lies on top of an earlier one, whatever their `level`. The background covers what comes before it and takes its clicks, and it does so unseen when it has no picture.",
+    },
+    {
         id: "canvas/one-image-per-container",
         severity: "error",
         page: "canvas.md",

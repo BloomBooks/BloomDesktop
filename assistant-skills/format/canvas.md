@@ -23,7 +23,10 @@ such as speech bubbles, labels and more pictures.
 ```
 
 - A `.bloom-canvas` directly contains one or more `.bloom-canvas-element`. The one with `bloom-backgroundImage` is the
-  main picture. The others lie over it, in the order of the `level` in `data-bubble`.
+  main picture.
+- **What comes later in the HTML lies on top**, and it gets the clicks. The `level` in `data-bubble` does not change that: it
+  orders only the bubbles that Bloom draws. So keep the main picture first, add new elements after it, and number the levels in
+  the same order. A main picture that comes later covers what is before it, and nobody sees that when it is still empty.
 - A canvas element directly contains one thing: an image container, a text group, a video, a rectangle, or another item
   from Bloom's Canvas tool.
 - A `.bloom-imageContainer` has exactly one `<img>`.
