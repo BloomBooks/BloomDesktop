@@ -201,6 +201,10 @@ namespace Bloom.AiChat
         internal Func<AiChatMessage, bool, bool> PutBooksBack;
         internal Func<string, string> ChooseFileToSave = suggestedPath =>
             MiscUtils.GetOutputFilePathOutsideCollectionFolder(suggestedPath, "Web page|*.html");
+        internal Action<string> ShowInFolder = Bloom
+            .ToPalaso
+            .ProcessExtra
+            .ShowFileInExplorerInFront;
         internal Action<string, string[]> ShowProblemReport = ShowProblemReportDialog;
         internal Action<EndedConversation> SendTranscript = conversation =>
             AiTranscriptSender.Default.Send(conversation);
@@ -1552,7 +1556,7 @@ namespace Bloom.AiChat
             request.PostSucceeded();
         }
 
-        /// <summary>Save the chat, as the sidebar has written it down, where the person wants it.</summary>
+        /// <summary>Save the chat, as the sidebar has written it down, where the person wants it, and show them the file.</summary>
         private void HandleSaveTranscript(ApiRequest request)
         {
             var html = (string)JObject.Parse(request.RequiredPostJson())["html"];
@@ -1567,7 +1571,10 @@ namespace Bloom.AiChat
             );
             // Null if the person cancelled.
             if (path != null)
+            {
                 RobustFile.WriteAllText(path, html, Encoding.UTF8);
+                ShowInFolder(path);
+            }
             request.PostSucceeded();
         }
 

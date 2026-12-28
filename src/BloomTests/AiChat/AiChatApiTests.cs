@@ -1954,6 +1954,8 @@ namespace BloomTests.AiChat
                 suggested = path;
                 return cancels ? null : saved;
             };
+            string shown = null;
+            _api.ShowInFolder = path => shown = path;
             await Post("saveTranscript", new { html = "<p>½</p>" });
             Assert.That(
                 suggested,
@@ -1965,6 +1967,7 @@ namespace BloomTests.AiChat
                 )
             );
             Assert.That(File.Exists(saved), Is.EqualTo(!cancels));
+            Assert.That(shown, Is.EqualTo(cancels ? null : saved));
             if (!cancels)
                 Assert.That(File.ReadAllText(saved), Is.EqualTo("<p>½</p>"));
         }
