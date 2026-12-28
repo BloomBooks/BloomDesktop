@@ -6040,6 +6040,11 @@
         <target xml:lang="prs" state="translated">این متن به سطرهای طویل نیاز دارد</target>
         <note>ID: ScriptSettingsDialog.TallerLinesCheckBox</note>
       </trans-unit>
+      <trans-unit id="SideTabs.Tools" translate="no">
+        <source xml:lang="en">Tools</source>
+        <target xml:lang="prs" state="needs-translation">Tools</target>
+        <note>ID: SideTabs.Tools</note>
+      </trans-unit>
       <trans-unit id="Common.BloomSubscription">
         <source xml:lang="en">Bloom Subscription</source>
         <target xml:lang="prs" state="needs-translation">Bloom Subscription</target>
