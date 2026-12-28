@@ -61,17 +61,20 @@
         "src/BloomExe/Book/ImageUpdater.cs",
         "src/BloomExe/UrlPathString.cs"
     ],
-    "format/canvas.md": [
+    "format/canvas-elements.md": [
         "src/BloomBrowserUI/bookEdit/js/canvasElementManager/",
         "src/BloomBrowserUI/bookEdit/toolbox/canvas/canvasElementConstants.ts",
         "src/BloomExe/SubscriptionAndFeatures/FeatureRegistry.cs#Canvas",
+        "src/BloomBrowserUI/bookEdit/js/linkGrid.ts",
+        "src/BloomBrowserUI/bookEdit/js/bloomVideo.ts#updateVideoInContainer"
+    ],
+    "format/canvas.md": [
+        "src/BloomBrowserUI/bookEdit/js/canvasElementManager/",
         "src/BloomExe/Book/BookStorage.cs#MigrateToLevel5CanvasElement",
         "src/BloomExe/Book/BookStorage.cs#MigrateToLevel7BloomCanvas",
         "src/BloomExe/Book/HtmlDom.cs#GetImageTransparencyMode",
         "src/BloomExe/web/controllers/ImageGalleryApi.cs",
-        "src/BloomBrowserUI/bookEdit/toolbox/motion/motionTool.tsx",
-        "src/BloomBrowserUI/bookEdit/js/linkGrid.ts",
-        "src/BloomBrowserUI/bookEdit/js/bloomVideo.ts#updateVideoInContainer"
+        "src/BloomBrowserUI/bookEdit/toolbox/motion/motionTool.tsx"
     ],
     "format/collection-folder.md": [
         "src/BloomExe/Collection/CollectionSettings.cs",

@@ -1,7 +1,7 @@
 # The Bloom book format
 
-These pages say what a Bloom book is on disk: its files, its HTML, and what makes it well formed. Read them before you
-change a book's files. Each page can be read on its own.
+These pages say what a Bloom book is on disk: its files, its HTML, and what makes it well formed. Each page can be
+read on its own, so open only the one that your job is about.
 
 ## A book in one paragraph
 
@@ -25,7 +25,8 @@ author. Books sit side by side in a [collection folder](collection-folder.md).
 | [translation-groups.md](translation-groups.md) | you read or change text |
 | [talking-books.md](talking-books.md) | the book has recordings, even if you change only the text |
 | [origami.md](origami.md) | you change how a page is divided, or remove empty panes |
-| [canvas.md](canvas.md) | you change pictures, or text that lies over a picture |
+| [canvas.md](canvas.md) | you change or crop a picture |
+| [canvas-elements.md](canvas-elements.md) | you add or change a speech bubble, a caption, a video or a button on a picture |
 | [tables.md](tables.md) | the book has a table, or the person wants one |
 | [games.md](games.md) | the person wants a quiz, a game or a widget, or one does not work |
 | [picture-descriptions.md](picture-descriptions.md) | you look for missing descriptions of pictures, or change one |
@@ -35,18 +36,18 @@ author. Books sit side by side in a [collection folder](collection-folder.md).
 | [readers.md](readers.md) | the book is a decodable or leveled reader, or the person talks of stages, levels or letters learned |
 | [styling-rule.md](styling-rule.md) | you are about to write a `style` attribute |
 | [meta-json.md](meta-json.md) | you copy a book, or read its title, languages or tags in bulk |
-| [validation.md](validation.md) | the validator reported something |
+| [validation.md](validation.md) | the validator reported something. Search it for the name of the rule |
 
 ## Rules that hold for every change
 
 1. **Lock the book in Bloom first** (`tools/bloom/bloom.mjs lock`). Bloom keeps the selected book in memory and writes its own
-   copy over the file. See [../core/what-bloom-does.md](../core/what-bloom-does.md).
+   copy over the file.
 2. **Change only what the job needs.** Do not reformat the file, reorder attributes or "clean up" wrappers that look
    redundant. Change the text of the file in place where you can.
 3. **Copy a pattern from the same book** when you need new markup. A book made with an older Bloom has older markup, and
    its own pages show it.
 4. **Never repeat an `id`.** Give each page, `<p>`, `<img>` and recorded sentence that you add or copy a new one.
-5. **Run the validator before and after**, and compare the reports. See [validation.md](validation.md).
+5. **Run the validator before and after**, and compare the reports.
 6. **Leave to Bloom what Bloom works out**: the front and back pages, page numbers, side classes, language classes,
    places in pixels, `meta.json` and `appearance.css`.
 

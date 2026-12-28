@@ -34,7 +34,7 @@ One HTML document: a `<head>` with metadata and styles, and a `<body>` with the 
   structure** (see [canvas.md](canvas.md)). Most books on Bloom Library are below 7. Do not change this number: Bloom
   would then skip conversions that the book needs.
 - `pageLayoutUpdateLevel` (Bloom 6.5 and later) says whether Bloom has laid out every page since the layout last
-  changed. Set it to `-1` after a change to the layout: see [../core/what-bloom-does.md](../core/what-bloom-does.md).
+  changed. Set it to `-1` after a change to the layout, and Bloom lays out the pages again.
 - `<style title="userModifiedStyles">` holds the user's changes to text styles. See [styles.md](styles.md). Keep the
   `/*<![CDATA[*/` and `/*]]>*/` comments around the rules.
 - Bloom sorts the `<link>` elements and adds any that are missing.

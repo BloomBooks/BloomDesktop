@@ -14,7 +14,7 @@ How pictures sit on a page is in [../format/canvas.md](../format/canvas.md), and
    ([../format/data-div.md](../format/data-div.md)). Keep the original outside the collection if the person wants it.
    Bloom deletes a picture that no page uses.
 3. **Keep the shape**, the ratio of width to height, and nothing on the page moves. For another shape, replace the whole
-   frame and have Bloom finish the book: [what-bloom-does.md](what-bloom-does.md).
+   frame and have Bloom finish the book: "Changing a picture" in [../format/canvas.md](../format/canvas.md).
 4. **Look at the license.** One with `-nd` (no derivatives) does not allow changed pictures to be shared, so tell the
    person.
 
@@ -54,7 +54,7 @@ node <package>/tools/bloom/bloom.mjs use-pictures "<book>" <result id>...
 
 - **Estimate the whole job before you offer it**, which spends nothing. Say in one sentence that an AI does it, what comes
   out, and the price: "I can have an AI sharpen all 12 for about 74 US cents. Would you like that?" The person's own account
-  pays, so wait for their yes: [talking-with-the-person.md](talking-with-the-person.md), "Money and other people's services". `make-pictures` refuses more than 1 US dollar unless you add `--max-cost <dollars>` with the amount that they
+  pays, so wait for their yes, however small the amount. `make-pictures` refuses more than 1 US dollar unless you add `--max-cost <dollars>` with the amount that they
   agreed to. Do not split a job to stay below it.
 - **`make-pictures` leaves the book as it is** and prints the file of each new picture. For more than a few pictures, make
   one first with `--picture <file>`, look at it beside the old one, and then make the others.

@@ -85,8 +85,8 @@ node <package>/skills/remove-empty-panes/remove-panes.mjs "<collection>" <plan.j
 ```
 
 It takes out what the plan calls `remove`, refuses a pane that is not empty, and tells Bloom to lay out those books
-again. The second command counts the pages of the first books as already done. After it, follow steps 5 to 8 of
-`<package>/SKILL.md`, with `bloom.mjs finish` for the books that need it (step 2).
+again. The second command counts the pages of the first books as already done. After it, follow steps 8 to 11 in
+[../../core/working-safely.md](../../core/working-safely.md), with `bloom.mjs finish` for the books that need it (step 2).
 
 ## Done when
 

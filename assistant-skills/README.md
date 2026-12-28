@@ -7,8 +7,8 @@ their books. It ships inside Bloom, so that it matches that version of Bloom. Th
 
 | Part | What it is |
 | --- | --- |
-| `SKILL.md` | what Claude reads first: the first look, the way of working for any job, and an index of everything else |
-| `core/` | what holds for every job: what Bloom does to a book and when, the tools, working safely, talking with the person |
+| `SKILL.md` | what Claude reads first: the first look, the rules that always hold, all that a job on one page needs, and an index of everything else. Every chat pays for its length, which `tools/instructions.test.mjs` limits |
+| `core/` | what bigger jobs need: what Bloom does to a book and when, the tools, the order of work, talking with the person |
 | `format/` | what a Bloom book is on disk |
 | `features/` | an index of what Bloom can do and where it is in the window. Claude reads it only through `tools/features/find-feature.mjs`. `features/README.md` says how to keep it true |
 | `tools/` | Node scripts that any job can use. `core/tools.md` lists them by the question that they answer |
@@ -88,7 +88,7 @@ right. These look after it:
 
 Some things that `sources.json` cannot say:
 
-- `core/looking-at-pages.md`, `format/picture-descriptions.md` and the bubbles in `format/canvas.md` also rest on other repos:
+- `core/looking-at-pages.md`, `format/picture-descriptions.md` and the bubbles in `format/canvas-elements.md` also rest on other repos:
   `scrolling.ts`, `narration.ts` and `bloom-player-content.less` in bloom-player, and `getDefaultBubbleSpec` and `makeTail` in
   comicaljs, and the bubbles that `tools/pictures/bubble-pictures.mjs` draws are copies of `makeSpeechBubble` and `ArcTail`
   there. Look at them when Bloom takes a new version of either.

@@ -9,18 +9,31 @@ with Bloom. If `take` does not find it, it says what to tell the person. Change 
 
 ## The order of work
 
-1. **Make a new book when the request allows it.** "Make a big book version of this" asks for a new book, and then the
+These steps are for a job that covers many books or a whole book, or whose effects spread: layout, page size, styles, pictures.
+A job on one page has shorter steps in [../SKILL.md](../SKILL.md). If the job changes nothing (a list, a count, a question), do steps
+1, 2 and 11 only.
+
+1. **Say back what you understood, in the person's words**, with what you will leave alone, or talk first:
+   [talking-with-the-person.md](talking-with-the-person.md).
+2. **Look before you change.** `node <package>/tools/survey/survey.mjs "<collection>"` gives each book's languages, size, look,
+   recordings and pictures, and warns with CAREFUL. Count what the request covers, and sort it: clearly yes, unclear, clearly
+   no. Tell the person the numbers, and show one or two of the unclear cases. A request made from memory rarely fits all the
+   books, and now is the cheapest time to find out. You are done when you can say how many books and places will change, which
+   kinds you will leave, and what Bloom will do to those books afterwards.
+3. **Make a new book when the request allows it.** "Make a big book version of this" asks for a new book, and then the
    original cannot be harmed. `tools/copy-book/copy-book.mjs` makes one that has its own identity. The other steps still
    apply.
-2. **Lock the books that you are about to change**: `node <package>/tools/bloom/bloom.mjs lock "<book>" ...`. Bloom saves
+4. **Rehearse on a scratch copy**, outside the collection, when the change touches layout or many books. There you can
+   change everything, have Bloom finish it, and measure, before you ask the person anything.
+5. **Lock the books that you are about to change**: `node <package>/tools/bloom/bloom.mjs lock "<book>" ...`. Bloom saves
    what the person typed, and until you run `bloom.mjs refresh` for the book, neither they nor Bloom can change it. In
    the Assistant, the lock also ends with your turn, so lock the book again in the next one. It ends too when the person
    takes the book back: then leave the book alone until they ask you to go on. Without the lock, Bloom writes the open
    book back from memory, over your change, without a warning. If Bloom is closed,
-   `lock` says so and you go on: [what-bloom-does.md](what-bloom-does.md) says what to ask of the person then. If it ends with
+   `lock` says so and you go on, and you ask the person not to open that collection until you are done. If it ends with
    exit code 2, it could not find out, or Bloom is busy, or too old. Do what it says first, and change nothing.
    If `lock` says that another AI is changing the book, leave the book alone and tell the person.
-3. **Save a copy of the collection as it is now**, however small the change:
+6. **Save a copy of the collection as it is now**, however small the change:
 
    ```
    node <package>/tools/snapshot/snapshot.mjs take "<collection>" "Before changing the page size"
@@ -28,8 +41,8 @@ with Bloom. If `take` does not find it, it says what to tell the person. Change 
 
    The first time takes about 20 seconds for each gigabyte, and nearly as much disk space as the books. After that it
    takes a second or two. If it lists something as not saved, leave that alone.
-4. **Change two or three books that differ**: a simple one, a long one, one with recordings or an unusual layout.
-5. **Record what you did, then check it:**
+7. **Change two or three books that differ**: a simple one, a long one, one with recordings or an unusual layout.
+8. **Record what you did, then check it:**
 
    ```
    node <package>/tools/snapshot/snapshot.mjs done "<collection>" "Changed the page size of three books"
@@ -38,9 +51,18 @@ with Bloom. If `take` does not find it, it says what to tell the person. Change 
 
    `done` tells the snapshots that these changes were yours and not the person's. Undoing depends on it. Run it before
    anything else touches the books, and again after Bloom has finished them.
-6. **If more books are to follow, show the person, and wait for the answer.** Pictures of before and after are quickest. If they want to look in
+9. **If more books are to follow, show the person, and wait for the answer.** Pictures of before and after are quickest. If they want to look in
    Bloom instead, they can once you have run `refresh`. Lock the book again before you go on.
-7. **Do the rest, and repeat step 5** for each stage, so that you can undo the last stage and keep the ones before it.
+10. **Do the rest with the same program, in stages**, and repeat step 8 for each stage, so that you can undo the last stage and
+    keep the ones before it. Have Bloom finish the books: `tools/bloom/bloom.mjs finish` lays out pages after a change to panes,
+    page size, margins or the shape of a picture. Then check in four ways, since each misses what the others find:
+    - `tools/validate/validate-book.mjs`: is each book still one that Bloom can open?
+    - `tools/compare/compare-books.mjs`: did only the intended things change? A lost sentence leaves a valid book.
+    - `tools/pictures/check-fit.mjs --before` and `page-pictures.mjs --before`: does the text fit, did it come too close
+      to a picture, did a picture shrink, and does it look right?
+    - `tools/bloom/bloom.mjs check`, when you added a page or a language: would a reader get it?
+11. **Report briefly**: what changed, in how many books; what you left and why; the pages that the person should look at
+    themselves, the oddest first; and what you could not check. A forecast or a guess is reported as one.
 
 A scratch copy is a copy of the whole collection folder, or of a few books with the `.bloomCollection` file, somewhere
 outside Documents/Bloom. Nothing that you do there can harm anyone, and Bloom can finish the books in it with the right

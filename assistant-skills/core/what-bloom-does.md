@@ -1,8 +1,8 @@
 # What Bloom does to a book, and when
 
 Bloom changes a book by itself, often long after you have gone. In our trials no edit to a book was wrong; what went
-wrong was that an agent did not know what Bloom would do next. So work out what Bloom will do to these books before you
-tell the person how they will look.
+wrong was that an agent did not know what Bloom would do next. So before a job on many books or on
+layout, work out what Bloom will do to them, and only then tell the person how they will look.
 
 ## The rule
 
