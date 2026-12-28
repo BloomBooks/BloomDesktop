@@ -6041,6 +6041,11 @@ K'amab’al no’j, chya uq'ij ri q'axanel tzijob'al rech we jun rilik ub'ixik.<
         <target xml:lang="quc" state="translated">We tz'ib'anem ri' kutoq'ij nima'q taq juch'</target>
         <note>ID: ScriptSettingsDialog.TallerLinesCheckBox</note>
       </trans-unit>
+      <trans-unit id="SideTabs.Tools" translate="no">
+        <source xml:lang="en">Tools</source>
+        <target xml:lang="quc" state="needs-translation">Tools</target>
+        <note>ID: SideTabs.Tools</note>
+      </trans-unit>
       <trans-unit id="Common.BloomSubscription">
         <source xml:lang="en">Bloom Subscription</source>
         <target xml:lang="quc" state="needs-translation">Bloom Subscription</target>
