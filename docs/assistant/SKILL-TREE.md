@@ -22,7 +22,7 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 | remove-empty-panes | root, many-books | 7,307 | page-layout |
 | black-and-white | root, many-books | 7,057 | redraw-pictures-with-ai, page-size |
 | big-book | root, many-books | 6,720 | page-size, fonts-and-styles, redraw-pictures-with-ai |
-| page-size | root, many-books | 6,483 | page-layout, front-and-back-matter, fonts-and-styles |
+| page-size | root, many-books | 6,504 | page-layout, front-and-back-matter, fonts-and-styles |
 | many-books | root | 5,704 |  |
 | pictures | root | 5,603 | picture-bubbles-and-buttons, redraw-pictures-with-ai |
 | add-or-remove-pages | root | 5,193 | page-layout, check-before-publishing |
@@ -33,7 +33,7 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 | page-layout | root | 4,979 | remove-empty-panes |
 | fonts-and-styles | root | 4,920 |  |
 | games | root | 4,808 |  |
-| book-theme-and-colors | root | 4,636 | page-layout |
+| book-theme-and-colors | root | 4,669 | page-layout |
 | check-before-publishing | root | 4,560 |  |
 | front-and-back-matter | root | 4,456 | book-theme-and-colors, fonts-and-styles, pictures |
 | redraw-pictures-with-ai | root | 4,208 |  |
