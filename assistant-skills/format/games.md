@@ -69,7 +69,7 @@ A quiz has no "Check" button: a tap on an answer shows at once whether it is rig
   `draggables-need-shuffling` off the page**, or Bloom joins them at random when the person opens the Game Tool there. Join them in
   another order than the things stand in, so that the places do not give the answer away. Empty the inside of the
   targets: Bloom fills it.
-- **To add one**, copy a thing and its target, and give them another place and the next `level`. Use a new id for a distinct answer, or keep the id for an interchangeable pair. To take one out, take both.
+- **To add one**, copy a thing and its target, put the copies after the others, and give them another place and the next `level`. Use a new id for a distinct answer, or keep the id for an interchangeable pair. To take one out, take both.
 - **A sound to drag**: `data-sound="dog.mp3"` on the thing, with the file in `audio/`.
 - A picture with a white background makes a black box as a shadow, so "Drag Images to Shadows" needs pictures with a transparent
   one. "Drag Images to Targets" needs a main picture on the canvas to put the targets on.

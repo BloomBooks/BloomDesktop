@@ -847,10 +847,35 @@ describe("canvases", () => {
             "width: 250px; left: -50px; top: -10px",
         ),
     );
+    const BACKGROUND =
+        /<div class="bloom-canvas-element [\s\S]*?<\/div>\s*<\/div>/.exec(
+            GOOD,
+        )[0];
+    const TEXT_BOX =
+        '<div class="bloom-canvas-element"><div class="bloom-translationGroup"><div class="bloom-editable bloom-content1" lang="tpi"><p>Hi</p></div></div></div>';
+    assert.match(BACKGROUND, /bloom-backgroundImage/);
+    breaks(
+        "a text box after the background picture",
+        [],
+        change(GOOD, [BACKGROUND, BACKGROUND + TEXT_BOX]),
+    );
+    breaks(
+        "a background picture that covers a text box",
+        ["canvas/background-first"],
+        change(GOOD, [BACKGROUND, TEXT_BOX + BACKGROUND]),
+    );
+    breaks(
+        "a link grid before the background picture, as in Bloom's Table of Contents page",
+        [],
+        change(GOOD, [
+            BACKGROUND,
+            `<div class="bloom-canvas-element"><div class="bloom-link-grid"></div></div>${BACKGROUND}`,
+        ]),
+    );
     const remembering = (left) =>
         change(GOOD, [
-            '<div class="bloom-canvas bloom-has-canvas-element">',
-            `<div class="bloom-canvas bloom-has-canvas-element"><div class="bloom-canvas-element" style="left: 20px; top: 30px;"><div class="bloom-translationGroup"><div class="bloom-editable bloom-content1" lang="tpi" data-bubble-alternate="{\`lang\`:\`tpi\`,\`style\`:\`left: ${left}px; top: 30px;\`}"><p>Hi</p></div></div></div>`,
+            BACKGROUND,
+            `${BACKGROUND}<div class="bloom-canvas-element" style="left: 20px; top: 30px;"><div class="bloom-translationGroup"><div class="bloom-editable bloom-content1" lang="tpi" data-bubble-alternate="{\`lang\`:\`tpi\`,\`style\`:\`left: ${left}px; top: 30px;\`}"><p>Hi</p></div></div></div>`,
         ]);
     breaks("a bubble in its place", [], remembering(20));
     breaks(
