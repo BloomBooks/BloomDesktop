@@ -138,6 +138,20 @@ namespace Bloom.web.controllers
                 false
             );
             apiHandler.RegisterEndpointHandler("editView/jumpToPage", HandleJumpToPage, true);
+            // The game page calls this when it loads and when the person changes its mode (Start, Correct, Wrong or
+            // Play), which only the page knows. The Assistant's AI gets it with the person's next message.
+            apiHandler.RegisterEndpointHandler(
+                "editView/gameMode",
+                request =>
+                {
+                    View.Model.ReceiveGameMode(
+                        request.RequiredParam("pageId"),
+                        request.RequiredPostString()
+                    );
+                    request.PostSucceeded();
+                },
+                true
+            );
             apiHandler.RegisterEndpointHandler(
                 "editView/addImageFromUrl",
                 HandleAddImageFromUrl,

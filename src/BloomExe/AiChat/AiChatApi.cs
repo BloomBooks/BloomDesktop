@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -16,6 +17,8 @@ using Bloom.ErrorReporter;
 using Bloom.ExternalPrograms;
 using Bloom.Properties;
 using Bloom.SubscriptionAndFeatures;
+using Bloom.ToPalaso;
+using Bloom.Utils;
 using Bloom.web.controllers;
 using BloomTemp;
 using Newtonsoft.Json;
@@ -118,6 +121,17 @@ namespace Bloom.AiChat
         // How much of the person's AI plan is used, as of the end of the AI's latest work.
         private List<AiUsageLimit> _usage = new List<AiUsageLimit>();
 
+        // What to do with the answers to AskForUsage, by the number of the question.
+        private readonly Dictionary<int, Action<List<AiUsageLimit>>> _whenUsageComes =
+            new Dictionary<int, Action<List<AiUsageLimit>>>();
+        private int _lastUsageQuestion;
+
+        // How much of the plan was used just before the AI began the request that it has now. Null if we do not know.
+        private List<AiUsageLimit> _usageBefore;
+
+        // What an answer tells after this time can include work that began after we asked.
+        internal TimeSpan TimeForUsage = TimeSpan.FromSeconds(5);
+
         // What is left of the person's money on OpenRouter, as of the same time. Null for any other AI.
         private OpenRouterCredit _credit;
 
@@ -186,6 +200,9 @@ namespace Bloom.AiChat
 
         /// <summary>See AiBookChanges.PutBack: takes the message that offers it, and overwriteLaterEdits.</summary>
         internal Func<AiChatMessage, bool, bool> PutBooksBack;
+        internal Func<string, string> ChooseFileToSave = suggestedPath =>
+            MiscUtils.GetOutputFilePathOutsideCollectionFolder(suggestedPath, "Web page|*.html");
+        internal Action<string> ShowInFolder = ProcessExtra.ShowFileInExplorerInFront;
         internal Action<string, string[]> ShowProblemReport = ShowProblemReportDialog;
         internal Action<EndedConversation> SendTranscript = conversation =>
             AiTranscriptSender.Default.Send(conversation);
@@ -539,6 +556,9 @@ namespace Bloom.AiChat
             Register("feedback", HandleFeedback);
             // POST the id of an answer, to send the developers a problem report about it.
             Register("reportProblem", HandleReportProblem);
+            // POST {html}: the chat as a web page, which the sidebar has made. The person says where to save it. On the UI
+            // thread because of that dialog.
+            Register("saveTranscript", HandleSaveTranscript, onUiThread: true);
             _assistantTools.RegisterWithApiHandler(apiHandler);
         }
 
@@ -898,6 +918,7 @@ namespace Bloom.AiChat
             {
                 // The one of this conversation. In an old chat, it can be another than the person uses now.
                 ["assistant"] = _program?.Id,
+                ["assistantName"] = _program?.Name,
                 ["models"] = JArray.FromObject(_models),
                 ["model"] = _assistant?.Model,
                 ["thinking"] = _assistant?.Thinking,
@@ -1194,6 +1215,7 @@ namespace Bloom.AiChat
             _name = next?.name;
             _lastUsed = next?.lastUsed ?? default;
             _latestReply = null;
+            _whenUsageComes.Clear();
             // When the AI has ended, the person starts the same chat again, which still shows what they said.
             if (next == null || next.Folder != _workFolder)
                 _waiting.Clear();
@@ -1310,7 +1332,63 @@ namespace Bloom.AiChat
             _assistantTools.Allow(_workFolder, _collectionSettings.FolderPath);
             _latestReply = null;
             _requests.Begin(DescribeRequest(next.typed, next.images.Count));
+            AskForUsageBefore(_requests.Latest);
             _assistant.Send(Introduce() + _noteForAi + next.text, next.images);
+        }
+
+        /// <summary>
+        /// Find out how much of the plan is used as this request begins. The person can have used it elsewhere since the last
+        /// answer. The AI does not wait for that, so the answer counts only if the AI has hardly done anything yet.
+        /// Call it inside the lock.
+        /// </summary>
+        private void AskForUsageBefore(AiWork request)
+        {
+            _usageBefore = null;
+            AskForUsage(
+                (limits, time) =>
+                {
+                    if (
+                        time < TimeForUsage
+                        && request == _requests.Latest
+                        && _requests.IsRequestUnderway
+                        && _latestReply == null
+                    )
+                        _usageBefore = limits;
+                }
+            );
+        }
+
+        /// <summary>
+        /// Find out how much of the plan is used when a request has ended, and show with its answer how much that request took.
+        /// Call it inside the lock.
+        /// </summary>
+        private void AskForUsageAfter(AiWork request, AiChatMessage answer)
+        {
+            var before = _usageBefore;
+            if (before == null)
+            {
+                _assistant.AskForUsage();
+                return;
+            }
+            AskForUsage(
+                (limits, time) =>
+                {
+                    // The AI can be at work on what the person said in the meantime.
+                    if (time >= TimeForUsage && request != _requests.Latest)
+                        return;
+                    answer.usedOfWeek = AiUsageLimit.DescribeUseOfWeek(before, limits);
+                    if (answer.usedOfWeek != null)
+                        AddOrUpdate(answer);
+                }
+            );
+        }
+
+        /// <param name="whenItComes">gets the answer, inside the lock, and the time that it took</param>
+        private void AskForUsage(Action<List<AiUsageLimit>, TimeSpan> whenItComes)
+        {
+            var time = Stopwatch.StartNew();
+            _whenUsageComes[++_lastUsageQuestion] = limits => whenItComes(limits, time.Elapsed);
+            _assistant.AskForUsage(_lastUsageQuestion);
         }
 
         /// <summary>What Bloom has to say to the AI before the next request, so that it reads assistant-skills.</summary>
@@ -1472,6 +1550,28 @@ namespace Bloom.AiChat
                 {
                     EndUndoing();
                 }
+            }
+            request.PostSucceeded();
+        }
+
+        /// <summary>Save the chat, as the sidebar has written it down, where the person wants it, and show them the file.</summary>
+        private void HandleSaveTranscript(ApiRequest request)
+        {
+            var html = (string)JObject.Parse(request.RequiredPostJson())["html"];
+            string name;
+            lock (_lock)
+                name = ChatName;
+            var path = ChooseFileToSave(
+                Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    BookStorage.SanitizeNameForFileSystem(name) + ".html"
+                )
+            );
+            // Null if the person cancelled.
+            if (path != null)
+            {
+                RobustFile.WriteAllText(path, html, Encoding.UTF8);
+                ShowInFolder(path);
             }
             request.PostSucceeded();
         }
@@ -1745,12 +1845,13 @@ namespace Bloom.AiChat
                         _introduction = AiIntroduction.Read;
                         _noteForAi = "";
                     }
-                    if (
+                    var isAnswered =
                         _requests.IsRequestUnderway
                         && problem == null
                         && !_wasStopped
-                        && _latestReply != null
-                    )
+                        && _latestReply != null;
+                    var answer = _latestReply;
+                    if (isAnswered)
                     {
                         _latestReply.feedback = "offered";
                         _latestReply.Work = _requests.Latest;
@@ -1763,7 +1864,10 @@ namespace Bloom.AiChat
                     OfferUndo(snapshots, unfinished);
                     EndLocks();
                     SetStatus("idle");
-                    _assistant.AskForUsage();
+                    if (isAnswered)
+                        AskForUsageAfter(_requests.Latest, answer);
+                    else
+                        _assistant.AskForUsage();
                     SendNextWaiting();
                 }
             );
@@ -1945,8 +2049,16 @@ namespace Bloom.AiChat
         }
 
         /// <inheritdoc />
-        public void OnUsage(AiAssistant from, List<AiUsageLimit> limits) =>
-            IfCurrent(from, () => SetUsage(limits));
+        public void OnUsage(AiAssistant from, List<AiUsageLimit> limits, int question = 0) =>
+            IfCurrent(
+                from,
+                () =>
+                {
+                    SetUsage(limits);
+                    if (_whenUsageComes.Remove(question, out var whenItComes))
+                        whenItComes(limits);
+                }
+            );
 
         /// <inheritdoc />
         public void OnCredit(AiAssistant from, OpenRouterCredit credit) =>

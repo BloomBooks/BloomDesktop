@@ -256,6 +256,8 @@ async function runningBlooms() {
                 bloom.selectedBookIsOpenInEditTab =
                     info.selectedBookIsOpenInEditTab;
                 bloom.openPageId = info.openPageId;
+                bloom.gameMode = info.gameMode;
+                bloom.openTool = info.openTool;
                 // Its own word counts for more than the file, which can have been updated since it started.
                 if (bloom.collectionFolder)
                     bloom.isNewEnough = Boolean(
@@ -473,6 +475,8 @@ async function find() {
             lines.push(
                 `      open page: the one whose id in the book's file is ${b.openPageId}`,
             );
+        if (b.gameMode) lines.push(`      game mode: ${b.gameMode}`);
+        if (b.openTool) lines.push(`      open tool: ${b.openTool}`);
     }
     if (!running.length) lines.push(`  ${notKnown ?? "none"}`);
     if ([...installed, ...running].some((b) => !b.isNewEnough))

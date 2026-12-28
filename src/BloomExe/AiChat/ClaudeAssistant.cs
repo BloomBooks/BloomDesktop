@@ -160,9 +160,10 @@ namespace Bloom.AiChat
         }
 
         /// <inheritdoc />
-        public override void AskForUsage() => Request(kUsageRequest);
+        public override void AskForUsage(int question = 0) =>
+            Request(kUsageRequest, id: $"{kUsageRequest} {question}");
 
-        private void Request(string subtype, JObject details = null)
+        private void Request(string subtype, JObject details = null, string id = null)
         {
             var request = details ?? new JObject();
             request["subtype"] = subtype;
@@ -171,7 +172,7 @@ namespace Bloom.AiChat
                 {
                     ["type"] = "control_request",
                     // The reply repeats this, so it also tells us what the reply is about.
-                    ["request_id"] = subtype + ++_requestCount,
+                    ["request_id"] = id ?? subtype + ++_requestCount,
                     ["request"] = request,
                 }
             );
@@ -282,7 +283,11 @@ namespace Bloom.AiChat
                     PersonalDetails.Remove(reply["error"]?.ToString() ?? "")
                 );
             else if (requestId.StartsWith(kUsageRequest, StringComparison.Ordinal))
-                Listener.OnUsage(this, GetUsage(reply["response"]["rate_limits"]));
+                Listener.OnUsage(
+                    this,
+                    GetUsage(reply["response"]["rate_limits"]),
+                    int.Parse(requestId.Substring(kUsageRequest.Length))
+                );
             else if (isAboutStart && !HandleModels(reply["response"]))
                 return;
             if (!isAboutStart)
@@ -372,11 +377,13 @@ namespace Bloom.AiChat
                 if (limits?.SelectToken(name) is not JObject limit)
                     continue;
                 var resetsAt = (DateTime?)limit["resets_at"];
+                var precise = (double?)limit["utilization_precise"];
                 result.Add(
                     new AiUsageLimit
                     {
                         minutes = hours * 60,
-                        percentUsed = (double)limit["utilization"],
+                        percentUsed = precise ?? (double)limit["utilization"],
+                        Step = precise == null ? 1 : 0.1,
                         resetsAt = resetsAt.HasValue
                             ? new DateTimeOffset(resetsAt.Value).ToUnixTimeMilliseconds()
                             : null,

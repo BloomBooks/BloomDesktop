@@ -71,6 +71,7 @@ export interface IAiChatMessage {
     images: string[];
     undo?: "available" | "undoing" | "undone" | "changedSince";
     feedback?: "offered" | "happy" | "sad";
+    usedOfWeek?: string | null;
     details?: string;
     answer?: "asking" | "allowed" | "refused";
 }
@@ -86,6 +87,8 @@ interface IAiModel {
 export interface IAiModels {
     // The AI of this conversation. In an old chat, it can be another than the person uses now.
     assistant?: AiAssistantId | null;
+    // Such as "Claude Code".
+    assistantName?: string | null;
     // Empty until the AI has told us.
     models: IAiModel[];
     // The id of the one in use, and how much it thinks.

@@ -77,7 +77,7 @@ namespace Bloom.AiChat
             UseGoodModel(OpenRouterProgram.Models.ToList(), null);
 
         /// <inheritdoc />
-        public override void AskForUsage() => Task.Run(CheckCredit);
+        public override void AskForUsage(int question = 0) => Task.Run(CheckCredit);
 
         /// <summary>
         /// Tell the listener what is left. If that is nothing, or if OpenRouter does not accept the key, the person should

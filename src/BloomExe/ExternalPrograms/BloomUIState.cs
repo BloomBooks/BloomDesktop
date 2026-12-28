@@ -1,3 +1,4 @@
+using System;
 using Bloom.Book;
 using Bloom.Edit;
 using Bloom.Workspace;
@@ -6,7 +7,7 @@ namespace Bloom.ExternalPrograms
 {
     /// <summary>
     /// What is going on in Bloom's window, for answering what the person means or asks about: "this page", "this
-    /// book", and later also open dialogs, the active tool, and the selected object or text.
+    /// book", "this tool", and later also open dialogs, and the selected object or text.
     /// It stores nothing. It asks the owner of each fact each time, and leaves out what does not fit with the rest.
     /// common/instanceInfo gives it to any program that asks, and the Assistant sends a line of it with each request.
     /// </summary>
@@ -55,6 +56,31 @@ namespace Bloom.ExternalPrograms
         }
 
         /// <summary>
+        /// The mode that a game page is in: "Start", "Correct", "Wrong" or "Play". Null if no such page is open in
+        /// the Edit tab.
+        /// </summary>
+        public string GameMode => PageId == null ? null : _pageSelection.GameMode;
+
+        /// <summary>
+        /// The tool that is open in the toolbox beside the page, such as "game" or "talkingBook" (see toolIds.ts).
+        /// Null if the toolbox is closed or no page is open in the Edit tab.
+        /// </summary>
+        public string OpenTool
+        {
+            get
+            {
+                var info = PageId == null ? null : _bookSelection.CurrentSelection?.BookInfo;
+                if (info?.ToolboxIsOpen != true || string.IsNullOrEmpty(info.CurrentTool))
+                    return null;
+                // The book has most of the names with this at the end.
+                const string suffix = "Tool";
+                return info.CurrentTool.EndsWith(suffix, StringComparison.Ordinal)
+                    ? info.CurrentTool.Substring(0, info.CurrentTool.Length - suffix.Length)
+                    : info.CurrentTool;
+            }
+        }
+
+        /// <summary>
         /// Where in Bloom the person is, such as "collection", "edit" or "publish/epub".
         /// </summary>
         public string Path => _tabSelection.Path;
@@ -71,6 +97,10 @@ namespace Bloom.ExternalPrograms
                 description += $"; selected book {book.FolderPath}";
             if (book != null && PageId != null)
                 description += $"; open page {DescribePage(book, PageId)}";
+            if (GameMode != null)
+                description += $"; game mode {GameMode}";
+            if (OpenTool != null)
+                description += $"; open tool {OpenTool}";
             return description + "]";
         }
 

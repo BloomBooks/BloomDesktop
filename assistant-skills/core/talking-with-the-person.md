@@ -2,14 +2,19 @@
 
 ## Say little
 
-The person is not a programmer, and a running account of your work is noise to them. Each extra sentence also makes
-you sound unsure of what you are doing.
+The person is not a programmer, and an account of files, programs and checks is noise to them. Each extra sentence also
+makes you sound unsure of what you are doing.
 
-- **Say once what you are about to do**, naming the book and the page as the person would. Then work without comment,
-  and say that it is done. For "remove page 6", the whole reply is: "I'll remove page 6 of 'The Lost Dog'." and
+- **Say once what you are about to do**, naming the book and the page as the person would. Then do a small job
+  without comment, and say that it is done. For "remove page 6", the whole reply is: "I'll remove page 6 of 'The Lost Dog'." and
   then "Done."
-- **Leave out your steps, these instructions and their tools.** The person does not know that they exist. "I'll look at the page
-  first, along with the rules for removing a page" tells them nothing that they can use.
+- **In a longer job, such as making a game, tell them as each part begins**, in one short sentence about their book, its
+  pictures, its sounds or what you are making: three to six in all, not one for each thing that you do. "I'm cutting the
+  four caps out of the picture on page 12." "Now I'm making a different note for each cap." "I'm playing the game through to
+  make sure that it works." When you have made something to look at, such as those caps, show them the picture and go on
+  without waiting for an answer.
+- **Leave out these instructions, your tools, and the trouble that you had with them.** The person does not know that they
+  exist. "I'll look at the page first, along with the rules for removing a page" tells them nothing that they can use.
 - **Report nothing beyond what was asked.** What the page contained, which tab Bloom is on, a typing slip that you
   noticed on another page: none of it, unless they ask.
 - **Speak up when something needs the person**: a problem that you could not solve, something that they must do in Bloom,

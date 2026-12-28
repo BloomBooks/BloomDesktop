@@ -59,7 +59,13 @@ namespace BloomTests.AiChat
 
             public void OnNoGoodModel(AiAssistant from) => NoGoodModelCount++;
 
-            public void OnUsage(AiAssistant from, List<AiUsageLimit> limits) => Usage = limits;
+            public int Question;
+
+            public void OnUsage(AiAssistant from, List<AiUsageLimit> limits, int question = 0)
+            {
+                Usage = limits;
+                Question = question;
+            }
 
             // An assistant asks OpenRouter on another thread.
             public readonly TaskCompletionSource<OpenRouterCredit> Credit =
@@ -621,7 +627,107 @@ namespace BloomTests.AiChat
             var limit = _listener.Usage.Single();
             Assert.That(limit.minutes, Is.EqualTo(300));
             Assert.That(limit.percentUsed, Is.EqualTo(43));
+            Assert.That(limit.Step, Is.EqualTo(1));
             Assert.That(limit.resetsAt, Is.EqualTo(1798154400000));
+        }
+
+        [Test]
+        public void Claude_Usage_IsAsExactAsClaudeTells_AndSaysWhatItIsFor()
+        {
+            _claude.AskForUsage(7);
+            var id = (string)_claude.Written.Last()["request_id"];
+            _claude.Receive(
+                $"{{type:'control_response',response:{{subtype:'success',request_id:'{id}',"
+                    + "response:{rate_limits:{seven_day:{utilization:61,utilization_precise:60.5,"
+                    + "resets_at:'2026-12-24T23:20:00+00:00'}}}}}"
+            );
+            var limit = _listener.Usage.Single();
+            Assert.That(limit.percentUsed, Is.EqualTo(60.5));
+            Assert.That(limit.Step, Is.EqualTo(0.1));
+            Assert.That(_listener.Question, Is.EqualTo(7));
+        }
+
+        [Test]
+        public void Codex_Usage_SaysWhatItIsFor()
+        {
+            _codex.AskForUsage(7);
+            var id = (int)_codex.Written.Last()["id"];
+            _codex.Receive($"{{id:{id},error:{{message:'no limits'}}}}");
+            Assert.That(_listener.Problems, Is.Empty);
+            _codex.Receive($"{{id:{id},result:{{rateLimits:{{primary:null,secondary:null}}}}}}");
+            Assert.That(_listener.Question, Is.EqualTo(7));
+        }
+
+        [TestCase(0.75, 1)]
+        [TestCase(0.752, 0.1)]
+        public void Gemini_Usage_IsAsExactAsGoogleTells(double fraction, double expected)
+        {
+            var bucket = new JObject { ["window"] = "weekly", ["remaining_fraction"] = fraction };
+            var usage = JObject.Parse(
+                "{command:{data:{groups:[{name:'Gemini Models',buckets:[]}]}}}"
+            );
+            ((JArray)usage.SelectToken("command.data.groups[0].buckets")).Add(bucket);
+            Assert.That(GeminiAssistant.ReadUsage(usage).Single().Step, Is.EqualTo(expected));
+        }
+
+        // Claude tells tenths of a percent, and ChatGPT whole ones.
+        [TestCase(60.5, 61.8, 0.1, "1.3%")]
+        [TestCase(60.5, 60.9, 0.1, "4/1000")]
+        [TestCase(60.5, 61.4, 0.1, "9/1000")]
+        [TestCase(60.5, 61.5, 0.1, "1%")]
+        [TestCase(60.5, 62.5, 0.1, "2%")]
+        [TestCase(10.1, 22.5, 0.1, "12%")]
+        [TestCase(0, 9.96, 0.1, "10%")]
+        [TestCase(60.5, 60.5, 0.1, "less than 1/1000")]
+        [TestCase(22, 25, 1, "3%")]
+        [TestCase(22, 22, 1, "less than 1%")]
+        [TestCase(60.5, 60.1, 0.1, null)]
+        public void DescribeUseOfWeek_IsTheDifference_AsExactAsTheServiceTells(
+            double before,
+            double after,
+            double step,
+            string expected
+        )
+        {
+            Assert.That(
+                AiUsageLimit.DescribeUseOfWeek(MakeUsage(before, step), MakeUsage(after, step)),
+                Is.EqualTo(expected)
+            );
+        }
+
+        private const long kEndOfWeek = 1798154400000;
+
+        /// <summary>A plan with a limit for five hours too, which must not count.</summary>
+        private static List<AiUsageLimit> MakeUsage(
+            double percent,
+            double step = 0.1,
+            long? resetsAt = kEndOfWeek,
+            int minutes = 7 * 24 * 60
+        ) =>
+            new List<AiUsageLimit>
+            {
+                new AiUsageLimit { minutes = 300, resetsAt = resetsAt },
+                new AiUsageLimit
+                {
+                    minutes = minutes,
+                    percentUsed = percent,
+                    Step = step,
+                    resetsAt = resetsAt,
+                },
+            };
+
+        [Test]
+        public void DescribeUseOfWeek_NotTheSameWeek_IsUnknown()
+        {
+            string Describe(List<AiUsageLimit> after) =>
+                AiUsageLimit.DescribeUseOfWeek(MakeUsage(60), after);
+            Assert.That(Describe(MakeUsage(61)), Is.EqualTo("1%"), "sanity check");
+            Assert.That(Describe(MakeUsage(61, resetsAt: kEndOfWeek + 1000)), Is.EqualTo("1%"));
+            const long kWeek = 7L * 24 * 60 * 60 * 1000;
+            Assert.That(Describe(MakeUsage(61, resetsAt: kEndOfWeek + kWeek)), Is.Null);
+            Assert.That(Describe(MakeUsage(61, resetsAt: null)), Is.Null);
+            Assert.That(Describe(MakeUsage(61, minutes: 30 * 24 * 60)), Is.Null);
+            Assert.That(Describe(new List<AiUsageLimit>()), Is.Null);
         }
 
         [Test]

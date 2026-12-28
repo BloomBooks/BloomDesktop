@@ -178,7 +178,8 @@ namespace Bloom.AiChat
             };
         }
 
-        // To ask for the usage starts the program, so we do that only when this time has passed since the last time.
+        // To ask for the usage starts the program, so if the answer need not be new, we do that only when this time has passed
+        // since the last time.
         internal TimeSpan TimeBetweenUsage = TimeSpan.FromMinutes(5);
         private readonly object _usageLock = new object();
         private Task<JObject> _usage;
@@ -188,11 +189,15 @@ namespace Bloom.AiChat
         /// Ask how much of the person's plan is used, or return what we got a short time ago. See
         /// GeminiAssistant.ReadUsage for the answer.
         /// </summary>
-        internal Task<JObject> AskForUsage()
+        internal Task<JObject> AskForUsage(bool mustBeNew = false)
         {
             lock (_usageLock)
             {
-                if (_usage == null || DateTime.UtcNow - _askedForUsageAt >= TimeBetweenUsage)
+                if (
+                    mustBeNew
+                    || _usage == null
+                    || DateTime.UtcNow - _askedForUsageAt >= TimeBetweenUsage
+                )
                 {
                     _askedForUsageAt = DateTime.UtcNow;
                     _usage = GetUsage();
