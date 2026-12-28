@@ -294,6 +294,84 @@ namespace BloomTests.AiChat
         }
 
         [Test]
+        public void Claude_GetsTheFolderOfTheSkillsAsAPlugin()
+        {
+            var folder = _claude.Arguments.SkipWhile(a => a != "--plugin-dir").ElementAt(1);
+            Assert.That(
+                System.IO.File.Exists(
+                    System.IO.Path.Combine(folder, ".claude-plugin", "plugin.json")
+                ),
+                "Claude Code takes only a folder with this file for a plugin"
+            );
+            Assert.That(System.IO.Directory.Exists(System.IO.Path.Combine(folder, "skills")));
+        }
+
+        [Test]
+        public void Codex_GetsBloomsSkills_AndLeavesOutThoseOfThePerson()
+        {
+            string PathOf(string folder, string name) =>
+                System.IO.Path.Combine(folder, name, "SKILL.md");
+            _codex.Receive("{id:0,result:{}}");
+            var added = _codex.Written.Single(w => (string)w["method"] == "skills/extraRoots/set")[
+                "params"
+            ]["extraRoots"];
+            var ours = (string)added.Single();
+            var theirs = PathOf(@"C:\Users\Ana\.agents\skills", "cooking");
+            // It starts like the folder of ours.
+            var similar = PathOf(ours + "-old", "pictures");
+            _codex.Receive(
+                new JObject
+                {
+                    ["id"] = _codex.Written.Single(w => (string)w["method"] == "skills/list")["id"],
+                    ["result"] = new JObject
+                    {
+                        ["data"] = new JArray(
+                            new JObject
+                            {
+                                ["skills"] = new JArray(
+                                    new[] { PathOf(ours, "pictures"), theirs, similar }.Select(
+                                        path => new JObject { ["path"] = path, ["enabled"] = true }
+                                    )
+                                ),
+                            }
+                        ),
+                    },
+                }.ToString()
+            );
+            ReceiveModelsOfCodex("gpt-9-astra*");
+            _codex.Send("hello", new string[0]);
+
+            var leftOut = _codex.Written.Last()["params"]["config"]["skills.config"];
+            Assert.That(
+                leftOut.Select(s => (string)s["path"]),
+                Is.EqualTo(new[] { theirs, similar })
+            );
+            Assert.That(leftOut.Select(s => (bool)s["enabled"]), Is.All.False);
+        }
+
+        [Test]
+        public void Codex_IsTooOldForOurSkills_StillWorks()
+        {
+            _codex.Receive("{id:0,result:{}}");
+            foreach (
+                var request in _codex
+                    .Written.Where(w =>
+                        ((string)w["method"])?.StartsWith(
+                            "skills/",
+                            System.StringComparison.Ordinal
+                        ) == true
+                    )
+                    .ToList()
+            )
+                _codex.Receive($"{{id:{request["id"]},error:{{code:-32601,message:'what?'}}}}");
+            ReceiveModelsOfCodex("gpt-9-astra*");
+            _codex.Send("hello", new string[0]);
+
+            Assert.That(_listener.Problems, Is.Empty);
+            Assert.That(MethodsWrittenByCodex.Last(), Is.EqualTo("thread/start"));
+        }
+
+        [Test]
         public void Codex_GoesOnWithAnOldConversation_OnlyWhenThereIsAMessage()
         {
             _codex.SessionId = "t1";
@@ -527,7 +605,16 @@ namespace BloomTests.AiChat
             Assert.That(_listener.ReadyCount, Is.EqualTo(1));
             Assert.That(
                 MethodsWrittenByCodex,
-                Is.EqualTo(new[] { "initialized", "account/read", "model/list" })
+                Is.EqualTo(
+                    new[]
+                    {
+                        "initialized",
+                        "skills/extraRoots/set",
+                        "skills/list",
+                        "account/read",
+                        "model/list",
+                    }
+                )
             );
             _codex.Written.Clear();
 

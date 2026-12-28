@@ -17,11 +17,18 @@ namespace Bloom
         /// The page that the AI reads first. The assistant-skills folder is in the program folder of an
         /// installed Bloom, and at the root of the repo when a developer runs Bloom.
         /// </summary>
-        public static string FirstPagePath =>
-            Path.Combine(
-                FileLocationUtilities.GetDirectoryDistributedWithApplication("assistant-skills"),
-                "SKILL.md"
-            );
+        public static string FirstPagePath => Path.Combine(Folder, "SKILL.md");
+
+        /// <summary>
+        /// The assistant-skills folder. It is also a plugin of Claude Code (see .claude-plugin/plugin.json in it).
+        /// </summary>
+        public static string Folder =>
+            FileLocationUtilities.GetDirectoryDistributedWithApplication("assistant-skills");
+
+        /// <summary>
+        /// The folder that has a folder for each skill, which every AI program that we use can load.
+        /// </summary>
+        public static string SkillsFolder => Path.Combine(Folder, "skills");
 
         /// <summary>
         /// The Node that runs the tools in assistant-skills, or null while it is not on this computer (see AssistantPrograms).

@@ -69,7 +69,7 @@ namespace Bloom.AiChat
         /// <summary>
         /// The arguments that start it as a server for a conversation. It gets a folder of ours for its
         /// settings, so that it works without the instructions, hooks and connections that the person set up for other
-        /// work, and with the permissions that the Assistant's skills need.
+        /// work, and with the Assistant's skills and the permissions that they need.
         /// </summary>
         internal static string[] GetArguments()
         {
@@ -81,7 +81,7 @@ namespace Bloom.AiChat
                     "read_url(localhost)",
                     // The folders of the conversations.
                     $"write_file({AiChatApi.WorkFolders})",
-                    $"read_file({Path.GetDirectoryName(AssistantSkills.FirstPagePath)})",
+                    $"read_file({AssistantSkills.Folder})",
                 }.Concat(
                     AssistantSkills.NodePath == null
                         ? Array.Empty<string>()
@@ -100,17 +100,34 @@ namespace Bloom.AiChat
                 Path.Combine(Folder, "antigravity-cli", "conversations", sessionId + ".db")
             );
 
-        private static void WriteSettings(string folder, IEnumerable<string> allowed)
+        /// <summary>
+        /// Write the settings files of the program: what it may do without asking, and where the skills are. See
+        /// https://antigravity.google/docs/customization-discovery for skills.json.
+        /// </summary>
+        internal static void WriteSettings(string folder, IEnumerable<string> allowed)
         {
-            var path = Path.Combine(folder, "antigravity-cli", "settings.json");
+            WriteIfDifferent(
+                Path.Combine(folder, "antigravity-cli", "settings.json"),
+                new JObject { ["permissions"] = new JObject { ["allow"] = new JArray(allowed) } }
+            );
+            WriteIfDifferent(
+                Path.Combine(folder, "config", "skills.json"),
+                new JObject
+                {
+                    ["entries"] = new JArray(
+                        new JObject { ["path"] = AssistantSkills.SkillsFolder }
+                    ),
+                }
+            );
+        }
+
+        private static void WriteIfDifferent(string path, JObject content)
+        {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            var settings = new JObject
-            {
-                ["permissions"] = new JObject { ["allow"] = new JArray(allowed) },
-            }.ToString();
+            var text = content.ToString();
             // Another conversation can be reading it.
-            if (!RobustFile.Exists(path) || RobustFile.ReadAllText(path) != settings)
-                RobustFile.WriteAllText(path, settings);
+            if (!RobustFile.Exists(path) || RobustFile.ReadAllText(path) != text)
+                RobustFile.WriteAllText(path, text);
         }
 
         private static Task<JsonRpcProgram> Connect(string exePath, CancellationToken cancel) =>
