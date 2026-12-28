@@ -34,6 +34,7 @@ import {
     sampleNarrationFile,
     setRecordingMode,
     waitForSentencesMarked,
+    waitForWholeBoxRecording,
 } from "../helpers/talkingBook";
 import {
     enableToolForBook,
@@ -140,22 +141,12 @@ test("records image descriptions by sentence, by whole text box and on the cover
         kWholeBoxDescription,
     );
     await importNarration(page, bookFolder, kDescription, "en");
-    const wholeBox = editablePageFrame(page)
-        .locator(`${kDescription} .bloom-editable[lang="en"]`)
-        .first();
-    await expect(
-        wholeBox,
-        "After Import Recording in whole-text-box mode, the description is not one recording.",
-    ).toHaveClass(/\baudio-sentence\b/, { timeout: slowed(15000) });
-    await expect(
-        wholeBox.locator(".audio-sentence"),
-        "The description recorded as a whole text box still holds sentence recordings.",
-    ).toHaveCount(0, { timeout: slowed(15000) });
-    const wholeBoxId = (await wholeBox.getAttribute("id")) ?? "";
-    expect(
-        fs.existsSync(narrationFilePath(bookFolder, wholeBoxId)),
-        `Import Recording made no ${narrationFilePath(bookFolder, wholeBoxId)} for the description.`,
-    ).toBe(true);
+    const wholeBoxId = await waitForWholeBoxRecording(
+        page,
+        bookFolder,
+        kDescription,
+        "en",
+    );
     const pageTwoTextIds = await waitForSentencesMarked(
         page,
         kPageText,

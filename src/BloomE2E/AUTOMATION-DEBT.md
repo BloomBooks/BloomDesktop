@@ -93,10 +93,12 @@ collection there and deletes it. Fix direction: let `--e2e` give it a parent fol
 
 ## Recording audio needs a real microphone
 
-The Talking Book tool records through `AudioRecording` in C#, from a real microphone, so a test
-cannot record audio at all. That is why `helpers/talkingBook.ts` has `addNarration` (put the mp3
-where a recording would have gone) alongside the Import Recording path. Video capture is not part
-of this gap: the Sign Language tool records in the browser, and a Bloom launched with
+The Talking Book tool records through `AudioRecording` in C#, from a real microphone, so a test in
+the suite cannot record audio: the machine that runs it may have no microphone. An agent exploring
+in an open Bloom on a machine that has one can, with `recordWithSpeak`
+(`.claude/skills/run-bloom/SKILL.md`). The microphone is why `helpers/talkingBook.ts` has
+`addNarration` (put the mp3 where a recording would have gone) alongside the Import Recording path.
+Video capture is not part of this gap: the Sign Language tool records in the browser, and a Bloom launched with
 `test.use({ fakeCamera: true })` gets a camera that Chromium makes up, which
 `helpers/videos.ts` (`recordVideo`) records from. Fix direction: none known for the recording
 itself; a test puts a prepared mp3 where the recording would have gone, as `addNarration` does.

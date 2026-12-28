@@ -1,6 +1,6 @@
 ---
 name: run-bloom
-description: Run, restart, stop, or drive the Bloom desktop app (Bloom.exe with its embedded WebView2) from this worktree — start it through the dev launcher, attach over CDP to inspect DOM/console/network or take a screenshot, switch workspace tabs, drive its HTTP API, dismiss a "Bloom had a problem" dialog, find or stop a Bloom another worktree started. Use whenever a task needs a running Bloom or needs to look at what Bloom is showing.
+description: Run, restart, stop, or drive the Bloom desktop app (Bloom.exe with its embedded WebView2) from this worktree — open a collection or a user's problem book in a Bloom that stays open and run short commands against it with the e2e helpers (the fast way to investigate or reproduce something), start it through the dev launcher, attach over CDP to inspect DOM/console/network or take a screenshot, switch workspace tabs, drive its HTTP API, dismiss a "Bloom had a problem" dialog, find or stop a Bloom another worktree started. Use whenever a task needs a running Bloom or needs to look at what Bloom is showing.
 argument-hint: "what you need: status, start, restart after a C# change, screenshot, attach, stop; and which worktree"
 ---
 
@@ -10,6 +10,51 @@ Bloom is a C#/WinForms shell hosting a React UI in WebView2. You drive it throug
 launcher's control API and CDP. This file is the quick path; `reference.md` beside it has every
 mechanism, rule, and field-verified gotcha, and the driver scripts live in this folder. Paths
 are repo-root-relative; commands are bash.
+
+## Which way to use
+
+- **To find something out or reproduce a problem:** "Explore in an open Bloom", next. Use it before
+  writing a spec.
+- **To work in the developer's own Bloom and collection, or to show them something:** the launcher,
+  sections 1 to 5.
+- **For a final proof, or many attempts that each need a fresh launch:** a spec in the e2e test
+  runner (`src/BloomE2E/README.md`).
+
+## Explore in an open Bloom
+
+```bash
+B=.claude/skills/run-bloom
+node $B/openBloom.mjs BL-12345        # or a collection folder; about 7 seconds
+node $B/doInBloom.mjs --file - <<'EOF'
+await editBook(page, books[0]);
+await goToPage(page, (await getPages(page))[4].id);
+await expandToolByHeader(page, "talkingBook");
+return getTalkingBookState(page);
+EOF
+node $B/doInBloom.mjs 'recordWithSpeak(page)'   # each command costs under a second, plus what it does
+node $B/openBloom.mjs --stop BL-12345
+```
+
+Bloom opens a copy of the collection, with settings of its own, off-screen, and stays open between
+commands. `doInBloom.mjs` has every helper of `src/BloomE2E/helpers` in scope: `--helpers` lists the
+ones to know first, and `--helpers <text>` searches them all, which is quicker than reading the
+files. `--help` on either script has the rest.
+
+- **The helpers wait for Bloom**, so do not sleep between steps. When you need a wait of your own,
+  use `expect.poll`.
+- **Never press a real Ctrl+C, Ctrl+X or Ctrl+V.** They replace what the developer has on the
+  Windows clipboard. `pressCopyKeys` and `pressPasteKeys`, or `copyFromSelection` and
+  `pasteFromClipboard`, use a clipboard of Bloom's own. To cut, copy and then press Delete.
+- **For a fresh book**, `openBloom.mjs <same source> --fresh` starts again on a new copy in about 7
+  seconds. Duplicating the book takes about 4, if you do it before you change the book:
+  `chooseFromSelectedBookMenuByTestId(page, "CollectionTab.BookMenu.DuplicateBook")` on the
+  Collections tab, then wait for `listEditableBooks` to show it.
+- **It shows the built front end**, `output/browser`, and refuses one older than the source. To see
+  edits to `.ts` or `.tsx` files, start this worktree's dev server on 5173 and open with
+  `--vite-port 5173`. Only one worktree can have that port at a time.
+- **It needs a build**: `./init.sh`, `dotnet build src/BloomExe/BloomExe.csproj`, and
+  `pnpm -C src/BloomE2E install --frozen-lockfile` (restore `package.json` if that changes it).
+- For a user's problem book, read `problem-book.md` in this folder too.
 
 ## 1. Make sure Bloom is running
 
