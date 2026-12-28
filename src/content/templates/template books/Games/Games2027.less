@@ -881,13 +881,10 @@
         });
     }
 
-    // Only play gives a choice this class.
+    // Only play gives a choice this class. The filled marker is enough to show it: a box around the choice
+    // would hold the words and leave out the marker, which belongs with them.
     .game-choice.game-choice-selected {
         .filled-radio-marker();
-        outline: @choice-marker-border solid
-            var(--game-selected-checkbox-bg-color, #0058cc);
-        outline-offset: 3px;
-        border-radius: 6px;
     }
     &[data-choice-mode="multiple"] .game-choice.game-choice-selected {
         .filled-checkbox-marker();
