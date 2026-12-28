@@ -58,6 +58,16 @@ function renderAndClick(featureName: string | undefined) {
     const command = vi.fn();
     container = document.createElement("div");
     document.body.appendChild(container);
+    renderItem(featureName, command);
+    clickItem();
+    return command;
+}
+
+// Renders the item into the current container again, as React does when its status arrives.
+function renderItem(
+    featureName: string | undefined,
+    command: React.MouseEventHandler,
+) {
     act(() => {
         renderRoot(
             <LocalizableMenuItem
@@ -69,8 +79,6 @@ function renderAndClick(featureName: string | undefined) {
             container!,
         );
     });
-    clickItem();
-    return command;
 }
 
 function clickItem() {
@@ -123,6 +131,17 @@ describe("LocalizableMenuItem clicked before its feature status arrives", () => 
         await answerRequest(makeStatus(true));
 
         expect(requestedFeatures).toEqual(["Spreadsheet"]);
+        expect(command).toHaveBeenCalledTimes(1);
+    });
+
+    it("runs the command once when the item's own status arrives between two clicks", async () => {
+        const command = renderAndClick("Spreadsheet");
+        hookStatus = makeStatus(true);
+        renderItem("Spreadsheet", command);
+        clickItem();
+
+        await answerRequest(makeStatus(true));
+
         expect(command).toHaveBeenCalledTimes(1);
     });
 

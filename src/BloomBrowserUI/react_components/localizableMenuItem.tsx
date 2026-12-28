@@ -255,11 +255,13 @@ export const LocalizableMenuItem: React.FunctionComponent<
         }
     };
     const menuClickHandler: React.MouseEventHandler = (event) => {
+        // The item's own status can arrive while a click still waits for its request; a click
+        // then must not run the command a second time.
+        if (clickWaitingForStatus.current) return;
         if (!statusPending) {
             runOrOpenSubscription(featureStatus, event);
             return;
         }
-        if (clickWaitingForStatus.current) return;
         clickWaitingForStatus.current = true;
         const item = event.currentTarget;
         void getFeatureStatusAsync(props.featureName).then((status) => {
