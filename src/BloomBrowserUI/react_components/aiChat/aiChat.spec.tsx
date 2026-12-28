@@ -480,7 +480,7 @@ describe("choices", () => {
     const findButtons = () =>
         Array.from(
             getTestRoot().querySelectorAll<HTMLButtonElement>(
-                '[data-testid="ai-chat-choices"] button',
+                '[data-testid="ai-chat-choice"]',
             ),
         );
     // The names of those that the person can click, and of those that are marked as chosen.
@@ -561,7 +561,7 @@ describe("choices", () => {
         expect(getClickable()).toEqual([]);
     });
 
-    it("can be clicked after a problem or news from Bloom, but not when the AI has said something else since", () => {
+    it("can be clicked after a problem or news from Bloom, and after an answer without choices", () => {
         showMessages([
             ask(kWords),
             say("p", "problem", "Your message was not sent."),
@@ -575,7 +575,7 @@ describe("choices", () => {
             ],
             "idle",
         );
-        expect(getClickable()).toEqual([]);
+        expect(getClickable()).toEqual(["Quiz", "Drag game"]);
     });
 
     it.each([
@@ -597,6 +597,24 @@ describe("choices", () => {
             expect(getClickable()).toEqual([]);
             act(() => findButtons()[0].click());
             expect(post).toHaveBeenCalledTimes(1);
+
+            // It is there, and the AI works on it. The other choice can take its place.
+            const first = say("answer", "person", name);
+            update([ask(text), first], "working");
+            expect(getChosen()).toEqual([name]);
+            const [other] = getClickable();
+            expect(getClickable()).toEqual([other]);
+            act(() => findButtons()[1].click());
+            expect(post).toHaveBeenCalledTimes(1);
+            await act(async () => findButtons()[0].click());
+            expect(post.mock.calls[1]).toEqual([
+                "aiChat/send",
+                { text: other, images: [], keepUnsent: true },
+            ]);
+            expect(getChosen()).toEqual([other]);
+            update([ask(text), first, say("b", "person", other!)], "working");
+            expect(getChosen()).toEqual([other]);
+            expect(getClickable()).toEqual([name]);
         },
     );
 
@@ -619,7 +637,7 @@ describe("choices", () => {
             say("answer2", "person", "Quiz"),
         ]);
         expect(getChosen()).toEqual(["Sunset", "Quiz"]);
-        expect(getClickable()).toEqual([]);
+        expect(getClickable()).toEqual(["Drag game"]);
         // The question has two pictures, and the person's message one.
         expect(
             Array.from(page.querySelectorAll('img[alt="Sunset"]')).map(
@@ -638,6 +656,166 @@ describe("choices", () => {
         expect(getChosen()).toEqual([]);
         expect(getClickable()).toEqual([]);
         expect(page.textContent).toContain("Something green");
+    });
+
+    describe("after the person has chosen one", () => {
+        const kChosen = [ask(kPictures), say("answer", "person", "Sky")];
+        const kDone = say("done", "assistant", "Done.", {
+            feedback: "offered",
+        });
+
+        it.each<[AiChatStatus, string[]]>([
+            ["idle", ["Sunset"]],
+            ["working", ["Sunset"]],
+            ["starting", ["Sunset"]],
+            ["off", []],
+        ])("can be changed while the AI is %s: %s", (status, clickable) => {
+            showMessages([...kChosen, kDone], status);
+            expect(getChosen()).toEqual(["Sky"]);
+            expect(getClickable()).toEqual(clickable);
+        });
+
+        it("mark only the latest, with its picture in each message of the person", () => {
+            const page = showMessages([
+                ...kChosen,
+                kDone,
+                say("again", "person", "Sunset"),
+                { ...kDone, id: "done2" },
+            ]);
+            expect(getChosen()).toEqual(["Sunset"]);
+            expect(getClickable()).toEqual(["Sky"]);
+            expect(
+                Array.from(page.querySelectorAll("img"))
+                    .filter((i) => !i.closest("button"))
+                    .map((i) => i.alt),
+            ).toEqual(["Sky", "Sunset"]);
+        });
+
+        it.each<[string, IAiChatMessage[]]>([
+            ["typed something", [say("t", "person", "Now a book")]],
+            [
+                "typed something, and then the name of a choice",
+                [
+                    say("t", "person", "What is this?"),
+                    say("t2", "person", "Sunset"),
+                ],
+            ],
+            [
+                "sent a picture with the name of a choice",
+                [say("t", "person", "Sunset", { images: ["C:/work/a.png"] })],
+            ],
+            [
+                "got other choices",
+                [say("q2", "assistant", "And?\n<!--choose-->\n- A\n- B")],
+            ],
+        ])("are locked when the person has %s", (_, later) => {
+            showMessages([...kChosen, kDone, ...later]);
+            expect(getChosen()).toEqual(["Sky"]);
+            expect(getClickable()).toEqual([]);
+        });
+    });
+
+    describe("in the large view", () => {
+        const kMagnifiers = '[data-testid="ai-chat-enlarge-choice"]';
+        const enlarge = (index: number) =>
+            act(() =>
+                getTestRoot()
+                    .querySelectorAll<HTMLElement>(kMagnifiers)
+                    [index].click(),
+            );
+        const getLarge = () =>
+            document.querySelector<HTMLImageElement>(
+                '[data-testid="ai-chat-large-picture"]',
+            )?.alt;
+        const findInView = (label: string) =>
+            Array.from(
+                document.querySelectorAll<HTMLElement>(
+                    '[role="dialog"] button',
+                ),
+            ).find(
+                (b) =>
+                    b.getAttribute("aria-label") === label ||
+                    b.textContent === label,
+            );
+        const press = (key: string) =>
+            act(() => {
+                document
+                    .querySelector('[role="dialog"]')!
+                    .dispatchEvent(
+                        new KeyboardEvent("keydown", { key, bubbles: true }),
+                    );
+            });
+        const mockSend = () =>
+            vi
+                .spyOn(bloomApi, "postJson")
+                .mockResolvedValue({ data: true } as never);
+
+        it("show each picture of the question, and closing it chooses none", () => {
+            const post = mockSend();
+            showMessages([ask(kPictures)]);
+            enlarge(1);
+            expect(getLarge()).toBe("Sunset");
+            act(() => findInView("Previous picture")!.click());
+            expect(getLarge()).toBe("Sky");
+            act(() => findInView("Next picture")!.click());
+            expect(getLarge()).toBe("Sunset");
+            press("ArrowRight");
+            expect(getLarge()).toBe("Sky");
+            press("ArrowLeft");
+            expect(getLarge()).toBe("Sunset");
+            act(() => findInView("Close")!.click());
+            expect(getLarge()).toBeFalsy();
+            enlarge(0);
+            press("Escape");
+            expect(getLarge()).toBeFalsy();
+            expect(post).not.toHaveBeenCalled();
+            expect(getChosen()).toEqual([]);
+        });
+
+        it("can be chosen, which closes it", async () => {
+            const post = mockSend();
+            showMessages([ask(kPictures)]);
+            enlarge(0);
+            press("ArrowRight");
+            await act(async () => findInView("Choose this one")!.click());
+            expect(post.mock.calls).toEqual([
+                [
+                    "aiChat/send",
+                    { text: "Sunset", images: [], keepUnsent: true },
+                ],
+            ]);
+            expect(getLarge()).toBeFalsy();
+            expect(getChosen()).toEqual(["Sunset"]);
+        });
+
+        it("offer no choice of the chosen one, nor of any when they are locked", () => {
+            const chosen = [ask(kPictures), say("answer", "person", "Sky")];
+            showMessages(chosen);
+            enlarge(0);
+            expect(getLarge()).toBe("Sky");
+            expect(findInView("Choose this one")).toBeUndefined();
+            press("ArrowRight");
+            expect(findInView("Choose this one")).toBeDefined();
+            update([...chosen, say("t", "person", "Something else")], "idle");
+            expect(getLarge()).toBe("Sunset");
+            expect(findInView("Choose this one")).toBeUndefined();
+        });
+
+        it("are only the pictures that can be shown", () => {
+            showMessages([ask(kPictures)]);
+            act(() => {
+                findButtons()[0]
+                    .querySelector("img")!
+                    .dispatchEvent(new Event("error"));
+            });
+            const labels = () =>
+                Array.from(getTestRoot().querySelectorAll(kMagnifiers)).map(
+                    (b) => b.getAttribute("aria-label"),
+                );
+            expect(labels()).toEqual(["See Sunset large"]);
+            update([ask(kWords)], "idle");
+            expect(labels()).toEqual([]);
+        });
     });
 });
 

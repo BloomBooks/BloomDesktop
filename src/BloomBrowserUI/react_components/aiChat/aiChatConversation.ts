@@ -379,33 +379,40 @@ export function splitIntoParts(text: string, isGrowing = false): AiChatPart[] {
     ];
 }
 
-const isSpeech = (message: IAiChatMessage) =>
-    message.kind === "person" || message.kind === "assistant";
-
-function findNextSpeech(
-    messages: IAiChatMessage[],
-    index: number,
-): IAiChatMessage | undefined {
-    return messages.slice(index + 1).find(isSpeech);
+function getChoices(message: IAiChatMessage): IAiChatChoice[] | undefined {
+    for (const part of splitIntoParts(message.text))
+        if (part.kind === "choices") return part.choices;
+    return undefined;
 }
 
-// What the person chose, both for the message that offered it and for theirs, or undefined if this message is neither or
-// they answered something else. Bloom keeps no record of a click, because the person's message has the name of the choice.
-export function findChosen(
-    messages: IAiChatMessage[],
-    index: number,
-): IAiChatChoice | undefined {
-    const isAnswer = messages[index].kind === "person";
-    const question = isAnswer
-        ? messages.slice(0, index).findLast(isSpeech)
-        : messages[index];
-    const answer = isAnswer ? messages[index] : findNextSpeech(messages, index);
-    if (question?.kind !== "assistant" || answer?.kind !== "person")
-        return undefined;
-    for (const part of splitIntoParts(question.text))
-        if (part.kind === "choices")
-            return part.choices.find((c) => c.name === answer.text);
-    return undefined;
+// What the person has chosen in a conversation. Bloom keeps no record of a click, because the person's message has the name
+// of the choice.
+export interface IChoosing {
+    // By the index of a message. One that offered choices has the latest that the person chose of them, and each message with
+    // which they chose has its own.
+    chosen: (IAiChatChoice | undefined)[];
+    // The index of the message with the choices that still count. They do until the person says something else, or the AI
+    // offers others.
+    openQuestion?: number;
+}
+
+export function readChoosing(messages: IAiChatMessage[]): IChoosing {
+    const chosen: IChoosing["chosen"] = [];
+    let open: { index: number; choices: IAiChatChoice[] } | undefined;
+    messages.forEach((message, index) => {
+        if (message.kind === "assistant") {
+            const choices = getChoices(message);
+            if (choices) open = { index, choices };
+        } else if (message.kind === "person" && open) {
+            const choice =
+                message.images.length === 0
+                    ? open.choices.find((c) => c.name === message.text)
+                    : undefined;
+            if (choice) chosen[index] = chosen[open.index] = choice;
+            else open = undefined;
+        }
+    });
+    return { chosen, openQuestion: open?.index };
 }
 
 // What the person can do with the choices in a message, if it has any.
@@ -413,16 +420,21 @@ export function getStateOfAnswer(
     messages: IAiChatMessage[],
     index: number,
     status: AiChatStatus,
-): { isGrowing: boolean; canChoose: boolean; choosingIsOver: boolean } {
+    choosing: IChoosing,
+): { isGrowing: boolean; canChoose: boolean; choicesAreLocked: boolean } {
     // Bloom offers feedback on the last thing that the AI said, once the AI has finished without a problem.
     const isComplete = !!messages[index].feedback;
     const isGrowing =
         status === "working" && !isComplete && index === messages.length - 1;
-    const choosingIsOver =
-        !isGrowing && (!isComplete || !!findNextSpeech(messages, index));
+    const choicesAreLocked =
+        !isGrowing && (!isComplete || choosing.openQuestion !== index);
+    // The AI must be waiting for the first choice. Another one after that can wait for the AI, as a typed message does.
+    const canSend = choosing.chosen[index]
+        ? status !== "off"
+        : status === "idle";
     return {
         isGrowing,
-        canChoose: isComplete && !choosingIsOver && status === "idle",
-        choosingIsOver,
+        canChoose: isComplete && !choicesAreLocked && canSend,
+        choicesAreLocked,
     };
 }

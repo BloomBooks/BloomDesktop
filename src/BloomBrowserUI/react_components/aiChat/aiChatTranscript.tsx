@@ -3,10 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { getBloomLocalFileUrl } from "../../utils/bloomApi";
 import { describeAnswer, describeProblem } from "./AiChatMessage";
 import {
-    findChosen,
     IAiChatChoice,
     IAiChatConversation,
     IAiChatMessage,
+    readChoosing,
     splitIntoParts,
 } from "./aiChatConversation";
 import { renderMarkdown } from "./aiChatMarkdown";
@@ -54,13 +54,11 @@ iframe { max-width: 100%; border: 1px solid #ccc; }
 export async function makeTranscript(
     conversation: IAiChatConversation,
 ): Promise<string> {
+    const { chosen } = readChoosing(conversation.messages);
     const messages = await Promise.all(
         conversation.messages.map(async (message, index) => (
             <div key={message.id} className={`message ${message.kind}`}>
-                {await describe(
-                    message,
-                    findChosen(conversation.messages, index),
-                )}
+                {await describe(message, chosen[index])}
             </div>
         )),
     );
