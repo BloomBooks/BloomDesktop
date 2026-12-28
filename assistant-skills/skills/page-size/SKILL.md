@@ -17,7 +17,7 @@ One class on each page gives both, and all the pages of a book have the same one
 | Screens | `Device16x9Portrait` `Device16x9Landscape` `Ebook2x3Portrait` `Ebook7x5Landscape` |
 
 `Device16x9` is the size for phones. Bloom calls it "Ebook 9x16 Portrait" and "Ebook 16x9 Landscape" in its menus. The
-two `Ebook…` sizes are new in 2026, and older versions of Bloom do not know them. A template can offer fewer sizes. **A
+two `Ebook…` sizes are new in 2026, and older Blooms do not know them. **A
 book with a size that this Bloom does not know becomes `A5Portrait`.**
 
 To change the size, replace the class on **every** page, the front and back matter too. Then:
