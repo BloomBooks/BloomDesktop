@@ -1116,6 +1116,54 @@ namespace BloomTests.ImageProcessing
         }
 
         [Test]
+        [TestCase("box.txt", "box", true)]
+        [TestCase("box1.txt", "box", true)]
+        [TestCase("box12.txt", "box", true)]
+        [TestCase("box6.txt", "box5", true)]
+        [TestCase("box3.txt", "box5", false)] // GetUnusedFilename only counts up
+        [TestCase("box01.txt", "box", false)]
+        [TestCase("boxer.txt", "box", false)]
+        [TestCase("box1.mp3", "box", false)]
+        [TestCase("i1f2a3b4c-5d6e-7f80-91a2-b3c4d5e6f708.txt", "box", false)] // a narration file
+        [TestCase("IMG_20210825141322-1.txt", "IMG_20210825141322", true)]
+        [TestCase("IMG_202108251413221.txt", "IMG_20210825141322", false)]
+        public static void CouldBeUnusedFilenameFor_AcceptsOnlyNamesGetUnusedFilenameGives(
+            string candidate,
+            string basename,
+            bool expected
+        )
+        {
+            Assert.That(
+                ImageUtils.CouldBeUnusedFilenameFor(candidate, basename, ".txt"),
+                Is.EqualTo(expected)
+            );
+        }
+
+        [Test]
+        public static void CouldBeUnusedFilenameFor_EveryNameGetUnusedFilenameGives_IsAccepted()
+        {
+            foreach (var basename in new[] { "box", "box5", "9", "IMG_20210825141322" })
+            {
+                using (var folder = new TemporaryFolder("CouldBeUnusedFilenameTest"))
+                {
+                    var name = basename;
+                    for (var i = 0; i < 4; i++)
+                    {
+                        RobustFile.WriteAllText(Path.Combine(folder.Path, name + ".txt"), "x");
+                        name = Path.GetFileNameWithoutExtension(
+                            ImageUtils.GetUnusedFilename(folder.Path, basename, ".txt")
+                        );
+                        Assert.That(
+                            ImageUtils.CouldBeUnusedFilenameFor(name + ".txt", basename, ".txt"),
+                            Is.True,
+                            name
+                        );
+                    }
+                }
+            }
+        }
+
+        [Test]
         [TestCase(3840, 2800, 3840, 2800)] // maximum size landscape
         [TestCase(2800, 3840, 2800, 3840)] // maximum size portrait
         [TestCase(3400, 2500, 3400, 2500)] // smaller than bounds landscape

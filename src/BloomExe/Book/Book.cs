@@ -3855,6 +3855,10 @@ namespace Bloom.Book
             newPageDiv.RemoveAttribute("title"); //titles are just for templates [Review: that's not true for front matter pages, but at the moment you can't insert those, so this is ok]C:\dev\Bloom\src\BloomExe\StyleSheetService.cs
             // If we're a template, make the new page a template one.
             HtmlDom.MakePageWithTemplateStatus(IsSuitableForMakingShells, newPageDiv);
+            // Before the page is cloned, so that every copy uses any new names that this gives
+            // the files.
+            CopyPictureFiles(newPageDiv, templatePage.Book.FolderPath);
+            CopySoundFiles(newPageDiv, templatePage.Book.FolderPath);
             var elementOfPageBefore = FindPageDiv(pageBefore);
 
             // This is the only part that needs repeating if we're adding multiple pages at a time.
@@ -3871,7 +3875,7 @@ namespace Bloom.Book
                 CopyAndRenameAudioFiles(clonedDiv, templatePage.Book.FolderPath);
                 CopyAndRenameVideoFiles(clonedDiv, templatePage.Book.FolderPath);
                 CopyWidgetFilesIfNeeded(clonedDiv, templatePage.Book.FolderPath);
-                // Copying of image files is handled below.
+                // Copying of picture and sound files is handled above.
                 ApplyWaterMarkIfNeeded(clonedDiv);
             }
 
@@ -3882,34 +3886,8 @@ namespace Bloom.Book
 
             //_pageSelection.SelectPage(CreatePageDecriptor(newPageDiv, "should not show", _collectionSettings.Language1Tag));
 
-            // If copied page references images, copy them.
-            foreach (var pathFromBook in BookStorage.GetImagePathsRelativeToBook(newPageDiv))
-            {
-                var path = Path.Combine(FolderPath, pathFromBook);
-                if (!RobustFile.Exists(path))
-                {
-                    var fileName = Path.GetFileName(path);
-                    var sourcePath = Path.Combine(templatePage.Book.FolderPath, fileName);
-                    if (RobustFile.Exists(sourcePath))
-                        RobustFile.Copy(sourcePath, path);
-                }
-            }
-
-            //similarly, if the page has stylesheet files we don't have, copy them
+            // If the page has stylesheet files we don't have, copy them
             CopyMissingStylesheetFiles(templatePage);
-
-            // Copy correct and wrong sound files, if any, and if we don't already have them.
-            // Review: do we want to copy anyway and rename if already found? It guards against the
-            // possibility of two different sounds with the same name, but this seems unlikely,
-            // and it's a waste to have lots of copies of the same file when there is no built-in
-            // way to edit it, unlike sound recordings that can be re-recorded or pictures that
-            // can be clipped.
-            CopyMissingSoundFile(templatePage, "data-correct-sound");
-            CopyMissingSoundFile(templatePage, "data-wrong-sound");
-            foreach (SafeXmlElement soundElt in newPageDiv.SafeSelectNodes(".//div[@data-sound]"))
-            {
-                CopyMissingSoundFile(soundElt, "data-sound", templatePage.Book.FolderPath);
-            }
 
             // and again for scripts (but we currently only worry about ones in the page itself)
             foreach (SafeXmlElement scriptElt in newPageDiv.SafeSelectNodes(".//script[@src]"))
@@ -4025,51 +4003,184 @@ namespace Bloom.Book
             HtmlDom.CopyMissingStylesheetFiles(sourceDom, sourceFolder, destFolder);
         }
 
-        private void CopyMissingSoundFile(IPage templatePage, string attrName)
+        /// <summary>
+        /// Copy into this book the picture files that a page being inserted uses, from the book
+        /// that the page comes from, as CopyFileKeepingThisBooks says, and change every use of a
+        /// picture in the page that it gives another name to. Placeholder and license pictures
+        /// are the exception: Bloom knows them only by their names, so a book that has one keeps
+        /// its own.
+        /// </summary>
+        private void CopyPictureFiles(SafeXmlElement pageDiv, string sourceBookFolder)
         {
-            CopyMissingSoundFile(
-                templatePage.GetDivNodeForThisPage(),
-                attrName,
-                templatePage.Book.FolderPath
-            );
+            var newPaths = new Dictionary<string, string>();
+            foreach (var pathFromBook in BookStorage.GetImagePathsRelativeToBook(pageDiv))
+            {
+                var fileName = Path.GetFileName(pathFromBook);
+                var sourcePath = Path.Combine(sourceBookFolder, fileName);
+                if (!RobustFile.Exists(sourcePath))
+                    continue;
+                var destPath = Path.Combine(FolderPath, pathFromBook);
+                if (RobustFile.Exists(destPath) && ImageUpdater.IsPlaceholderOrLicense(fileName))
+                    continue;
+                var nameToUse = CopyFileKeepingThisBooks(
+                    sourcePath,
+                    Path.GetDirectoryName(destPath),
+                    "image"
+                );
+                if (nameToUse != fileName)
+                    newPaths[pathFromBook] = Path.Combine(
+                            Path.GetDirectoryName(pathFromBook),
+                            nameToUse
+                        )
+                        .Replace('\\', '/');
+            }
+            if (newPaths.Count == 0)
+                return;
+            foreach (
+                SafeXmlElement elt in HtmlDom.SelectChildImgAndBackgroundImageElements(pageDiv)
+            )
+            {
+                var url = HtmlDom.GetImageElementUrl(elt);
+                if (!newPaths.TryGetValue(url.PathOnly.NotEncoded, out var newPath))
+                    continue;
+                var newUrl = UrlPathString.CreateFromUnencodedString(newPath);
+                // Not SetImageElementUrl, which would encode the "?" of an img's query and drop
+                // a background picture's other inline styles, such as its size.
+                if (elt.Name.ToLowerInvariant() == "img")
+                    elt.SetAttribute("src", newUrl.UrlEncoded + url.QueryOnly.NotEncoded);
+                else
+                    HtmlDom.ReplaceBackgroundImageUrl(elt, newUrl);
+            }
         }
 
-        private void CopyMissingSoundFile(
-            SafeXmlElement sourceElt,
-            string attrName,
-            string templateBookFolderPath
+        /// <summary>
+        /// Copy into this book the sound files that a page being inserted names in its
+        /// data-correct-sound and data-wrong-sound attributes, and in the data-sound attributes
+        /// of its elements, as CopySoundFile says, and change each attribute whose sound it gives
+        /// another name to.
+        /// </summary>
+        private void CopySoundFiles(SafeXmlElement pageDiv, string sourceBookFolder)
+        {
+            var uses = new List<(SafeXmlElement element, string attribute)>
+            {
+                (pageDiv, "data-correct-sound"),
+                (pageDiv, "data-wrong-sound"),
+            };
+            foreach (SafeXmlElement soundElt in pageDiv.SafeSelectNodes(".//div[@data-sound]"))
+                uses.Add((soundElt, "data-sound"));
+
+            // A sound that the page names more than once is copied only once.
+            var namesToUse = new Dictionary<string, string>();
+            foreach (var (element, attribute) in uses)
+            {
+                // The sound attributes hold a plain, NOT URL-encoded, file name -- see the
+                // encoding conventions note on UrlPathString.
+                var fileName = element.GetAttribute(attribute);
+                // For some sound attrs (e.g., data-correct-sound), 'none' is a valid value of the
+                // attribute but signifies we don't want a default sound. So we don't want to copy.
+                if (string.IsNullOrEmpty(fileName) || fileName == "none")
+                    continue;
+                if (!namesToUse.TryGetValue(fileName, out var nameToUse))
+                {
+                    nameToUse = CopySoundFile(fileName, sourceBookFolder);
+                    namesToUse[fileName] = nameToUse;
+                }
+                if (nameToUse != fileName)
+                    element.SetAttribute(attribute, nameToUse);
+            }
+        }
+
+        /// <summary>
+        /// Copy a sound file that a page being inserted names into this book's audio folder, and
+        /// return the name that the page should use for it. A sound in the source book's audio
+        /// folder is copied as CopyFileKeepingThisBooks says. A sound that the source book lacks
+        /// is kept as this book has it, or else copied from Bloom's built-in sounds.
+        /// </summary>
+        private string CopySoundFile(string fileName, string sourceBookFolder)
+        {
+            var audioFolder = Path.Combine(FolderPath, "audio");
+            var sourcePath = Path.Combine(sourceBookFolder, "audio", fileName);
+            if (RobustFile.Exists(sourcePath))
+                return CopyFileKeepingThisBooks(sourcePath, audioFolder, "sound");
+
+            var destPath = Path.Combine(audioFolder, fileName);
+            if (RobustFile.Exists(destPath))
+                return fileName;
+            // maybe a built-in sound? We could build these into BloomPlayer so we don't
+            // need to embed them in books, but then BP's sound list has to be kept up-to-date,
+            // and it costs us space in the BP installer instead of in books, and extra complexity
+            // in BP and when playing games here.
+            var builtInPath = Path.Combine(
+                FileLocationUtilities.DirectoryOfApplicationOrSolution,
+                BloomFileLocator.BrowserRoot,
+                "sounds",
+                fileName
+            );
+            if (RobustFile.Exists(builtInPath))
+            {
+                Directory.CreateDirectory(audioFolder);
+                RobustFile.Copy(builtInPath, destPath);
+            }
+            return fileName;
+        }
+
+        /// <summary>
+        /// Copy a file that a page from another book uses into a folder of this book, without
+        /// changing any file that this book already has there, and return the name that the page
+        /// should use for it:
+        /// - the file's own name, when this book has no file of that name (it is copied), or has
+        ///   one with the same content (so that copying many pages does not fill the book with
+        ///   duplicates);
+        /// - else the name of a copy of it that an earlier insert of the same page made;
+        /// - else an unused name, which the file is copied under.
+        /// </summary>
+        private static string CopyFileKeepingThisBooks(
+            string sourcePath,
+            string destFolder,
+            string defaultName
         )
         {
-            // Used verbatim as a file name below: the sound attributes hold a plain, NOT
-            // URL-encoded, name -- see the encoding conventions note on UrlPathString.
-            var fileName = sourceElt.GetAttribute(attrName);
-            // For some sound attrs (e.g., data-correct-sound), 'none' is a valid value of the
-            // attribute but signifies we don't want a default sound. So we don't want to copy.
-            if (string.IsNullOrEmpty(fileName) || fileName == "none")
-                return;
-            var destPath = Path.Combine(FolderPath, "audio", fileName);
-            if (RobustFile.Exists(destPath))
-                return;
-
-            var sourcePath = Path.Combine(templateBookFolderPath, "audio", fileName);
-            Directory.CreateDirectory(Path.GetDirectoryName(destPath));
-            if (RobustFile.Exists(sourcePath))
-                RobustFile.Copy(sourcePath, destPath);
-            else
+            var fileName = Path.GetFileName(sourcePath);
+            var destPath = Path.Combine(destFolder, fileName);
+            if (!RobustFile.Exists(destPath))
             {
-                // maybe a built-in sound? We could build these into BloomPlayer so we don't
-                // need to embed them in books, but then BP's sound list has to be kept up-to-date,
-                // and it costs us space in the BP installer instead of in books, and extra complexity
-                // in BP and when playing games here.
-                sourcePath = Path.Combine(
-                    FileLocationUtilities.DirectoryOfApplicationOrSolution,
-                    BloomFileLocator.BrowserRoot,
-                    "sounds",
-                    fileName
-                );
-                if (RobustFile.Exists(sourcePath))
-                    RobustFile.Copy(sourcePath, destPath);
+                Directory.CreateDirectory(destFolder);
+                RobustFile.Copy(sourcePath, destPath);
+                return fileName;
             }
+            if (MiscUtils.FilesHaveSameContent(sourcePath, destPath))
+                return fileName;
+            var basename = Path.GetFileNameWithoutExtension(fileName);
+            var extension = Path.GetExtension(fileName);
+            // A copy that an earlier insert of the same page made. Only names that
+            // GetUnusedFilename gives this file count: another file of the book with the same
+            // content may belong to something else, such as a narration recording, which is
+            // deleted with its narration. The listing gives each file's length, so only files of
+            // the source's length are read.
+            var sourceLength = new FileInfo(sourcePath).Length;
+            var earlierCopy = new DirectoryInfo(destFolder)
+                .EnumerateFiles("*" + extension)
+                .FirstOrDefault(file =>
+                    file.Length == sourceLength
+                    && !file.Name.Equals(fileName, StringComparison.OrdinalIgnoreCase)
+                    && ImageUtils.CouldBeUnusedFilenameFor(
+                        file.Name,
+                        basename,
+                        extension,
+                        defaultName
+                    )
+                    && MiscUtils.FilesHaveSameContent(sourcePath, file.FullName)
+                );
+            if (earlierCopy != null)
+                return earlierCopy.Name;
+            var newName = ImageUtils.GetUnusedFilename(
+                destFolder,
+                basename,
+                extension,
+                defaultName
+            );
+            RobustFile.Copy(sourcePath, Path.Combine(destFolder, newName));
+            return newName;
         }
 
         /// <summary>

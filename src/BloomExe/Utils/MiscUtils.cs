@@ -579,6 +579,37 @@ namespace Bloom.Utils
         }
 
         /// <summary>
+        /// True when both files exist and are readable, and the two paths name the same file or
+        /// two files with the same bytes.
+        /// </summary>
+        public static bool FilesHaveSameContent(string path1, string path2)
+        {
+            if (!RobustFile.Exists(path1) || !RobustFile.Exists(path2))
+                return false;
+            if (
+                string.Equals(
+                    Path.GetFullPath(path1),
+                    Path.GetFullPath(path2),
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
+                return true;
+            try
+            {
+                if (new FileInfo(path1).Length != new FileInfo(path2).Length)
+                    return false;
+                return RobustFile
+                    .ReadAllBytes(path1)
+                    .AsSpan()
+                    .SequenceEqual(RobustFile.ReadAllBytes(path2));
+            }
+            catch (IOException)
+            {
+                return false; // can't even read
+            }
+        }
+
+        /// <summary>
         /// Truncate the basename enough to minimize the danger of exceeding the maximum path length for Windows.
         /// Multiple consecutive spaces will be collapsed to a single space, and leading and trailing spaces will
         /// be removed.  The default name is used if the truncated name would be empty.

@@ -3033,6 +3033,25 @@ namespace Bloom.Book
             }
         }
 
+        private static readonly Regex BackgroundImageUrlRegex = new Regex(
+            @"background-image\s*:\s*url\(\s*(['""]?).*?\1\s*\)",
+            RegexOptions.IgnoreCase
+        );
+
+        /// <summary>
+        /// Point the background-image of an element's style at the url, written URL-encoded,
+        /// keeping the rest of the style (unlike SetImageElementUrl, which replaces the whole
+        /// style attribute).
+        /// </summary>
+        public static void ReplaceBackgroundImageUrl(SafeXmlElement element, UrlPathString url)
+        {
+            var newRule = String.Format("background-image:url('{0}')", url.UrlEncoded);
+            element.SetAttribute(
+                "style",
+                BackgroundImageUrlRegex.Replace(element.GetAttribute("style") ?? "", _ => newRule)
+            );
+        }
+
         /// <summary>
         /// Set the video that will play for this container.
         /// Includes creating the video and source elements if they don't already exist.
