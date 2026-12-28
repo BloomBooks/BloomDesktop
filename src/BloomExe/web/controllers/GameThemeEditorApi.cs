@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Text;
-using System.Text.RegularExpressions;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Collection;
@@ -184,9 +182,15 @@ namespace Bloom.web.controllers
         private static void WriteThemeToFile(string path, ThemeDto theme)
         {
             var existing = RobustFile.Exists(path) ? RobustFile.ReadAllText(path) : "";
-            var updated = UpsertThemeRule(existing, theme);
+            var updated = GameThemeRules.Upsert(
+                existing,
+                theme.slug,
+                (theme.variables ?? new Dictionary<string, string>())
+                    .OrderBy(v => v.Key, StringComparer.Ordinal)
+                    .Select(v => v.Key + ": " + v.Value)
+            );
             if (!string.IsNullOrEmpty(theme.renameFrom) && theme.renameFrom != theme.slug)
-                updated = RemoveThemeRule(updated, theme.renameFrom);
+                updated = GameThemeRules.Remove(updated, theme.renameFrom);
             RobustFile.WriteAllText(path, updated);
         }
 
@@ -221,7 +225,7 @@ namespace Bloom.web.controllers
             {
                 if (RobustFile.Exists(path))
                 {
-                    var updated = RemoveThemeRule(RobustFile.ReadAllText(path), theme.slug);
+                    var updated = GameThemeRules.Remove(RobustFile.ReadAllText(path), theme.slug);
                     RobustFile.WriteAllText(path, updated);
                     UpdateStylesheetLinks();
                 }
@@ -232,61 +236,6 @@ namespace Bloom.web.controllers
                 return;
             }
             request.PostSucceeded();
-        }
-
-        /// <summary>
-        /// Replace the existing rule block for this theme's slug, or append a new one if absent.
-        /// The selector is the same one Bloom's theme system uses (.bloom-page.game-theme-&lt;slug&gt;),
-        /// which both customCollectionStyles.css and gamesThemes.less use, so this works for both.
-        /// INVARIANT: a game-theme rule block contains only flat declarations (no nested braces).
-        /// The "[^}]*" matcher relies on this; both editor-generated rules and the factory themes
-        /// honor it. A hand-edited rule containing "{"/"}" would not match correctly.
-        /// </summary>
-        private static string UpsertThemeRule(string css, ThemeDto theme)
-        {
-            var rule = GenerateThemeRule(theme);
-            // Match ".bloom-page.game-theme-<slug> { ... }" with a slug boundary so e.g. "blue" does
-            // not match "blue-on-white". Theme blocks contain only declarations (no nested braces).
-            var pattern =
-                @"\.bloom-page\.game-theme-" + Regex.Escape(theme.slug) + @"(?![\w-])\s*\{[^}]*\}";
-            var regex = new Regex(pattern);
-            // Substitute via a MatchEvaluator rather than passing `rule` as a replacement string:
-            // Regex.Replace treats "$" in a replacement as a substitution token ($1, $&, ...), so a
-            // variable value containing "$" would be silently mangled. The evaluator inserts the
-            // rule verbatim.
-            if (regex.IsMatch(css))
-                return regex.Replace(css, _ => rule, 1);
-
-            var trimmed = css.TrimEnd();
-            return trimmed.Length == 0 ? rule + "\n" : trimmed + "\n\n" + rule + "\n";
-        }
-
-        /// <summary>Remove the rule block for the given theme slug (used when a theme is renamed).</summary>
-        private static string RemoveThemeRule(string css, string slug)
-        {
-            var pattern =
-                @"\.bloom-page\.game-theme-" + Regex.Escape(slug) + @"(?![\w-])\s*\{[^}]*\}";
-            var withoutRule = Regex.Replace(css, pattern, "");
-            // Collapse the blank gap the removal may leave behind.
-            var tidied = Regex.Replace(withoutRule, @"\n{3,}", "\n\n").TrimEnd();
-            return tidied.Length == 0 ? "" : tidied + "\n";
-        }
-
-        private static string GenerateThemeRule(ThemeDto theme)
-        {
-            var sb = new StringBuilder();
-            sb.Append(".bloom-page.game-theme-").Append(theme.slug).Append(" {\n");
-            if (theme.variables != null)
-            {
-                foreach (var name in theme.variables.Keys.OrderBy(k => k, StringComparer.Ordinal))
-                    sb.Append("    ")
-                        .Append(name)
-                        .Append(": ")
-                        .Append(theme.variables[name])
-                        .Append(";\n");
-            }
-            sb.Append("}");
-            return sb.ToString();
         }
     }
 }

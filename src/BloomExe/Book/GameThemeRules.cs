@@ -1,0 +1,82 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace Bloom.Book
+{
+    /// <summary>
+    /// Reads and writes the rules of game themes in the text of a stylesheet. The rule of the theme with
+    /// the slug "night-sky" is ".bloom-page.game-theme-night-sky { ... }".
+    /// INVARIANT: such a rule contains only flat declarations (no nested braces). Both the rules that the
+    /// theme editor writes and the factory themes honor it. A hand-edited rule containing "{" or "}"
+    /// would not match correctly.
+    /// </summary>
+    public static class GameThemeRules
+    {
+        /// <summary>What a page's theme class starts with. The rest of the class is the theme's slug.</summary>
+        public const string kThemeClassPrefix = "game-theme-";
+
+        /// <summary>
+        /// Matches the rule of one theme. The slug has a boundary so that e.g. "blue" does not match
+        /// "blue-on-white".
+        /// </summary>
+        private static Regex GetRuleRegex(string slug) =>
+            new Regex(
+                @"\.bloom-page\."
+                    + kThemeClassPrefix
+                    + Regex.Escape(slug)
+                    + @"(?![\w-])\s*\{([^}]*)\}"
+            );
+
+        /// <summary>
+        /// The declarations of a theme's rule, such as "--game-primary-color: white", in their order,
+        /// or null if the stylesheet has no rule for the theme.
+        /// </summary>
+        public static List<string> GetDeclarations(string css, string slug)
+        {
+            var match = GetRuleRegex(slug)
+                .Match(Regex.Replace(css, @"/\*.*?\*/", "", RegexOptions.Singleline));
+            if (!match.Success)
+                return null;
+            return match
+                .Groups[1]
+                .Value.Split(';')
+                .Select(d =>
+                    Regex.Replace(Regex.Replace(d.Trim(), @"\s+", " "), @"^([^:]*?) ?: ?", "$1: ")
+                )
+                .Where(d => d.Length > 0)
+                .ToList();
+        }
+
+        /// <summary>Replace the theme's rule in the stylesheet, or append one if it has none.</summary>
+        public static string Upsert(string css, string slug, IEnumerable<string> declarations)
+        {
+            var rule =
+                ".bloom-page."
+                + kThemeClassPrefix
+                + slug
+                + " {\n"
+                + string.Concat(declarations.Select(d => "    " + d + ";\n"))
+                + "}";
+            var regex = GetRuleRegex(slug);
+            // Substitute via a MatchEvaluator rather than passing `rule` as a replacement string:
+            // Regex.Replace treats "$" in a replacement as a substitution token ($1, $&, ...), so a
+            // variable value containing "$" would be silently mangled. The evaluator inserts the
+            // rule verbatim.
+            if (regex.IsMatch(css))
+                return regex.Replace(css, _ => rule, 1);
+
+            var trimmed = css.TrimEnd();
+            return trimmed.Length == 0 ? rule + "\n" : trimmed + "\n\n" + rule + "\n";
+        }
+
+        /// <summary>Remove the theme's rule from the stylesheet, if it is there.</summary>
+        public static string Remove(string css, string slug)
+        {
+            var withoutRule = GetRuleRegex(slug).Replace(css, "");
+            // Collapse the blank gap the removal may leave behind.
+            var tidied = Regex.Replace(withoutRule, @"\n{3,}", "\n\n").TrimEnd();
+            return tidied.Length == 0 ? "" : tidied + "\n";
+        }
+    }
+}

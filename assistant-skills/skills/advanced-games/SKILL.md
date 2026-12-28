@@ -34,6 +34,6 @@ For several rounds on the same layout, set `data-game-tasks='[{"values":{"goal":
 
 ## Check the saved book
 
-Run the book validator. It checks page markup and the module file without executing book code. For modules with imports, loading and resolving the exports still needs the player.
+Run the book validator. It checks page markup and the module file without executing book code. The module must stand alone: no imports, and no pictures or sounds that are not on the page ([why](../../format/games.md#a-custom-game-with-a-script)).
 
 Open a fresh play session in the Edit tab's **Play** tab and in the **BloomPUB preview**. Wait until the scripted controls are ready. Try an incomplete move, the winning move, any wrong-answer path, and Play again. Watch the actual counter or result change and confirm that replay clears it. In a published book a picture can be a background image instead of an `img`. Reopen the Start tab and confirm that play left the authored page intact. Tell the person which of these checks you could perform.

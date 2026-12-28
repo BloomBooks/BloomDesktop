@@ -3859,6 +3859,9 @@ namespace Bloom.Book
             HtmlDom.MakePageWithTemplateStatus(IsSuitableForMakingShells, newPageDiv);
             var elementOfPageBefore = FindPageDiv(pageBefore);
 
+            CopyGameScriptIfNeeded(newPageDiv, templatePage.Book?.FolderPath);
+            stylesChanged |= CopyGameThemeIfNeeded(newPageDiv, templatePage.Book?.FolderPath);
+
             // This is the only part that needs repeating if we're adding multiple pages at a time.
             var firstPageAdded = newPageDiv; // temporarily
             for (var i = 0; i < numberToAdd; i++)
@@ -4010,6 +4013,142 @@ namespace Bloom.Book
                         widgetIframe.SetAttribute("src", newRelativePath);
                     }
                 }
+            }
+        }
+
+        /// <summary>
+        /// If the page is a game that a script plays (data-game-script), make sure that this book has the
+        /// script. If this book has another file of that name, the script gets a new name on the page.
+        /// </summary>
+        private void CopyGameScriptIfNeeded(SafeXmlElement newPageDiv, string sourceBookFolder)
+        {
+            const string kScriptAttribute = "data-game-script";
+            // The plain name of a file beside the book's HTML, not URL-encoded.
+            var fileName = newPageDiv.GetAttribute(kScriptAttribute);
+            if (string.IsNullOrEmpty(fileName) || fileName != Path.GetFileName(fileName))
+                return;
+            if (sourceBookFolder == null || sourceBookFolder == FolderPath)
+                return;
+            var sourcePath = Path.Combine(sourceBookFolder, fileName);
+            if (!RobustFile.Exists(sourcePath))
+                return;
+
+            var script = RobustFile.ReadAllBytes(sourcePath);
+            var newName = GetNameWithSameContentOrFree(
+                Path.GetFileNameWithoutExtension(fileName),
+                name =>
+                {
+                    var path = Path.Combine(FolderPath, name + Path.GetExtension(fileName));
+                    if (!RobustFile.Exists(path))
+                        return null;
+                    return RobustFile.ReadAllBytes(path).SequenceEqual(script);
+                },
+                out var isFree
+            );
+            var newFileName = newName + Path.GetExtension(fileName);
+            if (isFree)
+                RobustFile.Copy(sourcePath, Path.Combine(FolderPath, newFileName));
+            newPageDiv.SetAttribute(kScriptAttribute, newFileName);
+        }
+
+        /// <summary>
+        /// If the page has a game theme that somebody made, whose rule this book does not have, add the rule
+        /// to this book's customBookStyles2.css. If this book has another theme of that name, the theme
+        /// gets a new name on the page.
+        /// </summary>
+        /// <returns>true if a rule was added</returns>
+        private bool CopyGameThemeIfNeeded(SafeXmlElement newPageDiv, string sourceBookFolder)
+        {
+            const string kCustomBookStyles = "customBookStyles2.css";
+            if (sourceBookFolder == null || sourceBookFolder == FolderPath)
+                return false;
+            var themeClass = newPageDiv
+                .GetClasses()
+                .FirstOrDefault(c =>
+                    c.StartsWith(GameThemeRules.kThemeClassPrefix, StringComparison.Ordinal)
+                );
+            if (themeClass == null)
+                return false;
+            var slug = themeClass.Substring(GameThemeRules.kThemeClassPrefix.Length);
+
+            string ReadCss(string folder, string relativePath)
+            {
+                var path = Path.GetFullPath(Path.Combine(folder, relativePath));
+                return RobustFile.Exists(path) ? RobustFile.ReadAllText(path) : "";
+            }
+            var collectionStyles = BookStorage.RelativePathToCollectionStyles(false);
+            var sourceDeclarations = GameThemeRules.GetDeclarations(
+                ReadCss(sourceBookFolder, kCustomBookStyles),
+                slug
+            );
+            // Books of the same collection share its stylesheet.
+            if (
+                sourceDeclarations == null
+                && Path.GetDirectoryName(sourceBookFolder) != Path.GetDirectoryName(FolderPath)
+            )
+                sourceDeclarations = GameThemeRules.GetDeclarations(
+                    ReadCss(sourceBookFolder, collectionStyles),
+                    slug
+                );
+            // One of Bloom's own themes, or one that the source book does not have either.
+            if (sourceDeclarations == null)
+                return false;
+            // The legacy theme does not use customBookStyles2.css.
+            if (BookInfo.AppearanceSettings.UsingLegacy)
+                return false;
+
+            // In the order in which they count. The last is where Bloom's own themes are; this book may
+            // not have got its copy yet.
+            var ownStylesheets = new[]
+            {
+                ReadCss(FolderPath, kCustomBookStyles),
+                ReadCss(FolderPath, collectionStyles),
+                ReadCss(sourceBookFolder, BookStorage.kGamesCssName),
+            };
+            var newSlug = GetNameWithSameContentOrFree(
+                slug,
+                name =>
+                    ownStylesheets
+                        .Select(css => GameThemeRules.GetDeclarations(css, name))
+                        .FirstOrDefault(d => d != null)
+                        ?.ToHashSet()
+                        .SetEquals(sourceDeclarations),
+                out var isFree
+            );
+            if (newSlug != slug)
+            {
+                newPageDiv.RemoveClass(themeClass);
+                newPageDiv.AddClass(GameThemeRules.kThemeClassPrefix + newSlug);
+            }
+            if (!isFree)
+                return false;
+            RobustFile.WriteAllText(
+                Path.Combine(FolderPath, kCustomBookStyles),
+                GameThemeRules.Upsert(ownStylesheets[0], newSlug, sourceDeclarations)
+            );
+            // The file may be new. Without this, the pages would not link to it until the book is reopened.
+            CheckWhichCustomStylesheetsExist();
+            return true;
+        }
+
+        /// <summary>
+        /// Of name, name-2, name-3 and so on, the first that is not taken, or is taken by the same content.
+        /// </summary>
+        /// <param name="isSameContent">whether what has this name in our book has the content that we want,
+        /// or null if the name is free</param>
+        private static string GetNameWithSameContentOrFree(
+            string name,
+            Func<string, bool?> isSameContent,
+            out bool isFree
+        )
+        {
+            for (var i = 1; ; i++)
+            {
+                var candidate = i == 1 ? name : name + "-" + i;
+                var isSame = isSameContent(candidate);
+                isFree = isSame == null;
+                if (isSame != false)
+                    return candidate;
             }
         }
 
@@ -6566,16 +6705,24 @@ namespace Bloom.Book
             return !string.IsNullOrEmpty(l1Title);
         }
 
-        internal void SettingsUpdated()
+        /// <summary>
+        /// Look again at which custom stylesheets the book has, which decides which ones its pages link to.
+        /// </summary>
+        private void CheckWhichCustomStylesheetsExist()
         {
-            // Something has changed in relation to settings. For example, we may have changed theme,
-            // or deleted customBookStyles.css. We need to update things to reflect the new state of things.
             var cssFiles = this.Storage.GetCssFilesToCheckForAppearanceCompatibility();
             // This might produce different results if customBookStyles.css has been deleted.
             BookInfo.AppearanceSettings.CheckCssFilesForCompatibility(
                 cssFiles,
                 Storage.LegacyThemeCanBeUsed
             );
+        }
+
+        internal void SettingsUpdated()
+        {
+            // Something has changed in relation to settings. For example, we may have changed theme,
+            // or deleted customBookStyles.css. We need to update things to reflect the new state of things.
+            CheckWhichCustomStylesheetsExist();
             // At one point the line commented out here was all this function did.
             // It needs to be done at some point at least if the theme has changed, to generate the updated
             // Appearance.css. But usually the caller does a full Save() after calling this, so

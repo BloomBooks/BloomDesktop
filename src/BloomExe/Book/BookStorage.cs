@@ -4976,7 +4976,7 @@ namespace Bloom.Book
         }
 
         // The stylesheet of our Games template, which every book with a game page links to.
-        private const string kGamesCssName = "Games2027.css";
+        internal const string kGamesCssName = "Games2027.css";
 
         // What that stylesheet is called in Blooms that do not have the 2027 games.
         private const string kOldGamesCssName = "Games.css";

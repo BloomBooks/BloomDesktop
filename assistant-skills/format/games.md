@@ -126,6 +126,10 @@ export function startGame(page, host) {
 }
 ```
 
+**Everything that the game uses must be on the page**: each picture on a canvas element, and each sound in `data-sound` on one. The script takes
+them from there. It must not name or load a file by itself, nor import another script, because Bloom copies and keeps only what the page
+mentions: a sound that only the script knows is missing when somebody copies the page into another book, and Bloom deletes such a picture.
+
 Keep counters and other state inside `startGame`, which runs again on replay. Capture clicks on the page because
 clicks in the editor's Play tab can stop bubbling before they reach it. Report a completed answer with
 `host.playerAnsweredRight()` or `host.playerAnsweredWrong()` so Bloom shows the result. Bloom adds the
