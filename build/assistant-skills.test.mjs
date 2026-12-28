@@ -27,6 +27,10 @@ const kWithoutSource = [
     "core/writing-a-program.md",
     "format/README.md",
     "format/styling-rule.md",
+    // These say how to do a job with what the other pages say about Bloom.
+    "skills/big-book/SKILL.md",
+    "skills/black-and-white/SKILL.md",
+    "skills/remove-empty-panes/SKILL.md",
 ];
 
 test("every page of assistant-skills says where in Bloom's source it came from", () => {
@@ -35,6 +39,10 @@ test("every page of assistant-skills says where in Bloom's source it came from",
             .readdirSync(path.join(repo, "assistant-skills", folder))
             .map((name) => `${folder}/${name}`),
     );
+    for (const name of fs.readdirSync(
+        path.join(repo, "assistant-skills/skills"),
+    ))
+        pages.push(`skills/${name}/SKILL.md`);
     assert.deepEqual(
         [...Object.keys(readPageSources()), ...kWithoutSource].sort(),
         pages.sort(),

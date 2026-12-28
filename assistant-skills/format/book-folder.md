@@ -45,7 +45,7 @@ their place and cuts a longer title. So a book called "Dogs (big book)" gets the
 | `bookhtml.bak` | the HTML as it was before Bloom's last save |
 
 Changes to these are lost. The files to edit are the HTML, `appearance.json`, `customBookStyles.css` and
-`customBookStyles2.css` (see [styles.md](styles.md)), the pictures, and `audio/`.
+`customBookStyles2.css` (see [fonts-and-styles](../skills/fonts-and-styles/SKILL.md)), the pictures, and `audio/`.
 
 ## Files that Bloom deletes
 
@@ -70,9 +70,8 @@ time is later than the old one's, because Bloom goes by that to see that a pictu
 ## Replacing a picture
 
 Bloom takes the credit from inside the picture file, and keeps the old picture's frame. So a new file needs the old
-one's credit, and a new shape needs a new frame. The steps are in [canvas.md](canvas.md) and
-[../core/pictures-and-sound.md](../core/pictures-and-sound.md).
+one's credit, and a new shape needs a new frame. The steps are in [pictures](../skills/pictures/SKILL.md).
 
 ## See also
 
-[html-structure.md](html-structure.md), [meta-json.md](meta-json.md), [talking-books.md](talking-books.md) for `audio/`.
+[html-structure.md](html-structure.md), [meta-json.md](meta-json.md), [recordings](../skills/recordings/SKILL.md) for `audio/`.

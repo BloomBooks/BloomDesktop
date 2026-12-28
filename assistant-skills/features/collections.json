@@ -354,9 +354,9 @@
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > right-click the book > [More](CollectionTab.ContextMenu.More) > [Import Content from Spreadsheet...](CollectionTab.BookMenu.ImportContentFromSpreadsheet)",
             "stores": "text, pictures and recordings of the book",
-            "see": "format/translation-groups.md#changing-text",
+            "see": "skills/text-and-languages/SKILL.md#changing-text",
             "agent": "files",
-            "how": "write the text into the book as format/translation-groups.md says. No Bloom.exe command imports a spreadsheet",
+            "how": "write the text into the book as skills/text-and-languages/SKILL.md says. No Bloom.exe command imports a spreadsheet",
             "feature": "Spreadsheet",
             "tier": "LocalCommunity"
         },

@@ -21,7 +21,7 @@
             ],
             "where": "First the [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Experimental](CollectionSettingsDialog.ExperimentalPage) > [Team Collections](TeamCollection.TeamCollections). Then the [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Team Collection](TeamCollection.TeamCollection) > [Create a Team Collection](TeamCollection.CreateTeamCollection)",
             "stores": "TeamCollectionLink.txt in the collection folder, and a shared folder on Dropbox or a local network",
-            "see": "core/shared-books-and-uploading.md#team-collections",
+            "see": "skills/team-collections/SKILL.md",
             "agent": "person",
             "feature": "TeamCollection",
             "tier": "LocalCommunity",
@@ -41,7 +41,7 @@
                 "new teammate"
             ],
             "where": "In Windows Explorer, open the team's shared folder and double-click \"Join this Team Collection.JoinBloomTC\" > [Join](TeamCollection.Join). Help is at [How to join an existing Team Collection](TeamCollection.Joining)",
-            "see": "core/shared-books-and-uploading.md#team-collections",
+            "see": "skills/team-collections/SKILL.md",
             "agent": "person",
             "feature": "TeamCollection",
             "tier": "LocalCommunity"
@@ -61,7 +61,7 @@
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > click the book > the panel below its preview > [Check out book](TeamCollection.Checkout)",
             "stores": "TeamCollection.status in the book folder, which only Bloom may write",
-            "see": "core/shared-books-and-uploading.md#team-collections",
+            "see": "skills/team-collections/SKILL.md",
             "agent": "person",
             "feature": "TeamCollection",
             "tier": "LocalCommunity"
@@ -80,7 +80,7 @@
                 "unlock for others"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > click the book > the panel below its preview > [Check in book](TeamCollection.CheckIn). All at once: the [Collections](CollectionTab.CollectionTabLabel) tab > the Team Collection button at the top > [Status](TeamCollection.Status) > [Check In All Books](TeamCollection.checkInAll)",
-            "see": "core/shared-books-and-uploading.md#team-collections",
+            "see": "skills/team-collections/SKILL.md",
             "agent": "person",
             "feature": "TeamCollection",
             "tier": "LocalCommunity"
@@ -99,7 +99,7 @@
                 "throw away my version"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > click the book > the panel below its preview > its menu > [Forget Changes & Check in Book...](TeamCollection.ForgetChangesMenuItem)",
-            "see": "core/shared-books-and-uploading.md#team-collections",
+            "see": "skills/team-collections/SKILL.md",
             "agent": "person",
             "feature": "TeamCollection",
             "tier": "LocalCommunity",
@@ -119,7 +119,7 @@
                 "person is unavailable"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > click the book > the panel below its preview > its menu > [Force Unlock (Administrator Only)...](TeamCollection.ForceUnlockMenuItem)",
-            "see": "core/shared-books-and-uploading.md#team-collections",
+            "see": "skills/team-collections/SKILL.md",
             "agent": "person",
             "feature": "TeamCollection",
             "tier": "LocalCommunity",
@@ -157,7 +157,7 @@
                 "download from the team"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > the Team Collection button at the top > [Reload Collection](TeamCollection.ReloadCollection), a button that shows only when there is something new",
-            "see": "core/shared-books-and-uploading.md#team-collections",
+            "see": "skills/team-collections/SKILL.md",
             "agent": "person",
             "feature": "TeamCollection",
             "tier": "LocalCommunity"
@@ -177,7 +177,7 @@
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Team Collection](TeamCollection.TeamCollection) > [Administrator Emails:](TeamCollection.AdministratorEmails)",
             "stores": "Administrators in the .bloomCollection file",
-            "see": "core/shared-books-and-uploading.md#team-collections",
+            "see": "skills/team-collections/SKILL.md",
             "agent": "person",
             "feature": "TeamCollection",
             "tier": "LocalCommunity"
@@ -195,7 +195,7 @@
                 "display name"
             ],
             "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > click the book > the panel below its preview > its menu > [About my Avatar...](TeamCollection.AboutAvatar)",
-            "see": "core/shared-books-and-uploading.md#team-collections",
+            "see": "skills/team-collections/SKILL.md",
             "agent": "person",
             "feature": "TeamCollection",
             "tier": "LocalCommunity",

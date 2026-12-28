@@ -64,7 +64,7 @@ It copies the book to a temporary folder, has Bloom publish the copy as it would
 
 - the pages that Bloom leaves out, with the languages that each has text in. The reasons that Bloom can have, and when the
   Publish tab refuses a whole book, are in
-  ["Why Bloom leaves a page out"](../../core/shared-books-and-uploading.md#why-bloom-leaves-a-page-out);
+  ["Why Bloom leaves a page out"](../../skills/check-before-publishing/SKILL.md#why-bloom-leaves-a-page-out);
 - the languages that a reader can choose, and which of them show on each page at first;
 - fonts that Bloom could not include.
 

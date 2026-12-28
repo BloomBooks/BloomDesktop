@@ -20,7 +20,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Image Description Tool](EditTab.Toolbox.ImageDescriptionTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)), then type in the box beside the picture",
             "stores": "a group with the class bloom-imageDescription in the canvas",
-            "see": "format/picture-descriptions.md",
+            "see": "skills/picture-descriptions/SKILL.md",
             "agent": "files",
             "how": "tools/survey/whats-missing.mjs lists pictures without one"
         },
@@ -36,7 +36,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Image Description Tool](EditTab.Toolbox.ImageDescriptionTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [This image should not be described.](EditTab.Toolbox.ImageDescriptionTool.ShouldNotDescribe)",
             "stores": "aria-hidden=\"true\" on the canvas",
-            "see": "format/picture-descriptions.md#this-image-should-not-be-described",
+            "see": "skills/picture-descriptions/SKILL.md#this-image-should-not-be-described",
             "agent": "files",
             "note": "Not on front and back matter pages."
         },
@@ -71,7 +71,7 @@
                 "does the ebook meet accessibility standards"
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [ePUB](PublishTab.EpubButton) > [Accessibility Checker](AccessibilityCheck.AccessibilityChecker): [Accessibility Checklist](AccessibilityCheck.Checklist) and [Ace by DAISY Automated Checks](AccessibilityCheck.ACEByDaisy)",
-            "see": "core/what-a-reader-misses.md",
+            "see": "skills/check-before-publishing/SKILL.md",
             "agent": "files",
             "how": "tools/survey/whats-missing.mjs for recordings and descriptions. Ace must be installed by the person",
             "feature": "ExportEPUB",

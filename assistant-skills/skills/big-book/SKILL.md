@@ -1,13 +1,13 @@
 ---
 name: big-book
-description: Make a big book for reading aloud to a class, or any paper version, from a Bloom book that was made for phones or for a smaller page. Use when the person asks for a big book, an A4, A3 or Letter version, or larger text for a group.
+description: "Make a big book for reading aloud to a class, or any paper version, from a Bloom book that was made for phones or for a smaller page. Use when the person asks for a big book, an A4, A3 or Letter version, or larger text for a group."
 ---
 
 # A big book from a small one
 
-The original stays as it is. Make a new book with `tools/copy-book/copy-book.mjs`, and work on that. Read
-[../../core/what-bloom-does.md](../../core/what-bloom-does.md) and
-[../../core/working-safely.md](../../core/working-safely.md) first.
+Read [`many-books`](../many-books/SKILL.md) first, if you have not already.
+
+The original stays as it is. Make a new book with `tools/copy-book/copy-book.mjs`, and work on that.
 
 ## Settle these yourself before you begin
 
@@ -24,10 +24,10 @@ The original stays as it is. Make a new book with `tools/copy-book/copy-book.mjs
 
 ## What to change in the copy
 
-1. **The size class on every page**, front and back pages too: [../../format/pages.md](../../format/pages.md).
+1. **The size class on every page**, front and back pages too: the skill [page-size](../page-size/SKILL.md).
 2. **The theme**, if it is one for screens (`edge-to-edge`, `rounded-border-ebook`): `default` has margins that a
    printer can use.
-3. **The size of the text**, in every form that [../../format/styles.md](../../format/styles.md) describes. Bloom's
+3. **The size of the text**, in every form that the skill [fonts-and-styles](../fonts-and-styles/SKILL.md) describes. Bloom's
    template uses 62 points, for a few words on a page. Long texts force a smaller size: a book with up to seven lines on
    a page came out at 36 points on A4, which suits a small group sitting close and needs A3 for a class. So take the
    page with the most text, find the largest size at which its picture still has enough room, and use that size in the
@@ -40,7 +40,7 @@ The original stays as it is. Make a new book with `tools/copy-book/copy-book.mjs
 **The pictures** stay. `list-pictures.mjs --below 210` on the finished A4 book names those that will look a bit soft from
 near by when it is enlarged to A3, which is fine from a few steps away. Say so in a "by the way" at the end, and offer to have
 an AI sharpen them, with the price: `estimate-pictures` with the tool `improve_quality`
-([../../core/pictures-and-sound.md](../../core/pictures-and-sound.md), "Bloom's AI Image Editor").
+(the skill [redraw-pictures-with-ai](../redraw-pictures-with-ai/SKILL.md)).
 
 ## Finding the right size
 

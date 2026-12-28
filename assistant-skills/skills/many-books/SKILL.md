@@ -1,4 +1,11 @@
-# Changing somebody's books without losing their work
+---
+name: many-books
+description: "The safe order of work for a job on many Bloom books, a whole collection or a whole book, or for a new version of a book: count, try on a copy, change a few, show, do the rest, check, undo. Not needed for a job on one page."
+---
+
+# Many books, or a whole book
+
+[core/what-bloom-does.md](../../core/what-bloom-does.md) says what Bloom rebuilds, renames or restyles in a book, and when. Read it before step 2.
 
 The person may have worked on these books for years, and the Undo of Bloom's Edit tab does not reach a change that was
 made to the files. So before the first change, make sure that you can put everything back, and after each change, check what
@@ -10,11 +17,11 @@ with Bloom. If `take` does not find it, it says what to tell the person. Change 
 ## The order of work
 
 These steps are for a job that covers many books or a whole book, or whose effects spread: layout, page size, styles, pictures.
-A job on one page has shorter steps in [../SKILL.md](../SKILL.md). If the job changes nothing (a list, a count, a question), do steps
+A job on one page has shorter steps, which you have read. If the job changes nothing (a list, a count, a question), do steps
 1, 2 and 11 only.
 
 1. **Say back what you understood, in the person's words**, with what you will leave alone, or talk first:
-   [talking-with-the-person.md](talking-with-the-person.md).
+   [talking-with-the-person.md](../../core/talking-with-the-person.md).
 2. **Look before you change.** `node <package>/tools/survey/survey.mjs "<collection>"` gives each book's languages, size, look,
    recordings and pictures, and warns with CAREFUL. Count what the request covers, and sort it: clearly yes, unclear, clearly
    no. Tell the person the numbers, and show one or two of the unclear cases. A request made from memory rarely fits all the
@@ -53,7 +60,7 @@ A job on one page has shorter steps in [../SKILL.md](../SKILL.md). If the job ch
    anything else touches the books, and again after Bloom has finished them.
 9. **If more books are to follow, show the person, and wait for the answer.** Pictures of before and after are quickest. If they want to look in
    Bloom instead, they can once you have run `refresh`. Lock the book again before you go on.
-10. **Do the rest with the same program, in stages**, and repeat step 8 for each stage, so that you can undo the last stage and
+10. **Do the rest with the same program** ([how to write it](../../core/writing-a-program.md)), **in stages**, and repeat step 8 for each stage, so that you can undo the last stage and
     keep the ones before it. Have Bloom finish the books: `tools/bloom/bloom.mjs finish` lays out pages after a change to panes,
     page size, margins or the shape of a picture. Then check in four ways, since each misses what the others find:
     - `tools/validate/validate-book.mjs`: is each book still one that Bloom can open?
@@ -123,3 +130,12 @@ yours into the collection.
   list from Claude". Tell them where it is.
 - **Originals that you replaced** (recordings, pictures): a folder named for the book, outside the collection. The saved
   copy has them too.
+
+## Which skill to open
+
+| The person wants | Skill |
+| --- | --- |
+| another paper or screen size, or landscape in place of portrait | [page-size](../page-size/SKILL.md) |
+| a big book, or a paper version of a book made for phones | [big-book](../big-book/SKILL.md) |
+| a black and white version of a color book, for printing or copying | [black-and-white](../black-and-white/SKILL.md) |
+| the blank strips or empty boxes gone from their pages | [remove-empty-panes](../remove-empty-panes/SKILL.md) |

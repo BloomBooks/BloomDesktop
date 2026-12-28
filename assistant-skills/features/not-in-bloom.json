@@ -54,7 +54,7 @@
             ],
             "where": "Bloom's editor has none. The person types the translation, with the source text beside the box",
             "agent": "files",
-            "how": "write a translation into the book as format/translation-groups.md says; a speaker must check it"
+            "how": "write a translation into the book as skills/text-and-languages/SKILL.md says; a speaker must check it"
         },
         {
             "id": "no-text-to-speech",
@@ -72,7 +72,7 @@
             ],
             "where": "Bloom cannot add a computer voice to a book. Record with the [Talking Book Tool](EditTab.Toolbox.TalkingBookTool), or import an .mp3 made elsewhere",
             "agent": "files",
-            "how": "format/talking-books.md says how to add a sound file"
+            "how": "skills/recordings/SKILL.md says how to add a sound file"
         },
         {
             "id": "no-find-replace",
@@ -108,7 +108,7 @@
             ],
             "where": "Bloom cannot open them. Make a book from a template and paste the text",
             "agent": "files",
-            "how": "format/adding-a-page.md for pages; paste or write the text"
+            "how": "skills/add-or-remove-pages/SKILL.md for pages; paste or write the text"
         },
         {
             "id": "no-subscript-strike",
@@ -141,7 +141,7 @@
             ],
             "where": "Bloom's bar has none",
             "agent": "files",
-            "how": "start each paragraph with • or a number: format/translation-groups.md"
+            "how": "start each paragraph with • or a number: skills/text-and-languages/SKILL.md"
         },
         {
             "id": "no-footnotes",
@@ -159,7 +159,7 @@
             ],
             "where": "Bloom does not make them. Type them on ordinary pages",
             "agent": "files",
-            "how": "format/adding-a-page.md; printed page numbers are data-page-number"
+            "how": "skills/add-or-remove-pages/SKILL.md; printed page numbers are data-page-number"
         },
         {
             "id": "no-mixed-sizes",
@@ -174,7 +174,7 @@
                 "larger sheet inside the book"
             ],
             "where": "One book has one page size",
-            "see": "format/pages.md#page-size-and-orientation",
+            "see": "skills/page-size/SKILL.md",
             "agent": "person"
         },
         {
@@ -208,7 +208,7 @@
                 "coauthor a book"
             ],
             "where": "Not in Bloom. In a Team Collection, one person at a time has a book checked out",
-            "see": "core/shared-books-and-uploading.md#team-collections",
+            "see": "skills/team-collections/SKILL.md",
             "agent": "person"
         },
         {

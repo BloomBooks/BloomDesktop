@@ -1,5 +1,5 @@
 // The panes of a page that is divided with Change Layout: where each one is, what it holds, and how to
-// take one out. See format/origami.md.
+// take one out. See skills/page-layout/SKILL.md.
 
 import { all, attr, attrEdit, has, kids, pictureUrl, rawText } from "./books.mjs";
 import { readableText } from "../compare/book-model.mjs";
