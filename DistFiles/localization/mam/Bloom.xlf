@@ -6038,6 +6038,11 @@
         <target xml:lang="mam" state="translated">Aju tz'ib'il lu' tajb'il sqitb'il matij twe'</target>
         <note>ID: ScriptSettingsDialog.TallerLinesCheckBox</note>
       </trans-unit>
+      <trans-unit id="SideTabs.Tools" translate="no">
+        <source xml:lang="en">Tools</source>
+        <target xml:lang="mam" state="needs-translation">Tools</target>
+        <note>ID: SideTabs.Tools</note>
+      </trans-unit>
       <trans-unit id="Common.BloomSubscription">
         <source xml:lang="en">Bloom Subscription</source>
         <target xml:lang="mam" state="needs-translation">Bloom Subscription</target>
