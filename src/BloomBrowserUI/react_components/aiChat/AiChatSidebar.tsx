@@ -19,6 +19,10 @@ import {
 import { ExperimentalBadge } from "../experimentalBadge";
 import { useGetFeatureStatus } from "../featureStatus";
 import {
+    kPanelClosingMilliseconds,
+    panelTransitionCss,
+} from "../sideTabs/panelTransition";
+import {
     RequiresSubscriptionNotice,
     SubscriptionBadgeWithTooltipAndDialog,
 } from "../requiresSubscription";
@@ -34,7 +38,6 @@ import { aiChatTheme, kChatQuietText, kChatText } from "./aiChatTheme";
 import { setAiChatOpen, useAiChatOpen } from "./aiChatOpen";
 
 const kAiChatSidebarWidth = 380;
-const kClosingMilliseconds = 200;
 
 // See FeatureRegistry.cs.
 export const kAiAssistantFeatureName = "AiAssistant";
@@ -62,7 +65,7 @@ const GrowingSidebar: React.FunctionComponent = () => {
         if (isOpen) return;
         const timer = window.setTimeout(
             () => setIsMounted(false),
-            kClosingMilliseconds,
+            kPanelClosingMilliseconds,
         );
         return () => window.clearTimeout(timer);
     }, [isOpen]);
@@ -78,11 +81,7 @@ const GrowingSidebar: React.FunctionComponent = () => {
                 overflow: clip;
                 // Shows until Bloom has sent the conversation.
                 background: ${kPanelBackground};
-                transition: width ${isOpen ? 250 : kClosingMilliseconds}ms
-                    cubic-bezier(0.2, 0, 0, 1);
-                @media (prefers-reduced-motion: reduce) {
-                    transition: none;
-                }
+                ${panelTransitionCss(isOpen)}
             `}
         >
             {isMounted && <OpenSidebar />}
