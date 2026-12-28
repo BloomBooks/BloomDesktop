@@ -386,6 +386,26 @@ describe("AiChatMessages", () => {
 });
 
 describe("AiChatSidebar", () => {
+    const mockCollection = (inTeamCollection: boolean) => {
+        vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
+            callback({
+                data: {
+                    assistant: "claude",
+                    readiness: kReady,
+                    status: "off",
+                    messages: [],
+                    usage: [],
+                    models: { models: [], model: "", thinking: "" },
+                    inTeamCollection,
+                },
+            } as never),
+        );
+        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+            visible: true,
+            enabled: true,
+        } as featureStatus.FeatureStatus);
+    };
+
     it("starts closed, and tells Bloom when the person opens it", () => {
         const post = vi
             .spyOn(bloomApi, "post")
@@ -404,6 +424,38 @@ describe("AiChatSidebar", () => {
         expect(page.querySelector('[data-testid="assistant-tab"]')).toBeNull();
     });
 
+    it("is there from the moment it opens until it has shrunk, unless the person opens it again meanwhile", () => {
+        vi.useFakeTimers();
+        try {
+            // One without a chat, which this does not need.
+            mockCollection(true);
+            const page = show(<AiChatSidebar />);
+            const has = (testId: string) =>
+                !!page.querySelector(`[data-testid="${testId}"]`);
+            const open = (value: boolean) => act(() => setAiChatOpen(value));
+            expect(has("ai-chat-sidebar")).toBe(false);
+
+            open(true);
+            expect(has("ai-chat-sidebar")).toBe(true);
+
+            open(false);
+            expect(has("ai-chat-sidebar")).toBe(true);
+            expect(has("assistant-tab")).toBe(true);
+            open(true);
+            act(() => vi.runAllTimers());
+            expect(has("ai-chat-sidebar")).toBe(true);
+            expect(has("assistant-tab")).toBe(false);
+
+            // jsdom has no transitions, so no event says that one ended.
+            open(false);
+            act(() => vi.runAllTimers());
+            expect(has("ai-chat-sidebar")).toBe(false);
+            expect(has("assistant-tab")).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it.each([
         ["in a Team Collection says so and starts no AI", true],
         ["in another collection opens the latest chat", false],
@@ -411,23 +463,7 @@ describe("AiChatSidebar", () => {
         const post = vi
             .spyOn(bloomApi, "postJson")
             .mockImplementation(() => undefined as never);
-        vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
-            callback({
-                data: {
-                    assistant: "claude",
-                    readiness: kReady,
-                    status: "off",
-                    messages: [],
-                    usage: [],
-                    models: { models: [], model: "", thinking: "" },
-                    inTeamCollection,
-                },
-            } as never),
-        );
-        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
-            visible: true,
-            enabled: true,
-        } as featureStatus.FeatureStatus);
+        mockCollection(inTeamCollection);
         setAiChatOpen(true);
         const page = show(<AiChatSidebar />);
 

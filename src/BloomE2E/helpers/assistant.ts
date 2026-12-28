@@ -46,13 +46,14 @@ export async function openAssistant(page: Page): Promise<void> {
     await expect(messageBox(page)).toBeVisible();
 }
 
-/** Close the panel. */
+/** Close the panel, and wait until it has shrunk. */
 export async function closeAssistant(page: Page): Promise<void> {
     await page
         .getByTestId("ai-chat-sidebar")
         .getByRole("button", { name: "Close", exact: true })
         .click();
     await expect(assistantTab(page)).toBeVisible();
+    await expect(page.getByTestId("ai-chat-sidebar")).toHaveCount(0);
 }
 
 /** Type a request in the panel and send it with Enter. */
