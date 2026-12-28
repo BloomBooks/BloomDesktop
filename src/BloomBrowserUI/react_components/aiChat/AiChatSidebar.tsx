@@ -7,7 +7,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import { Button, IconButton, ThemeProvider } from "@mui/material";
 import {
-    kBloomBlueTextBackground,
+    kBloomBlue,
     kDarkestBackground,
     kPanelBackground,
     kUiFontStack,
@@ -32,10 +32,17 @@ import { AiChatSettings } from "./AiChatSettings";
 import { AiChatUsage } from "./AiChatUsage";
 import { OpenRouterCreditInChat } from "./OpenRouterCredit";
 import { NewChatIcon } from "./NewChatIcon";
-import { aiChatTheme, kChatQuietText, kChatText } from "./aiChatTheme";
+import {
+    aiChatTheme,
+    kChatLink,
+    kChatQuietText,
+    kChatText,
+} from "./aiChatTheme";
 import { setAiChatOpen, useAiChatOpen } from "./aiChatOpen";
 
 const kAiChatSidebarWidth = 380;
+const kStripWidth = 28;
+const kClosingMilliseconds = 200;
 
 // See FeatureRegistry.cs.
 const kFeatureName = "AiAssistant";
@@ -45,19 +52,55 @@ const kFeatureName = "AiAssistant";
 // While this is a prototype, the strings in this folder are not localized.
 export const AiChatSidebar: React.FunctionComponent = () => {
     // Nothing shows until the person has turned on this experimental feature in the settings.
-    return useGetFeatureStatus(kFeatureName)?.visible ? <TabOrSidebar /> : null;
+    return useGetFeatureStatus(kFeatureName)?.visible ? (
+        <StripOrSidebar />
+    ) : null;
 };
 
-const TabOrSidebar: React.FunctionComponent = () => {
+const StripOrSidebar: React.FunctionComponent = () => {
+    const isOpen = useAiChatOpen();
     // The sidebar is not mounted while it is closed, so that no AI starts before the person asks for
-    // the chat.
-    return useAiChatOpen() ? <OpenSidebar /> : <OpenerTab />;
+    // the chat. When it closes, it stays until it has shrunk.
+    const [isMounted, setIsMounted] = React.useState(isOpen);
+    if (isOpen && !isMounted) setIsMounted(true);
+    // An effect, because it runs a timer. It does not wait for the end of the transition, which never comes for a person who
+    // wants less motion. They do not see the sidebar meanwhile, since the strip covers what is left of it.
+    React.useEffect(() => {
+        if (isOpen) return;
+        const timer = window.setTimeout(
+            () => setIsMounted(false),
+            kClosingMilliseconds,
+        );
+        return () => window.clearTimeout(timer);
+    }, [isOpen]);
+
+    return (
+        <div
+            css={css`
+                position: relative;
+                flex-shrink: 0;
+                width: ${isOpen ? kAiChatSidebarWidth : kStripWidth}px;
+                // The sidebar keeps its width and its place at the right, and this uncovers it.
+                display: flex;
+                justify-content: flex-end;
+                overflow: clip;
+                // Shows until Bloom has sent the conversation.
+                background: ${kPanelBackground};
+                transition: width ${isOpen ? 250 : kClosingMilliseconds}ms
+                    cubic-bezier(0.2, 0, 0, 1);
+                @media (prefers-reduced-motion: reduce) {
+                    transition: none;
+                }
+            `}
+        >
+            {isMounted && <OpenSidebar />}
+            {!isOpen && <OpenerStrip />}
+        </div>
+    );
 };
 
-// The tab that opens the sidebar. It lies over the right edge of whatever Bloom is showing, so that it
-// takes no room from it. It is low because the Edit tab's toolbox is
-// usually empty there. The parent must be positioned.
-const OpenerTab: React.FunctionComponent = () => (
+// The strip down the right side of Bloom's window that opens the sidebar. It has room of its own, so that it covers nothing.
+const OpenerStrip: React.FunctionComponent = () => (
     <button
         type="button"
         data-testid="assistant-tab"
@@ -67,29 +110,29 @@ const OpenerTab: React.FunctionComponent = () => (
             post("aiChat/opened");
         }}
         css={css`
+            // Over the right edge of the sidebar while that shrinks.
             position: absolute;
             right: 0;
-            bottom: 90px;
-            z-index: 1;
+            box-sizing: border-box;
+            width: ${kStripWidth}px;
+            height: 100%;
             display: flex;
             align-items: center;
             gap: 8px;
             writing-mode: vertical-rl;
-            width: 28px;
-            padding: 14px 0;
+            padding: 10px 0;
             border: none;
-            border-radius: 8px 0 0 8px;
-            background: ${kBloomBlueTextBackground};
-            box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
-            color: white;
+            background: ${kDarkestBackground};
+            color: ${kBloomBlue};
             font-family: ${kUiFontStack};
             font-size: 13px;
             cursor: pointer;
             &:hover {
-                filter: brightness(1.15);
+                background: ${kPanelBackground};
+                color: ${kChatLink};
             }
             &:focus-visible {
-                outline: 2px solid white;
+                outline: 2px solid ${kChatLink};
                 outline-offset: -3px;
             }
             svg {
@@ -252,16 +295,6 @@ const OpenSidebar: React.FunctionComponent = () => {
                     font-family: ${kUiFontStack};
                     font-size: 14px;
                     line-height: 1.45;
-                    animation: ai-chat-arrive 180ms ease-out;
-                    @keyframes ai-chat-arrive {
-                        from {
-                            opacity: 0;
-                            transform: translateX(24px);
-                        }
-                    }
-                    @media (prefers-reduced-motion: reduce) {
-                        animation: none;
-                    }
                 `}
             >
                 <header
