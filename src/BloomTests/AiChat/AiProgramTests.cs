@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Bloom;
 using Bloom.AiChat;
 using Bloom.Properties;
+using Bloom.ToPalaso;
 using BloomTemp;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -318,6 +319,61 @@ namespace BloomTests.AiChat
 
             MakeProgram("process.exit(1)");
             Assert.That(codex.CanHideFiles(""), Is.True, "it is not asked again");
+        }
+
+        [Test]
+        public void ProbeHiding_TemporaryDiagnostic()
+        {
+            var report = new System.Text.StringBuilder();
+            report.AppendLine("NodePath=" + (AssistantSkills.NodePath ?? "<null>"));
+            foreach (
+                var (body, wait, closeInput) in new[]
+                {
+                    ("setInterval(() => {}, 1000)", 2, false),
+                    ("process.exit(7)", 30, false),
+                    ("setInterval(() => {}, 1000)", 2, true),
+                    ("process.exit(7)", 30, true),
+                }
+            )
+            {
+                var exe = MakeProgram(body);
+                report.AppendLine("cmd file: " + File.ReadAllText(exe));
+                var start = ProcessExtra.GetHiddenStartInfo(exe);
+                start.RedirectStandardInput = closeInput;
+                foreach (
+                    var argument in CodexProgram
+                        .MakeArguments(CodexProgram.GetPermissions(Path.GetTempPath()))
+                        .Prepend("sandbox")
+                        .Concat(new[] { "cmd.exe", "/d", "/c", "exit 7" })
+                )
+                    start.ArgumentList.Add(argument);
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                try
+                {
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(wait));
+                    var (exitCode, output, errors) = ProcessExtra
+                        .RunHidden(start, timeout.Token, closeInput)
+                        .GetAwaiter()
+                        .GetResult();
+                    report.AppendLine(
+                        $"[{body}, closeInput={closeInput}] exit={exitCode} after {watch.ElapsedMilliseconds} ms; out=<{output}> err=<{errors}>"
+                    );
+                }
+                catch (Exception e)
+                {
+                    report.AppendLine(
+                        $"[{body}, closeInput={closeInput}] {e.GetType().Name} after {watch.ElapsedMilliseconds} ms: {e.Message}"
+                    );
+                }
+            }
+            report.AppendLine(
+                "args: "
+                    + string.Join(
+                        " | ",
+                        CodexProgram.MakeArguments(CodexProgram.GetPermissions(Path.GetTempPath()))
+                    )
+            );
+            Assert.Fail(report.ToString());
         }
 
         [TestCase("claude", "projects/C--books/{0}.jsonl")]
