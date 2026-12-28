@@ -95,6 +95,7 @@ import { SoundSelect } from "./SoundSelect";
 import GameIntroText, { Instructions } from "./GameIntroText";
 import {
     correctTabIndex,
+    gameTabNames,
     getGameType,
     isCanvasGameActivityType,
     isCanvasGamePage,
@@ -2201,6 +2202,13 @@ export function setActiveDragActivityTab(tab: number) {
         // are also the classes of the Correct and Wrong tabs.
         takePageOutOfPlayMode(page);
     }
+    if (isCanvasGame && tryGetWorkspaceBundleExports()) {
+        postString(
+            `editView/gameMode?pageId=${page.id}`,
+            gameTabNames[effectiveTab],
+        );
+    }
+
     updateTabClass(effectiveTab);
     tryGetWorkspaceBundleExports()?.updateAbovePageControls({
         activeGameTab: effectiveTab,

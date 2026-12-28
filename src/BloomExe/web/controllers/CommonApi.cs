@@ -316,6 +316,9 @@ namespace Bloom.web.controllers
                         && selectedBookFolder != null,
                     // The id of the page that is open in the Edit tab; null when that tab is not active.
                     openPageId = uiState?.PageId,
+                    // See BloomUIState. Each is null when there is none.
+                    gameMode = uiState?.GameMode,
+                    openTool = uiState?.OpenTool,
                     processId = Process.GetCurrentProcess().Id,
                     executablePath,
                     executableDirectory = Path.GetDirectoryName(executablePath),

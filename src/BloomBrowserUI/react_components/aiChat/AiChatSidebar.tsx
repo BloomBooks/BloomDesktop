@@ -26,6 +26,7 @@ import {
 } from "../requiresSubscription";
 import { AiChatComposer, SelectedBook } from "./AiChatComposer";
 import { AiChatList } from "./AiChatList";
+import { AiChatMenu } from "./AiChatMenu";
 import { AiChatMessages } from "./AiChatMessages";
 import { AiChatSettings } from "./AiChatSettings";
 import { AiChatUsage } from "./AiChatUsage";
@@ -372,6 +373,7 @@ const OpenSidebar: React.FunctionComponent = () => {
                             <SettingsOutlinedIcon fontSize="small" />
                         </IconButton>
                     )}
+                    {chatShowing && <AiChatMenu conversation={conversation} />}
                     <IconButton
                         size="small"
                         title="Close"

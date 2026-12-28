@@ -237,6 +237,21 @@ describe("AiChatMessages", () => {
         expect(button.textContent).toBe("Undoing…");
     });
 
+    it("shows how much of the week an answer took, if Bloom knows", () => {
+        const page = showMessages([
+            message("a", "assistant", { feedback: "offered" }),
+            message("b", "assistant", {
+                feedback: "happy",
+                usedOfWeek: "4/1000",
+            }),
+        ]);
+        expect(
+            Array.from(
+                page.querySelectorAll('[data-testid="ai-chat-used-of-week"]'),
+            ).map((e) => e.textContent),
+        ).toEqual(["4/1000 of week"]);
+    });
+
     describe("feedback", () => {
         const find = (page: HTMLElement, testId: string) =>
             page.querySelector<HTMLElement>(`[data-testid="${testId}"]`);

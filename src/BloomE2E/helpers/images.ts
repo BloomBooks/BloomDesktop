@@ -251,20 +251,29 @@ export async function setImageCopyrightHolder(
     await selectImage(page, within);
     await clickCanvasElementMenuItem(page, kSetImageInformationCommand);
     await setCopyrightHolder(page, holder);
-    await expect
-        .poll(
-            async () =>
-                imageIn(page, within)
-                    .getAttribute("data-copyright", { timeout: slowed(1000) })
-                    .then((value) => value ?? "")
-                    .catch(() => ""),
-            {
-                timeout: slowed(30000),
-                message: `After Set Image Information, the picture's credits never named "${holder}".`,
-            },
-        )
-        .toContain(holder);
+    await expectPictureCopyright(
+        imageIn(page, within),
+        holder,
+        `After Set Image Information, the picture's credits never named "${holder}".`,
+    );
     await waitForEditablePage(page);
+}
+
+/**
+ * Wait until `picture`'s credits (its data-copyright) name `holder`, failing with `message` if
+ * they never do. OK in the Copyright and License dialog saves the credits and reloads the page;
+ * the check finds the picture again on each try, so one that lands during the reload tries again.
+ */
+export async function expectPictureCopyright(
+    picture: Locator,
+    holder: string,
+    message: string,
+): Promise<void> {
+    await expect(picture, message).toHaveAttribute(
+        "data-copyright",
+        new RegExp(holder.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+        { timeout: slowed(30000) },
+    );
 }
 
 /**

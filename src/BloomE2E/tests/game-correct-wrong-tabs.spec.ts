@@ -7,6 +7,7 @@ import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
+import { apiGetJson } from "../helpers/api";
 import { editablePageFrame } from "../helpers/bookMaking";
 import {
     canvasElement,
@@ -350,6 +351,20 @@ test("items made in Start show in Correct and Wrong but cannot be changed there,
 
     await step("Switch to the Correct tab", async () => {
         await clickGameTab(page, "Correct");
+        // The Assistant and other programs learn from this what the author sees.
+        await expect
+            .poll(
+                () =>
+                    apiGetJson<{ gameMode: string; openTool: string }>(
+                        page,
+                        "common/instanceInfo",
+                    ),
+                {
+                    message:
+                        "Bloom should tell other programs that the game is in Correct, with the Game tool open",
+                },
+            )
+            .toMatchObject({ gameMode: "Correct", openTool: "game" });
     });
 
     await step(
