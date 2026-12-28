@@ -6,7 +6,12 @@ import { ClaudeAvatar, kClaudeAvatarSize } from "./ClaudeAvatar";
 import { AiChatExamples } from "./AiChatExamples";
 import { AiChatMessage } from "./AiChatMessage";
 import { kChatBubble, kChatQuietText } from "./aiChatTheme";
-import { IAiChatConversation, IAiChatMessage } from "./aiChatConversation";
+import {
+    findChosen,
+    getStateOfAnswer,
+    IAiChatConversation,
+    IAiChatMessage,
+} from "./aiChatConversation";
 
 // The room at the left for the avatar, with the gap after it.
 const kAvatarColumn = kClaudeAvatarSize + 8;
@@ -100,43 +105,52 @@ export const AiChatMessages: React.FunctionComponent<{
                     {kGreeting}
                 </div>
                 {messages.length === 0 && <AiChatExamples />}
-                {messages.map((message, index) => (
-                    <div
-                        key={message.id}
-                        css={css`
-                            position: relative;
-                            padding-left: ${isClaude &&
-                            message.kind !== "person"
-                                ? kAvatarColumn
-                                : 0}px;
-                            display: flex;
-                            flex-direction: column;
-                            gap: 6px;
-                            // More room where the speaker changes.
-                            margin-top: ${index > 0 &&
-                            messages[index - 1].kind !== message.kind
-                                ? 8
-                                : 0}px;
-                            align-items: ${message.kind === "person"
-                                ? "flex-end"
-                                : "flex-start"};
-                        `}
-                    >
-                        {isClaude &&
-                            isFromAi(message) &&
-                            !isFromAi(messages[index - 1]) && <AvatarAtLeft />}
-                        <AiChatMessage
-                            message={message}
-                            canUndo={message === undoable}
-                            // While the AI works, it may be changing the same books.
-                            busy={status !== "idle" && status !== "off"}
-                            canStartAgain={
-                                status === "off" && message === latestProblem
-                            }
-                            enlarge={setLargePicture}
-                        />
-                    </div>
-                ))}
+                {messages.map((message, index) => {
+                    const chosen = findChosen(messages, index);
+                    return (
+                        <div
+                            key={message.id}
+                            css={css`
+                                position: relative;
+                                padding-left: ${isClaude &&
+                                message.kind !== "person"
+                                    ? kAvatarColumn
+                                    : 0}px;
+                                display: flex;
+                                flex-direction: column;
+                                gap: 6px;
+                                // More room where the speaker changes.
+                                margin-top: ${index > 0 &&
+                                messages[index - 1].kind !== message.kind
+                                    ? 8
+                                    : 0}px;
+                                align-items: ${message.kind === "person"
+                                    ? "flex-end"
+                                    : "flex-start"};
+                            `}
+                        >
+                            {isClaude &&
+                                isFromAi(message) &&
+                                !isFromAi(messages[index - 1]) && (
+                                    <AvatarAtLeft />
+                                )}
+                            <AiChatMessage
+                                message={message}
+                                canUndo={message === undoable}
+                                // While the AI works, it may be changing the same books.
+                                busy={status !== "idle" && status !== "off"}
+                                canStartAgain={
+                                    status === "off" &&
+                                    message === latestProblem
+                                }
+                                {...getStateOfAnswer(messages, index, status)}
+                                chosenName={chosen?.name}
+                                chosenPicture={chosen?.path}
+                                enlarge={setLargePicture}
+                            />
+                        </div>
+                    );
+                })}
                 {(status === "working" ||
                     // The person has sent something before the AI's program was ready.
                     (status === "starting" &&

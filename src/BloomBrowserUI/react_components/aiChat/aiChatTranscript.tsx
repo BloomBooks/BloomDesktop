@@ -1,16 +1,15 @@
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getBloomLocalFileUrl } from "../../utils/bloomApi";
+import { describeAnswer, describeProblem } from "./AiChatMessage";
 import {
-    describeAnswer,
-    describeProblem,
-    renderMarkdown,
-} from "./AiChatMessage";
-import {
+    findChosen,
+    IAiChatChoice,
     IAiChatConversation,
     IAiChatMessage,
     splitIntoParts,
 } from "./aiChatConversation";
+import { renderMarkdown } from "./aiChatMarkdown";
 
 // Writes a chat down as one web page that needs no other file, for the person to keep or send. It shows what the panel does,
 // but on white and without the buttons.
@@ -40,6 +39,11 @@ img { max-width: 100%; max-height: 40rem; }
 pre { white-space: pre-wrap; }
 table { border-collapse: collapse; }
 td, th { border: 1px solid #ccc; padding: .2rem .5rem; text-align: left; }
+.choices { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
+.choice { border: 2px solid #ccc; border-radius: .5rem; padding: .2rem .5rem; }
+.choice img { display: block; width: 7rem; }
+.answered .choice:not(.chosen) { opacity: .4; }
+.chosen { border-color: #1d94a4; }
 iframe { max-width: 100%; border: 1px solid #ccc; }
 @media print {
     body { margin: 0; max-width: none; }
@@ -51,9 +55,12 @@ export async function makeTranscript(
     conversation: IAiChatConversation,
 ): Promise<string> {
     const messages = await Promise.all(
-        conversation.messages.map(async (message) => (
+        conversation.messages.map(async (message, index) => (
             <div key={message.id} className={`message ${message.kind}`}>
-                {await describe(message)}
+                {await describe(
+                    message,
+                    findChosen(conversation.messages, index),
+                )}
             </div>
         )),
     );
@@ -92,14 +99,19 @@ export async function makeTranscript(
     );
 }
 
-async function describe(message: IAiChatMessage): Promise<React.ReactNode> {
+async function describe(
+    message: IAiChatMessage,
+    chosen?: IAiChatChoice,
+): Promise<React.ReactNode> {
     switch (message.kind) {
         case "person":
             return (
                 <>
                     {await Promise.all(message.images.map(showPicture))}
                     {message.text && (
-                        <div className="words">{message.text}</div>
+                        <div className={chosen ? "choice chosen" : "words"}>
+                            {chosen ? await showChoice(chosen) : message.text}
+                        </div>
                     )}
                 </>
             );
@@ -112,6 +124,8 @@ async function describe(message: IAiChatMessage): Promise<React.ReactNode> {
                                 return showWords(part.text, index);
                             if (part.kind === "picture")
                                 return showPicture(part.path, index);
+                            if (part.kind === "choices")
+                                return showChoices(part.choices, chosen, index);
                             return showWebPage(part.path, index);
                         }),
                     )}
@@ -160,6 +174,37 @@ async function showPicture(path: string, key: number) {
             {url ? <img src={url} alt="" /> : <Missing path={path} />}
         </div>
     );
+}
+
+async function showChoices(
+    choices: IAiChatChoice[],
+    chosen: IAiChatChoice | undefined,
+    key: number,
+) {
+    return (
+        <div key={key} className={chosen ? "choices answered" : "choices"}>
+            {await Promise.all(
+                choices.map(async (choice) => (
+                    <div
+                        key={choice.name}
+                        className={
+                            choice.name === chosen?.name
+                                ? "choice chosen"
+                                : "choice"
+                        }
+                    >
+                        {await showChoice(choice)}
+                    </div>
+                )),
+            )}
+        </div>
+    );
+}
+
+async function showChoice(choice: IAiChatChoice): Promise<React.ReactNode> {
+    const url =
+        choice.path && (await getDataUrl(getBloomLocalFileUrl(choice.path)));
+    return url ? <img src={url} alt={choice.name} /> : choice.name;
 }
 
 async function showWebPage(path: string, key: number) {
