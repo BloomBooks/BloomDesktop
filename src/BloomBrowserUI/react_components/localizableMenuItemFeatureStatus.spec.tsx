@@ -125,6 +125,29 @@ describe("LocalizableMenuItem clicked before its feature status arrives", () => 
         expect(requestedFeatures).toEqual(["Spreadsheet"]);
         expect(command).toHaveBeenCalledTimes(1);
     });
+
+    it("does nothing when the item has gone by the time the status arrives", async () => {
+        const command = renderAndClick("Spreadsheet");
+        act(() => {
+            unmountRoot(container!);
+        });
+
+        await answerRequest(makeStatus(true));
+
+        expect(command).not.toHaveBeenCalled();
+        expect(openSubscriptionSettings).not.toHaveBeenCalled();
+    });
+
+    it("does nothing when the item's menu was closed by the time the status arrives", async () => {
+        const command = renderAndClick("Spreadsheet");
+        // A closed MUI Menu that stays mounted hides itself with visibility: hidden.
+        container!.style.visibility = "hidden";
+
+        await answerRequest(makeStatus(true));
+
+        expect(command).not.toHaveBeenCalled();
+        expect(openSubscriptionSettings).not.toHaveBeenCalled();
+    });
 });
 
 describe("LocalizableMenuItem clicked once its feature status is known", () => {
