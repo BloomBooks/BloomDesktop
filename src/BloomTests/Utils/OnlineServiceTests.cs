@@ -163,7 +163,7 @@ namespace BloomTests.Utils
             Assert.That(OnlineService.GetOffered(true), Is.EqualTo(OnlineService.All));
         }
 
-        /// <summary>Otherwise a service's texts could never be translated, or a translator would see other words.</summary>
+        /// <summary>The English of these texts is nowhere else.</summary>
         [Test]
         public void EveryTextOfAService_IsInTheXlf()
         {
@@ -178,19 +178,19 @@ namespace BloomTests.Utils
                     u => (string)u.Attribute("id"),
                     u => (string)u.Element(ns + "source")
                 );
-            var expected = new Dictionary<string, string>();
             foreach (var service in OnlineService.All)
             {
                 var prefix = $"OnlineServices.{service.id}.";
-                expected[prefix + "Purpose"] = service.purpose;
-                expected[prefix + "CreditLeft"] = service.creditLeft;
-                for (var i = 0; i < service.steps.Length; i++)
-                    expected[$"{prefix}Step{i + 1}"] = service.steps[i].text;
+                Assert.That(inXlf.Keys, Does.Contain(prefix + "Purpose"));
+                Assert.That(inXlf[prefix + "CreditLeft"], Does.Contain("{0}"));
+                Assert.That(service.stepUrls, Is.Not.Empty);
+                for (var step = 1; step <= service.stepUrls.Length; step++)
+                    Assert.That(inXlf[$"{prefix}Step{step}"], Does.Match(@"\[.+\]"), "the link");
+                Assert.That(
+                    inXlf.Keys,
+                    Does.Not.Contain($"{prefix}Step{service.stepUrls.Length + 1}")
+                );
             }
-            Assert.That(
-                expected.ToDictionary(e => e.Key, e => inXlf.GetValueOrDefault(e.Key)),
-                Is.EqualTo(expected)
-            );
         }
     }
 }

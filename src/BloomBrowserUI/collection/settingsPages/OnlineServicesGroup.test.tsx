@@ -23,22 +23,26 @@ vi.mock("../../utils/bloomApi", () => ({
 vi.mock("../../react_components/l10nHooks", () => ({
     useL10n: (
         english: string,
-        _l10nKey: string,
+        l10nKey: string,
         _comment?: string,
         param0?: string,
-    ) => english.replace("{0}", param0 ?? "{0}"),
+    ) => {
+        // As in the XLF, which has the English of what differs between the services.
+        const ofService = {
+            Purpose: "What it is for",
+            CreditLeft: "{0} credits left",
+            Step1: "Sign in to [the site].",
+            Step2: "Make a [key] there.",
+        }[l10nKey.split(".").pop()!];
+        return (english || ofService!).replace("{0}", param0 ?? "{0}");
+    },
 }));
 
 const makeService = (id: string, isConnected: boolean): IOnlineService => ({
     id,
     name: `The ${id}`,
     logo: "data:,",
-    purpose: `What ${id} is for`,
-    creditLeft: "{0} credits left",
-    steps: [
-        { text: "Sign in to [the site].", url: `https://${id}.example/app` },
-        { text: "Make a [key] there.", url: `https://${id}.example/keys` },
-    ],
+    stepUrls: [`https://${id}.example/app`, `https://${id}.example/keys`],
     isConnected,
 });
 

@@ -20,25 +20,19 @@ namespace Bloom.Utils
         public string problem;
 
         /// <summary>
-        /// What is left to use, for the {0} of <see cref="OnlineService.creditLeft"/>, or null if the service did not say.
+        /// What is left to use, for the {0} of the service's text CreditLeft, or null if the service did not say.
         /// </summary>
         public string amountLeft;
-    }
-
-    /// <summary>One thing that the person does to get a key.</summary>
-    public class OnlineServiceStep
-    {
-        /// <summary>In English. The part in [brackets] is the link.</summary>
-        public string text;
-        public string url;
     }
 
     /// <summary>
     /// A service that Bloom uses with a key of the person's own. <see cref="All"/> describes each of them, and the front end
     /// shows what it finds there, so a new service needs nothing but its description, and its texts in the XLF.
     ///
-    /// The front end looks up the texts in the XLF as OnlineServices.{id}.Purpose, OnlineServices.{id}.CreditLeft,
-    /// and OnlineServices.{id}.Step1, Step2 and so on.
+    /// The texts are only in the XLF, also in English, and the front end gets them from there:
+    /// - OnlineServices.{id}.Purpose: what Bloom uses it for, and whether one pays
+    /// - OnlineServices.{id}.CreditLeft: how to say what is left, such as "{0} characters left"
+    /// - OnlineServices.{id}.Step1, Step2 and so on: how to get a key, one for each of <see cref="stepUrls"/>
     /// </summary>
     public class OnlineService
     {
@@ -46,7 +40,12 @@ namespace Bloom.Utils
 
         /// <summary>The name of the key in <see cref="ServiceKeyStore"/>.</summary>
         [JsonIgnore]
-        public string StoredName;
+        public string StoredName
+        {
+            get => _storedName ?? id;
+            init => _storedName = value;
+        }
+        private readonly string _storedName;
 
         /// <summary>
         /// Nothing in Bloom uses this service yet, so only developers see it.
@@ -60,14 +59,11 @@ namespace Bloom.Utils
         /// <summary>A URL that holds the picture itself, because Bloom must work without the internet.</summary>
         public string logo;
 
-        /// <summary>What Bloom uses it for, and whether one pays.</summary>
-        public string purpose;
-
-        /// <summary>How to say what is left, such as "{0} characters left".</summary>
-        public string creditLeft;
-
-        /// <summary>How to get a key. After these, the front end adds the step to paste it.</summary>
-        public OnlineServiceStep[] steps;
+        /// <summary>
+        /// The page that each step to get a key links to, with the part of the step's text that is in [brackets]. After
+        /// these, the front end adds the step to paste the key.
+        /// </summary>
+        public string[] stepUrls;
 
         /// <summary>
         /// Ask the service about a key, with a request that costs nothing. It may throw what <see cref="Check"/> catches.
@@ -81,82 +77,45 @@ namespace Bloom.Utils
             new OnlineService
             {
                 id = "OpenRouter",
+                // The AI Image Editor stored it under this name before there were other services.
                 StoredName = ServiceKeyStore.kOpenRouterName,
                 name = "OpenRouter",
                 logo =
                     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 3.87 24 16.96' fill='%237624F4' fill-rule='evenodd'%3E%3Cpath d='M18.654 3.87a5.087 5.087 0 110 10.174L23.7 19.09c.64.641.187 1.737-.72 1.737H8.48a8.479 8.479 0 010-16.958h10.175zM8.479 7.26a5.087 5.087 0 100 10.176 5.087 5.087 0 000-10.175z'/%3E%3C/svg%3E",
-                purpose =
-                    "Makes and changes pictures with AI. It can also run the AI Assistant. You buy credit first, and each use takes a little of it.",
-                creditLeft = "{0} left",
-                steps = new[]
+                stepUrls = new[]
                 {
-                    new OnlineServiceStep
-                    {
-                        text = "Sign in to OpenRouter, or make an account, and [buy some credit].",
-                        url = "https://openrouter.ai/settings/credits",
-                    },
-                    new OnlineServiceStep
-                    {
-                        text =
-                            "On the page [API Keys], make a new key for Bloom. We suggest that you give it a spending limit.",
-                        url = "https://openrouter.ai/settings/keys",
-                    },
+                    "https://openrouter.ai/settings/credits",
+                    "https://openrouter.ai/settings/keys",
                 },
                 AskAboutKey = AskOpenRouter,
             },
             new OnlineService
             {
                 id = "ElevenLabs",
-                StoredName = "EL",
                 IsOnlyForDevelopers = true,
                 name = "ElevenLabs",
                 logo =
                     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4.6035 0v24h4.9317V0zm9.8613 0v24h4.9317V0z'/%3E%3C/svg%3E",
-                purpose =
-                    "Reads books aloud with voices made by AI. Each month you can use a little for free, and pay for more.",
-                creditLeft = "{0} credits left",
-                steps = new[]
+                stepUrls = new[]
                 {
-                    new OnlineServiceStep
-                    {
-                        text = "Sign in to [ElevenLabs], or make an account.",
-                        url = "https://elevenlabs.io/app",
-                    },
+                    "https://elevenlabs.io/app",
                     // To make speech, with or without timestamps, a restricted key needs "Text to Speech". Without "User",
                     // it works, but we cannot see what is left.
-                    new OnlineServiceStep
-                    {
-                        text =
-                            "On the page [API Keys], make a new key for Bloom. If you restrict the key, give it access to “Text to Speech” and “User”.",
-                        url = "https://elevenlabs.io/app/developers/api-keys",
-                    },
+                    "https://elevenlabs.io/app/developers/api-keys",
                 },
                 AskAboutKey = AskElevenLabs,
             },
             new OnlineService
             {
                 id = "DeepL",
-                StoredName = "DL",
                 IsOnlyForDevelopers = true,
                 name = "DeepL",
                 logo =
                     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAAARhJREFUeAG1lIENgjAQRX+MAzgCbsAGMAIbyAboBOIGboAb4AbECXADdALcAO9CEdK0cBT8yQuQ0PvN9fcAuSKiUhywokKiIBqNkvCwQDviaiisk7kYHYlaULyjUmsmFaqfG0dGzydeUFjnZ7IZGAQW4yfaHqeQKzQZ2MS9fRMX4oWZkhhE6ukTJxeTThnkhxir9xLmUGSuBkMjX63j+1LbDCQtMslDH4oP2iAYtcV8ccEUfVL2g3cnAy54Q3vYd+JBJKpoNLVYGlNOz1595xjZsYtBJw/CeWNTCHNiOCG86wqyhPH/0dgu58RVp4BwdAeYN1VL2GfZqOIJI25HgoXyYG/b4uK6UQ7L3F9TMfq2/cWg0xmCC/cFAYS4WXqkl2cAAAAASUVORK5CYII=",
-                purpose =
-                    "Translates between many of the world’s larger languages. Each month you can translate some text for free, and pay for more.",
-                creditLeft = "{0} characters left",
-                steps = new[]
+                stepUrls = new[]
                 {
-                    new OnlineServiceStep
-                    {
-                        text =
-                            "Make an account for the [DeepL API]. An account for the DeepL Translator does not work here.",
-                        url = "https://www.deepl.com/pro-api#api-pricing",
-                    },
-                    new OnlineServiceStep
-                    {
-                        text = "On the page [API Keys], make a new key for Bloom.",
-                        url = "https://www.deepl.com/your-account/keys",
-                    },
+                    "https://www.deepl.com/pro-api#api-pricing",
+                    "https://www.deepl.com/your-account/keys",
                 },
                 AskAboutKey = AskDeepL,
             },
@@ -204,6 +163,8 @@ namespace Bloom.Utils
             return new ServiceKeyCheck
             {
                 problem = credit.problem,
+                // OpenRouter counts its credit in US dollars, whatever currency the person pays with:
+                // https://openrouter.ai/docs/faq
                 amountLeft =
                     left == null
                         ? null

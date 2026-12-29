@@ -8,6 +8,7 @@ import { useL10n } from "../../react_components/l10nHooks";
 import {
     IOnlineService,
     IServiceKeyCheck,
+    kEnglishIsInXlf,
     ServiceKeyForm,
 } from "../../react_components/onlineServices/ServiceKeyForm";
 import { get, postString } from "../../utils/bloomApi";
@@ -25,7 +26,7 @@ const ConnectedStatus: React.FunctionComponent<{
 }> = (props) => {
     const connectedLabel = useL10n("Connected", "OnlineServices.Connected");
     const creditLeft = useL10n(
-        props.service.creditLeft,
+        kEnglishIsInXlf,
         `OnlineServices.${props.service.id}.CreditLeft`,
         undefined,
         props.check?.amountLeft ?? "",
@@ -68,10 +69,7 @@ const ServiceRow: React.FunctionComponent<{
     const { id, name, logo, isConnected } = props.service;
     const [check, setCheck] = React.useState<IServiceKeyCheck>();
 
-    const purpose = useL10n(
-        props.service.purpose,
-        `OnlineServices.${id}.Purpose`,
-    );
+    const purpose = useL10n(kEnglishIsInXlf, `OnlineServices.${id}.Purpose`);
     const connectLabel = useL10n("Connect…", "OnlineServices.Connect");
     const removeLabel = useL10n("Remove", "OnlineServices.Remove");
     const refusedMessage = useL10n(
