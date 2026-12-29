@@ -1616,6 +1616,38 @@ namespace BloomTests.AiChat
             }
         }
 
+        [Test]
+        public async Task KeyIsEnteredOutsideTheSidebar_TheCardShowsIt()
+        {
+            using var folder = new TemporaryFolder("AiChatApiTests-keys");
+            var events = new List<string>();
+            _api.Send = (context, eventId, data) => events.Add($"{eventId} {data["id"]}");
+            var asked = new List<string>();
+            _api.Describe = program =>
+            {
+                lock (asked)
+                    asked.Add(program.Id);
+                return Task.FromResult(new AiAssistantInfo { id = program.Id });
+            };
+            await Request("assistants", HttpMethods.Get);
+            asked.Clear();
+            ServiceKeyStore.FolderForTests = folder.FolderPath;
+            try
+            {
+                ServiceKeyStore.Set("anotherService", "key");
+                Assert.That(events, Is.Empty);
+
+                ServiceKeyStore.Set(ServiceKeyStore.kOpenRouterName, "key");
+                Assert.That(events, Is.EqualTo(new[] { "setup openrouter" }));
+                await Request("assistants", HttpMethods.Get);
+                Assert.That(asked, Is.EqualTo(new[] { "openrouter" }));
+            }
+            finally
+            {
+                ServiceKeyStore.FolderForTests = null;
+            }
+        }
+
         private const string kRequestText = "Make the cat on page 3 blue";
 
         private async Task<string> Post(string name, object data)

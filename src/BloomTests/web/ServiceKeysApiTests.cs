@@ -10,6 +10,7 @@ using Bloom.Api;
 using Bloom.Book;
 using Bloom.Utils;
 using Bloom.web.controllers;
+using BloomTests.AiChat;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using SIL.IO;
@@ -107,6 +108,111 @@ namespace BloomTests.web
             Assert.That(
                 exception.Data.Values.Cast<object>().Any(v => v.ToString().Contains("secret")),
                 Is.EqualTo(!isPrivate)
+            );
+        }
+
+        private JToken GetConnectedServices() =>
+            new JArray(
+                JArray
+                    .Parse(ApiTest.GetString(_server, "serviceKeys/services"))
+                    .Where(service => (bool)service["isConnected"])
+                    .Select(service => service["id"])
+            );
+
+        private JObject Connect(string key) =>
+            JObject.Parse(
+                ApiTest.PostString(
+                    _server,
+                    "serviceKeys/connect",
+                    new JObject { ["service"] = "OpenRouter", ["key"] = key }.ToString(),
+                    ApiTest.ContentType.JSON
+                )
+            );
+
+        [Test]
+        public void Connect_KeepsTheKeyOnlyIfTheServiceAcceptsIt_AndNeverSendsItBack()
+        {
+            using var openRouter = new FakeOpenRouter { GoodKey = "good-key" };
+            var changed = new List<string>();
+            void NoteChange(string name) => changed.Add(name);
+            ServiceKeyStore.KeyChanged += NoteChange;
+            try
+            {
+                Assert.That((string)Connect("bad-key")["problem"], Is.EqualTo("wrongKey"));
+                Assert.That(ServiceKeyStore.Get("OR"), Is.Null);
+                Assert.That(GetConnectedServices(), Is.Empty);
+                Assert.That(changed, Is.Empty);
+
+                // People often copy a space or a line end with it.
+                var reply = Connect(" good-key\n");
+                Assert.That(reply["problem"].Type, Is.EqualTo(JTokenType.Null));
+                Assert.That(reply.ToString(), Does.Not.Contain("good-key"));
+                Assert.That(ServiceKeyStore.Get("OR"), Is.EqualTo("good-key"));
+                Assert.That(
+                    GetConnectedServices().Select(id => (string)id),
+                    Is.EqualTo(new[] { "OpenRouter" })
+                );
+                Assert.That(
+                    ApiTest.GetString(_server, "serviceKeys/services"),
+                    Does.Not.Contain("good-key")
+                );
+                Assert.That(changed, Is.EqualTo(new[] { "OR" }));
+
+                // A bad key does not take the place of a good one.
+                Connect("bad-key");
+                Assert.That(ServiceKeyStore.Get("OR"), Is.EqualTo("good-key"));
+
+                ApiTest.PostString(
+                    _server,
+                    "serviceKeys/disconnect",
+                    "OpenRouter",
+                    ApiTest.ContentType.Text
+                );
+                Assert.That(ServiceKeyStore.GetNames(), Is.Empty);
+                Assert.That(GetConnectedServices(), Is.Empty);
+                Assert.That(changed, Is.EqualTo(new[] { "OR", "OR" }));
+            }
+            finally
+            {
+                ServiceKeyStore.KeyChanged -= NoteChange;
+            }
+        }
+
+        [TestCase("good-key", null)]
+        [TestCase("expired-key", "wrongKey")]
+        public void Check_AsksAboutTheStoredKey(string storedKey, string expectedProblem)
+        {
+            using var openRouter = new FakeOpenRouter { GoodKey = "good-key" };
+            ServiceKeyStore.Set("OR", storedKey);
+            var reply = ApiTest.GetString(_server, "serviceKeys/check", "service=OpenRouter");
+            Assert.That((string)JObject.Parse(reply)["problem"], Is.EqualTo(expectedProblem));
+        }
+
+        [Test]
+        public void Services_KeyThatThisComputerCannotRead_IsNotConnected()
+        {
+            ServiceKeyStore.Set("OR", "my key");
+            Assert.That(GetConnectedServices(), Is.Not.Empty, "sanity check");
+            var file = JObject.Parse(RobustFile.ReadAllText(ServiceKeyStore.FilePath));
+            // As Windows would encrypt it for somebody else, as far as we can tell.
+            file["services"]["OR"]["value"] = "AAAA";
+            RobustFile.WriteAllText(ServiceKeyStore.FilePath, file.ToString());
+
+            Assert.That(GetConnectedServices(), Is.Empty);
+            Assert.That(ServiceKeyStore.GetNames(), Is.Not.Empty, "it is still there");
+        }
+
+        // Another program must not be able to have Bloom send a key somewhere, or put one in place of the person's own.
+        [TestCase("services")]
+        [TestCase("check")]
+        [TestCase("connect")]
+        [TestCase("disconnect")]
+        public void EndpointsAboutAService_AreOnlyForBloomsPages_AndPrivate(string name)
+        {
+            var registration = _server.ApiHandler.GetRegistrationForTests("servicekeys/" + name);
+            Assert.That(
+                (registration.OnlyForBloomsPages, registration.PostIsPrivate),
+                Is.EqualTo((true, true))
             );
         }
 

@@ -5,11 +5,12 @@ import {
     ConfigrPage,
 } from "@sillsdev/config-r";
 import { useL10n } from "../../react_components/l10nHooks";
+import { useOnlineServicesGroup } from "./OnlineServicesGroup";
 import { ISettingsPage, ISettingsPageContext } from "./settingsPage";
 
 /**
- * The Advanced page of the Collection Settings dialog: whether Bloom updates itself, and the
- * collection's name.
+ * The Advanced page of the Collection Settings dialog: whether Bloom updates itself, the
+ * collection's name, and the services that Bloom uses with the person's own keys.
  */
 export function useAdvancedPage(context: ISettingsPageContext): ISettingsPage {
     const label = useL10n("Advanced", "Common.Advanced");
@@ -38,6 +39,8 @@ export function useAdvancedPage(context: ISettingsPageContext): ISettingsPage {
         "CollectionSettingsDialog.AdvancedTab.NoRenameTeamCollection",
     );
 
+    const onlineServicesGroup = useOnlineServicesGroup();
+
     const isTeamCollection = context.settings.isTeamCollection;
 
     const element = (
@@ -63,6 +66,7 @@ export function useAdvancedPage(context: ISettingsPageContext): ISettingsPage {
                     }
                 />
             </ConfigrGroup>
+            {onlineServicesGroup}
         </ConfigrPage>
     );
     return { element };

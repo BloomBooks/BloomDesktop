@@ -1,0 +1,234 @@
+import { css } from "@emotion/react";
+import * as React from "react";
+import { Button, Typography } from "@mui/material";
+import CheckIcon from "@mui/icons-material/Check";
+import { ConfigrGroup, ConfigrStatic } from "@sillsdev/config-r";
+import { kBloomRed } from "../../bloomMaterialUITheme";
+import { useL10n } from "../../react_components/l10nHooks";
+import {
+    IOnlineService,
+    IServiceKeyCheck,
+    ServiceKeyForm,
+} from "../../react_components/onlineServices/ServiceKeyForm";
+import { get, postString } from "../../utils/bloomApi";
+import { useMountEffect } from "../../utils/useMountEffect";
+
+const kConnectedColor = "#2c7a3f";
+
+// What the row of a service that Bloom has a key for shows: that it is connected and what is left, or that the
+// service refuses the key.
+const ConnectedStatus: React.FunctionComponent<{
+    service: IOnlineService;
+    // Undefined until the service has answered.
+    check?: IServiceKeyCheck;
+}> = (props) => {
+    const connectedLabel = useL10n("Connected", "OnlineServices.Connected");
+    const creditLeft = useL10n(
+        props.service.creditLeft,
+        `OnlineServices.${props.service.id}.CreditLeft`,
+        undefined,
+        props.check?.amountLeft ?? "",
+    );
+    if (props.check?.problem === "wrongKey") return null;
+    return (
+        <div
+            css={css`
+                color: ${kConnectedColor};
+                font-size: 13px;
+                white-space: nowrap;
+                text-align: end;
+            `}
+        >
+            <div
+                css={css`
+                    display: flex;
+                    align-items: center;
+                    justify-content: flex-end;
+                    gap: 4px;
+                `}
+            >
+                <CheckIcon fontSize="inherit" />
+                {connectedLabel}
+            </div>
+            {props.check?.amountLeft && <div>{creditLeft}</div>}
+        </div>
+    );
+};
+
+// One service. A key is saved or removed at once, and does not wait for the dialog's OK.
+const ServiceRow: React.FunctionComponent<{
+    service: IOnlineService;
+    onConnectedChange: (isConnected: boolean) => void;
+}> = (props) => {
+    const { id, name, logo, isConnected } = props.service;
+    const [isAsking, setIsAsking] = React.useState(false);
+    const [check, setCheck] = React.useState<IServiceKeyCheck>();
+
+    const purpose = useL10n(
+        props.service.purpose,
+        `OnlineServices.${id}.Purpose`,
+    );
+    const connectLabel = useL10n("Connect…", "OnlineServices.Connect");
+    const removeLabel = useL10n("Remove", "OnlineServices.Remove");
+    const refusedMessage = useL10n(
+        "{0} does not accept your key anymore. Remove it, and connect again with a new one.",
+        "OnlineServices.StoredKeyRefused",
+        undefined,
+        name,
+    );
+
+    // The service can take a while to answer, so the row shows before that.
+    useMountEffect(() => {
+        if (isConnected)
+            get(`serviceKeys/check?service=${id}`, (result) =>
+                setCheck(result.data),
+            );
+    });
+
+    return (
+        <div
+            data-testid={`online-service-${id}`}
+            css={css`
+                padding: 12px 16px;
+
+                & + & {
+                    border-top: 1px solid #e0e0e0;
+                }
+            `}
+        >
+            <div
+                css={css`
+                    display: flex;
+                    align-items: center;
+                    gap: 12px;
+                `}
+            >
+                <img
+                    src={logo}
+                    alt=""
+                    css={css`
+                        width: 24px;
+                        height: 24px;
+                        flex-shrink: 0;
+                    `}
+                />
+                <div
+                    css={css`
+                        flex: 1;
+                    `}
+                >
+                    <Typography variant="h4">{name}</Typography>
+                    <Typography variant="caption" component="div">
+                        {purpose}
+                    </Typography>
+                    {isConnected && check?.problem === "wrongKey" && (
+                        <Typography
+                            variant="caption"
+                            component="div"
+                            role="alert"
+                            css={css`
+                                color: ${kBloomRed};
+                            `}
+                        >
+                            {refusedMessage}
+                        </Typography>
+                    )}
+                </div>
+                {isConnected && (
+                    <>
+                        <ConnectedStatus
+                            service={props.service}
+                            check={check}
+                        />
+                        <Button
+                            onClick={() =>
+                                postString("serviceKeys/disconnect", id).then(
+                                    (result) => {
+                                        // Otherwise Bloom failed, which it has told the person.
+                                        if (result)
+                                            props.onConnectedChange(false);
+                                    },
+                                )
+                            }
+                        >
+                            {removeLabel}
+                        </Button>
+                    </>
+                )}
+                {!isConnected && !isAsking && (
+                    <Button
+                        variant="outlined"
+                        onClick={() => setIsAsking(true)}
+                        css={css`
+                            flex-shrink: 0;
+                        `}
+                    >
+                        {connectLabel}
+                    </Button>
+                )}
+            </div>
+            {!isConnected && isAsking && (
+                <div
+                    css={css`
+                        margin-top: 10px;
+                        // Under the name, past the logo.
+                        margin-inline-start: 36px;
+                        font-size: 13px;
+                    `}
+                >
+                    <ServiceKeyForm
+                        service={props.service}
+                        onConnected={(newCheck) => {
+                            setCheck(newCheck);
+                            setIsAsking(false);
+                            props.onConnectedChange(true);
+                        }}
+                        onCancel={() => setIsAsking(false)}
+                    />
+                </div>
+            )}
+        </div>
+    );
+};
+
+/**
+ * The part of the Advanced page where a person connects Bloom to services with keys of their own. The keys belong to the
+ * Windows user and not to the collection, so this has nothing to do with the values of the dialog.
+ */
+export function useOnlineServicesGroup(): React.ReactElement {
+    const title = useL10n("Online services", "OnlineServices.Title");
+    const description = useL10n(
+        "Bloom can use your own accounts with these services. To connect one, you give Bloom a key, which is like a password that the service makes for you. Bloom keeps your keys on this computer, for you only. They are not part of the collection.",
+        "OnlineServices.Description",
+    );
+    // Here, and not in the rows, because Config-R mounts only the page that shows, but its search needs the names.
+    const [services, setServices] = React.useState<IOnlineService[]>([]);
+    useMountEffect(() =>
+        get("serviceKeys/services", (result) => setServices(result.data)),
+    );
+    return (
+        <ConfigrGroup
+            label={title}
+            description={description}
+            searchTerms={services.map((service) => service.name).join(" ")}
+        >
+            <ConfigrStatic>
+                {services.map((service) => (
+                    <ServiceRow
+                        key={service.id}
+                        service={service}
+                        onConnectedChange={(isConnected) =>
+                            setServices((old) =>
+                                old.map((s) =>
+                                    s.id === service.id
+                                        ? { ...s, isConnected }
+                                        : s,
+                                ),
+                            )
+                        }
+                    />
+                ))}
+            </ConfigrStatic>
+        </ConfigrGroup>
+    );
+}

@@ -280,6 +280,7 @@ namespace Bloom.AiChat
                 _collectionModel.TheOneEditableCollection.GetBookInfoById(id)?.Title;
             _setup.Changed = HandleSetupChanged;
             _setup.SignedIn = UseAfterSigningIn;
+            ServiceKeyStore.KeyChanged += HandleKeyChanged;
             PutBooksBack = (message, overwriteLaterEdits) =>
                 _bookChanges.PutBack(message.ChatId, message.SnapshotBefore, overwriteLaterEdits);
         }
@@ -323,6 +324,19 @@ namespace Bloom.AiChat
                 SendReadiness();
             }
             SendSetupToSidebar(id, state);
+        }
+
+        /// <summary>
+        /// The person can also enter or remove the key for OpenRouter in the settings of the collection, or in the AI Image
+        /// Editor. Then the card of OpenRouter must show it.
+        /// </summary>
+        private void HandleKeyChanged(string keyName)
+        {
+            if (keyName != ServiceKeyStore.kOpenRouterName)
+                return;
+            const string kId = "openrouter";
+            ForgetDescriptions(new[] { kId });
+            SendSetupToSidebar(kId, null);
         }
 
         private void SendSetupToSidebar(string id, AiSetupState state) =>
@@ -2415,6 +2429,7 @@ namespace Bloom.AiChat
             _bookLocks.MustStop -= StopIfCurrent;
             _bookLocks.Changed -= NoteBookOfAi;
             _selectedTabChangedEvent.Unsubscribe(OnTabChanged);
+            ServiceKeyStore.KeyChanged -= HandleKeyChanged;
             _setup.Dispose();
             StopPictures(ChatId);
             _assistantTools.Dispose();
