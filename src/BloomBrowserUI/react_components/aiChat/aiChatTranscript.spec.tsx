@@ -177,6 +177,16 @@ describe("makeTranscript", () => {
         expect(page.body.textContent).not.toContain("choose");
     });
 
+    it("says where there was a box to connect a service", async () => {
+        const { html, page } = await save([
+            { text: "It costs 12 cents.\n<!--connect:OpenRouter-->" },
+        ]);
+        expect(page.querySelector(".message")!.textContent).toMatch(
+            /^It costs 12 cents\.\s*\(a box to connect OpenRouter\)$/,
+        );
+        expect(html).not.toContain("connect:");
+    });
+
     it("holds a web page of the AI with its pictures, and without all that could run or load something", async () => {
         const { html, page } = await save([{ text: "C:\\work\\show.html" }]);
         const frame = page.querySelector("iframe")!;

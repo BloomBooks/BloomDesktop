@@ -19,6 +19,7 @@ export const aiChatTheme = createTheme({
             dark: "#b5e6ec",
             contrastText: "#000",
         },
+        error: { main: kChatProblemText },
     },
     typography: { fontSize: 12, fontFamily: kUiFontStack },
     components: {

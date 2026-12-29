@@ -948,6 +948,10 @@ export function checkLines(book, result) {
 const kUseTheWindow =
     'Ask the person to use the AI Image Editor in its window: in the Edit tab, select a picture, open its menu, and choose "Edit with AI…".';
 
+// The panel shows a box in place of this line (AiChatConnect.tsx in Bloom's source).
+const kConnectInPanel =
+    "But in Bloom's Assistant panel, say instead what connecting is for and what the pictures will cost, and end your turn with this line, which shows the person a box for the key: <!--connect:OpenRouter--> Never ask for the key in the chat.";
+
 const kWhyFirst = {
     finish: "Bloom has not laid out this book's pages since they were changed.",
     lock: "This book is open in Bloom's Edit tab, and Bloom would save its older copy over the pictures.",
@@ -1031,6 +1035,7 @@ export function refusalMessage({ error, reason, resultFiles }) {
         return `${kWhyFirst[first]} Run "${first}" for it, then run this again.`;
     if (reason === "changed")
         return `${error} If the person wants the new one, run this again with --replace-changed.`;
+    if (reason === "not-connected") return `${error} ${kConnectInPanel}`;
     // A run that broke off can have made some, which the person has paid for.
     const finished = Object.entries(resultFiles ?? {});
     if (finished.length)
@@ -1117,7 +1122,7 @@ export function pictureToolsLines({ editor, pictures }) {
 const kWhatToDoAboutRefusal = {
     "over-limit":
         "Tell the person what the job will cost and wait for their yes. Then give the amount to make-pictures with --max-cost.",
-    "not-connected": `Their account at OpenRouter pays for the pictures. ${kUseTheWindow} It asks them to connect.`,
+    "not-connected": `Their account at OpenRouter pays for the pictures. ${kUseTheWindow} It asks them to connect. ${kConnectInPanel}`,
     "no-price": "Use another of the tool's models.",
 };
 

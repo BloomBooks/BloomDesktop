@@ -1,11 +1,24 @@
 import * as React from "react";
 import { act } from "react";
 import * as ReactDOM from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    MockInstance,
+    vi,
+} from "vitest";
 
 import * as bloomApi from "../../utils/bloomApi";
 import * as webSockets from "../../utils/WebSocketManager";
 import * as featureStatus from "../featureStatus";
+import * as l10nHooks from "../l10nHooks";
+import {
+    IOnlineService,
+    IServiceKeyCheck,
+} from "../onlineServices/ServiceKeyForm";
 import { getTestRoot, removeTestRoot } from "../../utils/testHelper";
 import { AiChatComposer, SelectedBook } from "./AiChatComposer";
 import { kAiChatExampleGroups } from "./aiChatExampleGroups";
@@ -136,6 +149,27 @@ describe("splitIntoParts", () => {
         expect(splitIntoParts(`Which?\n<!--choose-->\n${list}`)).toEqual([
             { kind: "words", text: `Which?\n\n${list}` },
         ]);
+    });
+
+    it.each([
+        ["on a line of its own", "Connect it:\n\n<!--connect:OpenRouter-->"],
+        ["as code, with spaces", "Connect it:\n`<!-- Connect: OpenRouter -->`"],
+        ["at the end of a line", "Connect it: <!--connect:OpenRouter-->"],
+    ])("reads the line to connect a service %s", (_, text) => {
+        expect(splitIntoParts(text)).toEqual([
+            { kind: "words", text: "Connect it:" },
+            { kind: "connect", service: "OpenRouter" },
+        ]);
+    });
+
+    it("shows nothing of the line to connect a service while it arrives", () => {
+        const text = "Connect it:\n<!--connect:OpenRouter-->";
+        // C# hides what comes before the "o".
+        const first = text.indexOf("<!--co") + "<!--co".length;
+        for (let end = first; end <= text.length; end++)
+            expect(splitIntoParts(text.substring(0, end), true)).toEqual([
+                { kind: "words", text: "Connect it:" },
+            ]);
     });
 
     it("shows a list of pictures without names as pictures", () => {
@@ -1021,6 +1055,210 @@ describe("choices", () => {
             update([ask(kWords)], "idle");
             expect(labels()).toEqual([]);
         });
+    });
+});
+
+describe("a box to connect a service", () => {
+    const kKey = "sk-or-secret";
+    const kService: IOnlineService = {
+        id: "OpenRouter",
+        name: "OpenRouter",
+        logo: "data:,",
+        purpose: "Makes pictures.",
+        creditLeft: "{0} left",
+        steps: [{ text: "Buy [credit].", url: "https://example.com/credit" }],
+        isConnected: false,
+    };
+    const say = (
+        id: string,
+        kind: IAiChatMessage["kind"],
+        text: string,
+    ): IAiChatMessage => ({
+        id,
+        kind,
+        text,
+        images: [],
+        feedback: kind === "assistant" ? "offered" : undefined,
+    });
+    const kAsk = say(
+        "ask",
+        "assistant",
+        "It costs 12 cents.\n<!--connect:openrouter-->",
+    );
+
+    const render = (messages: IAiChatMessage[], status: AiChatStatus) => (
+        <AiChatMessages
+            conversation={{
+                assistant: "claude",
+                readiness: kReady,
+                account: "",
+                status,
+                messages,
+                usage: [],
+                models: { models: [], model: "", thinking: "" },
+                inTeamCollection: false,
+            }}
+        />
+    );
+    const showMessages = (
+        messages: IAiChatMessage[],
+        status: AiChatStatus = "idle",
+    ) => show(render(messages, status));
+    const update = (messages: IAiChatMessage[], status: AiChatStatus) =>
+        act(() => root!.render(render(messages, status)));
+
+    const findKeyBox = () =>
+        getTestRoot().querySelector<HTMLInputElement>('input[type="password"]');
+    const findButton = (label: string) =>
+        Array.from(getTestRoot().querySelectorAll("button")).find(
+            (b) => b.textContent === label,
+        );
+    const paste = (text: string) =>
+        act(() => {
+            Object.getOwnPropertyDescriptor(
+                HTMLInputElement.prototype,
+                "value",
+            )!.set!.call(findKeyBox(), text);
+            findKeyBox()!.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+    // Bloom's answers: which services there are, and what one says about a key.
+    let post: MockInstance;
+    const answer = (
+        services: IOnlineService[],
+        check: IServiceKeyCheck = { problem: null, amountLeft: "US$9.50" },
+    ) => {
+        vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
+            if (url === "serviceKeys/services")
+                callback({ data: services } as never);
+        });
+        post = vi.spyOn(bloomApi, "postJson").mockImplementation(
+            async (url) =>
+                ({
+                    data: url === "serviceKeys/connect" ? check : true,
+                }) as never,
+        );
+    };
+
+    beforeEach(() => {
+        // jsdom has none.
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe = vi.fn();
+                disconnect = vi.fn();
+            },
+        );
+        Element.prototype.scrollIntoView = vi.fn();
+        // The English, and not the ids.
+        vi.spyOn(l10nHooks, "useL10n").mockImplementation(
+            (english, _id, _comment, param0) =>
+                english.replace("{0}", param0 ?? "{0}"),
+        );
+        answer([kService]);
+    });
+
+    it("gives the key to Bloom, says what is left, and tells the AI to go on without the key", async () => {
+        const page = showMessages([kAsk]);
+        expect(page.textContent).toContain("Makes pictures.");
+        expect(page.textContent).not.toContain("connect:");
+        paste(kKey);
+        await act(async () => findButton("Connect")!.click());
+        expect(post.mock.calls).toEqual([
+            ["serviceKeys/connect", { service: "OpenRouter", key: kKey }],
+            [
+                "aiChat/send",
+                {
+                    text: "I have connected OpenRouter.",
+                    images: [],
+                    keepUnsent: true,
+                },
+            ],
+        ]);
+        expect(findKeyBox()).toBeNull();
+        expect(page.textContent).toContain("Connected · US$9.50 left");
+        expect(page.innerHTML).not.toContain(kKey);
+    });
+
+    it("stays when the service refuses the key, and the AI hears nothing", async () => {
+        answer([kService], { problem: "wrongKey", amountLeft: null });
+        const page = showMessages([kAsk]);
+        paste(kKey);
+        await act(async () => findButton("Connect")!.click());
+        expect(page.textContent).toContain("does not accept this key");
+        expect(findKeyBox()).not.toBeNull();
+        expect(post.mock.calls.map(([url]) => url)).toEqual([
+            "serviceKeys/connect",
+        ]);
+    });
+
+    it("closes to a button that opens it again", () => {
+        showMessages([kAsk]);
+        act(() => findButton("Cancel")!.click());
+        expect(findKeyBox()).toBeNull();
+        expect(post).not.toHaveBeenCalled();
+        act(() => findButton("Connect OpenRouter…")!.click());
+        expect(document.activeElement).toBe(findKeyBox());
+    });
+
+    it("does not take the focus from where the person types when it appears", () => {
+        const elsewhere = document.createElement("input");
+        document.body.append(elsewhere);
+        elsewhere.focus();
+        showMessages([kAsk]);
+        expect(findKeyBox()).not.toBeNull();
+        expect(document.activeElement).toBe(elsewhere);
+        elsewhere.remove();
+    });
+
+    it("takes the focus when the person goes to get the key, so that they do not paste it into the message box", () => {
+        const page = showMessages([kAsk]);
+        const link = vi
+            .spyOn(bloomApi, "postString")
+            .mockResolvedValue(undefined);
+        act(() => page.querySelector<HTMLElement>("a")!.click());
+        expect(link.mock.calls).toEqual([
+            ["link", "https://example.com/credit"],
+        ]);
+        expect(document.activeElement).toBe(findKeyBox());
+    });
+
+    it("asks for nothing when the service is connected already", () => {
+        answer([{ ...kService, isConnected: true }]);
+        const page = showMessages([kAsk]);
+        expect(page.textContent).toContain("Connected");
+        expect(findKeyBox()).toBeNull();
+        expect(post).not.toHaveBeenCalled();
+    });
+
+    it("does not show for a service that this Bloom does not offer", () => {
+        answer([{ ...kService, id: "DeepL" }]);
+        const page = showMessages([kAsk]);
+        expect(page.textContent).toContain("It costs 12 cents.");
+        expect(
+            page.querySelector('[data-testid="ai-chat-connect"]'),
+        ).toBeNull();
+        expect(page.textContent).not.toMatch(/openrouter/i);
+    });
+
+    it("shows when the answer is complete, and cannot be used while the AI works", () => {
+        showMessages([{ ...kAsk, feedback: undefined }], "working");
+        expect(findKeyBox()).toBeNull();
+        update([kAsk], "idle");
+        paste(kKey);
+        const question = say("q", "person", "What is a key?");
+        update([kAsk, question], "working");
+        expect(findKeyBox()!.matches(":disabled")).toBe(true);
+        expect(findButton("Connect")!.matches(":disabled")).toBe(true);
+        update([kAsk, question], "idle");
+        expect(findKeyBox()!.matches(":disabled")).toBe(false);
+        expect(findKeyBox()!.value).toBe(kKey);
+    });
+
+    it("is only a line of words once the AI has said something else", () => {
+        const page = showMessages([kAsk, say("b", "assistant", "Hello")]);
+        expect(findKeyBox()).toBeNull();
+        expect(findButton("Connect OpenRouter…")).toBeUndefined();
+        expect(page.textContent).toContain("OpenRouter");
     });
 });
 

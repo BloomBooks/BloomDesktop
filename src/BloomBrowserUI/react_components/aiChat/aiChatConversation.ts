@@ -332,7 +332,9 @@ interface IAiChatFile {
 type AiChatPart =
     | { kind: "words"; text: string }
     | IAiChatFile
-    | { kind: "choices"; choices: IAiChatChoice[] };
+    | { kind: "choices"; choices: IAiChatChoice[] }
+    // service: the id of an IOnlineService, as the AI wrote it.
+    | { kind: "connect"; service: string };
 
 // The words that Bloom starts the AI with (AssistantSkills.GetWordsForSidebar) tell it to show something
 // by writing the path of a file on a line of its own. AIs like to decorate such a line, as code or as a
@@ -360,6 +362,13 @@ function readFile(line: string): IAiChatFile | undefined {
     };
 }
 
+// With this line, the AI has Bloom show a box in which the person connects it to an online service (AiChatConnect.tsx):
+//     <!--connect:OpenRouter-->
+const kLineToConnect = /`*<!--\s*connect\s*:\s*([\w-]+)\s*-->`*/i;
+
+// The same while the AI is still writing it. AiChatAnalytics.RemoveLinesForBloom hides what comes before the "o".
+const kStartOfLineToConnect = /`*<!--\s*co(?:$|n[^]*)/i;
+
 function splitIntoWordsAndFiles(text: string): AiChatPart[] {
     const parts: AiChatPart[] = [];
     let words: string[] = [];
@@ -369,6 +378,13 @@ function splitIntoWordsAndFiles(text: string): AiChatPart[] {
         words = [];
     };
     for (const line of text.split("\n")) {
+        const connect = kLineToConnect.exec(line);
+        if (connect) {
+            words.push(line.replace(kLineToConnect, ""));
+            finishWords();
+            parts.push({ kind: "connect", service: connect[1] });
+            continue;
+        }
         const file = readFile(line);
         if (!file) {
             words.push(line);
@@ -426,8 +442,9 @@ function readChoices(
     return { choices, rest: lines.slice(end).join("\n") };
 }
 
-// isGrowing: the AI is still writing the text. The choices are left out until all of them are there.
+// isGrowing: the AI is still writing the text. The choices, and a box to connect a service, are left out until it is all there.
 export function splitIntoParts(text: string, isGrowing = false): AiChatPart[] {
+    if (isGrowing) text = text.replace(kStartOfLineToConnect, "");
     const [question, ...others] = text.split(kLineBeforeChoices);
     if (others.length === 0 || isGrowing)
         return splitIntoWordsAndFiles(question);

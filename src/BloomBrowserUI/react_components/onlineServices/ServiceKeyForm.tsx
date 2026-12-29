@@ -28,6 +28,7 @@ const Step: React.FunctionComponent<{
     english: string;
     l10nKey: string;
     url: string;
+    onOpened: () => void;
 }> = (props) => {
     const { beforeLink, linkText, afterLink } = splitAtLinkText(
         useL10n(props.english, props.l10nKey),
@@ -41,6 +42,7 @@ const Step: React.FunctionComponent<{
                     // Bloom opens it in the person's browser.
                     e.preventDefault();
                     postString("link", props.url);
+                    props.onOpened();
                 }}
             >
                 {linkText}
@@ -56,6 +58,8 @@ const Step: React.FunctionComponent<{
  */
 export const ServiceKeyForm: React.FunctionComponent<{
     service: IOnlineService;
+    // The person did not ask for the form, and may be typing elsewhere. So it does not take the focus, or scroll to itself.
+    openedByItself?: boolean;
     onConnected: (check: IServiceKeyCheck) => void;
     onCancel: () => void;
 }> = (props) => {
@@ -97,10 +101,12 @@ export const ServiceKeyForm: React.FunctionComponent<{
     // This effect scrolls the page, which React cannot do by rendering: the form can open below the part that shows, and
     // so can a message that appears under the box.
     const formRef = React.useRef<HTMLDivElement>(null);
+    const mayScroll = !props.openedByItself || !!problem;
     React.useEffect(() => {
-        formRef.current!.scrollIntoView({ block: "nearest" });
-    }, [problem]);
+        if (mayScroll) formRef.current!.scrollIntoView({ block: "nearest" });
+    }, [mayScroll, problem]);
 
+    const keyBoxRef = React.useRef<HTMLInputElement>(null);
     const canConnect = !isChecking && !!key.trim();
     const connect = async () => {
         setIsChecking(true);
@@ -137,6 +143,8 @@ export const ServiceKeyForm: React.FunctionComponent<{
                         english={step.text}
                         l10nKey={`OnlineServices.${id}.Step${index + 1}`}
                         url={step.url}
+                        // So that the key goes in there when the person comes back and pastes it, and not into a message to the AI.
+                        onOpened={() => keyBoxRef.current!.focus()}
                     />
                 ))}
                 <li>{pasteStep}</li>
@@ -144,13 +152,18 @@ export const ServiceKeyForm: React.FunctionComponent<{
             <div
                 css={css`
                     display: flex;
+                    // Where it is narrow, the buttons go under the box.
+                    flex-wrap: wrap;
                     align-items: flex-start;
                     gap: 8px;
                 `}
             >
                 <TextField
-                    fullWidth
-                    autoFocus
+                    css={css`
+                        flex: 1 1 260px;
+                    `}
+                    inputRef={keyBoxRef}
+                    autoFocus={!props.openedByItself}
                     size="small"
                     type="password"
                     autoComplete="off"

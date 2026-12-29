@@ -22,6 +22,7 @@ import {
 } from "./aiChatTheme";
 import { AiChatHow } from "./AiChatHow";
 import { AiChatChoices, PictureOrName } from "./AiChatChoices";
+import { AiChatConnect } from "./AiChatConnect";
 import { IAiChatMessage, openChat, splitIntoParts } from "./aiChatConversation";
 import { renderMarkdown } from "./aiChatMarkdown";
 
@@ -42,6 +43,9 @@ export const AiChatMessage = React.memo<{
     canUndo: boolean;
     busy: boolean;
     canStartAgain: boolean;
+    // The AI has said nothing after this.
+    isLatestAnswer: boolean;
+    aiIsWaiting: boolean;
     // The AI is still writing this.
     isGrowing: boolean;
     // Of an answer with choices: whether the person can click one now, and whether the time for that has passed.
@@ -121,6 +125,15 @@ export const AiChatMessage = React.memo<{
                                     canChoose={props.canChoose}
                                     isLocked={props.choicesAreLocked}
                                     chosenName={props.chosenName}
+                                />
+                            );
+                        if (part.kind === "connect")
+                            return (
+                                <AiChatConnect
+                                    key={index}
+                                    serviceId={part.service}
+                                    isLatestAnswer={props.isLatestAnswer}
+                                    aiIsWaiting={props.aiIsWaiting}
                                 />
                             );
                         return (
