@@ -23,6 +23,8 @@ export interface IGamePageSettings {
     allowTriesPerTask?: number;
     /** Try Again leaves the player's pieces or choice as they are. */
     tryAgainKeepsPlayersWork?: boolean;
+    /** Whether the page has a Check button; without it, each answer is judged at once. */
+    showCheckButton?: boolean;
     /** Whether a wrong answer offers Show Answer. */
     offerShowAnswer?: boolean;
     /** The player cannot turn away from the page until it is finished. */
@@ -77,6 +79,7 @@ export async function setGamePageSettings(
             .getByTestId("game-setting-allowTriesPerTask")
             .fill(String(settings.allowTriesPerTask));
     for (const checkbox of [
+        "showCheckButton",
         "tryAgainKeepsPlayersWork",
         "offerShowAnswer",
         "keepPlayerOnPageUntilFinished",

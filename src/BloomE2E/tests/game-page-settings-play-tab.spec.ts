@@ -228,6 +228,42 @@ for (const game of gameKinds) {
     });
 }
 
+for (const game of gameKinds) {
+    test(`${game.label}: with no Check button and one try, the first answer is the end`, async ({
+        page,
+    }) => {
+        await makeBookWithGamePage(page, game.label, "portrait");
+        await setGamePageSettings(page, {
+            showCheckButton: false,
+            allowTriesPerTask: 1,
+        });
+        await clickGameTab(page, "Play");
+        await expectGameState(
+            page,
+            { outcome: "none", buttons: [] },
+            "The page should have no Check button",
+        );
+        await game.answerWrong(page);
+        await expectGameState(
+            page,
+            { outcome: "wrong", buttons: ["Next", "Play again"] },
+            "The wrong answer should finish the page at once",
+        );
+        await pressGameButton(page, "Play again");
+        await expectGameState(
+            page,
+            { outcome: "none", buttons: [] },
+            "Play again should start the page over, still without Check",
+        );
+        await game.correctTheAnswer(page);
+        await expectGameState(
+            page,
+            { outcome: "right", buttons: ["Next", "Play again"] },
+            "The page should finish by itself when everything is right",
+        );
+    });
+}
+
 test("A page that sets nothing offers no Next or Play again; once it limits the tries, Show Answer finishes it", async ({
     page,
 }) => {
