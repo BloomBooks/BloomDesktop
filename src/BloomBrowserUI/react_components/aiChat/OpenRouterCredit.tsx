@@ -1,8 +1,9 @@
 import { css } from "@emotion/react";
 import * as React from "react";
-import { Button, TextField } from "@mui/material";
+import { Button } from "@mui/material";
 import { kBloomBlue, kBloomRed } from "../../bloomMaterialUITheme";
 import { postJson, postString } from "../../utils/bloomApi";
+import { useConnectService } from "../onlineServices/useConnectService";
 import { IAiCredit } from "./aiChatConversation";
 import { kChatProblemText, kChatQuietText } from "./aiChatTheme";
 import { LimitBar } from "./AiChatUsage";
@@ -163,6 +164,8 @@ const CreditDetails: React.FunctionComponent<{ credit: IAiCredit }> = (
                     onClick={() => postString("link", words.page)}
                     css={css`
                         align-self: flex-start;
+                        // A button without a frame looks as if it had more space around it than the lines above it.
+                        margin-bottom: ${isUsedUp ? 0 : -6}px;
                     `}
                 >
                     {words.button}
@@ -183,143 +186,35 @@ const Problem: React.FunctionComponent = (props) => (
     </div>
 );
 
-// What the card of OpenRouter shows once its program is installed: what is left for the key that Bloom has, and the
-// box for entering one.
+// What the card of OpenRouter shows once its program is installed: what is left for the key that Bloom has, and a button that
+// leads to the place for entering one.
 export const OpenRouterKey: React.FunctionComponent<{
     // Undefined if Bloom has no key.
     credit?: IAiCredit;
 }> = (props) => {
-    const [isChanging, setIsChanging] = React.useState(false);
+    const openSettings = useConnectService(
+        "OpenRouter",
+        (_check, openedHere) => {
+            // Bloom then uses this AI from now on.
+            if (openedHere)
+                postJson("aiChat/signIn", {
+                    assistant: "openrouter",
+                    account: null,
+                });
+        },
+    );
     const needsKey = !props.credit || props.credit.problem === "wrongKey";
     return (
         <>
             {props.credit && <CreditDetails credit={props.credit} />}
-            {needsKey || isChanging ? (
-                <KeyBox
-                    replaces={!!props.credit}
-                    // Bloom then tells us about the new key, but the card stays the same one.
-                    onAccepted={() => setIsChanging(false)}
-                    onCancel={needsKey ? undefined : () => setIsChanging(false)}
-                />
-            ) : (
-                <Button
-                    size="small"
-                    data-testid="ai-chat-other-key"
-                    onClick={() => setIsChanging(true)}
-                >
-                    Use another key
-                </Button>
-            )}
-        </>
-    );
-};
-
-const KeyBox: React.FunctionComponent<{
-    // Whether Bloom has a key, which this one takes the place of.
-    replaces: boolean;
-    onAccepted: () => void;
-    onCancel?: () => void;
-}> = (props) => {
-    const [key, setKey] = React.useState("");
-    const [isChecking, setIsChecking] = React.useState(false);
-    const [problem, setProblem] = React.useState("");
-
-    const submit = async () => {
-        setIsChecking(true);
-        setProblem("");
-        // Undefined if Bloom failed, which it has told the person.
-        const result = await postJson("aiChat/openRouterKey", { key });
-        setIsChecking(false);
-        const answer = result && (result.data as IAiCredit);
-        if (answer?.problem === "wrongKey")
-            setProblem(
-                "OpenRouter does not accept this key. Check that you copied all of it.",
-            );
-        else if (answer?.problem === "unreachable")
-            setProblem(
-                "Bloom could not reach OpenRouter. Check your internet connection.",
-            );
-        else if (answer) {
-            setKey("");
-            props.onAccepted();
-        }
-    };
-
-    return (
-        <form
-            onSubmit={(e) => {
-                e.preventDefault();
-                submit();
-            }}
-            css={css`
-                align-self: stretch;
-                display: flex;
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 8px;
-            `}
-        >
-            <TextField
-                fullWidth
+            <Button
                 size="small"
-                type="password"
-                autoComplete="off"
-                label="OpenRouter key"
-                placeholder="sk-or-…"
-                data-testid="ai-chat-openrouter-key"
-                value={key}
-                error={!!problem}
-                helperText={
-                    problem ||
-                    (props.replaces
-                        ? "This also replaces the key that “Edit with AI” uses for pictures."
-                        : "Bloom keeps it on this computer, and also uses it when you make pictures with “Edit with AI”.")
-                }
-                onChange={(e) => setKey(e.target.value)}
-            />
-            <div
-                css={css`
-                    color: ${kChatQuietText};
-                    font-size: 12px;
-                `}
+                variant={needsKey ? "contained" : "text"}
+                data-testid="ai-chat-connect-openrouter"
+                onClick={openSettings}
             >
-                Best: make a key just for Bloom, with a spending limit.
-            </div>
-            <div
-                css={css`
-                    display: flex;
-                    flex-wrap: wrap;
-                    gap: 8px;
-                `}
-            >
-                <Button
-                    size="small"
-                    variant="contained"
-                    type="submit"
-                    data-testid="ai-chat-use-key"
-                    disabled={isChecking || !key.trim()}
-                >
-                    {isChecking ? "Checking…" : "Use this key"}
-                </Button>
-                {props.onCancel ? (
-                    <Button
-                        size="small"
-                        // Bloom keeps the key if it is good, so it is too late.
-                        disabled={isChecking}
-                        onClick={props.onCancel}
-                    >
-                        Cancel
-                    </Button>
-                ) : (
-                    <Button
-                        size="small"
-                        data-testid="ai-chat-get-key"
-                        onClick={() => postString("link", kKeysPage)}
-                    >
-                        Get a key
-                    </Button>
-                )}
-            </div>
-        </form>
+                {needsKey ? "Connect OpenRouter…" : "Use another key"}
+            </Button>
+        </>
     );
 };

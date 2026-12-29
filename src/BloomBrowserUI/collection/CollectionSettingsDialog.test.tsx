@@ -1519,6 +1519,97 @@ describe("CollectionSettingsDialog", () => {
         );
     });
 
+    describe("when the person came to connect an online service", () => {
+        const accepted = { problem: null, amountLeft: "US$9.50" };
+        const heard = vi.fn();
+        const handleClosed = (event: Event) =>
+            heard((event as CustomEvent).detail);
+
+        beforeEach(async () => {
+            heard.mockReset();
+            document.addEventListener("CollectionSettingsClosed", handleClosed);
+            respondWith(settingsResponse);
+            const answer = mockGet.getMockImplementation()!;
+            mockGet.mockImplementation((url, callback) =>
+                url === "serviceKeys/services"
+                    ? callback({
+                          data: [
+                              {
+                                  id: "OpenRouter",
+                                  name: "OpenRouter",
+                                  purpose: "",
+                                  creditLeft: "{0}",
+                                  steps: [],
+                                  isConnected: false,
+                              },
+                          ],
+                      })
+                    : answer(url, callback),
+            );
+            // jsdom has no layout, so it lacks this.
+            Element.prototype.scrollIntoView = vi.fn();
+            dialogState.openingEvent = {
+                initialPageKey: "advanced",
+                serviceToConnect: "OpenRouter",
+            };
+            await renderDialog();
+        });
+        afterEach(() =>
+            document.removeEventListener(
+                "CollectionSettingsClosed",
+                handleClosed,
+            ),
+        );
+
+        const enterKey = async () => {
+            mockPostJson.mockResolvedValueOnce({ data: accepted });
+            const box = container.querySelector<HTMLInputElement>(
+                'input[type="password"]',
+            )!;
+            act(() => {
+                // React only notices a change that goes through the browser's own setter.
+                Object.getOwnPropertyDescriptor(
+                    HTMLInputElement.prototype,
+                    "value",
+                )!.set!.call(box, "my-key");
+                box.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            await act(async () => {
+                box.dispatchEvent(
+                    new KeyboardEvent("keydown", {
+                        key: "Enter",
+                        bubbles: true,
+                    }),
+                );
+            });
+        };
+
+        it.each(["dialog-ok", "dialog-cancel"])(
+            "stays open when the service accepts the key, and tells about it after %s",
+            async (button) => {
+                await enterKey();
+                expect(mockCloseDialog).not.toHaveBeenCalled();
+                expect(heard).not.toHaveBeenCalled();
+                click(button);
+                expect(mockCloseDialog).toHaveBeenCalledOnce();
+                expect(heard.mock.calls).toEqual([[{ OpenRouter: accepted }]]);
+            },
+        );
+
+        it("tells that nothing was connected when it closes without a key", () => {
+            click("dialog-cancel");
+            expect(heard.mock.calls).toEqual([[{}]]);
+        });
+
+        it("tells nothing when Bloom is about to open the collection again", async () => {
+            await enterKey();
+            click("change-restart-value");
+            click("dialog-ok");
+            expect(mockCloseDialog).toHaveBeenCalledOnce();
+            expect(heard).not.toHaveBeenCalled();
+        });
+    });
+
     describe("Advanced page", () => {
         const advancedPageElement = (selector: string) =>
             container.querySelector(

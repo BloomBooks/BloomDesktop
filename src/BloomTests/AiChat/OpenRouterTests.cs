@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Bloom.AiChat;
+using Bloom.Utils;
 using BloomTemp;
 using NUnit.Framework;
 
@@ -141,6 +142,40 @@ namespace BloomTests.AiChat
                 (await OpenRouterClient.GetCredit("good")).problem,
                 Is.EqualTo("unreachable")
             );
+        }
+
+        [TestCase("good", 1, true)]
+        [TestCase("good", 0, false)]
+        [TestCase("bad", 1, false)]
+        public async Task SignIn_TellsWhetherTheKeyIsGoodForAnything(
+            string key,
+            int left,
+            bool expected
+        )
+        {
+            using var folder = new TemporaryFolder("OpenRouterTests-keys");
+            using var openRouter = new FakeOpenRouter
+            {
+                Key = $"{{data:{{limit:5,limit_remaining:{left}}}}}",
+            };
+            ServiceKeyStore.FolderForTests = folder.FolderPath;
+            try
+            {
+                OpenRouterProgram.Key = key;
+                Assert.That(
+                    await new OpenRouterProgram().SignIn(
+                        null,
+                        "",
+                        _ => { },
+                        CancellationToken.None
+                    ),
+                    Is.EqualTo(expected)
+                );
+            }
+            finally
+            {
+                ServiceKeyStore.FolderForTests = null;
+            }
         }
 
         /// <summary>Answers about the key at once, with something that is not JSON, and about the account when told.</summary>

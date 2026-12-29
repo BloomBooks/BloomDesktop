@@ -127,7 +127,7 @@ async function describe(
                             if (part.kind === "connect")
                                 return (
                                     <div key={index} className="note">
-                                        (a box to connect {part.service})
+                                        (a button to connect {part.service})
                                     </div>
                                 );
                             return showWebPage(part.path, index);

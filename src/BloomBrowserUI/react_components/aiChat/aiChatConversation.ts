@@ -362,7 +362,7 @@ function readFile(line: string): IAiChatFile | undefined {
     };
 }
 
-// With this line, the AI has Bloom show a box in which the person connects it to an online service (AiChatConnect.tsx):
+// With this line, the AI has Bloom show a button with which the person connects it to an online service (AiChatConnect.tsx):
 //     <!--connect:OpenRouter-->
 const kLineToConnect = /`*<!--\s*connect\s*:\s*([\w-]+)\s*-->`*/i;
 
@@ -442,7 +442,7 @@ function readChoices(
     return { choices, rest: lines.slice(end).join("\n") };
 }
 
-// isGrowing: the AI is still writing the text. The choices, and a box to connect a service, are left out until it is all there.
+// isGrowing: the AI is still writing the text. The choices, and a button to connect a service, are left out until it is all there.
 export function splitIntoParts(text: string, isGrowing = false): AiChatPart[] {
     if (isGrowing) text = text.replace(kStartOfLineToConnect, "");
     const [question, ...others] = text.split(kLineBeforeChoices);

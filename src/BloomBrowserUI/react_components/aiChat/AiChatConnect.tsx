@@ -8,16 +8,16 @@ import { useL10n } from "../l10nHooks";
 import {
     IOnlineService,
     IServiceKeyCheck,
-    ServiceKeyForm,
 } from "../onlineServices/ServiceKeyForm";
+import { useConnectService } from "../onlineServices/useConnectService";
 import { focusMessageBox } from "./AiChatComposer";
 import { sendToAi } from "./aiChatConversation";
 import { Quiet } from "./aiChatParts";
-import { kChatBorder, kChatQuietText } from "./aiChatTheme";
+import { kChatQuietText } from "./aiChatTheme";
 
 /**
- * A box in which the person connects Bloom to an online service, such as OpenRouter, because the AI needs it for what they
- * asked. The key goes to Bloom, and never into the chat. The AI only learns that they have connected.
+ * A button that leads to the settings, where the person connects Bloom to an online service, such as OpenRouter, because the
+ * AI needs it for what they asked. The key never gets into the chat. The AI only learns that they have connected.
  */
 export const AiChatConnect: React.FunctionComponent<{
     // The id that the AI wrote. Nothing shows if this Bloom does not offer such a service.
@@ -37,9 +37,43 @@ export const AiChatConnect: React.FunctionComponent<{
             ),
         ),
     );
-    // What the service said when the person connected here.
+    return service ? (
+        <ConnectService
+            service={service}
+            isLatestAnswer={props.isLatestAnswer}
+            aiIsWaiting={props.aiIsWaiting}
+        />
+    ) : null;
+};
+
+const ConnectService: React.FunctionComponent<{
+    service: IOnlineService;
+    isLatestAnswer: boolean;
+    aiIsWaiting: boolean;
+}> = (props) => {
+    const service = props.service;
+    // What the service said when the person connected it while this shows.
     const [check, setCheck] = React.useState<IServiceKeyCheck>();
-    if (!service) return null;
+    const [hasToldAi, setHasToldAi] = React.useState(false);
+    const tellAi = async () => {
+        setHasToldAi(true);
+        // The button that had the focus is gone.
+        focusMessageBox();
+        setHasToldAi(
+            await sendToAi(`I have connected ${service.name}.`, [], true),
+        );
+    };
+    const openSettings = useConnectService(
+        service.id,
+        (newCheck, openedHere) => {
+            setCheck(newCheck);
+            if (openedHere) tellAi();
+        },
+    );
+    const purpose = useL10n(
+        service.purpose,
+        `OnlineServices.${service.id}.Purpose`,
+    );
 
     const isConnected = service.isConnected || !!check;
     if (!props.isLatestAnswer)
@@ -47,7 +81,7 @@ export const AiChatConnect: React.FunctionComponent<{
             <Quiet>
                 {isConnected
                     ? `${service.name} is connected.`
-                    : `A box to connect ${service.name} was here.`}
+                    : `A button to connect ${service.name} was here.`}
             </Quiet>
         );
     return (
@@ -57,6 +91,10 @@ export const AiChatConnect: React.FunctionComponent<{
             data-testid="ai-chat-connect"
             css={css`
                 align-self: stretch;
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 8px;
                 padding: 12px;
                 border: 1px solid ${kChatQuietText};
                 border-radius: 12px;
@@ -88,16 +126,16 @@ export const AiChatConnect: React.FunctionComponent<{
             {isConnected ? (
                 <Connected service={service} check={check} />
             ) : (
-                <NotConnected
-                    service={service}
+                <div>{purpose}</div>
+            )}
+            {!(isConnected && hasToldAi) && (
+                <Button
+                    variant="outlined"
                     disabled={!props.aiIsWaiting}
-                    onConnected={(newCheck) => {
-                        setCheck(newCheck);
-                        // The box that had the focus is gone.
-                        focusMessageBox();
-                        sendToAi(`I have connected ${service.name}.`, [], true);
-                    }}
-                />
+                    onClick={isConnected ? tellAi : openSettings}
+                >
+                    {isConnected ? "Go on" : `Connect ${service.name}…`}
+                </Button>
             )}
         </div>
     );
@@ -105,7 +143,7 @@ export const AiChatConnect: React.FunctionComponent<{
 
 const Connected: React.FunctionComponent<{
     service: IOnlineService;
-    // Undefined if the person did not connect just now.
+    // Undefined if the person connected it earlier.
     check?: IServiceKeyCheck;
 }> = (props) => {
     const connectedLabel = useL10n("Connected", "OnlineServices.Connected");
@@ -122,78 +160,11 @@ const Connected: React.FunctionComponent<{
                 display: flex;
                 align-items: center;
                 gap: 6px;
-                margin-top: 8px;
             `}
         >
             <CheckIcon fontSize="small" />
             {connectedLabel}
             {props.check?.amountLeft && ` · ${creditLeft}`}
         </div>
-    );
-};
-
-const NotConnected: React.FunctionComponent<{
-    service: IOnlineService;
-    disabled: boolean;
-    onConnected: (check: IServiceKeyCheck) => void;
-}> = (props) => {
-    const { id, name } = props.service;
-    const [form, setForm] = React.useState<
-        "openedByItself" | "closed" | "openedByPerson"
-    >("openedByItself");
-    const purpose = useL10n(
-        props.service.purpose,
-        `OnlineServices.${id}.Purpose`,
-    );
-    return (
-        // It disables all the boxes and buttons in it, and the person does not lose what they have pasted.
-        <fieldset
-            disabled={props.disabled}
-            css={css`
-                min-width: 0;
-                margin: 8px 0 0;
-                padding: 0;
-                border: none;
-                opacity: ${props.disabled ? 0.5 : 1};
-                // MUI's own is hard to see here.
-                .MuiOutlinedInput-root:not(.Mui-focused, .Mui-error)
-                    .MuiOutlinedInput-notchedOutline {
-                    border-color: ${kChatQuietText};
-                }
-            `}
-        >
-            {form === "closed" ? (
-                <Button
-                    variant="outlined"
-                    // The person has just clicked Cancel, which is gone.
-                    autoFocus
-                    onClick={() => setForm("openedByPerson")}
-                >
-                    Connect {name}…
-                </Button>
-            ) : (
-                <>
-                    <div>{purpose}</div>
-                    <div
-                        css={css`
-                            margin: 8px 0;
-                            padding-bottom: 8px;
-                            border-bottom: 1px solid ${kChatBorder};
-                            color: ${kChatQuietText};
-                        `}
-                    >
-                        To connect, you give Bloom a key. It is like a password
-                        that {name} makes for you. Bloom keeps it on this
-                        computer, and it does not go into this chat.
-                    </div>
-                    <ServiceKeyForm
-                        service={props.service}
-                        openedByItself={form === "openedByItself"}
-                        onConnected={props.onConnected}
-                        onCancel={() => setForm("closed")}
-                    />
-                </>
-            )}
-        </fieldset>
     );
 };

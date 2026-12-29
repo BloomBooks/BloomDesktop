@@ -948,9 +948,9 @@ export function checkLines(book, result) {
 const kUseTheWindow =
     'Ask the person to use the AI Image Editor in its window: in the Edit tab, select a picture, open its menu, and choose "Edit with AI…".';
 
-// The panel shows a box in place of this line (AiChatConnect.tsx in Bloom's source).
+// The panel shows a button in place of this line (AiChatConnect.tsx in Bloom's source).
 const kConnectInPanel =
-    "But in Bloom's Assistant panel, say instead what connecting is for and what the pictures will cost, and end your turn with this line, which shows the person a box for the key: <!--connect:OpenRouter--> Never ask for the key in the chat.";
+    "But in Bloom's Assistant panel, say instead what connecting is for and what the pictures will cost, and end your turn with this line, which shows the person a button that leads to the settings for the key: <!--connect:OpenRouter--> Never ask for the key in the chat.";
 
 const kWhyFirst = {
     finish: "Bloom has not laid out this book's pages since they were changed.",

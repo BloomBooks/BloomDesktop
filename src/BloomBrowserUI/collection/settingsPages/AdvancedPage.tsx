@@ -39,7 +39,7 @@ export function useAdvancedPage(context: ISettingsPageContext): ISettingsPage {
         "CollectionSettingsDialog.AdvancedTab.NoRenameTeamCollection",
     );
 
-    const onlineServicesGroup = useOnlineServicesGroup();
+    const onlineServicesGroup = useOnlineServicesGroup(context);
 
     const isTeamCollection = context.settings.isTeamCollection;
 

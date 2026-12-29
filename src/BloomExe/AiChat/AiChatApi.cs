@@ -327,7 +327,7 @@ namespace Bloom.AiChat
         }
 
         /// <summary>
-        /// The person can also enter or remove the key for OpenRouter in the settings of the collection, or in the AI Image
+        /// The person enters or removes the key for OpenRouter in the settings of the collection, or in the AI Image
         /// Editor. Then the card of OpenRouter must show it.
         /// </summary>
         private void HandleKeyChanged(string keyName)
@@ -436,7 +436,8 @@ namespace Bloom.AiChat
             );
             // POST the id of an AI to install its program ("helperPrograms" for AssistantPrograms), or {assistant, account} to have the person sign in, in
             // place of that account if there is one. These return at once, and the "setup" event tells how it goes. After
-            // signing in, the conversation is with that AI.
+            // signing in, the conversation is with that AI. For OpenRouter, whose key the person enters in the settings of the
+            // collection, "signIn" is for after that.
             RegisterForAi(
                 "install",
                 request =>
@@ -472,31 +473,6 @@ namespace Bloom.AiChat
                     var data = JObject.Parse(request.RequiredPostJson());
                     Choose((string)data["assistant"], (string)data["account"]);
                     request.PostSucceeded();
-                }
-            );
-            // POST {key}: the person's key for OpenRouter. If OpenRouter accepts it, Bloom keeps it, and the conversation is
-            // with that AI. Replies with what OpenRouter says about it, an OpenRouterCredit.
-            RegisterForAi(
-                "openRouterKey",
-                request =>
-                {
-                    var key = ((string)JObject.Parse(request.RequiredPostJson())["key"]).Trim();
-                    var credit = Task.Run(() => OpenRouterProgram.UseKey(key))
-                        .GetAwaiter()
-                        .GetResult();
-                    if (credit.problem == null)
-                    {
-                        var program = AiProgram.All.OfType<OpenRouterProgram>().Single();
-                        lock (_descriptions)
-                            _descriptions[program.Id] = Task.FromResult(
-                                program.DescribeWith(credit)
-                            );
-                        if (!credit.IsUsedUp)
-                            UseAfterSigningIn(program.Id, "");
-                        // The card shows the old key, or none.
-                        SendSetupToSidebar(program.Id, null);
-                    }
-                    request.ReplyWithJson(credit);
                 }
             );
             // POST the model to use, and how much it should think, from the next message on.

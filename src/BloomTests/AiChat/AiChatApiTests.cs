@@ -1561,61 +1561,6 @@ namespace BloomTests.AiChat
             Assert.That((string)conversation["credit"]["runsOutFirst"], Is.EqualTo("account"));
         }
 
-        [TestCase("daily", "wrongKey", null)]
-        [TestCase("good", null, "good")]
-        public async Task OpenRouterKey_IsKeptOnlyIfOpenRouterAcceptsIt(
-            string key,
-            string expectedProblem,
-            string expectedKept
-        )
-        {
-            using var folder = new TemporaryFolder("AiChatApiTests-keys");
-            using var openRouter = new FakeOpenRouter();
-            openRouter.GoodKey = "good";
-            // Nothing is left, so no conversation starts.
-            openRouter.Key = "{data:{limit:5,limit_remaining:0}}";
-            var events = new List<string>();
-            _api.Send = (context, eventId, data) => events.Add(eventId);
-            var asked = new List<string>();
-            _api.Describe = program =>
-            {
-                lock (asked)
-                    asked.Add(program.Id);
-                return Task.FromResult(new AiAssistantInfo { id = program.Id });
-            };
-            await Request("assistants", HttpMethods.Get);
-            asked.Clear();
-            ServiceKeyStore.FolderForTests = folder.FolderPath;
-            try
-            {
-                var request = new PretendRequestInfo(
-                    BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/aiChat/openRouterKey",
-                    HttpMethods.Post
-                );
-                request.SetPostJson(new JObject { ["key"] = " " + key + "\n" }.ToString());
-                await _handler.ProcessRequestAsync(request, "api/aiChat/openRouterKey");
-
-                Assert.That(
-                    (string)JObject.Parse(request.ReplyContents)["problem"],
-                    Is.EqualTo(expectedProblem)
-                );
-                Assert.That(OpenRouterProgram.Key, Is.EqualTo(expectedKept));
-                Assert.That(request.ReplyContents, Does.Not.Contain(key));
-                // This has the sidebar show the card anew.
-                Assert.That(events.Contains("setup"), Is.EqualTo(expectedKept != null));
-                var card = JArray.Parse(await Request("assistants", HttpMethods.Get)).Last();
-                Assert.That(
-                    (double?)card.SelectToken("accounts[0].credit.keyLimit"),
-                    Is.EqualTo(expectedKept == null ? null : (double?)5)
-                );
-                Assert.That(asked, Is.Empty, "Bloom knows it already");
-            }
-            finally
-            {
-                ServiceKeyStore.FolderForTests = null;
-            }
-        }
-
         [Test]
         public async Task KeyIsEnteredOutsideTheSidebar_TheCardShowsIt()
         {

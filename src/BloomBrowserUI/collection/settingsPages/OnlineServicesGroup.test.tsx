@@ -46,12 +46,14 @@ const good: IServiceKeyCheck = { problem: null, amountLeft: "12" };
 
 describe("Online services", () => {
     let container: HTMLDivElement;
+    const noteKeyChange = vi.fn();
 
     beforeEach(() => {
         container = document.createElement("div");
         document.body.appendChild(container);
         // jsdom has no layout, so it lacks this.
         Element.prototype.scrollIntoView = vi.fn();
+        noteKeyChange.mockReset();
         mockGet.mockReset();
         mockPostJson.mockReset();
         mockPostString.mockReset();
@@ -62,10 +64,12 @@ describe("Online services", () => {
         container.remove();
     });
 
-    // Shows the group with these services. `stored` is what a service says about the key that Bloom has.
+    // Shows the group with these services. `stored` is what a service says about the key that Bloom has, and
+    // `serviceToConnect` the id of the one that the person came to connect.
     const show = (
         services: IOnlineService[],
         stored: IServiceKeyCheck = good,
+        serviceToConnect?: string,
     ) => {
         mockGet.mockImplementation(
             (url: string, callback: (r: { data: unknown }) => void) =>
@@ -75,7 +79,10 @@ describe("Online services", () => {
         );
         const Page: React.FunctionComponent = () => {
             // Config-R's own group works only inside its pane.
-            const group = useOnlineServicesGroup();
+            const group = useOnlineServicesGroup({
+                serviceToConnect,
+                noteKeyChange,
+            });
             return <>{group.props.children}</>;
         };
         act(() => renderRoot(<Page />, container));
@@ -134,7 +141,39 @@ describe("Online services", () => {
         expect(row("one").textContent).toContain("Connected");
         expect(row("one").textContent).toContain("12 credits left");
         expect(row("two").textContent).not.toContain("Connected");
+        expect(noteKeyChange.mock.calls).toEqual([["one", good]]);
     });
+
+    it.each([false, true])(
+        "opens the form of the service that the person came to connect, when it has a key already: %s",
+        async (isConnected) => {
+            show(
+                [makeService("one", false), makeService("two", isConnected)],
+                good,
+                "two",
+            );
+            expect(box("one")).toBeNull();
+            expect(document.activeElement).toBe(box("two"));
+            expect(box("two")!.scrollIntoView).toHaveBeenCalled();
+
+            type("two", "bad-key");
+            mockPostJson.mockResolvedValue({
+                data: { problem: "wrongKey", amountLeft: null },
+            });
+            await click("two", "Connect");
+            // The old key is still there.
+            expect(!!button("two", "Remove")).toBe(isConnected);
+            expect(noteKeyChange).not.toHaveBeenCalled();
+
+            type("two", "good-key");
+            mockPostJson.mockResolvedValue({
+                data: { problem: null, amountLeft: "34" },
+            });
+            await click("two", "Connect");
+            expect(box("two")).toBeNull();
+            expect(row("two").textContent).toContain("34 credits left");
+        },
+    );
 
     it.each([
         ["wrongKey", "The one does not accept this key"],
@@ -193,6 +232,7 @@ describe("Online services", () => {
         mockPostString.mockResolvedValue(undefined);
         await click("one", "Remove");
         expect(row("one").textContent).toContain("Connected");
+        expect(noteKeyChange).not.toHaveBeenCalled();
 
         mockPostString.mockResolvedValue({});
         await click("one", "Remove");
@@ -201,6 +241,7 @@ describe("Online services", () => {
             "one",
         );
         expect(button("one", "Connect…")).toBeDefined();
+        expect(noteKeyChange.mock.calls).toEqual([["one", undefined]]);
     });
 
     it("says so when the service refuses the key that Bloom has", () => {
@@ -224,5 +265,7 @@ describe("Online services", () => {
         expect(mockPostString.mock.calls).toEqual([
             ["link", "https://one.example/keys"],
         ]);
+        // So that the person can paste the key when they come back.
+        expect(document.activeElement).toBe(box("one"));
     });
 });

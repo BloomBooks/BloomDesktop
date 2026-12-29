@@ -59,7 +59,7 @@ namespace Bloom.AiChat
         );
 
         /// <summary>
-        /// Whether what the AI says has the line for which the sidebar shows choices to click, or a box to connect a service.
+        /// Whether what the AI says has the line for which the sidebar shows choices to click, or a button to connect a service.
         /// See kLineBeforeChoices and kLineToConnect in aiChatConversation.ts.
         /// </summary>
         public static bool HasLineForAnswer(string text) =>

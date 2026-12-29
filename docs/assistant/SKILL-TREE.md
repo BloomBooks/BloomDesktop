@@ -36,7 +36,7 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 | games | root | 4,880 |  |
 | check-before-publishing | root | 4,633 |  |
 | front-and-back-matter | root | 4,529 | book-theme-and-colors, fonts-and-styles, pictures |
-| redraw-pictures-with-ai | root | 4,452 |  |
+| redraw-pictures-with-ai | root | 4,459 |  |
 | decodable-and-leveled-readers | root | 4,200 |  |
 | picture-descriptions | root | 3,873 |  |
 | tables | root | 3,865 | pictures |

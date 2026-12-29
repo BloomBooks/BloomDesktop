@@ -132,7 +132,7 @@ namespace Bloom.AiChat
         }
 
         /// <summary>
-        /// Whether the AI has ended with choices or with a box to connect a service, and the person has not answered yet. See
+        /// Whether the AI has ended with choices or with a button to connect a service, and the person has not answered yet. See
         /// AiChatChoices.tsx and AiChatConnect.tsx.
         /// </summary>
         private bool WaitsForAnswer =>

@@ -12,6 +12,7 @@ import {
 } from "../../react_components/onlineServices/ServiceKeyForm";
 import { get, postString } from "../../utils/bloomApi";
 import { useMountEffect } from "../../utils/useMountEffect";
+import { ISettingsPageContext } from "./settingsPage";
 
 const kConnectedColor = "#2c7a3f";
 
@@ -58,10 +59,13 @@ const ConnectedStatus: React.FunctionComponent<{
 // One service. A key is saved or removed at once, and does not wait for the dialog's OK.
 const ServiceRow: React.FunctionComponent<{
     service: IOnlineService;
-    onConnectedChange: (isConnected: boolean) => void;
+    // Whether to show the form for a key. If there is a key already, a new one takes its place.
+    isAsking: boolean;
+    setIsAsking: (isAsking: boolean) => void;
+    // Gets what the service said about a key that it accepted, or nothing if the person has removed the key.
+    onKeyChange: (check?: IServiceKeyCheck) => void;
 }> = (props) => {
     const { id, name, logo, isConnected } = props.service;
-    const [isAsking, setIsAsking] = React.useState(false);
     const [check, setCheck] = React.useState<IServiceKeyCheck>();
 
     const purpose = useL10n(
@@ -148,8 +152,7 @@ const ServiceRow: React.FunctionComponent<{
                                 postString("serviceKeys/disconnect", id).then(
                                     (result) => {
                                         // Otherwise Bloom failed, which it has told the person.
-                                        if (result)
-                                            props.onConnectedChange(false);
+                                        if (result) props.onKeyChange();
                                     },
                                 )
                             }
@@ -158,10 +161,10 @@ const ServiceRow: React.FunctionComponent<{
                         </Button>
                     </>
                 )}
-                {!isConnected && !isAsking && (
+                {!isConnected && !props.isAsking && (
                     <Button
                         variant="outlined"
-                        onClick={() => setIsAsking(true)}
+                        onClick={() => props.setIsAsking(true)}
                         css={css`
                             flex-shrink: 0;
                         `}
@@ -170,7 +173,7 @@ const ServiceRow: React.FunctionComponent<{
                     </Button>
                 )}
             </div>
-            {!isConnected && isAsking && (
+            {props.isAsking && (
                 <div
                     css={css`
                         margin-top: 10px;
@@ -183,10 +186,10 @@ const ServiceRow: React.FunctionComponent<{
                         service={props.service}
                         onConnected={(newCheck) => {
                             setCheck(newCheck);
-                            setIsAsking(false);
-                            props.onConnectedChange(true);
+                            props.setIsAsking(false);
+                            props.onKeyChange(newCheck);
                         }}
-                        onCancel={() => setIsAsking(false)}
+                        onCancel={() => props.setIsAsking(false)}
                     />
                 </div>
             )}
@@ -198,7 +201,9 @@ const ServiceRow: React.FunctionComponent<{
  * The part of the Advanced page where a person connects Bloom to services with keys of their own. The keys belong to the
  * Windows user and not to the collection, so this has nothing to do with the values of the dialog.
  */
-export function useOnlineServicesGroup(): React.ReactElement {
+export function useOnlineServicesGroup(
+    context: Pick<ISettingsPageContext, "serviceToConnect" | "noteKeyChange">,
+): React.ReactElement {
     const title = useL10n("Online services", "OnlineServices.Title");
     const description = useL10n(
         "Bloom can use your own accounts with these services. To connect one, you give Bloom a key, which is like a password that the service makes for you. Bloom keeps your keys on this computer, for you only. They are not part of the collection.",
@@ -209,6 +214,8 @@ export function useOnlineServicesGroup(): React.ReactElement {
     useMountEffect(() =>
         get("serviceKeys/services", (result) => setServices(result.data)),
     );
+    // The id of the service whose form shows.
+    const [askingFor, setAskingFor] = React.useState(context.serviceToConnect);
     return (
         <ConfigrGroup
             label={title}
@@ -220,15 +227,20 @@ export function useOnlineServicesGroup(): React.ReactElement {
                     <ServiceRow
                         key={service.id}
                         service={service}
-                        onConnectedChange={(isConnected) =>
+                        isAsking={askingFor === service.id}
+                        setIsAsking={(isAsking) =>
+                            setAskingFor(isAsking ? service.id : undefined)
+                        }
+                        onKeyChange={(check) => {
+                            context.noteKeyChange(service.id, check);
                             setServices((old) =>
                                 old.map((s) =>
                                     s.id === service.id
-                                        ? { ...s, isConnected }
+                                        ? { ...s, isConnected: !!check }
                                         : s,
                                 ),
-                            )
-                        }
+                            );
+                        }}
                     />
                 ))}
             </ConfigrStatic>
