@@ -275,6 +275,8 @@ namespace Bloom.AiChat
             start.Environment["BLOOM_ASSISTANT_CHAT"] = Path.GetFileName(_workFolder);
             // The tools ask us, and do not have to find out which Bloom is running.
             start.Environment["BLOOM_ASSISTANT_HOST"] = BloomServer.ServerUrl;
+            // For a book in no open collection, such as a copy on which the AI tries something, they run this program.
+            start.Environment["BLOOM_ASSISTANT_HOST_EXE"] = Environment.ProcessPath;
             AdjustEnvironment(start.Environment);
             Process process;
             lock (_startLock)

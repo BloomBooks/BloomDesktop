@@ -424,6 +424,8 @@ export function chooseBloom(option, openIn) {
     const named = option ?? process.env.BLOOM_EXE;
     if (named) return describeExe(named);
     if (openIn) return openIn;
+    const host = process.env.BLOOM_ASSISTANT_HOST_EXE;
+    if (host) return describeExe(host);
     const ours = bloomWeCameWith();
     if (ours) return ours;
     const installed = installedBlooms();

@@ -113,6 +113,20 @@ test("with two test versions and no release, the person chooses", (t) => {
     assert.throws(() => chooseBloom(), /Ask the person which one they use/);
 });
 
+test("the Assistant's own Bloom does the work, and not an installed release", (t) => {
+    installBlooms(t, [
+        { product: "Bloom", folder: "current", version: "6.4.5" },
+        { product: "BloomAlpha", folder: "current", version: "6.6.1" },
+    ]);
+    assert.equal(chooseBloom().version, "6.4.5");
+    process.env.BLOOM_ASSISTANT_HOST_EXE = path.join(
+        process.env.LOCALAPPDATA,
+        "BloomAlpha/current/BloomAlpha.exe",
+    );
+    t.after(() => delete process.env.BLOOM_ASSISTANT_HOST_EXE);
+    assert.equal(chooseBloom().version, "6.6.1");
+});
+
 test("while a Bloom that is too old can have the collection open, the person has to close it", () => {
     const old = { version: "6.6.1", isNewEnough: false };
     const ours = { version: "6.6.9", isNewEnough: true };

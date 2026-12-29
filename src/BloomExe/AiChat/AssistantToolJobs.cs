@@ -200,6 +200,7 @@ namespace Bloom.AiChat
             start.Environment["BLOOM_ASSISTANT_OUTPUT"] = workFolder;
             start.Environment["BLOOM_ASSISTANT_ONLY_BLOOM"] = Environment.ProcessPath;
             start.Environment["BLOOM_ASSISTANT_HOST"] = BloomServer.ServerUrl;
+            start.Environment["BLOOM_ASSISTANT_HOST_EXE"] = Environment.ProcessPath;
             // Or it would hand itself over again.
             start.Environment.Remove("BLOOM_ASSISTANT_BLOOM");
             return start;
