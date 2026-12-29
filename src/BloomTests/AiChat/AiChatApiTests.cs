@@ -2864,6 +2864,18 @@ namespace BloomTests.AiChat
             });
 
         [Test]
+        public Task NewChatOfBloom_WhoseAiEnds_StartedAgain_StillOffersThePreviousChat() =>
+            WithSavedChats(async collection =>
+            {
+                await OpenBook("cat");
+                await AskAndAnswer("Make it blue", "It is blue");
+                await OpenBook("dog");
+                _api.OnExited(_assistant, "It broke");
+                await OpenChat(null);
+                Assert.That(await GetPreviousChat(), Is.EqualTo("Make it blue, The cat"));
+            });
+
+        [Test]
         public Task OpenBook_AfterAChatInTheCollectionTab_KeepsIt_AlsoWithABookSelectedThere() =>
             WithSavedChats(async collection =>
             {
@@ -2942,6 +2954,11 @@ namespace BloomTests.AiChat
                 Assert.That(GetBooks(), Is.EquivalentTo(new[] { "cat" }));
 
                 MakeBook("made");
+                // Bloom does this when the person changes the title of another book meanwhile.
+                Directory.Move(
+                    Path.Combine(collection, "already there"),
+                    Path.Combine(collection, "new title")
+                );
                 _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
                 Assert.That(GetBooks(), Is.EquivalentTo(new[] { "cat", "made" }));
             });

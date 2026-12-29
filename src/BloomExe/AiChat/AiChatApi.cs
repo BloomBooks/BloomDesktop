@@ -1133,9 +1133,12 @@ namespace Bloom.AiChat
         {
             var id = (string)JObject.Parse(request.RequiredPostJson())["id"];
             string openChat;
+            JObject previousChat;
             lock (_lock)
             {
                 openChat = _workFolder;
+                // Starting the same chat again keeps the way back.
+                previousChat = id == null ? _previousChat : null;
                 // It is open already, and its AI has not stopped.
                 if ((id ?? ChatId) == ChatId && _status != "off")
                 {
@@ -1147,7 +1150,7 @@ namespace Bloom.AiChat
             if (folder == null)
                 OpenLatestChat();
             else
-                StartConversation(SavedAiChat.Load(folder));
+                StartConversation(SavedAiChat.Load(folder), previousChat);
             request.PostSucceeded();
         }
 
@@ -1181,28 +1184,26 @@ namespace Bloom.AiChat
         /// <returns>when that is done, only for tests</returns>
         internal Task ShowChatForBook(string bookId)
         {
-            SavedAiChat current;
-            lock (_lock)
-            {
-                // Nobody has said anything in it. If the person asked for this new chat, it stays.
-                if (ChatName == null && _previousChat == null)
-                    return Task.CompletedTask;
-                // An AI that waits for a permission is at work too.
-                if (_status == "working" || _status == "undoing" || _waiting.Any() || HasUnsent)
-                    return Task.CompletedTask;
-                current = DescribeChat();
-            }
             if (!GetReadiness().isSetUp)
                 return Task.CompletedTask;
             // Not on the UI thread, because it reads all the chats.
             return Task.Run(() =>
             {
-                var chat = SavedAiChat.ChooseForBook(
-                    bookId,
-                    current,
-                    FindSavedChats(),
-                    DateTime.Now
-                );
+                var saved = FindSavedChats();
+                SavedAiChat current;
+                SavedAiChat chat;
+                // Only now, because the person can have sent something while we read.
+                lock (_lock)
+                {
+                    // Nobody has said anything in it. If the person asked for this new chat, it stays.
+                    if (ChatName == null && _previousChat == null)
+                        return;
+                    // An AI that waits for a permission is at work too.
+                    if (_status == "working" || _status == "undoing" || _waiting.Any() || HasUnsent)
+                        return;
+                    current = DescribeChat();
+                    chat = SavedAiChat.ChooseForBook(bookId, current, saved, DateTime.Now);
+                }
                 var isNew = current.name == null;
                 if (chat != null && chat != current)
                     StartConversation(chat);
