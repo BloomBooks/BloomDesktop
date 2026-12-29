@@ -20,6 +20,9 @@ const SECTIONS = [
     ["collection", "The whole collection"],
 ];
 
+/** The name of a skill, or the file name of another page. */
+const nameOf = (page) => /skills\/([\w-]+)\/SKILL/.exec(page)?.[1] ?? page;
+
 /** The text of validation.md. */
 export const ruleDocs = () => {
     const sections = SECTIONS.map(([prefix, title]) => {
@@ -28,7 +31,7 @@ export const ruleDocs = () => {
         return [
             `## ${title}`,
             "",
-            `See ${pages.map((p) => `[${p}](${p})`).join(", ")}.`,
+            `See ${pages.map((p) => `[${nameOf(p)}](${p})`).join(", ")}.`,
             "",
             ...rules.flatMap((r) => [
                 `- **\`${r.id}\`** (${r.severity}): ${r.rule} *${r.why}*`,

@@ -11,7 +11,15 @@ export const kChatProblemText = "#ffd2cb";
 export const kChatLink = "#8ad3dd";
 
 export const aiChatTheme = createTheme({
-    palette: { mode: "dark", primary: { main: kChatLink } },
+    palette: {
+        mode: "dark",
+        primary: {
+            main: kChatLink,
+            // The background of a button under the mouse. MUI would make it darker, too close to its dark text.
+            dark: "#b5e6ec",
+            contrastText: "#000",
+        },
+    },
     typography: { fontSize: 12, fontFamily: kUiFontStack },
     components: {
         MuiButton: { styleOverrides: { root: { textTransform: "none" } } },

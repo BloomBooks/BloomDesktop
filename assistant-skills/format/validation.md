@@ -24,7 +24,7 @@ After each rule comes the reason for it, in italics.
 
 ## The HTML file
 
-See [book-folder.md](book-folder.md), [html-structure.md](html-structure.md), [translation-groups.md](translation-groups.md), [data-div.md](data-div.md).
+See [book-folder.md](book-folder.md), [html-structure.md](html-structure.md), [text-and-languages](../skills/text-and-languages/SKILL.md), [data-div.md](data-div.md).
 
 - **`structure/html-file`** (error): The book folder has one HTML file that Bloom can recognize as the book: `<folder name>.htm` or `.html`, or else the only HTML file there. *Bloom finds no book in a folder where it cannot tell which file is the book.*
 - **`structure/html-and-body`** (error): The file is one `<html>` element with a `<body>`. *Bloom cannot load the file without them.*
@@ -64,7 +64,7 @@ See [data-div.md](data-div.md).
 
 ## Text
 
-See [translation-groups.md](translation-groups.md).
+See [text-and-languages](../skills/text-and-languages/SKILL.md).
 
 - **`text/editable-has-lang`** (error): Every `.bloom-editable` on a page has a `lang` that is not empty. *Bloom never shows a text box that has no language.*
 - **`text/editable-in-group`** (warning): On a content page, every `.bloom-editable` is a direct child of a `.bloom-translationGroup`. (Activity pages, and `lang="*"` boxes, may be otherwise.) *Outside a group Bloom does not add the other languages or work out which language to show.*
@@ -76,7 +76,7 @@ See [translation-groups.md](translation-groups.md).
 
 ## Styles
 
-See [styling-rule.md](styling-rule.md), [styles.md](styles.md).
+See [styling-rule.md](styling-rule.md), [fonts-and-styles](../skills/fonts-and-styles/SKILL.md).
 
 - **`style/no-inline-div-styling`** (warning): A text box, translation group, pane, margin box or page has only position and size in its `style` attribute (plus margin, padding, overflow, opacity, text direction and `--` variables). Two exceptions, which Bloom writes itself: `font-size` on a translation group, and `color` on text over a picture. Activity pages and the data div are exempt. *Fonts, colors and alignment belong to a named style. The user cannot change them in Bloom's Format dialog when they are on the element.*
 - **`style/no-inline-text-formatting`** (info): Notes a `<p>` or `<span>` in a text box with a font, color or size in its `style` attribute. *Bloom writes a color this way when a user colors some words. Do not add one yourself for a whole text.*
@@ -85,7 +85,7 @@ See [styling-rule.md](styling-rule.md), [styles.md](styles.md).
 
 ## Origami (panes)
 
-See [origami.md](origami.md).
+See [page-layout](../skills/page-layout/SKILL.md).
 
 - **`layout/split-pane-direction`** (error): A `.split-pane` has exactly one of `horizontal-percent` and `vertical-percent`. *Without it neither pane has a place on the page.*
 - **`layout/two-panes`** (error): A `.split-pane` has exactly two `.split-pane-component` children. To remove one pane, replace the whole `.split-pane` with what the other pane holds. *A split with one pane leaves the space of the missing one empty, and Bloom cannot drag its divider.*
@@ -100,7 +100,7 @@ See [origami.md](origami.md).
 
 ## Pictures and canvases
 
-See [canvas.md](canvas.md).
+See [pictures](../skills/pictures/SKILL.md).
 
 - **`canvas/in-page`** (error): A `.bloom-canvas` is in a page (or in the data div, which stores custom covers). *Outside a page it is never shown.*
 - **`canvas/has-content`** (error): A `.bloom-canvas` directly contains at least one `.bloom-canvas-element` (or an `<img>`, as in older books, if it does not have the class `bloom-has-canvas-element`). *A canvas with nothing in it leaves an area that the user cannot put a picture in.*
@@ -139,7 +139,7 @@ See [book-folder.md](book-folder.md).
 
 ## Recordings
 
-See [talking-books.md](talking-books.md).
+See [recordings](../skills/recordings/SKILL.md).
 
 - **`audio/file-missing`** (warning): In a book that has recordings, every `audio-sentence` of the story that shows has `audio/<its id>.mp3` or `.wav`. *The reader hears nothing for that sentence. A sentence that nobody has recorded yet looks the same, so compare with the count before the edit.*
 - **`audio/unseen-file-missing`** (info): Notes the same for text that is not story text in view: hidden languages, picture descriptions, and the front and back pages. *Often nobody meant to record these, and a book whose whole story is recorded can still have many.*
@@ -159,7 +159,7 @@ See [meta-json.md](meta-json.md).
 
 ## appearance.json
 
-See [appearance.md](appearance.md).
+See [book-theme-and-colors](../skills/book-theme-and-colors/SKILL.md).
 
 - **`appearance/parses`** (warning): `appearance.json`, if there is one, is valid JSON. *Bloom cannot read the book's theme and margins.*
 

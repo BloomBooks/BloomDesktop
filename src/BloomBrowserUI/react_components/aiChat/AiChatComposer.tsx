@@ -49,6 +49,11 @@ export function addToMessage(words: string) {
     showUnsent!(true);
 }
 
+// Let the person type the next message.
+export function focusMessageBox() {
+    showUnsent?.(true);
+}
+
 // Where the person types, and pastes or drops pictures.
 export const AiChatComposer: React.FunctionComponent<{
     status: AiChatStatus;

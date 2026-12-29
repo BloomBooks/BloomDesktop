@@ -151,10 +151,9 @@ below.
 
 **In the package, `assistant-skills/`:**
 
-- `SKILL.md`, the page that Claude reads first; `core/`, the generic pages (what Bloom does to a book and when, working safely, the
+- `SKILL.md`, the page that the AI reads first; `core/`, pages for any bigger job (what Bloom does to a book and when, the
   tools, looking at pages); and `format/`, what a Bloom book is on disk, which started from BloomBridge's format pages.
-- `skills/`, three scenario skills that Claude opens only when the request matches: removing empty panes, black
-  and white versions, and big books. That users ask for these often is an assumption that the first users should confirm.
+- `skills/`, a skill for each kind of job, which the AI opens only when the request matches. [SKILL-TREE.md](SKILL-TREE.md) shows them.
 - `features/`, an index of what Bloom can do and where it is in the window, which Claude searches with `tools/features/find-feature.mjs`.
 - Tools for checking and safety: the validator, the comparison, the snapshots.
 - Tools for looking: the survey of a collection, text and word lists, pictures of pages, a check that text fits and a check of picture

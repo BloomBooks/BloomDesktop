@@ -88,6 +88,64 @@ describe("splitIntoParts", () => {
         const text = "I saved C:\\work\\a.png for you";
         expect(splitIntoParts(text)).toEqual([{ kind: "words", text }]);
     });
+
+    it.each([
+        [
+            "pictures",
+            "- ![Sky](<C:/my work/sky (1).png>)\n- ![Red sunset](file:///C:/my%20work/sunset.png)",
+            [
+                { name: "Sky", path: "C:/my work/sky (1).png" },
+                { name: "Red sunset", path: "C:/my work/sunset.png" },
+            ],
+        ],
+        [
+            "words",
+            "\n* **Quiz** & more\n\n* Drag `game`\n",
+            [{ name: "Quiz & more" }, { name: "Drag game" }],
+        ],
+        [
+            "a numbered list",
+            "1. Quiz\r\n2. Drag game",
+            [{ name: "Quiz" }, { name: "Drag game" }],
+        ],
+    ])("reads choices that are %s", (_, list, choices) => {
+        expect(splitIntoParts(`Which?\n<!--choose-->\n${list}`)).toEqual([
+            { kind: "words", text: "Which?" },
+            { kind: "choices", choices },
+        ]);
+    });
+
+    it("keeps what comes after the choices", () => {
+        expect(splitIntoParts("<!-- Choose -->\n- A\n- B\n\nOr type.")).toEqual(
+            [
+                { kind: "choices", choices: [{ name: "A" }, { name: "B" }] },
+                { kind: "words", text: "Or type." },
+            ],
+        );
+    });
+
+    it.each([
+        ["one item", "- Quiz"],
+        ["no list", "Quiz or drag game"],
+        ["a list in a list", "- Quiz\n  - hard\n- Drag game"],
+        ["two items with the same name", "- Quiz\n- Quiz"],
+        ["a picture from elsewhere", "- ![A](https://example.com/a.png)\n- B"],
+    ])("shows %s after the line for choices as it is", (_, list) => {
+        expect(splitIntoParts(`Which?\n<!--choose-->\n${list}`)).toEqual([
+            { kind: "words", text: `Which?\n\n${list}` },
+        ]);
+    });
+
+    it("shows a list of pictures without names as pictures", () => {
+        expect(
+            splitIntoParts(
+                "<!--choose-->\n- ![](<C:/a.png>)\n- ![](<C:/b.png>)",
+            ),
+        ).toEqual([
+            { kind: "picture", path: "C:/a.png" },
+            { kind: "picture", path: "C:/b.png" },
+        ]);
+    });
 });
 
 it("getBloomLocalFileUrl encodes what a URL cannot hold", () => {
@@ -385,6 +443,382 @@ describe("AiChatMessages", () => {
     });
 });
 
+describe("choices", () => {
+    const say = (
+        id: string,
+        kind: IAiChatMessage["kind"],
+        text: string,
+        more?: Partial<IAiChatMessage>,
+    ): IAiChatMessage => ({ id, kind, text, images: [], ...more });
+    const kPictures =
+        "Which color?\n<!--choose-->\n- ![Sky](<C:/work/sky.png>)\n- ![Sunset](<C:/work/sunset.png>)";
+    const kWords = "Which game?\n<!--choose-->\n- Quiz\n- Drag game";
+    const ask = (text: string) =>
+        say("question", "assistant", text, { feedback: "offered" });
+
+    const render = (messages: IAiChatMessage[], status: AiChatStatus) => (
+        <AiChatMessages
+            conversation={{
+                assistant: "claude",
+                readiness: kReady,
+                account: "",
+                status,
+                messages,
+                usage: [],
+                models: { models: [], model: "", thinking: "" },
+                inTeamCollection: false,
+            }}
+        />
+    );
+    const showMessages = (
+        messages: IAiChatMessage[],
+        status: AiChatStatus = "idle",
+    ) => show(render(messages, status));
+    const update = (messages: IAiChatMessage[], status: AiChatStatus) =>
+        act(() => root!.render(render(messages, status)));
+
+    const findButtons = () =>
+        Array.from(
+            getTestRoot().querySelectorAll<HTMLButtonElement>(
+                '[data-testid="ai-chat-choice"]',
+            ),
+        );
+    // The names of those that the person can click, and of those that are marked as chosen.
+    const getClickable = () =>
+        findButtons()
+            .filter((b) => !b.disabled)
+            .map((b) => b.getAttribute("aria-label"));
+    const getChosen = () =>
+        findButtons()
+            .filter((b) => b.getAttribute("aria-pressed") === "true")
+            .map((b) => b.getAttribute("aria-label"));
+
+    beforeEach(() => {
+        // jsdom has none.
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe = vi.fn();
+                disconnect = vi.fn();
+            },
+        );
+    });
+
+    it("that are pictures show nothing else, and those in words show the words", () => {
+        showMessages([ask(kPictures)]);
+        expect(findButtons().map((b) => b.textContent)).toEqual(["", ""]);
+        expect(
+            findButtons().map((b) =>
+                b.querySelector("img")!.getAttribute("src"),
+            ),
+        ).toEqual([
+            bloomApi.getBloomLocalFileUrl("C:/work/sky.png"),
+            bloomApi.getBloomLocalFileUrl("C:/work/sunset.png"),
+        ]);
+        expect(getClickable()).toEqual(["Sky", "Sunset"]);
+        update([ask(kWords)], "idle");
+        expect(findButtons().map((b) => b.textContent)).toEqual([
+            "Quiz",
+            "Drag game",
+        ]);
+    });
+
+    it("show the name of a picture that cannot be shown, which can still be chosen", () => {
+        showMessages([ask(kPictures)]);
+        const [first] = findButtons();
+        act(() => {
+            first.querySelector("img")!.dispatchEvent(new Event("error"));
+        });
+        expect(findButtons().map((b) => b.textContent)).toEqual(["Sky", ""]);
+        expect(getClickable()).toEqual(["Sky", "Sunset"]);
+    });
+
+    it("appear only when the answer is complete, and can be clicked only while the AI waits", () => {
+        const growing = say("question", "assistant", kWords);
+        const page = showMessages([growing], "working");
+        expect(page.textContent).toContain("Which game?");
+        expect(page.textContent).not.toMatch(/choose|Quiz/);
+        expect(findButtons()).toEqual([]);
+        // Bloom sends the end of the answer before the status.
+        update([ask(kWords)], "working");
+        expect(findButtons().length).toBe(2);
+        for (const status of [
+            "working",
+            "undoing",
+            "starting",
+            "off",
+        ] as const) {
+            update([ask(kWords)], status);
+            expect(getClickable()).toEqual([]);
+        }
+        update([ask(kWords)], "idle");
+        expect(getClickable()).toEqual(["Quiz", "Drag game"]);
+    });
+
+    it("cannot be clicked in an answer that the person stopped", () => {
+        showMessages([say("question", "assistant", kWords)]);
+        expect(findButtons().length).toBe(2);
+        expect(getClickable()).toEqual([]);
+    });
+
+    it("can be clicked after a problem or news from Bloom, and after an answer without choices", () => {
+        showMessages([
+            ask(kWords),
+            say("p", "problem", "Your message was not sent."),
+            say("n", "note", "News"),
+        ]);
+        expect(getClickable()).toEqual(["Quiz", "Drag game"]);
+        update(
+            [
+                ask(kWords),
+                say("later", "assistant", "Done.", { feedback: "offered" }),
+            ],
+            "idle",
+        );
+        expect(getClickable()).toEqual(["Quiz", "Drag game"]);
+    });
+
+    it.each([
+        ["pictures", kPictures, "Sunset"],
+        ["words", kWords, "Drag game"],
+    ])(
+        "that are %s go to the AI like a typed message, once",
+        async (_, text, name) => {
+            const post = vi
+                .spyOn(bloomApi, "postJson")
+                .mockResolvedValue({ data: true } as never);
+            showMessages([ask(text)]);
+            await act(async () => findButtons()[1].click());
+            expect(post.mock.calls).toEqual([
+                ["aiChat/send", { text: name, images: [], keepUnsent: true }],
+            ]);
+            // Before the message of the person comes back from Bloom.
+            expect(getChosen()).toEqual([name]);
+            expect(getClickable()).toEqual([]);
+            act(() => findButtons()[0].click());
+            expect(post).toHaveBeenCalledTimes(1);
+
+            // It is there, and the AI works on it. The other choice can take its place.
+            const first = say("answer", "person", name);
+            update([ask(text), first], "working");
+            expect(getChosen()).toEqual([name]);
+            const [other] = getClickable();
+            expect(getClickable()).toEqual([other]);
+            act(() => findButtons()[1].click());
+            expect(post).toHaveBeenCalledTimes(1);
+            await act(async () => findButtons()[0].click());
+            expect(post.mock.calls[1]).toEqual([
+                "aiChat/send",
+                { text: other, images: [], keepUnsent: true },
+            ]);
+            expect(getChosen()).toEqual([other]);
+            update([ask(text), first, say("b", "person", other!)], "working");
+            expect(getChosen()).toEqual([other]);
+            expect(getClickable()).toEqual([name]);
+        },
+    );
+
+    it("can be clicked again if Bloom did not take the message", async () => {
+        vi.spyOn(bloomApi, "postJson").mockResolvedValue({
+            data: false,
+        } as never);
+        showMessages([ask(kWords)]);
+        await act(async () => findButtons()[1].click());
+        expect(getChosen()).toEqual([]);
+        expect(getClickable()).toEqual(["Quiz", "Drag game"]);
+    });
+
+    // What a chat has when the person opens it again.
+    it("show from the messages alone what the person chose, also in their own message", () => {
+        const page = showMessages([
+            ask(kPictures),
+            say("answer", "person", "Sunset"),
+            say("question2", "assistant", kWords, { feedback: "offered" }),
+            say("answer2", "person", "Quiz"),
+        ]);
+        expect(getChosen()).toEqual(["Sunset", "Quiz"]);
+        expect(getClickable()).toEqual(["Drag game"]);
+        // The question has two pictures, and the person's message one.
+        expect(
+            Array.from(page.querySelectorAll('img[alt="Sunset"]')).map(
+                (i) => !!i.closest("button"),
+            ),
+        ).toEqual([true, false]);
+        expect(page.querySelectorAll('img[alt="Sky"]').length).toBe(1);
+    });
+
+    it("are over without a chosen one when the person typed something else", () => {
+        const page = showMessages([
+            ask(kPictures),
+            say("answer", "person", "Something green"),
+        ]);
+        expect(findButtons().length).toBe(2);
+        expect(getChosen()).toEqual([]);
+        expect(getClickable()).toEqual([]);
+        expect(page.textContent).toContain("Something green");
+    });
+
+    describe("after the person has chosen one", () => {
+        const kChosen = [ask(kPictures), say("answer", "person", "Sky")];
+        const kDone = say("done", "assistant", "Done.", {
+            feedback: "offered",
+        });
+
+        it.each<[AiChatStatus, string[]]>([
+            ["idle", ["Sunset"]],
+            ["working", ["Sunset"]],
+            ["starting", ["Sunset"]],
+            ["off", []],
+        ])("can be changed while the AI is %s: %s", (status, clickable) => {
+            showMessages([...kChosen, kDone], status);
+            expect(getChosen()).toEqual(["Sky"]);
+            expect(getClickable()).toEqual(clickable);
+        });
+
+        it("mark only the latest, with its picture in each message of the person", () => {
+            const page = showMessages([
+                ...kChosen,
+                kDone,
+                say("again", "person", "Sunset"),
+                { ...kDone, id: "done2" },
+            ]);
+            expect(getChosen()).toEqual(["Sunset"]);
+            expect(getClickable()).toEqual(["Sky"]);
+            expect(
+                Array.from(page.querySelectorAll("img"))
+                    .filter((i) => !i.closest("button"))
+                    .map((i) => i.alt),
+            ).toEqual(["Sky", "Sunset"]);
+        });
+
+        it.each<[string, IAiChatMessage[]]>([
+            ["typed something", [say("t", "person", "Now a book")]],
+            [
+                "typed something, and then the name of a choice",
+                [
+                    say("t", "person", "What is this?"),
+                    say("t2", "person", "Sunset"),
+                ],
+            ],
+            [
+                "sent a picture with the name of a choice",
+                [say("t", "person", "Sunset", { images: ["C:/work/a.png"] })],
+            ],
+            [
+                "got other choices",
+                [say("q2", "assistant", "And?\n<!--choose-->\n- A\n- B")],
+            ],
+        ])("are locked when the person has %s", (_, later) => {
+            showMessages([...kChosen, kDone, ...later]);
+            expect(getChosen()).toEqual(["Sky"]);
+            expect(getClickable()).toEqual([]);
+        });
+    });
+
+    describe("in the large view", () => {
+        const kMagnifiers = '[data-testid="ai-chat-enlarge-choice"]';
+        const enlarge = (index: number) =>
+            act(() =>
+                getTestRoot()
+                    .querySelectorAll<HTMLElement>(kMagnifiers)
+                    [index].click(),
+            );
+        const getLarge = () =>
+            document.querySelector<HTMLImageElement>(
+                '[data-testid="ai-chat-large-picture"]',
+            )?.alt;
+        const findInView = (label: string) =>
+            Array.from(
+                document.querySelectorAll<HTMLElement>(
+                    '[role="dialog"] button',
+                ),
+            ).find(
+                (b) =>
+                    b.getAttribute("aria-label") === label ||
+                    b.textContent === label,
+            );
+        const press = (key: string) =>
+            act(() => {
+                document
+                    .querySelector('[role="dialog"]')!
+                    .dispatchEvent(
+                        new KeyboardEvent("keydown", { key, bubbles: true }),
+                    );
+            });
+        const mockSend = () =>
+            vi
+                .spyOn(bloomApi, "postJson")
+                .mockResolvedValue({ data: true } as never);
+
+        it("show each picture of the question, and closing it chooses none", () => {
+            const post = mockSend();
+            showMessages([ask(kPictures)]);
+            enlarge(1);
+            expect(getLarge()).toBe("Sunset");
+            act(() => findInView("Previous picture")!.click());
+            expect(getLarge()).toBe("Sky");
+            act(() => findInView("Next picture")!.click());
+            expect(getLarge()).toBe("Sunset");
+            press("ArrowRight");
+            expect(getLarge()).toBe("Sky");
+            press("ArrowLeft");
+            expect(getLarge()).toBe("Sunset");
+            act(() => findInView("Close")!.click());
+            expect(getLarge()).toBeFalsy();
+            enlarge(0);
+            press("Escape");
+            expect(getLarge()).toBeFalsy();
+            expect(post).not.toHaveBeenCalled();
+            expect(getChosen()).toEqual([]);
+        });
+
+        it("can be chosen, which closes it", async () => {
+            const post = mockSend();
+            showMessages([ask(kPictures)]);
+            enlarge(0);
+            press("ArrowRight");
+            await act(async () => findInView("Choose this one")!.click());
+            expect(post.mock.calls).toEqual([
+                [
+                    "aiChat/send",
+                    { text: "Sunset", images: [], keepUnsent: true },
+                ],
+            ]);
+            expect(getLarge()).toBeFalsy();
+            expect(getChosen()).toEqual(["Sunset"]);
+        });
+
+        it("offer no choice of the chosen one, nor of any when they are locked", () => {
+            const chosen = [ask(kPictures), say("answer", "person", "Sky")];
+            showMessages(chosen);
+            enlarge(0);
+            expect(getLarge()).toBe("Sky");
+            expect(findInView("Choose this one")).toBeUndefined();
+            press("ArrowRight");
+            expect(findInView("Choose this one")).toBeDefined();
+            update([...chosen, say("t", "person", "Something else")], "idle");
+            expect(getLarge()).toBe("Sunset");
+            expect(findInView("Choose this one")).toBeUndefined();
+        });
+
+        it("are only the pictures that can be shown", () => {
+            showMessages([ask(kPictures)]);
+            act(() => {
+                findButtons()[0]
+                    .querySelector("img")!
+                    .dispatchEvent(new Event("error"));
+            });
+            const labels = () =>
+                Array.from(getTestRoot().querySelectorAll(kMagnifiers)).map(
+                    (b) => b.getAttribute("aria-label"),
+                );
+            expect(labels()).toEqual(["See Sunset large"]);
+            update([ask(kWords)], "idle");
+            expect(labels()).toEqual([]);
+        });
+    });
+});
+
 describe("AiChatSidebar", () => {
     const mockCollection = (inTeamCollection: boolean) => {
         vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
@@ -406,24 +840,6 @@ describe("AiChatSidebar", () => {
         } as featureStatus.FeatureStatus);
     };
 
-    it("starts closed, and tells Bloom when the person opens it", () => {
-        const post = vi
-            .spyOn(bloomApi, "post")
-            .mockImplementation(() => undefined as never);
-        vi.spyOn(bloomApi, "get").mockImplementation(() => undefined as never);
-        vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
-            visible: true,
-        } as featureStatus.FeatureStatus);
-        const page = show(<AiChatSidebar />);
-        act(() =>
-            page
-                .querySelector<HTMLElement>('[data-testid="assistant-tab"]')!
-                .click(),
-        );
-        expect(post.mock.calls).toEqual([["aiChat/opened"]]);
-        expect(page.querySelector('[data-testid="assistant-tab"]')).toBeNull();
-    });
-
     it("is there from the moment it opens until it has shrunk, unless the person opens it again meanwhile", () => {
         vi.useFakeTimers();
         try {
@@ -440,17 +856,14 @@ describe("AiChatSidebar", () => {
 
             open(false);
             expect(has("ai-chat-sidebar")).toBe(true);
-            expect(has("assistant-tab")).toBe(true);
             open(true);
             act(() => vi.runAllTimers());
             expect(has("ai-chat-sidebar")).toBe(true);
-            expect(has("assistant-tab")).toBe(false);
 
             // jsdom has no transitions, so no event says that one ended.
             open(false);
             act(() => vi.runAllTimers());
             expect(has("ai-chat-sidebar")).toBe(false);
-            expect(has("assistant-tab")).toBe(true);
         } finally {
             vi.useRealTimers();
         }
@@ -1695,7 +2108,7 @@ describe("setting up the Assistant", () => {
         ["the helper programs have gone", kHelpersGone, true, true, false],
     ])(
         "when %s, shows only the settings, with what the person can do now",
-        (_, readiness, offersDownload, canChooseAi, canCopyPrompt) => {
+        async (_, readiness, offersDownload, canChooseAi, canCopyPrompt) => {
             const { page, find, opened } = showSidebar(readiness);
 
             expect(find("ai-chat-title")!.textContent).toBe(
@@ -1724,7 +2137,7 @@ describe("setting up the Assistant", () => {
                     .querySelector<HTMLElement>('button[title="Close"]')!
                     .click(),
             );
-            expect(find("assistant-tab")).not.toBeNull();
+            await vi.waitFor(() => expect(find("ai-chat-sidebar")).toBeNull());
         },
     );
 

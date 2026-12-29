@@ -1,33 +1,5 @@
 {
-    "core/looking-at-pages.md": [
-        "src/content/bookLayout/basePage.less#overflow",
-        "src/BloomExe/CLI/HydrateBookCommand.cs"
-    ],
-    "core/pictures-and-sound.md": [
-        "src/BloomExe/web/controllers/AiImageEditorApi.cs",
-        "src/BloomExe/AiImages/",
-        "src/BloomBrowserUI/bookEdit/aiImageEditor/"
-    ],
-    "core/shared-books-and-uploading.md": [
-        "src/BloomExe/CLI/UploadCommand.cs",
-        "src/BloomExe/CLI/LoginCommand.cs",
-        "src/BloomExe/WebLibraryIntegration/BulkUploader.cs",
-        "src/BloomExe/CLI/DownloadBookCommand.cs",
-        "src/BloomExe/TeamCollection/",
-        "src/BloomExe/Book/PublishSettings.cs",
-        "src/BloomExe/Publish/BloomPub/BloomPubMaker.cs#ProcessQuizzes",
-        "src/BloomExe/Book/Book.cs#RemoveNonPublishablePages",
-        "src/BloomExe/Book/Book.cs#RemoveBlankPages",
-        "src/BloomExe/Publish/PublishModel.cs#GetFeaturePreventingPublishingOrNull",
-        "src/BloomExe/SubscriptionAndFeatures/FeatureStatus.cs",
-        "src/BloomExe/SubscriptionAndFeatures/FeatureRegistry.cs"
-    ],
-    "core/what-a-reader-misses.md": [
-        "src/BloomExe/Book/AccessibilityCheckers.cs",
-        "src/BloomBrowserUI/publish/accessibilityCheck/accessibilityChecklist.tsx",
-        "src/BloomBrowserUI/publish/LibraryPublish/LibraryPublishSteps.tsx",
-        "src/BloomExe/Book/Book.cs#RemoveBlankPages"
-    ],
+    "core/looking-at-pages.md": ["src/BloomExe/CLI/HydrateBookCommand.cs"],
     "core/what-bloom-does.md": [
         "src/BloomExe/Book/Book.cs#EnsureUpToDate",
         "src/BloomExe/Book/BookSelection.cs#SelectBook",
@@ -40,38 +12,12 @@
         "src/BloomExe/Edit/EditingModel.cs#ReloadCurrentBookFromDisk",
         "src/BloomExe/ExternalPrograms/BookLockApi.cs"
     ],
-    "core/working-safely.md": ["src/BloomExe/ExternalPrograms/BookLockApi.cs"],
-    "format/adding-a-page.md": [
-        "src/BloomExe/Book/Book.cs#InsertPageAfter",
-        "src/BloomExe/Book/BookStarter.cs#SetupPage",
-        "src/BloomExe/Book/BookStarter.cs#SetupIdAndLineage",
-        "src/BloomExe/Book/BookStarter.cs#UniqueifyIds",
-        "src/BloomExe/Book/HtmlDom.cs#GetTemplateStyleSheets",
-        "src/BloomExe/Publish/PublishHelper.cs",
-        "src/BloomBrowserUI/bookEdit/js/bloomVideo.ts#updateVideoInContainer"
-    ],
-    "format/appearance.md": [
-        "src/BloomExe/Book/AppearanceSettings.cs",
-        "src/content/appearanceThemes/"
-    ],
     "format/book-folder.md": [
         "src/BloomExe/Book/BookStorage.cs#FindBookHtmlInFolder",
         "src/BloomExe/Book/BookStorage.cs#CleanupUnusedSupportFiles",
         "src/BloomExe/Book/BookStorage.cs#SanitizeNameForFileSystem",
         "src/BloomExe/Book/ImageUpdater.cs",
         "src/BloomExe/UrlPathString.cs"
-    ],
-    "format/canvas.md": [
-        "src/BloomBrowserUI/bookEdit/js/canvasElementManager/",
-        "src/BloomBrowserUI/bookEdit/toolbox/canvas/canvasElementConstants.ts",
-        "src/BloomExe/SubscriptionAndFeatures/FeatureRegistry.cs#Canvas",
-        "src/BloomExe/Book/BookStorage.cs#MigrateToLevel5CanvasElement",
-        "src/BloomExe/Book/BookStorage.cs#MigrateToLevel7BloomCanvas",
-        "src/BloomExe/Book/HtmlDom.cs#GetImageTransparencyMode",
-        "src/BloomExe/web/controllers/ImageGalleryApi.cs",
-        "src/BloomBrowserUI/bookEdit/toolbox/motion/motionTool.tsx",
-        "src/BloomBrowserUI/bookEdit/js/linkGrid.ts",
-        "src/BloomBrowserUI/bookEdit/js/bloomVideo.ts#updateVideoInContainer"
     ],
     "format/collection-folder.md": [
         "src/BloomExe/Collection/CollectionSettings.cs",
@@ -119,25 +65,42 @@
         "src/BloomExe/web/controllers/BookMetadataApi.cs",
         "src/BloomExe/Book/Book.cs#UpdateMetadataFeatures"
     ],
-    "format/origami.md": [
-        "src/BloomBrowserUI/bookEdit/js/origami.ts#closeClickHandler",
-        "src/BloomBrowserUI/bookEdit/js/origami.ts#setupLayoutMode",
-        "src/BloomBrowserUI/lib/split-pane/",
-        "src/BloomExe/Book/BookStorage.cs#FixProblematicSplitPaneMarginBoxes",
-        "src/content/bookLayout/basePage.less#Padding"
-    ],
     "format/pages.md": [
         "src/BloomExe/Book/SizeAndOrientation.cs",
         "src/BloomExe/Book/Layout.cs",
         "src/BloomExe/Book/HtmlDom.cs#UpdatePageNumberAndSideClassOfPages",
         "src/BloomExe/Book/BookStorage.cs#RepairEmptyPages"
     ],
-    "format/picture-descriptions.md": [
-        "src/BloomBrowserUI/bookEdit/toolbox/imageDescription/imageDescription.tsx#onCheckChanged",
-        "src/BloomExe/Publish/Epub/EpubMaker.cs#HandleImageDescriptions",
-        "src/BloomExe/Book/AccessibilityCheckers.cs"
+    "format/validation.md": [
+        "src/BloomExe/Book/HtmlDom.cs#ValidateBook",
+        "src/BloomExe/Book/BookStorage.cs#kMaintenanceLevel"
     ],
-    "format/readers.md": [
+    "skills/add-or-remove-pages/SKILL.md": [
+        "src/BloomExe/Book/Book.cs#InsertPageAfter",
+        "src/BloomExe/Book/BookStarter.cs#SetupPage",
+        "src/BloomExe/Book/BookStarter.cs#SetupIdAndLineage",
+        "src/BloomExe/Book/BookStarter.cs#UniqueifyIds",
+        "src/BloomExe/Book/HtmlDom.cs#GetTemplateStyleSheets",
+        "src/BloomExe/Publish/PublishHelper.cs",
+        "src/BloomBrowserUI/bookEdit/js/bloomVideo.ts#updateVideoInContainer"
+    ],
+    "skills/book-theme-and-colors/SKILL.md": [
+        "src/BloomExe/Book/AppearanceSettings.cs",
+        "src/content/appearanceThemes/"
+    ],
+    "skills/check-before-publishing/SKILL.md": [
+        "src/BloomExe/Book/AccessibilityCheckers.cs",
+        "src/BloomBrowserUI/publish/accessibilityCheck/accessibilityChecklist.tsx",
+        "src/BloomBrowserUI/publish/LibraryPublish/LibraryPublishSteps.tsx",
+        "src/BloomExe/Book/Book.cs#RemoveBlankPages",
+        "src/BloomExe/Book/PublishSettings.cs",
+        "src/BloomExe/Publish/BloomPub/BloomPubMaker.cs#ProcessQuizzes",
+        "src/BloomExe/Book/Book.cs#RemoveNonPublishablePages",
+        "src/BloomExe/Publish/PublishModel.cs#GetFeaturePreventingPublishingOrNull",
+        "src/BloomExe/SubscriptionAndFeatures/FeatureStatus.cs",
+        "src/BloomExe/SubscriptionAndFeatures/FeatureRegistry.cs"
+    ],
+    "skills/decodable-and-leveled-readers/SKILL.md": [
         "src/BloomExe/web/ReadersApi.cs",
         "src/BloomExe/Edit/DecodableReaderToolSettings.cs",
         "src/BloomBrowserUI/bookEdit/toolbox/readers/ReaderSettings.ts",
@@ -145,7 +108,7 @@
         "src/BloomExe/Book/Book.cs#SetIsDecodable",
         "src/BloomExe/Book/BookData.cs#UpdateToolRelatedDataFromBookInfo"
     ],
-    "format/styles.md": [
+    "skills/fonts-and-styles/SKILL.md": [
         "src/BloomBrowserUI/bookEdit/StyleEditor/StyleEditor.ts#getPointSizes",
         "src/BloomExe/Book/StyleSheetLinkSorter.cs",
         "src/BloomExe/Book/BookStorage.cs#OrderedPrefixesOfCssFilesToSort",
@@ -153,11 +116,55 @@
         "src/BloomExe/Book/Book.cs#UpdateCollectionRelatedStylesAndSettings",
         "src/BloomExe/Book/AppearanceSettings.cs#ShouldUseCustomBookStyles"
     ],
-    "format/tables.md": [
-        "src/BloomBrowserUI/bookEdit/js/tableEditing.ts",
-        "src/BloomExe/SubscriptionAndFeatures/FeatureRegistry.cs#Table"
+    "skills/front-and-back-matter/SKILL.md": [
+        "src/BloomExe/Book/XMatterHelper.cs",
+        "src/BloomExe/Book/Book.cs#BringXmatterHtmlUpToDate",
+        "src/BloomBrowserUI/bookEdit/toolbox/canvas/customXmatterPage.tsx",
+        "src/BloomExe/Book/BookData.cs#UpdateOneElementFromDataSet",
+        "src/content/templates/xMatter/bloom-xmatter-mixins.pug",
+        "src/BloomBrowserUI/bookEdit/js/canvasElementManager/CanvasElementBackgroundImageManager.ts#adjustBackgroundImageSizeToFit"
     ],
-    "format/talking-books.md": [
+    "skills/get-books-from-bloom-library/SKILL.md": [
+        "src/BloomExe/CLI/DownloadBookCommand.cs"
+    ],
+    "skills/make-text-fit/SKILL.md": [
+        "src/content/bookLayout/basePage.less#overflow"
+    ],
+    "skills/many-books/SKILL.md": [
+        "src/BloomExe/ExternalPrograms/BookLockApi.cs"
+    ],
+    "skills/page-layout/SKILL.md": [
+        "src/BloomBrowserUI/bookEdit/js/origami.ts#closeClickHandler",
+        "src/BloomBrowserUI/bookEdit/js/origami.ts#setupLayoutMode",
+        "src/BloomBrowserUI/lib/split-pane/",
+        "src/BloomExe/Book/BookStorage.cs#FixProblematicSplitPaneMarginBoxes",
+        "src/content/bookLayout/basePage.less#Padding"
+    ],
+    "skills/page-size/SKILL.md": [
+        "src/BloomExe/Book/SizeAndOrientation.cs",
+        "src/BloomExe/Book/Layout.cs"
+    ],
+    "skills/picture-bubbles-and-buttons/SKILL.md": [
+        "src/BloomBrowserUI/bookEdit/js/canvasElementManager/",
+        "src/BloomBrowserUI/bookEdit/toolbox/canvas/canvasElementConstants.ts",
+        "src/BloomExe/SubscriptionAndFeatures/FeatureRegistry.cs#Canvas",
+        "src/BloomBrowserUI/bookEdit/js/linkGrid.ts",
+        "src/BloomBrowserUI/bookEdit/js/bloomVideo.ts#updateVideoInContainer"
+    ],
+    "skills/picture-descriptions/SKILL.md": [
+        "src/BloomBrowserUI/bookEdit/toolbox/imageDescription/imageDescription.tsx#onCheckChanged",
+        "src/BloomExe/Publish/Epub/EpubMaker.cs#HandleImageDescriptions",
+        "src/BloomExe/Book/AccessibilityCheckers.cs"
+    ],
+    "skills/pictures/SKILL.md": [
+        "src/BloomBrowserUI/bookEdit/js/canvasElementManager/",
+        "src/BloomExe/Book/BookStorage.cs#MigrateToLevel5CanvasElement",
+        "src/BloomExe/Book/BookStorage.cs#MigrateToLevel7BloomCanvas",
+        "src/BloomExe/Book/HtmlDom.cs#GetImageTransparencyMode",
+        "src/BloomExe/web/controllers/ImageGalleryApi.cs",
+        "src/BloomBrowserUI/bookEdit/toolbox/motion/motionTool.tsx"
+    ],
+    "skills/recordings/SKILL.md": [
         "src/BloomBrowserUI/bookEdit/toolbox/talkingBook/audioRecording.ts",
         "src/BloomBrowserUI/bookEdit/toolbox/talkingBook/recordable.ts",
         "src/BloomExe/Publish/AudioProcessor.cs",
@@ -165,23 +172,26 @@
         "src/BloomExe/Book/Book.cs#FixDuplicateAudioIdInBookPages",
         "src/BloomExe/SubscriptionAndFeatures/FeatureRegistry.cs#Music"
     ],
-    "format/translation-groups.md": [
+    "skills/redraw-pictures-with-ai/SKILL.md": [
+        "src/BloomExe/web/controllers/AiImageEditorApi.cs",
+        "src/BloomExe/AiImages/",
+        "src/BloomBrowserUI/bookEdit/aiImageEditor/"
+    ],
+    "skills/tables/SKILL.md": [
+        "src/BloomBrowserUI/bookEdit/js/tableEditing.ts",
+        "src/BloomExe/SubscriptionAndFeatures/FeatureRegistry.cs#Table"
+    ],
+    "skills/team-collections/SKILL.md": ["src/BloomExe/TeamCollection/"],
+    "skills/text-and-languages/SKILL.md": [
         "src/BloomExe/Book/TranslationGroupManager.cs",
         "src/BloomBrowserUI/bookEdit/js/translationGroupLanguages.ts",
         "src/BloomBrowserUI/bookEdit/TextBoxProperties/TextBoxProperties.ts",
         "src/BloomBrowserUI/bookEdit/js/inlineImages.ts",
         "src/BloomBrowserUI/bookEdit/toolbox/talkingBook/audioRecording.ts#sortOutTabindexValues"
     ],
-    "format/validation.md": [
-        "src/BloomExe/Book/HtmlDom.cs#ValidateBook",
-        "src/BloomExe/Book/BookStorage.cs#kMaintenanceLevel"
-    ],
-    "format/xmatter.md": [
-        "src/BloomExe/Book/XMatterHelper.cs",
-        "src/BloomExe/Book/Book.cs#BringXmatterHtmlUpToDate",
-        "src/BloomBrowserUI/bookEdit/toolbox/canvas/customXmatterPage.tsx",
-        "src/BloomExe/Book/BookData.cs#UpdateOneElementFromDataSet",
-        "src/content/templates/xMatter/bloom-xmatter-mixins.pug",
-        "src/BloomBrowserUI/bookEdit/js/canvasElementManager/CanvasElementBackgroundImageManager.ts#adjustBackgroundImageSizeToFit"
+    "skills/upload-to-bloom-library/SKILL.md": [
+        "src/BloomExe/CLI/UploadCommand.cs",
+        "src/BloomExe/CLI/LoginCommand.cs",
+        "src/BloomExe/WebLibraryIntegration/BulkUploader.cs"
     ]
 }

@@ -23,7 +23,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Talking Book Tool](EditTab.Toolbox.TalkingBookTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Speak](EditTab.Toolbox.TalkingBookTool.SpeakLabel): hold the button down while speaking, then [Next](EditTab.Toolbox.TalkingBookTool.NextLabel)",
             "stores": "audio/<id>.wav or .mp3; the class audio-sentence on the text",
-            "see": "format/talking-books.md",
+            "see": "skills/recordings/SKILL.md",
             "agent": "person",
             "note": "Opening the tool is enough to mark the text for recording."
         },
@@ -58,7 +58,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Talking Book Tool](EditTab.Toolbox.TalkingBookTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Clear](EditTab.Toolbox.TalkingBookTool.Clear)",
             "stores": "the file in audio/",
-            "see": "format/talking-books.md#files",
+            "see": "skills/recordings/SKILL.md#files",
             "agent": "files"
         },
         {
@@ -91,7 +91,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Talking Book Tool](EditTab.Toolbox.TalkingBookTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Advanced](Common.Advanced) > [Recording Mode](EditTab.Toolbox.TalkingBookTool.RecordingMode): [By Sentence](EditTab.Toolbox.TalkingBookTool.RecordingModeSentence) or [By Whole Text Box](EditTab.Toolbox.TalkingBookTool.RecordingModeTextBox)",
             "stores": "data-audiorecordingmode on the box",
-            "see": "format/talking-books.md#recorded-as-a-whole-box",
+            "see": "skills/recordings/SKILL.md#recorded-as-a-whole-box",
             "agent": "person",
             "note": "[By Whole Text Box](EditTab.Toolbox.TalkingBookTool.RecordingModeTextBox) needs the Pro tier. A recording of the whole box must be cleared before changing back to [By Sentence](EditTab.Toolbox.TalkingBookTool.RecordingModeSentence)."
         },
@@ -110,7 +110,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Talking Book Tool](EditTab.Toolbox.TalkingBookTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Advanced](Common.Advanced) > [By Whole Text Box](EditTab.Toolbox.TalkingBookTool.RecordingModeTextBox), then [Import Recording...](EditTab.Toolbox.TalkingBookTool.ImportRecording)",
             "stores": "audio/<id>.mp3",
-            "see": "format/talking-books.md#recorded-as-a-whole-box",
+            "see": "skills/recordings/SKILL.md#recorded-as-a-whole-box",
             "agent": "files",
             "feature": "WholeTextBoxAudio",
             "tier": "Pro",
@@ -131,7 +131,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Talking Book Tool](EditTab.Toolbox.TalkingBookTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Adjust Timings...](EditTab.Toolbox.TalkingBookTool.AdjustTimings). Its [More](CollectionTab.ContextMenu.More) menu has [Re-run pause-based timing guesses](EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Rerun), [Use Aeneas to guess timings](EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Aeneas) and [Apply Timings File...](EditTab.Toolbox.TalkingBookTool.ApplyTimingsFile)",
             "stores": "data-audiorecordingendtimes on the box",
-            "see": "format/talking-books.md#the-attributes",
+            "see": "skills/recordings/SKILL.md#the-attributes",
             "agent": "files",
             "since": "6.2",
             "note": "Only for a box that is recorded as a whole, which needs the Pro tier."
@@ -167,7 +167,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Talking Book Tool](EditTab.Toolbox.TalkingBookTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Advanced](Common.Advanced) > [Show playback order buttons](EditTab.Toolbox.TalkingBookTool.ShowPlaybackOrder), then the arrows on the page",
             "stores": "tabindex on the groups",
-            "see": "format/translation-groups.md#what-can-be-set-on-one-box",
+            "see": "skills/text-and-languages/SKILL.md#what-can-be-set-on-one-box",
             "agent": "files"
         },
         {
@@ -184,7 +184,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Talking Book Tool](EditTab.Toolbox.TalkingBookTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Advanced](Common.Advanced) > [Show image descriptions](EditTab.Toolbox.TalkingBookTool.ShowImageDescriptions)",
             "stores": "audio/, as for other text",
-            "see": "format/picture-descriptions.md",
+            "see": "skills/picture-descriptions/SKILL.md",
             "agent": "person"
         },
         {
@@ -202,7 +202,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Music Tool](EditTab.Toolbox.MusicTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Start new music](EditTab.Toolbox.Music.NewMusic), [Continue music from previous page](EditTab.Toolbox.Music.ContinueMusic) or [No Music](EditTab.Toolbox.Music.NoMusic), with a slider for the loudness",
             "stores": "data-backgroundaudio and data-backgroundaudiovolume on the page; the file in audio/",
-            "see": "format/talking-books.md#music-and-sound-effects",
+            "see": "skills/recordings/SKILL.md#music-and-sound-effects",
             "agent": "files",
             "feature": "Music",
             "tier": "Pro",
@@ -223,7 +223,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Motion Tool](EditTab.Toolbox.MotionTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Enable motion on this page](EditTab.Toolbox.Motion.ThisPage), then place the two numbered rectangles on the picture. [Preview](EditTab.Toolbox.Motion.Preview) shows it",
             "stores": "data-initialrect and data-finalrect on the .bloom-canvas",
-            "see": "format/canvas.md#motion-moving-over-a-picture",
+            "see": "skills/pictures/SKILL.md#motion-moving-over-a-picture",
             "agent": "files",
             "feature": "Motion",
             "tier": "Pro",
@@ -261,7 +261,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Sign Language Tool](EditTab.Toolbox.SignLanguageTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Advanced](Common.Advanced) > [Import](EditTab.Toolbox.SignLanguage.ImportVideo); or click the video on the page > its ... menu > [Choose video from your computer...](EditTab.Toolbox.ComicTool.Options.ChooseVideo)",
             "stores": "video/<name>.mp4",
-            "see": "format/adding-a-page.md#a-page-from-blooms-template-books",
+            "see": "skills/add-or-remove-pages/SKILL.md#a-page-from-blooms-template-books",
             "agent": "files",
             "how": "tools/pages/add-page.mjs for a page that has a place for it",
             "note": "Bloom makes large videos smaller. In a collection with a sign language, it takes the sound out."

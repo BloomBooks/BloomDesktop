@@ -1,9 +1,14 @@
+---
+name: fonts-and-styles
+description: "Change how text looks in a Bloom book: bigger or smaller words, font, bold, alignment, line spacing, color of words, a new style, or a size that will not change. Not for colors of pages and covers (book-theme-and-colors), nor for text that is cut off (make-text-fit)."
+---
+
 # Styles: fonts, sizes, alignment
 
 Text looks the way its **named style** says. A style is a class whose name ends in `-style`, on the text box (and often
 on its translation group too; put it on every box, since Bloom may take it off the group): `normal-style`,
 `Title-On-Cover-style`, or one that the user made, such as `Verse-style`. Never put a font or a size on the element
-itself: see [styling-rule.md](styling-rule.md).
+itself: see [styling-rule.md](../../format/styling-rule.md).
 
 ## Where a style is defined
 
@@ -41,9 +46,9 @@ do nothing.
 
    A size in the rule for a language wins over the one for the style. So when you change sizes, **look for both**.
 3. **Every value has `!important`**, as Bloom writes it.
-   On a game page, take a color from the page's theme, not a fixed one: see [game-colors.md](game-colors.md).
+   On a game page, take a color from the page's theme, not a fixed one: see [game-colors.md](../../format/game-colors.md).
 4. **The color that follows the reading** is in three rules, without `!important`. Give all three the same body, such as
-   `{ background-color: rgb(255, 230, 0); color: rgb(0, 0, 0); }`: `.X-style span.ui-audioCurrent`,
+   `{ background-color: rgb(…); color: rgb(…); }`: `.X-style span.ui-audioCurrent`,
    `.X-style span.ui-audioCurrent > span.ui-enableHighlight` and `.X-style.ui-audioCurrent p`.
 
 ## Changing the size of text
@@ -62,8 +67,7 @@ knew.
   lists the pages.
 - **A language that does not show now can still be chosen by readers on a phone**, if the Publish tab has it ticked. So
   ask whether it should grow too, and measure it with `check-fit.mjs --show fr --hide snk`.
-- Then see that everything still fits: "When text does not fit" in
-  [../core/looking-at-pages.md](../core/looking-at-pages.md).
+- Then see that everything still fits: the skill [make-text-fit](../make-text-fit/SKILL.md).
 
 ### For another page size
 
@@ -103,7 +107,3 @@ margins of `.marginBox`, unless it says `compatibleWithAppearanceVersion: 6.0` o
 downloaded from bloomlibrary.org often has a `customCollectionStyles.css` in its own folder, which the person's
 collection does not have. Its rules count until Bloom updates the book, and then they are gone. When you change a size
 in such a book, write the rule for the language, which holds before and after, and look at both states.
-
-## See also
-
-[styling-rule.md](styling-rule.md), [appearance.md](appearance.md), [translation-groups.md](translation-groups.md).

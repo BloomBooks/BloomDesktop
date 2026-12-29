@@ -684,6 +684,60 @@ test("a page that Bloom has not saved yet shows what Bloom will show", (t) => {
     assert.doesNotMatch(sizesWith("auto"), /"fr"/);
 });
 
+test("a new customBookStyles2.css shows before Bloom has linked it, unless the theme does not use it", async (t) => {
+    const colorWith = async (head) => {
+        const { makeBook } = makeCollection(t);
+        const book = makeBook("Cat", {
+            pages: kTwoPages,
+            head: head + kStyle(),
+            files: {
+                "customBookStyles2.css":
+                    ".marginBox{background-color:rgb(1, 2, 3)}",
+            },
+        });
+        return withBrowser(async (browser) => {
+            const { tab } = await openBook(browser, book);
+            return tab.run(
+                () =>
+                    getComputedStyle(document.querySelector(".marginBox"))
+                        .backgroundColor,
+            );
+        });
+    };
+    assert.equal(
+        await colorWith('<link rel="stylesheet" href="appearance.css">'),
+        "rgb(1, 2, 3)",
+    );
+    assert.equal(await colorWith(""), "rgba(0, 0, 0, 0)");
+});
+
+test("the flower for a missing picture shows only where nothing else lies on the canvas", async (t) => {
+    const { makeBook } = makeCollection(t);
+    const item = (more, content) =>
+        `<div class="bloom-canvas-element ${more}">${content}</div>`;
+    const flower = item(
+        "bloom-backgroundImage",
+        '<div class="bloom-imageContainer"><img src="placeHolder.png" alt=""></div>',
+    );
+    const canvas = (content) => `<div class="bloom-canvas">${content}</div>`;
+    const book = makeBook("Cat", {
+        pages: [
+            page(1, canvas(flower)),
+            page(2, canvas(flower + item("", "Quiz"))),
+        ],
+        head: kStyle(),
+    });
+    const found = await withBrowser(async (browser) => {
+        const { tab } = await openBook(browser, book);
+        return tab.run(() =>
+            [...document.querySelectorAll(".bloom-imageContainer")].map(
+                (container) => getComputedStyle(container).visibility,
+            ),
+        );
+    });
+    assert.deepEqual(found, ["visible", "hidden"]);
+});
+
 test("--show turns a language on in the picture, and leaves the book alone", (t) => {
     const { root, folder, makeBook } = makeCollection(t);
     const book = makeBook("Cat", { pages: kTwoPages, head: kStyle() });
@@ -1501,7 +1555,7 @@ function checkThemes(t, themes, { isLinked = true, args = [] } = {}) {
                 `class="bloom-page game-theme-${name}`,
             ),
         ),
-        head: `${kStyle()}<style>${kGameStyles}</style><link rel="stylesheet" href="not there.css"/>${isLinked ? '<link rel="stylesheet" href="customBookStyles2.css"/>' : ""}`,
+        head: `${kStyle()}<style>${kGameStyles}</style><link rel="stylesheet" href="not there.css"/><link rel="stylesheet" href="appearance.css"/>${isLinked ? '<link rel="stylesheet" href="customBookStyles2.css"/>' : ""}`,
         files: {
             "customBookStyles2.css": rules,
             "appearance.json": '{"cssThemeName":"default"}',

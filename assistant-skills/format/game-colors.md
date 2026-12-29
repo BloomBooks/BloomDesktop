@@ -47,4 +47,4 @@ theme color the sky.
 
 ## See also
 
-[games.md](games.md), [styles.md](styles.md).
+[games.md](games.md), the skill [fonts-and-styles](../skills/fonts-and-styles/SKILL.md).

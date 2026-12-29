@@ -32,7 +32,7 @@ folder means nothing: Bloom sorts books by name.
 | `Language1Iso639Code`, `Language1Name` | the collection's first language, normally the local one. In spite of its name, the code can be a full language tag, such as `es-419` |
 | `Language2Iso639Code`, `Language3Iso639Code` | the second and third languages, normally national and regional ones |
 | `DefaultLanguage1FontName`, `IsLanguage1Rtl`, `Language1LineHeight` | the default look of that language; the same for 2 and 3 |
-| `XMatterPack` | which set of front and back pages all the books get, whatever a saved book has now. See [xmatter.md](xmatter.md) |
+| `XMatterPack` | which set of front and back pages all the books get, whatever a saved book has now. See [front-and-back-matter](../skills/front-and-back-matter/SKILL.md) |
 | `SubscriptionCode`, `BrandingProjectName` | the subscription and its branding, which decide the logos in every book. Never change these |
 | `PageNumberStyle` | the digits that page numbers use |
 | `AudioRecordingMode` | `Sentence` or `TextBox`: how new recordings are made |
@@ -40,7 +40,7 @@ folder means nothing: Bloom sorts books by name.
 Newer files also have a `<Languages>` element with one `<Language>` for each. Both forms are kept.
 
 A **book's** languages are not the collection's. The book's data div says which languages it shows (`contentLanguage1`
-to `contentLanguage3`), and its text may be in more. See [translation-groups.md](translation-groups.md).
+to `contentLanguage3`), and its text may be in more. See [text-and-languages](../skills/text-and-languages/SKILL.md).
 
 Changing the settings file changes every book the next time that Bloom updates it. Bloom reads the file when it opens
 the collection, and writes the whole file again when the user changes a setting. Ask the user to change settings in
@@ -49,7 +49,7 @@ Bloom instead of editing this file.
 ## Team Collections
 
 If `TeamCollectionLink.txt` is there, the collection is shared, and this folder is only one member's copy. Read
-[../core/shared-books-and-uploading.md](../core/shared-books-and-uploading.md) before you change a book.
+[team-collections](../skills/team-collections/SKILL.md) before you change a book.
 
 ## Copying a book
 

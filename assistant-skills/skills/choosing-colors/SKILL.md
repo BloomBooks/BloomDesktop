@@ -68,7 +68,7 @@ game; or when the book's other games have a theme already that suits.
 - **A game**: how to write the theme, and which color does what: [game-colors.md](../../format/game-colors.md). **You need no other page of
   instructions for a theme.** The theme color is `--game-primary-color`, the page is `--game-secondary-color`, and the words are `--game-text-color`. Often
   these three lines are the whole theme. Then run `node <package>/tools/pictures/check-theme.mjs "<book>"` until it finds nothing.
-- **The cover**: [appearance.md](../../format/appearance.md). **A canvas or a speech bubble**: [canvas.md](../../format/canvas.md).
+- **The cover**: the skill [book-theme-and-colors](../book-theme-and-colors/SKILL.md). **A canvas or a speech bubble**: the skill [picture-bubbles-and-buttons](../picture-bubbles-and-buttons/SKILL.md).
 
 If you did not show the person themes, look at the changed page once. Can you say which color came from what in the book? Then tell the person where
 the colors came from, in a few words, and how to change them.

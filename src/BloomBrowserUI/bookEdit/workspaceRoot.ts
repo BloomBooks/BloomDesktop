@@ -189,6 +189,7 @@ import { showImageGalleryDialog as doShowImageGalleryDialog } from "../react_com
 import { openAiImageEditor } from "./aiImageEditor/aiImageEditorOverlay";
 import type { IAiImageEditorTarget } from "./aiImageEditor/aiImageEditorShared";
 export { openAiImageEditor };
+import { makeListeners } from "../utils/listeners";
 import { renderRoot } from "../utils/reactRender";
 import { FunctionComponentElement } from "react";
 import { ToastDebugInput, toastDebugEvents } from "../toast/toastUtils";
@@ -293,30 +294,51 @@ export function closeDialog(id: string) {
     $("#" + id).dialog("close");
 }
 
-export function toolboxIsShowing() {
-    const checkbox = $(document).find("#pure-toggle-right").get(0) as
-        | HTMLInputElement
-        | undefined;
-    return checkbox ? checkbox.checked : true;
-}
-
-// The toolbox should be disabled whenever we are in Change Layout mode (BL-16069)
+// Whether the toolbox is showing, and whether the person may show or hide it. This is the one record of both. EditTabPane
+// draws the toolbox from it, by way of the check box that makes the pure-drawer CSS show the toolbox.
+let toolboxShowing = true;
 let toolboxEnabled = true;
-let toolboxEnabledHandler: ((enabled: boolean) => void) | undefined;
+const toolboxListeners = makeListeners();
 
-// Registers a handler that will be called whenever we want to enable/disable the toolbox
-// We will use this handler to hide/show the toolbox and enable/disable its opening
-export function setToolboxEnabledHandler(
-    handler: ((enabled: boolean) => void) | undefined,
-): void {
-    toolboxEnabledHandler = handler;
-    toolboxEnabledHandler?.(toolboxEnabled);
+export function toolboxIsShowing(): boolean {
+    return toolboxShowing;
 }
 
-// Enables or disables the toolbox toggle; used to hide the toolbox during Change Layout mode (BL-16069)
+// Only EditTabPane calls this. Anything else that shows or hides the toolbox calls toggleToolbox.
+export function setToolboxIsShowing(showing: boolean): void {
+    toolboxShowing = showing;
+    toolboxListeners.notify();
+}
+
+// Shows or hides the toolbox, as a click on its X does. It clicks the check box because the code in the toolbox's own
+// frame listens to that (see initialize in toolbox.ts): it starts or stops the tool, and has the book remember the
+// choice. Does nothing while the toolbox is disabled.
+export function toggleToolbox(): void {
+    document.getElementById("pure-toggle-right")!.click();
+}
+
+// Enables or disables the toolbox. It is disabled, and hidden, whenever we are in Change Layout mode (BL-16069).
 export function setToolboxEnabled(enabled: boolean): void {
     toolboxEnabled = enabled;
-    toolboxEnabledHandler?.(enabled);
+    if (!enabled) toolboxShowing = false;
+    toolboxListeners.notify();
+}
+
+export function useToolboxIsShowing(): boolean {
+    return React.useSyncExternalStore(
+        toolboxListeners.listen,
+        () => toolboxShowing,
+    );
+}
+
+// Whether the person may show or hide the toolbox. They may not while the toolbox is disabled, nor while editing is:
+// showing a hidden toolbox restarts its tool, which might, say, show image descriptions.
+export function useCanToggleToolbox(): boolean {
+    const enabled = React.useSyncExternalStore(
+        toolboxListeners.listen,
+        () => toolboxEnabled,
+    );
+    return !useEditingDisabled() && enabled;
 }
 
 // While editing is disabled, the toolbox and the editing controls in the top bar are disabled and

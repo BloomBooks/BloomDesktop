@@ -1,12 +1,13 @@
 ---
 name: black-and-white
-description: Make a black and white version of a color Bloom book that looks good from an ordinary printer or a copier. Use when the person asks for black and white, grayscale, line art or cheap-to-print versions of their Bloom books.
+description: "Make a black and white version of a color Bloom book that looks good from an ordinary printer or a copier. Use when the person asks for black and white, grayscale, line art or cheap-to-print versions of their Bloom books."
 ---
 
 # A black and white version of a color book
 
-The original stays as it is. Make a new book with `tools/copy-book/copy-book.mjs`, and work on that. Read
-[../../core/working-safely.md](../../core/working-safely.md) first.
+Read [`many-books`](../many-books/SKILL.md) first, if you have not already.
+
+The original stays as it is. Make a new book with `tools/copy-book/copy-book.mjs`, and work on that.
 
 **There are two ways, and the person chooses before you make anything.** Bloom's AI Image Editor can redraw the pictures: its
 style "Black & White for Printing" gives ink drawings, which print best, and you run it yourself. The person pays for it, a
@@ -16,7 +17,7 @@ a phone-shaped book, add that you will make it for A4 paper unless they want ano
 
 ## Redraw the pictures
 
-Read "Bloom's AI Image Editor" in [../../core/pictures-and-sound.md](../../core/pictures-and-sound.md) first. It has the
+Read the skill [redraw-pictures-with-ai](../redraw-pictures-with-ai/SKILL.md) first. It has the
 rule about the cost.
 
 1. **Copy the book, with its pictures in color**, because color is what the editor draws from. If the pictures of a copy are
@@ -24,7 +25,7 @@ rule about the cost.
    `node <package>/tools/copy-book/copy-book.mjs "<book>" --name "<title> - black and white" --write`
 2. **Settle the page size before any picture is made**, because each is made at the size of its place on the page, and
    pictures made for a phone are too small for paper. So change a phone-shaped copy to its paper first
-   ([../big-book/SKILL.md](../big-book/SKILL.md)).
+   (the skill [page-size](../page-size/SKILL.md)).
 3. `bloom.mjs finish "<the copy>"`, then
    `bloom.mjs estimate-pictures "<the copy>" --tool change_style --set styleId=print-black-and-white`.
 4. **Make one picture first**, with `make-pictures`, the same options and `--picture <file>`. Look at the old and the new
@@ -72,7 +73,7 @@ node <package>/skills/black-and-white/to-gray.mjs "<the copy>" --write --mix 35
 Change this by your own program, whichever way you took:
 
 - **The cover's color** to white: `cover-background-color` in `appearance.json`, or the `coverColor` rule in the head
-  when there is no such file ([../../format/appearance.md](../../format/appearance.md)).
+  when there is no such file.
 - **Page and box colors** in `appearance.json`, `customBookStyles.css` and `customBookStyles2.css`. One book had a
   near-black frame around every page from there.
 - **Bubbles and boxes over pictures**: the color in `data-bubble` and the `fill` in the drawing, both.

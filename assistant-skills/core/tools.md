@@ -32,7 +32,7 @@ All the tools with a "before" accept that.
 | Save the books before and after each stage, and undo | `snapshot/snapshot.mjs take "<collection>" "<what comes next>"`. **Its `restore` writes** |
 | Make a new book from an old one | `copy-book/copy-book.mjs "<book>" --name "<new name>" --write`. **Writes** a new book |
 | Put the credit of the old picture file into the new one, or a given credit into many files | `pictures/copy-credit.mjs dog.png dog-new.png`. **Writes** the second file |
-| Have pictures redrawn, cleaned up or changed by Bloom's AI Image Editor | `bloom/bloom.mjs estimate-pictures`, `make-pictures`, then `use-pictures`: [pictures-and-sound.md](pictures-and-sound.md). **Costs money, and the last one writes** |
+| Have pictures redrawn, cleaned up or changed by Bloom's AI Image Editor | `bloom/bloom.mjs estimate-pictures`, `make-pictures`, then `use-pictures`: [redraw-pictures-with-ai](../skills/redraw-pictures-with-ai/SKILL.md). **Costs money, and the last one writes** |
 | Add a page that Bloom has ready: a game, a quiz, a video, another arrangement | `pages/add-page.mjs "<book>" "Just Video" --after 7 --write`. **Writes**. `--list` names them |
 | Turn an older quiz or choosing game into the new kind | `skills/modernize-game/modernize-game.mjs "<book>" --pages 10 --write`: [modernize-game](../skills/modernize-game/SKILL.md). **Writes** |
 | Change a book's words, pages, panes, styles, pictures | your own program: [writing-a-program.md](writing-a-program.md) |
@@ -68,11 +68,11 @@ All the tools with a "before" accept that.
   you add `--matter`.
 - **Pictures of pages** show the files as they are now. Bloom may still give an old book another look.
 - **`bloom.mjs check`** is Bloom's own word on what would be published, and says nothing about looks. It does not say why
-  a page is left out: ["Why Bloom leaves a page out"](shared-books-and-uploading.md#why-bloom-leaves-a-page-out) has the reasons.
+  a page is left out: ["Why Bloom leaves a page out"](../skills/check-before-publishing/SKILL.md#why-bloom-leaves-a-page-out) has the reasons.
 
 ## Fonts and the browser
 
-The page tools use Microsoft Edge or Google Chrome, without a window, and Bloom's own fonts. When they print MISSING
+The page tools use Microsoft Edge or Google Chrome, without a window, and Bloom's own fonts (`fonts\` beside `Bloom.exe`, with Andika and others). When they print MISSING
 FONTS or NO FONT NAME, the text breaks into lines elsewhere than on the person's page, so "it fits" is not certain. In that case say so.
 
 ## For your own program

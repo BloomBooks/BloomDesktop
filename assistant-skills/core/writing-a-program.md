@@ -72,7 +72,7 @@ for (const folder of booksInCollection(collection)) {
 - **Run without writing first**, print what would change (book, page, what, why), and read the list.
 - **Make it safe to run twice.** Do nothing where the state is already right, since a long job gets interrupted.
 - **When a book does not look as you expected, skip it and report it.** Pages from before Bloom 6.2 have older markup
-  for pictures: see [../format/canvas.md](../format/canvas.md).
+  for pictures: see [pictures](../skills/pictures/SKILL.md).
 - **Write files with Node.** In Windows PowerShell, `Set-Content` and `>` ruin the letters of many languages.
 - **Keep a program in a file**, not in `node -e "…"`, where PowerShell changes quotes and `$` before Node sees them. In a
   command, a path goes in double quotes, since the curly ’ of a title ends a text in single quotes.

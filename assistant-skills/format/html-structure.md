@@ -31,17 +31,17 @@ One HTML document: a `<head>` with metadata and styles, and a `<body>` with the 
 
 - `BloomFormatVersion` says which versions of Bloom can open the book. Do not change it.
 - `maintenanceLevel` says how far Bloom has converted the book to newer markup. **Below 7, the pictures have an older
-  structure** (see [canvas.md](canvas.md)). Most books on Bloom Library are below 7. Do not change this number: Bloom
+  structure** (see [pictures](../skills/pictures/SKILL.md)). Most books on Bloom Library are below 7. Do not change this number: Bloom
   would then skip conversions that the book needs.
 - `pageLayoutUpdateLevel` (Bloom 6.5 and later) says whether Bloom has laid out every page since the layout last
-  changed. Set it to `-1` after a change to the layout: see [../core/what-bloom-does.md](../core/what-bloom-does.md).
-- `<style title="userModifiedStyles">` holds the user's changes to text styles. See [styles.md](styles.md). Keep the
+  changed. Set it to `-1` after a change to the layout, and Bloom lays out the pages again.
+- `<style title="userModifiedStyles">` holds the user's changes to text styles. See [fonts-and-styles](../skills/fonts-and-styles/SKILL.md). Keep the
   `/*<![CDATA[*/` and `/*]]>*/` comments around the rules.
 - Bloom sorts the `<link>` elements and adds any that are missing.
 - Very old books have `<meta name="bloomBookId">`. Bloom moves it to `meta.json`.
 - `<meta name="lockedDownAsShell" content="true">` has no effect in present versions of Bloom.
 - In a book without `appearance.json`, a `<style>` with `coverColor` sets the cover's color. See
-  [appearance.md](appearance.md).
+  [book-theme-and-colors](../skills/book-theme-and-colors/SKILL.md).
 
 ## The body
 

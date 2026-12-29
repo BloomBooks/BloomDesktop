@@ -1,6 +1,6 @@
 ---
 name: modernize-game
-description: Turn an older game page (Comprehension Quiz, Choose Word from Image, Choose Image from Word) into the kind that Bloom makes now. Use when the person wants a quiz or game page modernized, upgraded, updated or made like the new ones, says that it is "legacy", or cannot change something on it, such as moving the answers, adding a picture, having more answers or making the question bigger.
+description: "Turn an older game page (Comprehension Quiz, Choose Word from Image, Choose Image from Word) into the kind that Bloom makes now. Use when the person wants a quiz or game page modernized, upgraded, updated or made like the new ones, says that it is legacy, or cannot change something on it, such as moving the answers, adding a picture, having more answers or making the question bigger."
 ---
 
 # Turn an older game page into the new kind

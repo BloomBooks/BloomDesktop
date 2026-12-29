@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 
@@ -21,6 +22,13 @@ namespace Bloom.AiChat
         private const int kAccountRequest = 4;
         private const int kInterruptRequest = 5;
         private int _lastRequestId = kInterruptRequest;
+
+        // Below zero, because each turn gets the next number above.
+        private const int kAddSkillsRequest = -1;
+        private const int kListSkillsRequest = -2;
+
+        // The skills that Codex knows and that are not Bloom's, in the form that its setting skills.config has.
+        private JArray _skillsToLeaveOut = new JArray();
 
         // The conversation once this Codex has opened it. SessionId is the same, but can be there before that.
         private string _threadId;
@@ -105,6 +113,11 @@ namespace Bloom.AiChat
                     ["features.plugins"] = false,
                     ["features.hooks"] = false,
                     ["features.apps"] = false,
+                    ["skills.config"] = _skillsToLeaveOut,
+                    // Codex's own.
+                    ["skills.bundled.enabled"] = false,
+                    // Otherwise the AI gets only the names of the skills.
+                    ["features.omit_skill_descriptions"] = false,
                 },
             };
             if (!_keysAreHidden.Value)
@@ -117,6 +130,26 @@ namespace Bloom.AiChat
                 thread
             );
         }
+
+        /// <summary>
+        /// Read the result of skills/list, and return the setting that turns off all skills outside of this folder: those
+        /// that the person has for other work.
+        /// </summary>
+        internal static JArray FindSkillsToLeaveOut(JObject result, string ourFolder) =>
+            new JArray(
+                result
+                    .SelectTokens("data[*].skills[*].path")
+                    .Select(path => (string)path)
+                    .Where(path =>
+                        !Path.GetFullPath(path)
+                            .StartsWith(
+                                ourFolder + Path.DirectorySeparatorChar,
+                                StringComparison.OrdinalIgnoreCase
+                            )
+                    )
+                    .Distinct()
+                    .Select(path => new JObject { ["path"] = path, ["enabled"] = false })
+            );
 
         /// <summary>Start Codex again, and have it go on with this conversation. See StartProgramAgain.</summary>
         protected void GoOnInNewProgram()
@@ -205,6 +238,9 @@ namespace Bloom.AiChat
             // And Codex refuses to stop a turn that has just ended, which it has told us then. The next can be underway.
             if (id % kPerUsageQuestion is kUsageRequest or kInterruptRequest)
                 return;
+            // An older Codex. The first page of the instructions leads the AI to the skills too.
+            if (id is kAddSkillsRequest or kListSkillsRequest)
+                return;
             // Such as without the internet. Then we do not keep the person from trying.
             if (id == kAccountRequest)
             {
@@ -224,6 +260,17 @@ namespace Bloom.AiChat
             {
                 case kInitializeRequest:
                     Notify("initialized");
+                    // Codex handles these in this order.
+                    Request(
+                        kAddSkillsRequest,
+                        "skills/extraRoots/set",
+                        new JObject { ["extraRoots"] = new JArray(AssistantSkills.SkillsFolder) }
+                    );
+                    Request(
+                        kListSkillsRequest,
+                        "skills/list",
+                        new JObject { ["cwds"] = new JArray(CollectionFolder) }
+                    );
                     Request(kAccountRequest, "account/read", new JObject());
                     break;
                 case kAccountRequest:
@@ -231,6 +278,13 @@ namespace Bloom.AiChat
                         EndBecauseNobodyIsSignedIn();
                     else
                         AskForModels();
+                    break;
+                case kListSkillsRequest:
+                    lock (_lock)
+                        _skillsToLeaveOut = FindSkillsToLeaveOut(
+                            result,
+                            AssistantSkills.SkillsFolder
+                        );
                     break;
                 case kListModelsRequest:
                     if (!HandleModels(result["data"]))

@@ -1,5 +1,8 @@
 # Talking with the person
 
+What always holds is in [SKILL.md](../SKILL.md), and a job on one page needs no more. Read this page for a big job, for one that
+you can do only in part, and when you hand over lists, questions or pictures of before and after.
+
 ## Say little
 
 The person is not a programmer, and an account of files, programs and checks is noise to them. Each extra sentence also

@@ -2,7 +2,7 @@
 
 A game is a page of its own that readers play in Bloom Reader, on bloomlibrary.org or in an app. On paper it is only a
 picture. It needs a Pro subscription; without one Bloom leaves the page out when it publishes, except in a translation. For questions on paper, make a page of
-text: [adding-a-page.md](adding-a-page.md).
+text: the skill [add-or-remove-pages](../skills/add-or-remove-pages/SKILL.md).
 
 **Open another page only for these**: [game-colors.md](game-colors.md) for the colors of a game, [game-scripts.md](game-scripts.md) for a game with rules of its own,
 and [modernize-game](../skills/modernize-game/SKILL.md) to turn an older quiz or choosing game into the new kind, for which there is a tool.
@@ -23,7 +23,7 @@ readers see only what is written.
 **Words in another language than the book's first**, such as a French quiz in a Soninke book: set `data-default-languages`
 on every group that you write in, or readers get empty boxes. `N1` shows the collection's second language, `N2` the third, and
 a code such as `fr` that language. Bloom's own pages have `auto` or `L1` there, which hide it. The validator finds this. The
-language must be chosen for publishing too: [adding-a-page.md](adding-a-page.md), "Text in a language that the book does not show".
+language must be chosen for publishing too: the skill [text-and-languages](../skills/text-and-languages/SKILL.md), "Text in a language that the book does not show".
 
 | Page | `data-activity` | What makes an answer right |
 | --- | --- | --- |
@@ -95,4 +95,12 @@ Unpack it (a `.wdgt` or `.zip` file) into `activities/<name>/`. On a "Widget Pag
 
 ## See also
 
-[canvas.md](canvas.md), [talking-books.md](talking-books.md).
+The skills [picture-bubbles-and-buttons](../skills/picture-bubbles-and-buttons/SKILL.md) and [recordings](../skills/recordings/SKILL.md).
+
+## Which skill to open
+
+| The job is about | Skill |
+| --- | --- |
+| rules of its own, a score, rounds or levels | [advanced-games](../skills/advanced-games/SKILL.md) |
+| making an older game like the new ones | [modernize-game](../skills/modernize-game/SKILL.md) |
+| the colors of a game | [choosing-colors](../skills/choosing-colors/SKILL.md) |

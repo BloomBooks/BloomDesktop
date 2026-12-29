@@ -86,9 +86,9 @@ Look in `~/.claude/bloom-connect-my-ai/candidates.md` first: a finding that is t
 
 | Kind | Where it goes | When you may act |
 | --- | --- | --- |
-| **Fact about Bloom**, missing or wrong | `core/` or `format/`, also when it was found during one kind of job | after you have checked it in Bloom's source. Once is enough |
+| **Fact about Bloom**, missing or wrong | the skill about that kind of job, their parent if several need it, or `format/` when it is only looked up | after you have checked it in Bloom's source. Once is enough |
 | **Generic tool**, new or extended | `tools/`, with a test, and its line in `core/tools.md` | seen in two sessions, or plainly useful for any book |
-| **Scenario skill** | `skills/` | seen in two sessions, and it passes "A skill earns its place" in the README |
+| **Scenario skill** | `skills/` | seen in two sessions, and it passes "What goes where" in the README |
 | **Wording** | the page, or `MakeWordsToPaste` | once, when the AI followed the page and the result was bad; otherwise seen in two sessions |
 | **Fault in Bloom** | the report, for the developer | never work around it in assistant-skills |
 | **Nothing** | the session's outcome | the AI did well, or the cost was a one-off |

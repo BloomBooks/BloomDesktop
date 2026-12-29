@@ -1,3 +1,8 @@
+---
+name: add-or-remove-pages
+description: "Add, copy, move or delete pages of a Bloom book, also a page of questions, a video page, a page from Bloom's templates or from another book. For what goes into a game or quiz page, use games."
+---
+
 # Adding, copying and deleting a page
 
 ## Adding a page
@@ -12,7 +17,7 @@ of the collection, since a page of questions may be there already. Then change t
 3. **Recordings**: remove them from text that you replace. Take off the `<span class="audio-sentence">` wrappers, and
    remove `id`, `audio-sentence`, `bloom-postAudioSplit`, `recordingmd5`, `data-audiorecordingmode`,
    `data-audiorecordingendtimes` and `data-duration` from the text boxes. If you keep the text and its recording, give
-   each id a new value and copy the audio file to match. See [talking-books.md](talking-books.md). Look at every
+   each id a new value and copy the audio file to match. Look at every
    language in every box, and at the picture descriptions: they hold the old page's text too.
 4. **`data-pagelineage`**: add `;` and the old page's id at the end.
 5. **`data-page`**: empty.
@@ -73,7 +78,7 @@ Here `tpi` stands for the book's own language. Bloom adds the classes that make 
 any that you add. So leave them out. Until then the page looks blank in a picture of the file, and **`check-fit.mjs` finds
 no words on it and nothing wrong**. Give both `--show tpi`, or `--show tpi,fr` for two languages.
 
-For a picture above text, take the split from [origami.md](origami.md).
+For a picture above text, take the split from the skill [page-layout](../page-layout/SKILL.md).
 
 ## Text in a language that the book does not show
 
@@ -114,10 +119,11 @@ that language.
 **Publishing drops the page when its language is not chosen for publishing**, and Bloom says nothing. With `"fr": "ExcludeByDefault"`
 under `bloomLibrary.textLangs` in `publish-settings.json`, the page was missing from the published book, and with `Include` it
 came back. The person ticks French in the Publish tab. `tools/bloom/bloom.mjs check` says which pages a reader gets, and
-["Why Bloom leaves a page out"](../core/shared-books-and-uploading.md#why-bloom-leaves-a-page-out) has the other reasons.
+"Why Bloom leaves a page out" in the skill [check-before-publishing](../check-before-publishing/SKILL.md#why-bloom-leaves-a-page-out) has the other reasons.
 
 **The size of the text** may differ from the story's, because questions for a teacher or an older reader can be smaller
-than the words of a book for beginners. Give them a style of their own: [styles.md](styles.md).
+than the words of a book for beginners. Give them a style of their own, with its rule in
+`userModifiedStyles`.
 
 ## Copying a page inside the book
 
