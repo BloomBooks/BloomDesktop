@@ -990,7 +990,7 @@ describe("going back to earlier chats", () => {
         (_, previousChat, words) => {
             const { page, postJson } = showSidebar("idle", [], previousChat);
             const button = find(page, "ai-chat-continue")!;
-            expect(button.textContent).toBe(words);
+            expect(button.parentElement!.textContent).toBe(words);
 
             act(() => button.click());
 

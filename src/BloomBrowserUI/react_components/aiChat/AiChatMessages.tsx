@@ -1,6 +1,7 @@
 import { css } from "@emotion/react";
 import * as React from "react";
 import { Button } from "@mui/material";
+import HistoryIcon from "@mui/icons-material/History";
 import { useMountEffect } from "../../utils/useMountEffect";
 import { ClaudeAvatar, kClaudeAvatarSize } from "./ClaudeAvatar";
 import { AiChatExamples } from "./AiChatExamples";
@@ -199,34 +200,39 @@ export const AiChatMessages: React.FunctionComponent<{
 const ContinuePreviousChat: React.FunctionComponent<{ chat: IPreviousChat }> = (
     props,
 ) => (
-    <Button
-        variant="contained"
-        data-testid="ai-chat-continue"
-        onClick={() => openChat(props.chat.id)}
+    <div
         css={css`
-            flex-direction: column;
-            align-items: flex-start;
-            margin-bottom: 10px;
-            text-align: start;
-            font-size: 14px;
-            font-weight: 600;
-            line-height: 1.35;
+            margin-bottom: 14px;
             overflow-wrap: anywhere;
         `}
     >
-        {/* The list of chats calls a chat without words the same. */}
-        <span>Continue &ldquo;{props.chat.name || "Picture"}&rdquo;</span>
+        {/* Only as wide as its words, or it looks like a banner. */}
+        <Button
+            variant="outlined"
+            data-testid="ai-chat-continue"
+            startIcon={<HistoryIcon />}
+            onClick={() => openChat(props.chat.id)}
+            css={css`
+                border-radius: 18px;
+                text-align: start;
+                line-height: 1.35;
+            `}
+        >
+            {/* The list of chats calls a chat without words the same. */}
+            Continue &ldquo;{props.chat.name || "Picture"}&rdquo;
+        </Button>
         {props.chat.bookTitle && (
-            <span
+            <div
                 css={css`
+                    margin: 3px 0 0 16px;
+                    color: ${kChatQuietText};
                     font-size: 12px;
-                    font-weight: 400;
                 `}
             >
                 from {props.chat.bookTitle}
-            </span>
+            </div>
         )}
-    </Button>
+    </div>
 );
 
 // Beside the first line of the first of several messages in a row from the AI.
