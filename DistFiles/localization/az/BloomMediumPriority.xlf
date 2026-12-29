@@ -75,6 +75,126 @@
         <target xml:lang="az" state="needs-translation">Chat with an AI that can work on your books. For example, ask it to add a quiz or a game, make a landscape version for phones, change something in every book of the collection, or answer a question about your books. You can undo what it does. It works with your own Claude, ChatGPT or Gemini account, or you can purchase credits on OpenRouter.</target>
         <note>ID: CollectionSettingsDialog.AdvancedTab.Experimental.Assistant.Description</note>
       </trans-unit>
+      <trans-unit id="OnlineServices.Title" translate="no">
+        <source xml:lang="en">Online services</source>
+        <target xml:lang="az" state="needs-translation">Online services</target>
+        <note>ID: OnlineServices.Title</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.Description" translate="no">
+        <source xml:lang="en">Bloom can use your own accounts with these services. To connect one, you give Bloom a key, which is like a password that the service makes for you. Bloom keeps your keys on this computer, for you only. They are not part of the collection.</source>
+        <target xml:lang="az" state="needs-translation">Bloom can use your own accounts with these services. To connect one, you give Bloom a key, which is like a password that the service makes for you. Bloom keeps your keys on this computer, for you only. They are not part of the collection.</target>
+        <note>ID: OnlineServices.Description</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.Connect" translate="no">
+        <source xml:lang="en">Connect…</source>
+        <target xml:lang="az" state="needs-translation">Connect…</target>
+        <note>ID: OnlineServices.Connect</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.ConnectWithKey" translate="no">
+        <source xml:lang="en">Connect</source>
+        <target xml:lang="az" state="needs-translation">Connect</target>
+        <note>ID: OnlineServices.ConnectWithKey</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.Checking" translate="no">
+        <source xml:lang="en">Checking…</source>
+        <target xml:lang="az" state="needs-translation">Checking…</target>
+        <note>ID: OnlineServices.Checking</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.Connected" translate="no">
+        <source xml:lang="en">Connected</source>
+        <target xml:lang="az" state="needs-translation">Connected</target>
+        <note>ID: OnlineServices.Connected</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.Remove" translate="no">
+        <source xml:lang="en">Remove</source>
+        <target xml:lang="az" state="needs-translation">Remove</target>
+        <note>ID: OnlineServices.Remove</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.KeyLabel" translate="no">
+        <source xml:lang="en">Key for {0}</source>
+        <target xml:lang="az" state="needs-translation">Key for {0}</target>
+        <note>ID: OnlineServices.KeyLabel</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.PasteStep" translate="no">
+        <source xml:lang="en">Copy the new key, and paste it here:</source>
+        <target xml:lang="az" state="needs-translation">Copy the new key, and paste it here:</target>
+        <note>ID: OnlineServices.PasteStep</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.WrongKey" translate="no">
+        <source xml:lang="en">{0} does not accept this key. Check that you copied all of it.</source>
+        <target xml:lang="az" state="needs-translation">{0} does not accept this key. Check that you copied all of it.</target>
+        <note>ID: OnlineServices.WrongKey</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.Unreachable" translate="no">
+        <source xml:lang="en">Bloom could not reach {0}. Check your internet connection, and try again.</source>
+        <target xml:lang="az" state="needs-translation">Bloom could not reach {0}. Check your internet connection, and try again.</target>
+        <note>ID: OnlineServices.Unreachable</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.StoredKeyRefused" translate="no">
+        <source xml:lang="en">{0} does not accept your key anymore. Remove it, and connect again with a new one.</source>
+        <target xml:lang="az" state="needs-translation">{0} does not accept your key anymore. Remove it, and connect again with a new one.</target>
+        <note>ID: OnlineServices.StoredKeyRefused</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.OpenRouter.Purpose" translate="no">
+        <source xml:lang="en">Makes and changes pictures with AI. It can also run the AI Assistant. You buy credit first, and each use takes a little of it.</source>
+        <target xml:lang="az" state="needs-translation">Makes and changes pictures with AI. It can also run the AI Assistant. You buy credit first, and each use takes a little of it.</target>
+        <note>ID: OnlineServices.OpenRouter.Purpose</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.OpenRouter.CreditLeft" translate="no">
+        <source xml:lang="en">{0} left</source>
+        <target xml:lang="az" state="needs-translation">{0} left</target>
+        <note>ID: OnlineServices.OpenRouter.CreditLeft</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.OpenRouter.Step1" translate="no">
+        <source xml:lang="en">Sign in to OpenRouter, or make an account, and [buy some credit].</source>
+        <target xml:lang="az" state="needs-translation">Sign in to OpenRouter, or make an account, and [buy some credit].</target>
+        <note>ID: OnlineServices.OpenRouter.Step1</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.OpenRouter.Step2" translate="no">
+        <source xml:lang="en">On the page [API Keys], make a new key for Bloom. We suggest that you give it a spending limit.</source>
+        <target xml:lang="az" state="needs-translation">On the page [API Keys], make a new key for Bloom. We suggest that you give it a spending limit.</target>
+        <note>ID: OnlineServices.OpenRouter.Step2</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.ElevenLabs.Purpose" translate="no">
+        <source xml:lang="en">Reads books aloud with voices made by AI. Each month you can use a little for free, and pay for more.</source>
+        <target xml:lang="az" state="needs-translation">Reads books aloud with voices made by AI. Each month you can use a little for free, and pay for more.</target>
+        <note>ID: OnlineServices.ElevenLabs.Purpose</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.ElevenLabs.CreditLeft" translate="no">
+        <source xml:lang="en">{0} credits left</source>
+        <target xml:lang="az" state="needs-translation">{0} credits left</target>
+        <note>ID: OnlineServices.ElevenLabs.CreditLeft</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.ElevenLabs.Step1" translate="no">
+        <source xml:lang="en">Sign in to [ElevenLabs], or make an account.</source>
+        <target xml:lang="az" state="needs-translation">Sign in to [ElevenLabs], or make an account.</target>
+        <note>ID: OnlineServices.ElevenLabs.Step1</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.ElevenLabs.Step2" translate="no">
+        <source xml:lang="en">On the page [API Keys], make a new key for Bloom. If you restrict the key, give it access to “Text to Speech” and “User”.</source>
+        <target xml:lang="az" state="needs-translation">On the page [API Keys], make a new key for Bloom. If you restrict the key, give it access to “Text to Speech” and “User”.</target>
+        <note>ID: OnlineServices.ElevenLabs.Step2</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.DeepL.Purpose" translate="no">
+        <source xml:lang="en">Translates between many of the world’s larger languages. Each month you can translate some text for free, and pay for more.</source>
+        <target xml:lang="az" state="needs-translation">Translates between many of the world’s larger languages. Each month you can translate some text for free, and pay for more.</target>
+        <note>ID: OnlineServices.DeepL.Purpose</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.DeepL.CreditLeft" translate="no">
+        <source xml:lang="en">{0} characters left</source>
+        <target xml:lang="az" state="needs-translation">{0} characters left</target>
+        <note>ID: OnlineServices.DeepL.CreditLeft</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.DeepL.Step1" translate="no">
+        <source xml:lang="en">Make an account for the [DeepL API]. An account for the DeepL Translator does not work here.</source>
+        <target xml:lang="az" state="needs-translation">Make an account for the [DeepL API]. An account for the DeepL Translator does not work here.</target>
+        <note>ID: OnlineServices.DeepL.Step1</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.DeepL.Step2" translate="no">
+        <source xml:lang="en">On the page [API Keys], make a new key for Bloom.</source>
+        <target xml:lang="az" state="needs-translation">On the page [API Keys], make a new key for Bloom.</target>
+        <note>ID: OnlineServices.DeepL.Step2</note>
+      </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BloomLibraryPage.Bookshelf" translate="no">
         <source xml:lang="en">Bookshelf</source>
         <target xml:lang="az" state="needs-translation">Bookshelf</target>
