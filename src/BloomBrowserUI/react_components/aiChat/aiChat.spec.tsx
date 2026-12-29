@@ -1338,9 +1338,7 @@ describe("a button to connect a service", () => {
         id: "OpenRouter",
         name: "OpenRouter",
         logo: "data:,",
-        purpose: "Makes pictures.",
-        creditLeft: "{0} left",
-        steps: [],
+        stepUrls: [],
         isConnected: false,
     };
     const kAccepted: IServiceKeyCheck = {
@@ -1415,10 +1413,14 @@ describe("a button to connect a service", () => {
                 disconnect = vi.fn();
             },
         );
-        // The English, and not the ids.
+        // The English, and not the ids. That of a service's texts is only in the XLF.
+        const inXlf: Record<string, string> = {
+            "OnlineServices.OpenRouter.Purpose": "Makes pictures.",
+            "OnlineServices.OpenRouter.CreditLeft": "{0} left",
+        };
         vi.spyOn(l10nHooks, "useL10n").mockImplementation(
-            (english, _id, _comment, param0) =>
-                english.replace("{0}", param0 ?? "{0}"),
+            (english, id, _comment, param0) =>
+                (english || inXlf[id!]).replace("{0}", param0 ?? "{0}"),
         );
         offer(kService);
         post = vi

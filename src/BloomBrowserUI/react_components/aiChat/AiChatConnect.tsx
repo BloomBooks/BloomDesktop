@@ -8,6 +8,7 @@ import { useL10n } from "../l10nHooks";
 import {
     IOnlineService,
     IServiceKeyCheck,
+    kEnglishIsInXlf,
 } from "../onlineServices/ServiceKeyForm";
 import { useConnectService } from "../onlineServices/useConnectService";
 import { focusMessageBox } from "./AiChatComposer";
@@ -72,7 +73,7 @@ const ConnectService: React.FunctionComponent<{
         },
     );
     const purpose = useL10n(
-        service.purpose,
+        kEnglishIsInXlf,
         `OnlineServices.${service.id}.Purpose`,
     );
 
@@ -150,7 +151,7 @@ const Connected: React.FunctionComponent<{
 }> = (props) => {
     const connectedLabel = useL10n("Connected", "OnlineServices.Connected");
     const creditLeft = useL10n(
-        props.service.creditLeft,
+        kEnglishIsInXlf,
         `OnlineServices.${props.service.id}.CreditLeft`,
         undefined,
         props.check?.amountLeft ?? "",

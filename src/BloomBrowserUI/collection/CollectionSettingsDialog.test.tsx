@@ -1537,9 +1537,7 @@ describe("CollectionSettingsDialog", () => {
                               {
                                   id: "OpenRouter",
                                   name: "OpenRouter",
-                                  purpose: "",
-                                  creditLeft: "{0}",
-                                  steps: [],
+                                  stepUrls: [],
                                   isConnected: false,
                               },
                           ],

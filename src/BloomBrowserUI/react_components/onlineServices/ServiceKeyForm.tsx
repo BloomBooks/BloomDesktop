@@ -8,7 +8,7 @@ import { useL10n } from "../l10nHooks";
 /** What a service said about a key: ServiceKeyCheck in C#. */
 export interface IServiceKeyCheck {
     problem: "wrongKey" | "unreachable" | null;
-    // What is left to use, if the service tells: the {0} of IOnlineService.creditLeft.
+    // What is left to use, if the service tells: the {0} of its text CreditLeft.
     amountLeft: string | null;
 }
 
@@ -17,21 +17,21 @@ export interface IOnlineService {
     id: string;
     name: string;
     logo: string;
-    // The texts are in English. Their ids in the XLF are made from the service's id.
-    purpose: string;
-    creditLeft: string;
-    steps: { text: string; url: string }[];
+    // The page for each step to get a key. The texts are in the XLF: see OnlineService in C#.
+    stepUrls: string[];
     isConnected: boolean;
 }
 
+// In place of the English of a service's texts, which stands only in the XLF.
+export const kEnglishIsInXlf = "";
+
 const Step: React.FunctionComponent<{
-    english: string;
     l10nKey: string;
     url: string;
     onOpened: () => void;
 }> = (props) => {
     const { beforeLink, linkText, afterLink } = splitAtLinkText(
-        useL10n(props.english, props.l10nKey),
+        useL10n(kEnglishIsInXlf, props.l10nKey),
     );
     return (
         <li>
@@ -60,7 +60,7 @@ export const ServiceKeyForm: React.FunctionComponent<{
     onConnected: (check: IServiceKeyCheck) => void;
     onCancel: () => void;
 }> = (props) => {
-    const { id, name, steps } = props.service;
+    const { id, name, stepUrls } = props.service;
     const [key, setKey] = React.useState("");
     const [isChecking, setIsChecking] = React.useState(false);
     const [problem, setProblem] =
@@ -140,12 +140,11 @@ export const ServiceKeyForm: React.FunctionComponent<{
                     }
                 `}
             >
-                {steps.map((step, index) => (
+                {stepUrls.map((url, index) => (
                     <Step
                         key={index}
-                        english={step.text}
                         l10nKey={`OnlineServices.${id}.Step${index + 1}`}
-                        url={step.url}
+                        url={url}
                         // So that the person can paste the key as soon as they come back.
                         onOpened={() => keyBoxRef.current!.focus()}
                     />
