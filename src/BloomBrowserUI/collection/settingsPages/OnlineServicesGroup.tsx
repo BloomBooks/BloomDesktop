@@ -107,8 +107,11 @@ const ServiceRow: React.FunctionComponent<{
                     src={logo}
                     alt=""
                     css={css`
+                        // Its top is level with the top of the letters of the name.
+                        align-self: flex-start;
+                        margin-top: 4px;
                         width: 24px;
-                        height: 24px;
+                        height: auto;
                         flex-shrink: 0;
                     `}
                 />
