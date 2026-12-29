@@ -5,7 +5,7 @@ import { postJson } from "../../utils/bloomApi";
 import { IAiModels } from "./aiChatConversation";
 import { kChatQuietText } from "./aiChatTheme";
 
-const kThinkingNames: Record<string, string> = {
+export const kThinkingNames: Record<string, string> = {
     low: "Low",
     medium: "Medium",
     high: "High",

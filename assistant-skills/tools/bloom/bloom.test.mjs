@@ -171,11 +171,15 @@ test("an estimate says what to do when make-pictures would refuse the job", () =
         report({ reason: "not-connected", message: "No." }),
         /asks them to connect/,
     );
+    assert.match(
+        report({ reason: "not-connected", message: "No." }),
+        /<!--connect:OpenRouter-->/,
+    );
     // A reason that a later editor adds still says what it is.
     assert.match(report({ reason: "new", message: "Because." }), /Because\./);
 });
 
-test("a refusal to use pictures says how to go on", () => {
+test("a refusal about pictures says how to go on", () => {
     assert.equal(
         refusalMessage({ error: "It changed.", reason: "changed" }),
         "It changed. If the person wants the new one, run this again with --replace-changed.",
@@ -184,6 +188,10 @@ test("a refusal to use pictures says how to go on", () => {
         refusalMessage({ error: "x", reason: "needs-lock" }).endsWith(
             'Run "lock" for it, then run this again.',
         ),
+    );
+    assert.match(
+        refusalMessage({ error: "Not connected.", reason: "not-connected" }),
+        /^Not connected\. .*<!--connect:OpenRouter-->/,
     );
     assert.equal(refusalMessage({ error: "No such book." }), "No such book.");
 });

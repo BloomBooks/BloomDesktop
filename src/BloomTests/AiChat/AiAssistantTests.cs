@@ -47,6 +47,26 @@ namespace BloomTests.AiChat
                 string details
             ) => Permissions.Add((id, what, details));
 
+            public readonly List<string> Activities = new List<string>();
+
+            public void OnActivity(AiAssistant from, string words) => Activities.Add(words);
+
+            public readonly List<(string id, AiStep step)> Steps =
+                new List<(string id, AiStep step)>();
+
+            public void OnStep(AiAssistant from, string stepId, AiStep step) =>
+                Steps.Add((stepId, step));
+
+            public readonly List<string> EndedSteps = new List<string>();
+
+            public void OnStepEnded(AiAssistant from, string stepId) => EndedSteps.Add(stepId);
+
+            // "tokens in, tokens out"
+            public readonly List<string> Tokens = new List<string>();
+
+            public void OnTokens(AiAssistant from, long tokensIn, long tokensOut) =>
+                Tokens.Add($"{tokensIn}, {tokensOut}");
+
             public readonly List<string> Categories = new List<string>();
 
             public void OnTurnEnded(AiAssistant from, string problem, string category = null)
@@ -224,6 +244,257 @@ namespace BloomTests.AiChat
                 "{type:'assistant',parent_tool_use_id:'t1',message:{content:[{type:'text',text:'x'}]}}"
             );
             Assert.That(_listener.Texts, Is.Empty);
+        }
+
+        private const string kReadsAboutPageSize = "Reading about “page size”";
+        private const string kLooksAtPictures = "Looking at pictures";
+
+        private void CheckActivity(string expected) =>
+            Assert.That(
+                _listener.Activities,
+                Is.EqualTo(expected == null ? new string[0] : new[] { expected })
+            );
+
+        [TestCase("name:'Skill',input:{skill:'bloom:page-size'}", kReadsAboutPageSize)]
+        [TestCase(
+            @"name:'Read',input:{file_path:'C:\\Bloom\\assistant-skills\\skills\\page-size\\SKILL.md'}",
+            kReadsAboutPageSize
+        )]
+        [TestCase(
+            "name:'Bash',input:{command:'cat /c/Bloom/assistant-skills/skills/page-size/SKILL.md'}",
+            kReadsAboutPageSize
+        )]
+        [TestCase(@"name:'Read',input:{file_path:'C:\\work\\page 1.PNG'}", kLooksAtPictures)]
+        [TestCase("name:'Edit',input:{file_path:'C:/work/drawing.svg'}", null)]
+        [TestCase("name:'Read',input:{file_path:'C:/books/Moon/Moon.htm'}", null)]
+        [TestCase("name:'PowerShell',input:{command:'del a.png'}", null)]
+        [TestCase("name:'WebSearch',input:{query:'moon'}", null)]
+        public void Claude_UsesATool_TellsWhatItDoes_AlsoOfAHelper(string use, string expected)
+        {
+            foreach (var parent in new[] { "null", "'t1'" })
+            {
+                _listener.Activities.Clear();
+                _claude.Receive(
+                    $"{{type:'assistant',parent_tool_use_id:{parent},message:{{content:[{{type:'tool_use',id:'u1',{use}}}]}}}}"
+                );
+                CheckActivity(expected);
+            }
+            Assert.That(_listener.Texts, Is.Empty);
+        }
+
+        [TestCase(
+            "type:'commandExecution',command:'cat C:/Bloom/assistant-skills/skills/page-size/SKILL.md'",
+            kReadsAboutPageSize
+        )]
+        [TestCase("type:'commandExecution',command:'node a.mjs --out a.png'", null)]
+        [TestCase("type:'imageView',path:'C:/work/a.png'", kLooksAtPictures)]
+        [TestCase("type:'reasoning',summary:[]", null)]
+        public void Codex_BeginsWithSomething_TellsWhatItDoes(string item, string expected)
+        {
+            _codex.Receive($"{{method:'item/started',params:{{item:{{id:'i1',{item}}}}}}}");
+            CheckActivity(expected);
+        }
+
+        [TestCase(
+            "kind:'execute',rawInput:{CommandLine:'cat C:/Bloom/assistant-skills/skills/page-size/SKILL.md'}",
+            kReadsAboutPageSize
+        )]
+        [TestCase(
+            "kind:'read',locations:[{path:'/C:/Bloom/assistant-skills/skills/page-size/SKILL.md'}],rawInput:{}",
+            kReadsAboutPageSize
+        )]
+        [TestCase("kind:'read',locations:[{path:'/C:/work/a.png'}]", kLooksAtPictures)]
+        [TestCase("kind:'edit',locations:[{path:'/C:/work/a.png'}]", null)]
+        [TestCase("kind:'other',rawInput:{Action:'status'}", null)]
+        public void Gemini_UsesATool_TellsWhatItDoes(string call, string expected)
+        {
+            _gemini.Receive(
+                $"{{method:'session/update',params:{{update:{{sessionUpdate:'tool_call',toolCallId:'c1',{call}}}}}}}"
+            );
+            CheckActivity(expected);
+            Assert.That(_listener.Texts, Is.Empty);
+        }
+
+        [TestCase("bloom:games-drag", "Reading about “games”")]
+        [TestCase("games", "Reading about “games”")]
+        [TestCase("bloom:add-or-remove-pages", "Reading about “add or remove pages”")]
+        public void AiActivity_NamesTheSubjectOfASkill(string skill, string expected) =>
+            Assert.That(AiActivity.Describe(skill: skill), Is.EqualTo(expected));
+
+        [TestCase(
+            "name:'Bash',input:{command:'magick a.png b.png',description:'Crop it'}",
+            "Crop it",
+            "magick a.png b.png",
+            "",
+            "ImageMagick"
+        )]
+        [TestCase("name:'PowerShell',input:{command:'dir'}", "Run a command", "dir", "", null)]
+        [TestCase(
+            "name:'Bash',input:{command:'cat skills/games/SKILL.md skills/page-size/SKILL.md',description:'Read'}",
+            "Read",
+            "cat skills/games/SKILL.md skills/page-size/SKILL.md",
+            "games, page size",
+            null
+        )]
+        [TestCase(
+            "name:'Skill',input:{skill:'bloom:games-drag'}",
+            "Read about games",
+            null,
+            "games",
+            null
+        )]
+        [TestCase(
+            "name:'Read',input:{file_path:'C:/work/page 1.png'}",
+            "Look at page 1.png",
+            "C:/work/page 1.png",
+            "",
+            null
+        )]
+        [TestCase(
+            "name:'Edit',input:{file_path:'C:/books/Moon.htm',new_string:'x'}",
+            "Change Moon.htm",
+            "C:/books/Moon.htm",
+            "",
+            null
+        )]
+        [TestCase("name:'Grep',input:{pattern:'moon'}", "Search in files", "moon", "", null)]
+        [TestCase("name:'New',input:{}", "Use the tool New", null, "", null)]
+        public void Claude_UsesATool_TellsTheStep(
+            string use,
+            string label,
+            string command,
+            string skills,
+            string pictureProgram
+        )
+        {
+            _claude.Receive(
+                $"{{type:'assistant',message:{{content:[{{type:'tool_use',id:'u1',{use}}}]}}}}"
+            );
+            var (id, step) = _listener.Steps.Single();
+            Assert.That(id, Is.EqualTo("u1"));
+            Assert.That(step.label, Is.EqualTo(label));
+            Assert.That(step.command, Is.EqualTo(command));
+            Assert.That(string.Join(", ", step.skills), Is.EqualTo(skills));
+            Assert.That(step.pictureProgram, Is.EqualTo(pictureProgram));
+        }
+
+        [Test]
+        public void Claude_ToolHasFinished_EndsTheStep()
+        {
+            // What the tool Skill sends too.
+            _claude.Receive("{type:'user',message:{content:'Base directory'}}");
+            _claude.Receive("{type:'user',message:{content:[{type:'text',text:'Base'}]}}");
+            Assert.That(_listener.EndedSteps, Is.Empty);
+
+            _claude.Receive(
+                "{type:'user',message:{content:[{type:'tool_result',tool_use_id:'u1',content:'ok'}]}}"
+            );
+            Assert.That(_listener.EndedSteps, Is.EqualTo(new[] { "u1" }));
+        }
+
+        [Test]
+        public void Claude_EndOfTurn_TellsTheTokensOfTheTurn_WithoutThoseItStillHad()
+        {
+            _claude.Receive(
+                "{type:'result',is_error:false,result:'Done',usage:{input_tokens:18,"
+                    + "cache_creation_input_tokens:34000,cache_read_input_tokens:250000,output_tokens:4300}}"
+            );
+            Assert.That(_listener.Tokens, Is.EqualTo(new[] { "34018, 4300" }));
+        }
+
+        [TestCase("cat skills/page-size/SKILL.md", "Read about page size", null)]
+        [TestCase("magick a.png b.png", "Run a command", "ImageMagick")]
+        public void Codex_RunsACommand_TellsTheStepWithoutTheShell(
+            string script,
+            string label,
+            string pictureProgram
+        )
+        {
+            foreach (
+                var command in new[]
+                {
+                    script,
+                    $"\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -NoProfile -Command '{script}'",
+                }
+            )
+            {
+                _listener.Steps.Clear();
+                var item = new JObject
+                {
+                    ["id"] = "i1",
+                    ["type"] = "commandExecution",
+                    ["command"] = command,
+                };
+                _codex.Receive($"{{method:'item/started',params:{{item:{item}}}}}");
+                CheckStep("i1", label, script, pictureProgram);
+            }
+            Assert.That(_listener.EndedSteps, Is.Empty);
+            _codex.Receive(
+                "{method:'item/completed',params:{item:{id:'i1',type:'commandExecution'}}}"
+            );
+            Assert.That(_listener.EndedSteps, Is.EqualTo(new[] { "i1" }));
+        }
+
+        [TestCase(
+            "rawInput:{CommandLine:'magick a.png b.png',toolSummary:'Crop it'}",
+            "Crop it",
+            "magick a.png b.png",
+            "ImageMagick"
+        )]
+        [TestCase(
+            "kind:'read',locations:[{path:'/C:/work/a.png'}]",
+            "Look at a.png",
+            "/C:/work/a.png",
+            null
+        )]
+        public void Gemini_UsesATool_TellsTheStep(
+            string call,
+            string label,
+            string command,
+            string pictureProgram
+        )
+        {
+            void Receive(string update) =>
+                _gemini.Receive(
+                    $"{{method:'session/update',params:{{update:{{toolCallId:'c1',{update}}}}}}}"
+                );
+            Receive("sessionUpdate:'tool_call'," + call);
+            CheckStep("c1", label, command, pictureProgram);
+            Receive("sessionUpdate:'tool_call_update',status:'in_progress'");
+            Assert.That(_listener.EndedSteps, Is.Empty);
+            Receive("sessionUpdate:'tool_call_update',status:'completed'");
+            Assert.That(_listener.EndedSteps, Is.EqualTo(new[] { "c1" }));
+        }
+
+        private void CheckStep(string id, string label, string command, string pictureProgram)
+        {
+            var (actualId, step) = _listener.Steps.Single();
+            Assert.That(
+                (actualId, step.label, step.command, step.pictureProgram),
+                Is.EqualTo((id, label, command, pictureProgram))
+            );
+        }
+
+        [TestCase("Opus", "claude-opus-5-6", "Opus 5.6")]
+        [TestCase("Opus", "claude-opus-4-5-20251101", "Opus 4.5")]
+        [TestCase("Opus 5.6", "claude-opus-5-6", "Opus 5.6")]
+        [TestCase("GPT-6 Sol", null, "GPT-6 Sol")]
+        [TestCase("Opus", null, "Opus")]
+        public void NameWithVersion_AddsWhatTheNameLacks(
+            string name,
+            string exactId,
+            string expected
+        ) =>
+            Assert.That(
+                new AiModel { name = name, exactId = exactId }.NameWithVersion,
+                Is.EqualTo(expected)
+            );
+
+        [Test]
+        public void AiStep_LongCommand_IsCutOff()
+        {
+            var step = new AiStep { command = new string('x', 5000) };
+            Assert.That(step.command, Is.EqualTo(new string('x', 4000) + "…"));
         }
 
         [TestCase("{type:'result',is_error:false,result:'Done'}", null)]

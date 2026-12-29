@@ -42,7 +42,7 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 | check-before-publishing | root | 4,624 |  |
 | games | root | 4,570 | add-or-remove-pages |
 | front-and-back-matter | root | 4,520 | book-theme-and-colors, fonts-and-styles, pictures |
-| redraw-pictures-with-ai | root | 4,272 |  |
+| redraw-pictures-with-ai | root | 4,443 |  |
 | decodable-and-leveled-readers | root | 4,192 |  |
 | picture-descriptions | root | 3,865 |  |
 | tables | root | 3,856 | pictures |

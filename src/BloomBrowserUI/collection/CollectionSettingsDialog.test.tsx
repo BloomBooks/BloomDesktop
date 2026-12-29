@@ -682,6 +682,8 @@ describe("CollectionSettingsDialog", () => {
                     case "collection/settings":
                         successCallback({ data: response });
                         break;
+                    // OnlineServicesGroup.test.tsx tests what these do.
+                    case "serviceKeys/services":
                     case "fonts/metadata":
                         successCallback({ data: [] });
                         break;

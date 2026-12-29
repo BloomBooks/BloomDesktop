@@ -64,6 +64,40 @@ export interface IAiAssistantInfo {
     whyUnknown?: "checking" | "didNotAnswer" | null;
 }
 
+// See AiStep in AiHow.cs, which explains the fields.
+export interface IAiStep {
+    label: string;
+    command?: string | null;
+    seconds?: number | null;
+    skills: string[];
+    pictureProgram?: string | null;
+}
+
+// See AiMadePictures in AiHow.cs, which explains the fields.
+export interface IAiMadePictures {
+    model?: string | null;
+    cost: number;
+}
+
+// See AiTotals in AiHow.cs, which explains the fields.
+export interface IAiTotals {
+    seconds: number;
+    ai: string;
+    model?: string | null;
+    thinking?: string | null;
+    tokensIn?: number | null;
+    tokensOut?: number | null;
+    spent: number;
+}
+
+// See AiHow in AiHow.cs, which explains the fields.
+export interface IAiHow {
+    seconds?: number | null;
+    steps: IAiStep[];
+    madePictures: IAiMadePictures[];
+    totals?: IAiTotals | null;
+}
+
 // See AiChatMessage in AiChatApi.cs, which explains the fields.
 export interface IAiChatMessage {
     id: string;
@@ -73,6 +107,7 @@ export interface IAiChatMessage {
     undo?: "available" | "undoing" | "undone" | "changedSince";
     feedback?: "offered" | "happy" | "sad";
     usedOfWeek?: string | null;
+    how?: IAiHow | null;
     details?: string;
     answer?: "asking" | "allowed" | "refused";
 }
@@ -115,6 +150,14 @@ export interface IUnsent {
     images: string[];
 }
 
+// See _previousChat in AiChatApi.cs.
+export interface IPreviousChat {
+    id: string;
+    name: string;
+    // Only if that chat was about one book.
+    bookTitle?: string | null;
+}
+
 export interface IAiChatConversation {
     // Empty until the person has chosen one.
     assistant: AiAssistantId | "";
@@ -128,7 +171,12 @@ export interface IAiChatConversation {
     status: AiChatStatus;
     // What the list of chats calls this one. Null before the person has said something.
     name?: string | null;
+    // The chat that this new one took the place of when the person opened another book, or null.
+    previousChat?: IPreviousChat | null;
     messages: IAiChatMessage[];
+    // What the AI has begun to do since it last said something, such as "Looking at pictures". It is another object each time.
+    // Bloom only tells it when it happens, and does not keep it.
+    activity?: { words: string };
     // Empty until we know it, and for an account that has no limits.
     usage: IAiUsageLimit[];
     // Null until we know it, and for any AI but OpenRouter.
@@ -175,6 +223,7 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
         notice?: string | null;
         unsent?: IUnsent | null;
         name?: string | null;
+        previousChat?: IPreviousChat | null;
         messages: IAiChatMessage[];
     }>(kWebSocketContext, "conversationStarted", (data) =>
         apply((old) => ({
@@ -186,6 +235,7 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
             // Those that we have are of the other one. Bloom sends the new ones when it knows them.
             models: { models: [], model: "", thinking: "" },
             name: data.name,
+            previousChat: data.previousChat,
             // Of an old chat that goes on.
             messages: data.messages,
         })),
@@ -194,7 +244,17 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
         status: AiChatStatus;
         name?: string | null;
     }>(kWebSocketContext, "status", (data) =>
-        apply((old) => ({ ...old, status: data.status, name: data.name })),
+        apply((old) => ({
+            ...old,
+            status: data.status,
+            name: data.name,
+            activity: undefined,
+        })),
+    );
+    useSubscribeToWebSocketForObject<{ words: string }>(
+        kWebSocketContext,
+        "activity",
+        (data) => apply((old) => ({ ...old, activity: data })),
     );
     useSubscribeToWebSocketForObject<{ message: IAiChatMessage }>(
         kWebSocketContext,
@@ -203,6 +263,7 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
             apply((old) => ({
                 ...old,
                 messages: addOrReplace(old.messages, data.message),
+                activity: undefined,
             })),
     );
     useSubscribeToWebSocketForObject<IAiReadiness>(
@@ -271,7 +332,9 @@ interface IAiChatFile {
 type AiChatPart =
     | { kind: "words"; text: string }
     | IAiChatFile
-    | { kind: "choices"; choices: IAiChatChoice[] };
+    | { kind: "choices"; choices: IAiChatChoice[] }
+    // service: the id of an IOnlineService, as the AI wrote it.
+    | { kind: "connect"; service: string };
 
 // The words that Bloom starts the AI with (AssistantSkills.GetWordsForSidebar) tell it to show something
 // by writing the path of a file on a line of its own. AIs like to decorate such a line, as code or as a
@@ -299,6 +362,13 @@ function readFile(line: string): IAiChatFile | undefined {
     };
 }
 
+// With this line, the AI has Bloom show a box in which the person connects it to an online service (AiChatConnect.tsx):
+//     <!--connect:OpenRouter-->
+const kLineToConnect = /`*<!--\s*connect\s*:\s*([\w-]+)\s*-->`*/i;
+
+// The same while the AI is still writing it. AiChatAnalytics.RemoveLinesForBloom hides what comes before the "o".
+const kStartOfLineToConnect = /`*<!--\s*co(?:$|n[^]*)/i;
+
 function splitIntoWordsAndFiles(text: string): AiChatPart[] {
     const parts: AiChatPart[] = [];
     let words: string[] = [];
@@ -308,6 +378,13 @@ function splitIntoWordsAndFiles(text: string): AiChatPart[] {
         words = [];
     };
     for (const line of text.split("\n")) {
+        const connect = kLineToConnect.exec(line);
+        if (connect) {
+            words.push(line.replace(kLineToConnect, ""));
+            finishWords();
+            parts.push({ kind: "connect", service: connect[1] });
+            continue;
+        }
         const file = readFile(line);
         if (!file) {
             words.push(line);
@@ -365,8 +442,9 @@ function readChoices(
     return { choices, rest: lines.slice(end).join("\n") };
 }
 
-// isGrowing: the AI is still writing the text. The choices are left out until all of them are there.
+// isGrowing: the AI is still writing the text. The choices, and a box to connect a service, are left out until it is all there.
 export function splitIntoParts(text: string, isGrowing = false): AiChatPart[] {
+    if (isGrowing) text = text.replace(kStartOfLineToConnect, "");
     const [question, ...others] = text.split(kLineBeforeChoices);
     if (others.length === 0 || isGrowing)
         return splitIntoWordsAndFiles(question);

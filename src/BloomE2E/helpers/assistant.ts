@@ -19,6 +19,10 @@ export const assistantUndoButton = (page: Page): Locator =>
 export const assistantTitle = (page: Page): Locator =>
     page.getByTestId("ai-chat-title");
 
+/** The button on a new chat that Bloom started by itself, which goes back to the chat before it. */
+export const continueChatButton = (page: Page): Locator =>
+    page.getByTestId("ai-chat-continue");
+
 export const messageBox = (page: Page): Locator =>
     page.getByTestId("ai-chat-input");
 

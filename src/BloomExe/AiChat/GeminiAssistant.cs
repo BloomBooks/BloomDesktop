@@ -387,16 +387,30 @@ namespace Bloom.AiChat
 
         protected override void HandleNotification(string method, JObject parameters)
         {
-            // We only show what it says.
-            if (
-                method != "session/update"
-                || (string)parameters["update"]["sessionUpdate"] != "agent_message_chunk"
-                || (string)parameters["update"]["content"]["type"] != "text"
-            )
+            if (method != "session/update")
                 return;
             var update = parameters["update"];
-            // The ids of a later prompt could be the same.
-            AddToText($"{_lastPromptId}-{update["messageId"]}", (string)update["content"]["text"]);
+            var kind = (string)update["sessionUpdate"];
+            if (kind == "tool_call")
+                TellFileOrCommand(
+                    openedFile: (string)update["kind"] == "read"
+                        ? (string)update.SelectToken("locations[0].path")
+                        : null,
+                    command: (string)update.SelectToken("rawInput.CommandLine"),
+                    stepId: (string)update["toolCallId"],
+                    label: (string)update.SelectToken("rawInput.toolSummary")
+                );
+            else if (
+                kind == "tool_call_update"
+                && (string)update["status"] is "completed" or "failed"
+            )
+                Listener.OnStepEnded(this, (string)update["toolCallId"]);
+            else if (kind == "agent_message_chunk" && (string)update["content"]["type"] == "text")
+                // The ids of a later prompt could be the same.
+                AddToText(
+                    $"{_lastPromptId}-{update["messageId"]}",
+                    (string)update["content"]["text"]
+                );
         }
     }
 }

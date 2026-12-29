@@ -45,10 +45,21 @@ AI…"**. Among its tools:
   Background** and **Change Text** do what they say.
 
 It needs a Bloom subscription of the Pro level or higher, and an account with credits at OpenRouter, from which each picture
-is paid. The estimate says whether the person has connected the editor to that account. If not, they do it once, in the
-editor's window, which has a box to paste the key from OpenRouter. Bloom keeps that key for its own use, so do not look
-for it. If the person wants you to call another picture service, they give you a key for that, and you agree on a limit
-first.
+is paid. The estimate says whether the person has connected Bloom to that account. If not, they do it once:
+
+- **In Bloom's Assistant panel**, say in one sentence what connecting is for, and what the pictures will cost. Then write this
+  line and end your turn:
+
+  `<!--connect:OpenRouter-->`
+
+  The person sees a box there with the steps to get a key and a place to paste it. Bloom tests the key and tells you when they have
+  connected. Only your latest message has the box, so if they ask you something first, answer and write the line again.
+- **Anywhere else**, send them to the editor's window, which asks for the key, or to Settings > Advanced > Online services in
+  the Collections tab.
+
+**Never ask for the key in the chat**, and do not look for it: Bloom keeps it for its own use. If somebody pastes it into the
+chat, do not repeat or use it. Tell them to delete that key at OpenRouter and to make a new one, for the box. If the person
+wants you to call another picture service, they give you a key for that, and you agree on a limit first.
 
 **AI redraws; it does not repair.** Compare hands, faces, the number of people and things, clothes, letters in the
 picture, and whether a character looks the same from page to page. For real people, places or cultures, the person must

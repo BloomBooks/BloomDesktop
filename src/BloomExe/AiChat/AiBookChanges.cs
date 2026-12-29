@@ -32,6 +32,9 @@ namespace Bloom.AiChat
             StringComparer.OrdinalIgnoreCase
         );
 
+        // When the AI began its present or latest work.
+        private DateTime _startOfWork;
+
         // The latest snapshot that we have dealt with.
         private volatile int _latestSnapshot;
 
@@ -69,6 +72,7 @@ namespace Bloom.AiChat
             lock (_booksOpenedMeanwhile)
                 _booksOpenedMeanwhile.Clear();
             NoteOpenBook(this, null);
+            _startOfWork = DateTime.UtcNow;
             AnotherAiWorked = false;
             _isAtWork = true;
             NoteLocksOfAnotherAi();
@@ -76,6 +80,41 @@ namespace Bloom.AiChat
 
         /// <summary>The AI has stopped. Quick.</summary>
         public void NoteEndOfWork() => _isAtWork = false;
+
+        /// <summary>
+        /// The ids of the books that the AI has made since it began its present work, or none if it is not at work. An AI
+        /// does not lock a book that it makes, so BookLocks does not know of them. Quick.
+        /// </summary>
+        /// <param name="chatId">see BookLock.ChatId</param>
+        public List<string> FindBooksMade(string chatId)
+        {
+            if (!_isAtWork || !Directory.Exists(_collectionSettings.FolderPath))
+                return new List<string>();
+            return Directory
+                .GetDirectories(_collectionSettings.FolderPath)
+                // A folder that Bloom renames, because the person changed the title, keeps its time.
+                .Where(f =>
+                    Directory.GetCreationTimeUtc(f) >= _startOfWork
+                    && IsChangeOfAi(chatId, Path.GetFileName(f))
+                )
+                .Select(GetBookId)
+                .Where(id => id != null)
+                .ToList();
+        }
+
+        private static string GetBookId(string folder)
+        {
+            try
+            {
+                return BookMetaData.FromFolder(folder)?.Id;
+            }
+            catch (Exception e)
+            {
+                // The AI can have left it half made. The books that it locked must still be released.
+                Logger.WriteEvent("AI chat could not read a new book: {0}", e.GetType());
+                return null;
+            }
+        }
 
         private void OnLocksChanged(string bookId) => NoteLocksOfAnotherAi();
 
