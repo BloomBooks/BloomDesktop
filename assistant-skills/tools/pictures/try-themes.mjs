@@ -14,9 +14,11 @@ import { outsideSandbox } from "../lib/sandbox.mjs";
 import { openBook, withBrowser } from "./browser.mjs";
 import { judge, kVariables, readThemes } from "./check-theme.mjs";
 import { choosePages, compose, figure, fileName } from "./page-pictures.mjs";
+import { countColors, mostTypicalPage } from "./picture-colors.mjs";
 import { openBooks } from "./sources.mjs";
 
 const kLongSide = 470; // Two of these side by side can still be read in a narrow chat, and cost little to look at.
+const kChoiceWidth = 300; // For a choice that shows about 100 pixels wide on a screen of high density.
 const kUsage = `Makes one picture of a game page in 2 to 4 themes, beside a page of the story, for the person to choose from. It never
 changes a book, so no lock is needed.
 
@@ -24,8 +26,11 @@ changes a book, so no lock is needed.
 
   --theme           a name for the person, and the three colors as #rrggbb: the header and buttons, the page, and the words.
                     More of the theme's variables may follow, such as ",--game-header-bg-color=#rrggbb"
-  --beside <page>   the page of the story to show. Without it, the nearest one before the game that has a picture
+  --beside <page>   the page of the story to show. Without it, the one whose picture has the most of the book's colors
   --json            the results as JSON
+
+It also saves the game page alone in each theme, without a label, for the person to click. When every theme passes, it prints the lines
+that show those as choices.
 
 The themes are numbered in the picture, in the order in which you gave them. On a page of choices one answer shows as chosen. For each theme
 it says whether it passes the checks of check-theme.mjs, or what fails and which color would do. Exit code: 0 all pass, 3 something is
@@ -118,6 +123,16 @@ const oneLine = ({ failures, changes }) => {
     return `TOO MUCH ALIKE: ${said.join(", ")}${failures.length > 3 ? ` and ${failures.length - 3} more` : ""}. ${lines.length ? `This mends it: ${lines.join(" ")}` : "Choose other colors."}`;
 };
 
+/** The lines with which an AI shows the themes as pictures to choose from in Bloom's Assistant panel. */
+export const choiceLines = (themes) =>
+    [
+        "<!--choose-->",
+        ...themes.map(
+            ({ name, choice }) =>
+                `- ![${name.replace(/[[\]]/g, "")}](<${choice.replaceAll("\\", "/")}>)`,
+        ),
+    ].join("\n");
+
 async function main([given, ...others], options) {
     if (others.length) throw new ToolError(`Name one book.\n\n${kUsage}`);
     const themes = (options.theme ?? []).map(readTheme);
@@ -146,11 +161,16 @@ async function main([given, ...others], options) {
             );
         const isStory = (_, i) =>
             about[i].hasPicture && !about[i].isGame && !about[i].isMatter;
-        const beside = options.beside
-            ? choosePages(book, listOption(options, "beside"))[0]
-            : (book.pages.slice(0, at).filter(isStory).at(-1) ??
-              book.pages.find(isStory) ??
-              book.pages[0]);
+        let beside;
+        if (options.beside)
+            beside = choosePages(book, listOption(options, "beside"))[0];
+        else {
+            const typical = mostTypicalPage(await book.tab.run(countColors));
+            beside =
+                book.pages.find((p) => p.id === typical && p !== game) ??
+                book.pages.find(isStory) ??
+                book.pages[0];
+        }
 
         const picture = async (page, label) => {
             const scale = kLongSide / Math.max(page.width, page.height);
@@ -172,9 +192,20 @@ async function main([given, ...others], options) {
                 [game.id],
                 kVariables,
             );
+            // The colors in the name keep a picture that is in the chat already from changing.
+            const colors = lines.map(([, color]) => color.slice(1)).join("-");
+            const choice = path.join(
+                out,
+                `theme-${game.id.slice(0, 8)}-${colors}.png`,
+            );
+            fs.writeFileSync(
+                choice,
+                await book.tab.photograph(game, kChoiceWidth / game.width),
+            );
             found.push({
                 number: i + 1,
                 name,
+                choice,
                 ...judge(read, () => game.name),
             });
             cells.push(await picture(game, `${i + 1}  ${name}`));
@@ -190,13 +221,19 @@ async function main([given, ...others], options) {
         );
         return { picture: file, beside: beside.name, themes: found };
     });
+    const isAllRight = result.themes.every((t) => !t.failures.length);
     if (options.json) console.log(JSON.stringify(result, null, 1));
     else {
         for (const theme of result.themes)
             console.log(`${theme.number} ${theme.name}: ${oneLine(theme)}`);
         console.log(`Beside ${result.beside}: ${result.picture}`);
+        console.log(
+            isAllRight
+                ? `To let the person choose:\n${choiceLines(result.themes)}`
+                : "Correct the colors and run this again. It then prints the lines that let the person choose.",
+        );
     }
-    return result.themes.every((t) => !t.failures.length) ? 0 : 3;
+    return isAllRight ? 0 : 3;
 }
 
 await runTool(

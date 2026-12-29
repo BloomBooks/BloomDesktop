@@ -635,6 +635,82 @@ test("picture-colors gives the exact colors of the pictures, and in how many eac
     assert.ok(Math.abs(plain - 0.25) < 0.02, `plain is ${plain}`);
 });
 
+/** The colors that picture-colors finds in a book, as { color: how many pictures have it }. */
+function colorsOf(t, { pages, files, style = "" }) {
+    const { makeBook } = makeCollection(t);
+    const book = makeBook("Cat", { pages, files, head: kStyle(style) });
+    const { colors } = run("picture-colors", book, "--json").json();
+    return Object.fromEntries(colors.map((c) => [c.color, c.pictures]));
+}
+
+// The left half of the picture is blue, and green is at the top of the right half.
+for (const { name, img, expected } of [
+    {
+        name: "the left half",
+        img: "width:200px;left:0",
+        expected: { "#aee0e9": 1 },
+    },
+    {
+        name: "the upper right quarter",
+        img: "width:200px;left:-100px",
+        expected: { "#6fb543": 1 },
+    },
+    {
+        name: "the upper right quarter of a flipped picture",
+        img: "width:200px;left:0;transform:scaleX(-1)",
+        expected: { "#6fb543": 1 },
+    },
+    {
+        name: "all, in a wide box that it does not fill",
+        img: "width:100%;height:100%;object-fit:contain",
+        expected: { "#aee0e9": 1, "#6fb543": 1 },
+    },
+])
+    test(`picture-colors counts only the part of a cropped picture that shows: ${name}`, (t) => {
+        const found = colorsOf(t, {
+            pages: [
+                page(
+                    1,
+                    `<div class="bloom-canvas"><div class="bloom-canvas-element"><div class="bloom-imageContainer"><img src="one.svg" style="${img}"></img></div></div></div>`,
+                ),
+            ],
+            files: { "one.svg": twoColors("#aee0e9", "#6fb543") },
+            style: ".bloom-canvas-element{position:absolute;width:100px;height:100px}.bloom-imageContainer{position:relative;overflow:hidden;width:100%;height:100%}img{position:absolute}",
+        });
+        assert.deepEqual(found, expected);
+    });
+
+test("picture-colors: the flower for a missing picture on the cover does not hide the pictures of the games", (t) => {
+    const found = colorsOf(t, {
+        pages: [
+            coverPage().replace(
+                '<div class="marginBox">',
+                `<div class="marginBox">${picture("placeHolder.png")}`,
+            ),
+            page(1, picture("game.svg")).replace(
+                "<div ",
+                '<div data-activity="drag-image-to-target" ',
+            ),
+        ],
+        files: {
+            "placeHolder.png": fakePng(10, 10),
+            "game.svg": twoColors("#744991", "#744991"),
+        },
+    });
+    assert.deepEqual(found, { "#744991": 1 });
+});
+
+test("picture-colors: navy is a color, and what is nearly black or white is not", (t) => {
+    const found = colorsOf(t, {
+        pages: [page(1, picture("one.svg")), page(2, picture("two.svg"))],
+        files: {
+            "one.svg": twoColors("#000080", "#000010"),
+            "two.svg": twoColors("#1c1008", "#fff8e8"),
+        },
+    });
+    assert.deepEqual(found, { "#000080": 1 });
+});
+
 test("picture-colors says so when the pictures have no colors", (t) => {
     const { makeBook } = makeCollection(t);
     const book = makeBook("Cat", {
@@ -1525,9 +1601,27 @@ test("try-themes: one picture of the game in each theme, with the checks of each
         ],
     );
     assert.ok(result.themes[1].changes.length);
-    assert.equal(fs.readdirSync(out).length, 1);
+    assert.equal(fs.readdirSync(out).length, 3, "the sheet and two choices");
+    const sizes = result.themes.map((theme) =>
+        pictureSize(fs.readFileSync(theme.choice)),
+    );
+    assert.deepEqual(sizes[0], sizes[1]);
+    assert.equal(sizes[0].width, 300);
     assert.ok(pictureSize(fs.readFileSync(result.picture)).width < 1000);
     assert.equal(fs.readFileSync(file, "utf8"), before);
+
+    // The lines for the person come only when every theme can be read.
+    const print = (second) =>
+        run(
+            "try-themes",
+            ...[book, "--page", "3", "--out", out],
+            ...["--theme", themes[0], "--theme", second],
+        ).out.replaceAll("\r", "");
+    assert.doesNotMatch(print(themes[1]), /choose-->/);
+    assert.match(
+        print("Red [1]:#a01010,#ffffff,#201010"),
+        /<!--choose-->\n- !\[Dark\]\(<[^\\>]+00467a[^\\>]+\.png>\)\n- !\[Red 1\]\(<[^\\>]+\.png>\)/,
+    );
 
     const wrong = (...args) =>
         run("try-themes", book, "--out", out, ...args).err;
@@ -1540,6 +1634,41 @@ test("try-themes: one picture of the game in each theme, with the checks of each
         wrong("--page", "1", "--theme", themes[0], "--theme", themes[1]),
         /not a game page/,
     );
+});
+
+test("try-themes: shows the page that has the most of the book's colors, and not the nearest one", (t) => {
+    const { root, makeBook } = makeCollection(t);
+    const book = makeBook("Game", {
+        pages: [
+            page(1, picture("sky.svg")),
+            page(2, picture("robes.svg")),
+            page(3, picture("sunset.svg")),
+            page(4, "").replace(
+                'class="bloom-page',
+                'data-activity="multiple-choice" class="bloom-page game-theme-old',
+            ),
+        ],
+        head: `${kStyle()}<style>${kGameStyles}</style>`,
+        files: {
+            "sky.svg": twoColors("#aee0e9", "#aee0e9"),
+            "robes.svg": twoColors("#aee0e9", "#6fb543"),
+            "sunset.svg": twoColors("black", "#eac34f"),
+        },
+    });
+    const { json } = run(
+        "try-themes",
+        book,
+        "--page",
+        "4",
+        "--theme",
+        "A:#00467a,#ffffff,#102030",
+        "--theme",
+        "B:#004620,#ffffff,#102030",
+        "--out",
+        path.join(root, "pictures"),
+        "--json",
+    );
+    assert.equal(json().beside, "page 2");
 });
 
 /** Runs check-theme on a book whose pages have these themes, each { name: "the lines of its rule" }. */

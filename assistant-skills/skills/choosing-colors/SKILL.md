@@ -57,8 +57,9 @@ your own book's colors:
 2. `node <package>/tools/pictures/try-themes.mjs "<book>" --page 10 --theme "<name>:<theme color>,<page>,<words>" --theme … --theme … --out <folder>`
    makes one picture of the page in all three, beside a page of the story, and says which colors are too much alike. Correct those, and run it again.
 3. Look at the picture. Replace a theme that looks poor or does not seem to belong to the story.
-4. Show the picture, with one short line for each theme that says where its color comes from. Ask which one they want, or whether you should choose. Then
-   **end your turn**. Nothing in the book has changed yet, so do not lock it before they answer. Then put in only that theme.
+4. Ask "Which color theme would you like for this game?", followed by the lines that try-themes.mjs printed, from `<!--choose-->` on, just as they are.
+   The person sees the pictures and clicks one. Write nothing about the pictures, and do not offer to choose for them. Then **end your turn**.
+   Nothing in the book has changed yet, so do not lock it before they answer. Then put in only that theme.
 
 **Make one, without asking,** when the person named the colors, or said "just do it" or the like; when the theme is a small part of a bigger job, such as a new
 game; or when the book's other games have a theme already that suits.
