@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -12,7 +13,37 @@ import {
     newBloomWithCollection,
     picturesRequest,
     refusalMessage,
+    runningBlooms,
 } from "./bloom.mjs";
+
+test("the Assistant's own Bloom is asked, and others are looked for only when it does not have the collection open", async (t) => {
+    const bloom = http.createServer((request, response) =>
+        response.end(
+            JSON.stringify({
+                editableCollectionFolder: "C:/books/Cats",
+                executablePath: process.execPath,
+            }),
+        ),
+    );
+    await new Promise((resolve) => bloom.listen(0, "localhost", resolve));
+    const { port } = bloom.address();
+    process.env.BLOOM_ASSISTANT_HOST = `http://localhost:${port}`;
+    t.after(() => {
+        delete process.env.BLOOM_ASSISTANT_HOST;
+        bloom.close();
+    });
+    const others = [{ collectionFolder: "C:/books/Dogs" }];
+    const portsFor = async (collections) =>
+        (await runningBlooms(collections, () => others)).map((b) => b.httpPort);
+    assert.deepEqual(await portsFor([]), [port]);
+    assert.deepEqual(await portsFor(["c:\\books\\cats"]), [port]);
+    assert.deepEqual(await portsFor(["C:/books/Cats", "C:/books/Dogs"]), [
+        undefined,
+    ]);
+
+    await new Promise((resolve) => bloom.close(resolve));
+    assert.deepEqual(await portsFor([]), [undefined], "it does not answer");
+});
 
 const pictures = [
     { id: "p1:0", file: "cat.png", where: ["Front Cover", "Page 1"] },

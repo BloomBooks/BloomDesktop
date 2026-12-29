@@ -195,6 +195,10 @@ namespace BloomTests.AiChat
                 environment["BLOOM_ASSISTANT_ONLY_BLOOM"],
                 Is.EqualTo(System.Environment.ProcessPath)
             );
+            Assert.That(
+                environment["BLOOM_ASSISTANT_HOST"],
+                Is.EqualTo(Bloom.Api.BloomServer.ServerUrl)
+            );
         }
 
         [TestCase("snapshot/snapshot.mjs", "list")]

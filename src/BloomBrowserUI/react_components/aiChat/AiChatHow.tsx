@@ -28,6 +28,7 @@ export const AiChatHow: React.FunctionComponent<{ how?: IAiHow | null }> = (
             <button
                 type="button"
                 aria-expanded={isOpen}
+                aria-label={isOpen ? undefined : "Show how this was done"}
                 data-testid="ai-chat-how"
                 onClick={() => setIsOpen(!isOpen)}
                 css={css`
@@ -38,7 +39,7 @@ export const AiChatHow: React.FunctionComponent<{ how?: IAiHow | null }> = (
                     z-index: 1;
                     display: flex;
                     align-items: center;
-                    padding: 0 4px 0 9px;
+                    padding: ${isOpen ? "0 4px 0 9px" : "0 4px"};
                     border: 1px solid ${kChatBorder};
                     border-radius: 10px;
                     background: ${kPanelBackground};
@@ -58,7 +59,7 @@ export const AiChatHow: React.FunctionComponent<{ how?: IAiHow | null }> = (
                     }
                 `}
             >
-                {isOpen ? "Hide" : "How?"}
+                {isOpen && "Hide"}
                 <ExpandMoreIcon />
             </button>
         </>

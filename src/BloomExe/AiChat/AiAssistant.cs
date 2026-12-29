@@ -273,6 +273,8 @@ namespace Bloom.AiChat
             start.Environment["BLOOM_ASSISTANT_SNAPSHOTS"] = SnapshotTool.StoresFolder;
             // Tells Bloom, when the tools in assistant-skills ask it to lock a book, that it can stop this AI.
             start.Environment["BLOOM_ASSISTANT_CHAT"] = Path.GetFileName(_workFolder);
+            // The tools ask us, and do not have to find out which Bloom is running.
+            start.Environment["BLOOM_ASSISTANT_HOST"] = BloomServer.ServerUrl;
             AdjustEnvironment(start.Environment);
             Process process;
             lock (_startLock)

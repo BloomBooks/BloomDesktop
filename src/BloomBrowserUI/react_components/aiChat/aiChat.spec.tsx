@@ -427,7 +427,7 @@ describe("AiChatMessages", () => {
                 find(page, "").map((b) =>
                     b.parentElement!.textContent!.replace("\n", ""),
                 ),
-            ).toEqual(["cHow?", "dHow?", "Nice?How?"]);
+            ).toEqual(["c", "d", "Nice?"]);
         });
 
         it("opens and closes", () => {
@@ -442,7 +442,7 @@ describe("AiChatMessages", () => {
             expect(button.getAttribute("aria-expanded")).toBe("true");
             expect(find(page, "-details").length).toBe(1);
             act(() => button.click());
-            expect(button.textContent).toBe("How?");
+            expect(button.textContent).toBe("");
             expect(find(page, "-details").length).toBe(0);
         });
 
