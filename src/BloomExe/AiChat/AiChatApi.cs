@@ -137,6 +137,12 @@ namespace Bloom.AiChat
         // What is left of the person's money on OpenRouter, as of the same time. Null for any other AI.
         private OpenRouterCredit _credit;
 
+        // Records how the AI does the request that it has now, or null.
+        private AiHowRecorder _how;
+
+        // Tests replace this.
+        internal Func<DateTime> GetTime = () => DateTime.UtcNow;
+
         // The latest thing that the AI has said since we last sent it something, or null.
         private AiChatMessage _latestReply;
 
@@ -267,10 +273,14 @@ namespace Bloom.AiChat
             Send = webSocketServer.SendBundle;
             SaveOpenPage = () => _editingModel.SaveCurrentPageAndBook();
             StopPictures = chatId => aiImagesApi.StopFor(chatId);
+            // Tests have none.
+            if (aiImagesApi != null)
+                aiImagesApi.PicturesMade = NotePicturesMade;
             GetBookTitle = id =>
                 _collectionModel.TheOneEditableCollection.GetBookInfoById(id)?.Title;
             _setup.Changed = HandleSetupChanged;
             _setup.SignedIn = UseAfterSigningIn;
+            ServiceKeyStore.KeyChanged += HandleKeyChanged;
             PutBooksBack = (message, overwriteLaterEdits) =>
                 _bookChanges.PutBack(message.ChatId, message.SnapshotBefore, overwriteLaterEdits);
         }
@@ -314,6 +324,19 @@ namespace Bloom.AiChat
                 SendReadiness();
             }
             SendSetupToSidebar(id, state);
+        }
+
+        /// <summary>
+        /// The person enters or removes the key for OpenRouter in the settings of the collection, or in the AI Image
+        /// Editor. Then the card of OpenRouter must show it.
+        /// </summary>
+        private void HandleKeyChanged(string keyName)
+        {
+            if (keyName != ServiceKeyStore.kOpenRouterName)
+                return;
+            const string kId = "openrouter";
+            ForgetDescriptions(new[] { kId });
+            SendSetupToSidebar(kId, null);
         }
 
         private void SendSetupToSidebar(string id, AiSetupState state) =>
@@ -413,7 +436,8 @@ namespace Bloom.AiChat
             );
             // POST the id of an AI to install its program ("helperPrograms" for AssistantPrograms), or {assistant, account} to have the person sign in, in
             // place of that account if there is one. These return at once, and the "setup" event tells how it goes. After
-            // signing in, the conversation is with that AI.
+            // signing in, the conversation is with that AI. For OpenRouter, whose key the person enters in the settings of the
+            // collection, "signIn" is for after that.
             RegisterForAi(
                 "install",
                 request =>
@@ -449,31 +473,6 @@ namespace Bloom.AiChat
                     var data = JObject.Parse(request.RequiredPostJson());
                     Choose((string)data["assistant"], (string)data["account"]);
                     request.PostSucceeded();
-                }
-            );
-            // POST {key}: the person's key for OpenRouter. If OpenRouter accepts it, Bloom keeps it, and the conversation is
-            // with that AI. Replies with what OpenRouter says about it, an OpenRouterCredit.
-            RegisterForAi(
-                "openRouterKey",
-                request =>
-                {
-                    var key = ((string)JObject.Parse(request.RequiredPostJson())["key"]).Trim();
-                    var credit = Task.Run(() => OpenRouterProgram.UseKey(key))
-                        .GetAwaiter()
-                        .GetResult();
-                    if (credit.problem == null)
-                    {
-                        var program = AiProgram.All.OfType<OpenRouterProgram>().Single();
-                        lock (_descriptions)
-                            _descriptions[program.Id] = Task.FromResult(
-                                program.DescribeWith(credit)
-                            );
-                        if (!credit.IsUsedUp)
-                            UseAfterSigningIn(program.Id, "");
-                        // The card shows the old key, or none.
-                        SendSetupToSidebar(program.Id, null);
-                    }
-                    request.ReplyWithJson(credit);
                 }
             );
             // POST the model to use, and how much it should think, from the next message on.
@@ -1357,6 +1356,7 @@ namespace Bloom.AiChat
             _books = next?.books ?? new HashSet<string>();
             _previousChat = previousChat;
             _latestReply = null;
+            _how = null;
             _whenUsageComes.Clear();
             // When the AI has ended, the person starts the same chat again, which still shows what they said.
             if (next == null || next.Folder != _workFolder)
@@ -1478,6 +1478,15 @@ namespace Bloom.AiChat
             _assistantTools.Allow(_workFolder, _collectionSettings.FolderPath);
             _latestReply = null;
             _requests.Begin(DescribeRequest(next.typed, next.images.Count));
+            _how = new AiHowRecorder(
+                new AiTotals
+                {
+                    ai = _program.Name,
+                    model = _models.Find(m => m.id == _assistant.Model)?.NameWithVersion,
+                    thinking = _assistant.Thinking,
+                },
+                GetTime
+            );
             AskForUsageBefore(_requests.Latest);
             _assistant.Send(Introduce() + _noteForAi + next.text, next.images);
         }
@@ -1914,15 +1923,52 @@ namespace Bloom.AiChat
                     // The AI can send those lines by themselves.
                     if (text == "")
                         return;
+                    var previous = _latestReply;
                     _latestReply = new AiChatMessage
                     {
                         id = textId,
                         kind = "assistant",
                         text = text,
+                        how = _how?.GetForText(textId),
                     };
+                    // Only now do we know all that the AI did after it. (To send each step as it happens would take away
+                    // what the sidebar shows beside the dots.)
+                    if (previous?.how != null && previous.id != textId)
+                        AddOrUpdate(previous);
                     ShowGrowingText(_latestReply);
                 }
             );
+        }
+
+        /// <inheritdoc />
+        public void OnStep(AiAssistant from, string stepId, AiStep step) =>
+            IfCurrent(from, () => _how?.BeginStep(stepId, step));
+
+        /// <inheritdoc />
+        public void OnStepEnded(AiAssistant from, string stepId) =>
+            IfCurrent(from, () => _how?.EndStep(stepId));
+
+        /// <inheritdoc />
+        public void OnTokens(AiAssistant from, long tokensIn, long tokensOut) =>
+            IfCurrent(from, () => _how?.SetTokens(tokensIn, tokensOut));
+
+        /// <summary>The AI Image Editor has made pictures for the AI of a chat. See AiImagesApi.PicturesMade.</summary>
+        internal void NotePicturesMade(string chatId, string model, double cost)
+        {
+            lock (_lock)
+                if (chatId == ChatId)
+                    _how?.AddPictures(new AiMadePictures { model = model, cost = cost });
+        }
+
+        /// <summary>
+        /// The AI has stopped working, so show with the latest thing that it said how it did all of it. Call it inside the lock.
+        /// </summary>
+        private void EndHow()
+        {
+            _how?.End();
+            _how = null;
+            if (_latestReply?.how != null)
+                AddOrUpdate(_latestReply);
         }
 
         /// <inheritdoc />
@@ -1988,6 +2034,7 @@ namespace Bloom.AiChat
                 from,
                 () =>
                 {
+                    EndHow();
                     if (problem != null)
                     {
                         ShowProblem(problem);
@@ -2261,6 +2308,7 @@ namespace Bloom.AiChat
                 from,
                 () =>
                 {
+                    EndHow();
                     ShowProblem(problem);
                     if ((category ?? AiChatAnalytics.CategorizeProblem(problem)) == "not-signed-in")
                         NoteNotSignedIn(from.Program);
@@ -2357,6 +2405,7 @@ namespace Bloom.AiChat
             _bookLocks.MustStop -= StopIfCurrent;
             _bookLocks.Changed -= NoteBookOfAi;
             _selectedTabChangedEvent.Unsubscribe(OnTabChanged);
+            ServiceKeyStore.KeyChanged -= HandleKeyChanged;
             _setup.Dispose();
             StopPictures(ChatId);
             _assistantTools.Dispose();

@@ -280,7 +280,19 @@ namespace BloomTests.AiChat
                         text = "Like this, ann@example.com",
                         images = new List<string> { picture },
                     },
-                    new AiChatMessage { kind = "assistant", text = "Done" },
+                    new AiChatMessage
+                    {
+                        kind = "assistant",
+                        text = "Done",
+                        // This is only for the person.
+                        how = new AiHow
+                        {
+                            steps =
+                            {
+                                new AiStep { label = "Look", command = "ls" },
+                            },
+                        },
+                    },
                 },
                 destination,
                 long.MaxValue

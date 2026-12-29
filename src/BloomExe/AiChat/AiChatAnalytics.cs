@@ -59,10 +59,15 @@ namespace Bloom.AiChat
         );
 
         /// <summary>
-        /// Whether the AI offers choices in what it says. See kLineBeforeChoices in aiChatConversation.ts.
+        /// Whether what the AI says has the line for which the sidebar shows choices to click, or a button to connect a service.
+        /// See kLineBeforeChoices and kLineToConnect in aiChatConversation.ts.
         /// </summary>
-        public static bool HasLineBeforeChoices(string text) =>
-            Regex.IsMatch(text, @"<!--\s*choose\s*-->", RegexOptions.IgnoreCase);
+        public static bool HasLineForAnswer(string text) =>
+            Regex.IsMatch(
+                text,
+                @"<!--\s*(choose|connect\s*:\s*[\w-]+)\s*-->",
+                RegexOptions.IgnoreCase
+            );
 
         /// <summary>
         /// Remove from something that the AI says the lines that tell Bloom whether the AI could help and what to call the

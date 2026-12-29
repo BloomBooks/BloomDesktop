@@ -126,16 +126,19 @@ namespace Bloom.AiChat
             bool WasUsedToday(SavedAiChat chat) => chat.lastUsed.ToLocalTime().Date == now.Date;
             if (current.books.Contains(bookId))
                 return current;
-            if (WasUsedToday(current) && (current.books.Count != 1 || current.OffersChoices))
+            if (WasUsedToday(current) && (current.books.Count != 1 || current.WaitsForAnswer))
                 return current;
             return saved.FirstOrDefault(c => c.books.Contains(bookId) && WasUsedToday(c));
         }
 
-        /// <summary>Whether the AI has ended with choices, and the person has not answered yet. See AiChatChoices.tsx.</summary>
-        private bool OffersChoices =>
+        /// <summary>
+        /// Whether the AI has ended with choices or with a button to connect a service, and the person has not answered yet. See
+        /// AiChatChoices.tsx and AiChatConnect.tsx.
+        /// </summary>
+        private bool WaitsForAnswer =>
             messages.LastOrDefault(m => m.kind == "person" || m.kind == "assistant")
                 is { kind: "assistant" } last
-            && AiChatAnalytics.HasLineBeforeChoices(last.text);
+            && AiChatAnalytics.HasLineForAnswer(last.text);
 
         /// <summary>All the chats of a collection, the latest first.</summary>
         /// <param name="chatFolders">see AiChatApi.WorkFolders</param>

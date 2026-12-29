@@ -22,7 +22,7 @@ commands that change or refresh a book exit with 2. Ask the person to close it, 
 
 | Command | Use it | What it needs from Bloom |
 | --- | --- | --- |
-| `find` | At the start of a job | Nothing |
+| `find` | At the start of a job, except in Bloom's Assistant, where Bloom tells you what is open | Nothing |
 | `finish` | After you changed panes, the page size, or the shape of a picture | Closed, or open on this collection in any tab, but not with this book open in the Edit or Publish tab |
 | `lock` | Before `snapshot.mjs take` and before you change a book's files, each time | Nothing: when no Bloom has the collection open it says so, and you go on |
 | `refresh` | Right after you change a book's files while Bloom is running | Nothing |

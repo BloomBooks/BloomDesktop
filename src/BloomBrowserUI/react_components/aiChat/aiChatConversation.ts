@@ -64,6 +64,40 @@ export interface IAiAssistantInfo {
     whyUnknown?: "checking" | "didNotAnswer" | null;
 }
 
+// See AiStep in AiHow.cs, which explains the fields.
+export interface IAiStep {
+    label: string;
+    command?: string | null;
+    seconds?: number | null;
+    skills: string[];
+    pictureProgram?: string | null;
+}
+
+// See AiMadePictures in AiHow.cs, which explains the fields.
+export interface IAiMadePictures {
+    model?: string | null;
+    cost: number;
+}
+
+// See AiTotals in AiHow.cs, which explains the fields.
+export interface IAiTotals {
+    seconds: number;
+    ai: string;
+    model?: string | null;
+    thinking?: string | null;
+    tokensIn?: number | null;
+    tokensOut?: number | null;
+    spent: number;
+}
+
+// See AiHow in AiHow.cs, which explains the fields.
+export interface IAiHow {
+    seconds?: number | null;
+    steps: IAiStep[];
+    madePictures: IAiMadePictures[];
+    totals?: IAiTotals | null;
+}
+
 // See AiChatMessage in AiChatApi.cs, which explains the fields.
 export interface IAiChatMessage {
     id: string;
@@ -73,6 +107,7 @@ export interface IAiChatMessage {
     undo?: "available" | "undoing" | "undone" | "changedSince";
     feedback?: "offered" | "happy" | "sad";
     usedOfWeek?: string | null;
+    how?: IAiHow | null;
     details?: string;
     answer?: "asking" | "allowed" | "refused";
 }
@@ -297,7 +332,9 @@ interface IAiChatFile {
 type AiChatPart =
     | { kind: "words"; text: string }
     | IAiChatFile
-    | { kind: "choices"; choices: IAiChatChoice[] };
+    | { kind: "choices"; choices: IAiChatChoice[] }
+    // service: the id of an IOnlineService, as the AI wrote it.
+    | { kind: "connect"; service: string };
 
 // The words that Bloom starts the AI with (AssistantSkills.GetWordsForSidebar) tell it to show something
 // by writing the path of a file on a line of its own. AIs like to decorate such a line, as code or as a
@@ -325,6 +362,13 @@ function readFile(line: string): IAiChatFile | undefined {
     };
 }
 
+// With this line, the AI has Bloom show a button with which the person connects it to an online service (AiChatConnect.tsx):
+//     <!--connect:OpenRouter-->
+const kLineToConnect = /`*<!--\s*connect\s*:\s*([\w-]+)\s*-->`*/i;
+
+// The same while the AI is still writing it. AiChatAnalytics.RemoveLinesForBloom hides what comes before the "o".
+const kStartOfLineToConnect = /`*<!--\s*co(?:$|n[^]*)/i;
+
 function splitIntoWordsAndFiles(text: string): AiChatPart[] {
     const parts: AiChatPart[] = [];
     let words: string[] = [];
@@ -334,6 +378,13 @@ function splitIntoWordsAndFiles(text: string): AiChatPart[] {
         words = [];
     };
     for (const line of text.split("\n")) {
+        const connect = kLineToConnect.exec(line);
+        if (connect) {
+            words.push(line.replace(kLineToConnect, ""));
+            finishWords();
+            parts.push({ kind: "connect", service: connect[1] });
+            continue;
+        }
         const file = readFile(line);
         if (!file) {
             words.push(line);
@@ -391,8 +442,9 @@ function readChoices(
     return { choices, rest: lines.slice(end).join("\n") };
 }
 
-// isGrowing: the AI is still writing the text. The choices are left out until all of them are there.
+// isGrowing: the AI is still writing the text. The choices, and a button to connect a service, are left out until it is all there.
 export function splitIntoParts(text: string, isGrowing = false): AiChatPart[] {
+    if (isGrowing) text = text.replace(kStartOfLineToConnect, "");
     const [question, ...others] = text.split(kLineBeforeChoices);
     if (others.length === 0 || isGrowing)
         return splitIntoWordsAndFiles(question);

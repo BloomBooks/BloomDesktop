@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 
 namespace Bloom.AiChat
@@ -372,6 +373,19 @@ namespace Bloom.AiChat
             return true;
         }
 
+        /// <summary>
+        /// Get what the AI wrote from a command such as "C:\...\pwsh.exe" -Command 'dir', which Codex makes of it.
+        /// </summary>
+        private static string RemoveShell(string command)
+        {
+            var shell = Regex.Match(
+                command ?? "",
+                @"^[^\n]*?\b(pwsh|powershell)(\.exe)?[""']?( -\w+)*? -Command (?<quote>[""']?)(?<script>.*)\k<quote>$",
+                RegexOptions.IgnoreCase | RegexOptions.Singleline
+            );
+            return shell.Success ? shell.Groups["script"].Value : command;
+        }
+
         protected override void HandleNotification(string method, JObject parameters)
         {
             switch (method)
@@ -389,18 +403,18 @@ namespace Bloom.AiChat
                     break;
                 case "item/started":
                     var started = parameters["item"];
-                    TellActivity(
-                        AiActivity.Describe(
-                            // The type "commandExecution" has a command, and "imageView" a path.
-                            openedFile: (string)started["type"] == "imageView"
-                                ? (string)started["path"]
-                                : null,
-                            command: (string)started["command"]
-                        )
+                    TellToolUse(
+                        (string)started["id"],
+                        // The type "commandExecution" has a command, and "imageView" a path.
+                        openedFile: (string)started["type"] == "imageView"
+                            ? (string)started["path"]
+                            : null,
+                        command: RemoveShell((string)started["command"])
                     );
                     break;
                 case "item/completed":
                     var item = parameters["item"];
+                    Listener.OnStepEnded(this, (string)item["id"]);
                     if ((string)item["type"] == "agentMessage")
                         Listener.OnText(this, IdPrefix + item["id"], (string)item["text"]);
                     break;

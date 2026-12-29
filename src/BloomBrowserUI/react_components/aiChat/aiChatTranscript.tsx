@@ -124,6 +124,12 @@ async function describe(
                                 return showPicture(part.path, index);
                             if (part.kind === "choices")
                                 return showChoices(part.choices, chosen, index);
+                            if (part.kind === "connect")
+                                return (
+                                    <div key={index} className="note">
+                                        (a button to connect {part.service})
+                                    </div>
+                                );
                             return showWebPage(part.path, index);
                         }),
                     )}

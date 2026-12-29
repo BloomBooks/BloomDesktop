@@ -19,30 +19,30 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 
 | Skill | On the way | Tokens | May send the AI on to |
 | --- | --- | --- | --- |
-| remove-empty-panes | root, many-books | 7,371 | page-layout |
-| black-and-white | root, many-books | 7,121 | redraw-pictures-with-ai, page-size |
-| big-book | root, many-books | 6,784 | page-size, fonts-and-styles, redraw-pictures-with-ai |
-| page-size | root, many-books | 6,557 | page-layout, front-and-back-matter, fonts-and-styles |
-| many-books | root | 5,768 |  |
-| pictures | root | 5,708 | picture-bubbles-and-buttons, redraw-pictures-with-ai |
-| add-or-remove-pages | root | 5,266 | page-layout, check-before-publishing |
-| upload-to-bloom-library | root, check-before-publishing | 5,191 |  |
-| recordings | root | 5,182 |  |
-| text-and-languages | root | 5,181 | recordings |
-| picture-bubbles-and-buttons | root | 5,142 | pictures |
-| page-layout | root | 5,052 | remove-empty-panes |
-| fonts-and-styles | root | 4,984 | make-text-fit |
-| book-theme-and-colors | root | 4,890 | page-layout |
-| games | root | 4,880 |  |
-| check-before-publishing | root | 4,633 |  |
-| front-and-back-matter | root | 4,529 | book-theme-and-colors, fonts-and-styles, pictures |
-| redraw-pictures-with-ai | root | 4,281 |  |
-| decodable-and-leveled-readers | root | 4,200 |  |
-| picture-descriptions | root | 3,873 |  |
-| tables | root | 3,865 | pictures |
-| team-collections | root | 3,862 |  |
-| make-text-fit | root | 3,730 | add-or-remove-pages |
-| get-books-from-bloom-library | root | 3,632 |  |
+| remove-empty-panes | root, many-books | 7,380 | page-layout |
+| black-and-white | root, many-books | 7,130 | redraw-pictures-with-ai, page-size |
+| big-book | root, many-books | 6,793 | page-size, fonts-and-styles, redraw-pictures-with-ai |
+| page-size | root, many-books | 6,566 | page-layout, front-and-back-matter, fonts-and-styles |
+| many-books | root | 5,777 |  |
+| pictures | root | 5,717 | picture-bubbles-and-buttons, redraw-pictures-with-ai |
+| add-or-remove-pages | root | 5,275 | page-layout, check-before-publishing |
+| upload-to-bloom-library | root, check-before-publishing | 5,200 |  |
+| recordings | root | 5,191 |  |
+| text-and-languages | root | 5,190 | recordings |
+| picture-bubbles-and-buttons | root | 5,151 | pictures |
+| page-layout | root | 5,060 | remove-empty-panes |
+| fonts-and-styles | root | 4,993 | make-text-fit |
+| book-theme-and-colors | root | 4,899 | page-layout |
+| games | root | 4,889 |  |
+| check-before-publishing | root | 4,641 |  |
+| front-and-back-matter | root | 4,538 | book-theme-and-colors, fonts-and-styles, pictures |
+| redraw-pictures-with-ai | root | 4,467 |  |
+| decodable-and-leveled-readers | root | 4,209 |  |
+| picture-descriptions | root | 3,882 |  |
+| tables | root | 3,874 | pictures |
+| team-collections | root | 3,870 |  |
+| make-text-fit | root | 3,739 | add-or-remove-pages |
+| get-books-from-bloom-library | root | 3,641 |  |
 
 ## Skills that we do not have yet
 

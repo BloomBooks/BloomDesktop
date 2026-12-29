@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 
@@ -32,14 +33,27 @@ namespace Bloom.AiChat
             string skill = null
         )
         {
-            var match = kFileOfSkill.Match(openedFile ?? command ?? "");
-            if (match.Success)
-                skill = match.Groups[1].Value;
-            if (skill != null)
-                return $"Reading about “{GetSubject(skill)}”";
+            var subject = GetSubjects(openedFile, command, skill).FirstOrDefault();
+            if (subject != null)
+                return $"Reading about “{subject}”";
             // A command that names a picture may be doing anything with it.
-            return kPicture.IsMatch(openedFile ?? "") ? "Looking at pictures" : null;
+            return IsPicture(openedFile) ? "Looking at pictures" : null;
         }
+
+        /// <summary>
+        /// Get what the skills are about that one use of a tool reads. The parameters are those of Describe.
+        /// </summary>
+        public static List<string> GetSubjects(string openedFile, string command, string skill) =>
+            kFileOfSkill
+                .Matches(openedFile ?? command ?? "")
+                .Select(match => match.Groups[1].Value)
+                .Concat(skill == null ? new string[0] : new[] { skill })
+                .Select(GetSubject)
+                .Distinct()
+                .ToList();
+
+        /// <summary>Whether this is the name or the path of a picture.</summary>
+        public static bool IsPicture(string file) => kPicture.IsMatch(file ?? "");
 
         /// <summary>Get what a skill is about from its name, such as "page size" from "bloom:page-size".</summary>
         private static string GetSubject(string skill)

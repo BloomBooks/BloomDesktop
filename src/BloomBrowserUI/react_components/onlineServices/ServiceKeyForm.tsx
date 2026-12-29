@@ -1,0 +1,214 @@
+import { css } from "@emotion/react";
+import * as React from "react";
+import { Button, Link, TextField } from "@mui/material";
+import { postJson, postString } from "../../utils/bloomApi";
+import { splitAtLinkText } from "../../utils/textUtils";
+import { useL10n } from "../l10nHooks";
+
+/** What a service said about a key: ServiceKeyCheck in C#. */
+export interface IServiceKeyCheck {
+    problem: "wrongKey" | "unreachable" | null;
+    // What is left to use, if the service tells: the {0} of its text CreditLeft.
+    amountLeft: string | null;
+}
+
+/** A service that Bloom uses with a key of the person's own: OnlineService in C#, which has the list of them. */
+export interface IOnlineService {
+    id: string;
+    name: string;
+    logo: string;
+    // The page for each step to get a key. The texts are in the XLF: see OnlineService in C#.
+    stepUrls: string[];
+    isConnected: boolean;
+}
+
+// In place of the English of a service's texts, which stands only in the XLF.
+export const kEnglishIsInXlf = "";
+
+const Step: React.FunctionComponent<{
+    l10nKey: string;
+    url: string;
+    onOpened: () => void;
+}> = (props) => {
+    const { beforeLink, linkText, afterLink } = splitAtLinkText(
+        useL10n(kEnglishIsInXlf, props.l10nKey),
+    );
+    return (
+        <li>
+            {beforeLink}
+            <Link
+                href={props.url}
+                onClick={(e) => {
+                    // Bloom opens it in the person's browser.
+                    e.preventDefault();
+                    postString("link", props.url);
+                    props.onOpened();
+                }}
+            >
+                {linkText}
+            </Link>
+            {afterLink}
+        </li>
+    );
+};
+
+/**
+ * Tells how to get a key for a service, and asks for it. If the service accepts the key, Bloom keeps it.
+ */
+export const ServiceKeyForm: React.FunctionComponent<{
+    service: IOnlineService;
+    onConnected: (check: IServiceKeyCheck) => void;
+    onCancel: () => void;
+}> = (props) => {
+    const { id, name, stepUrls } = props.service;
+    const [key, setKey] = React.useState("");
+    const [isChecking, setIsChecking] = React.useState(false);
+    const [problem, setProblem] =
+        React.useState<IServiceKeyCheck["problem"]>(null);
+
+    const pasteStep = useL10n(
+        "Copy the new key, and paste it here:",
+        "OnlineServices.PasteStep",
+    );
+    const keyLabel = useL10n(
+        "Key for {0}",
+        "OnlineServices.KeyLabel",
+        undefined,
+        name,
+    );
+    const connectLabel = useL10n("Connect", "OnlineServices.ConnectWithKey");
+    const checkingLabel = useL10n("Checking…", "OnlineServices.Checking");
+    const cancelLabel = useL10n("Cancel", "Common.Cancel");
+    const wrongKeyMessage = useL10n(
+        "{0} does not accept this key. Check that you copied all of it.",
+        "OnlineServices.WrongKey",
+        undefined,
+        name,
+    );
+    const unreachableMessage = useL10n(
+        "Bloom could not reach {0}. Check your internet connection, and try again.",
+        "OnlineServices.Unreachable",
+        undefined,
+        name,
+    );
+    let problemMessage = "";
+    if (problem === "wrongKey") problemMessage = wrongKeyMessage;
+    else if (problem === "unreachable") problemMessage = unreachableMessage;
+
+    // This effect scrolls the page, which React cannot do by rendering: the form can open below the part that shows, and
+    // so can a message that appears under the box.
+    const formRef = React.useRef<HTMLDivElement>(null);
+    React.useEffect(() => {
+        formRef.current!.scrollIntoView({ block: "nearest" });
+    }, [problem]);
+
+    const keyBoxRef = React.useRef<HTMLInputElement>(null);
+    const canConnect = !isChecking && !!key.trim();
+    const connect = async () => {
+        setIsChecking(true);
+        setProblem(null);
+        // Undefined if Bloom failed, which it has told the person.
+        const result = await postJson("serviceKeys/connect", {
+            service: id,
+            key,
+        });
+        setIsChecking(false);
+        if (!result) return;
+        const check = result.data as IServiceKeyCheck;
+        if (check.problem) setProblem(check.problem);
+        else props.onConnected(check);
+    };
+
+    return (
+        // Not a <form>, because there can be one around it.
+        <div
+            ref={formRef}
+            data-testid={`service-key-form-${id}`}
+            css={css`
+                // So that there is some space below it when we have scrolled to it.
+                scroll-margin-bottom: 20px;
+            `}
+        >
+            <ol
+                css={css`
+                    margin: 0 0 12px;
+                    padding-inline-start: 20px;
+                    line-height: 1.5;
+
+                    li {
+                        margin-bottom: 4px;
+                    }
+                `}
+            >
+                {stepUrls.map((url, index) => (
+                    <Step
+                        key={index}
+                        l10nKey={`OnlineServices.${id}.Step${index + 1}`}
+                        url={url}
+                        // So that the person can paste the key as soon as they come back.
+                        onOpened={() => keyBoxRef.current!.focus()}
+                    />
+                ))}
+                <li>{pasteStep}</li>
+            </ol>
+            <div
+                css={css`
+                    display: flex;
+                    // Where it is narrow, the buttons go under the box.
+                    flex-wrap: wrap;
+                    align-items: flex-start;
+                    gap: 8px;
+                `}
+            >
+                <TextField
+                    css={css`
+                        flex: 1 1 260px;
+                    `}
+                    inputRef={keyBoxRef}
+                    autoFocus
+                    size="small"
+                    type="password"
+                    autoComplete="off"
+                    label={keyLabel}
+                    value={key}
+                    error={!!problem}
+                    helperText={problemMessage}
+                    // A screen reader says what is wrong as soon as it shows.
+                    FormHelperTextProps={{ role: "alert" }}
+                    onChange={(e) => {
+                        setKey(e.target.value);
+                        setProblem(null);
+                    }}
+                    onKeyDown={(e) => {
+                        if (e.key !== "Enter") return;
+                        // Otherwise a form or dialog around it would take it.
+                        e.preventDefault();
+                        if (canConnect) connect();
+                    }}
+                />
+                <Button
+                    variant="contained"
+                    disabled={!canConnect}
+                    onClick={connect}
+                    css={css`
+                        height: 40px;
+                        flex-shrink: 0;
+                    `}
+                >
+                    {isChecking ? checkingLabel : connectLabel}
+                </Button>
+                <Button
+                    // Bloom keeps the key if it is good, so it is too late.
+                    disabled={isChecking}
+                    onClick={props.onCancel}
+                    css={css`
+                        height: 40px;
+                        flex-shrink: 0;
+                    `}
+                >
+                    {cancelLabel}
+                </Button>
+            </div>
+        </div>
+    );
+};

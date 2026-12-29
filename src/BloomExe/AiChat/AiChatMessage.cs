@@ -33,6 +33,12 @@ namespace Bloom.AiChat
         /// </summary>
         public string usedOfWeek;
 
+        /// <summary>
+        /// For kind "assistant": how the AI did what it did from this message to its next one. Null if we do not know, as in
+        /// a chat from before Bloom recorded this.
+        /// </summary>
+        public AiHow how;
+
         /// <summary>For kind "permission": what exactly it would do, such as a command.</summary>
         public string details;
 

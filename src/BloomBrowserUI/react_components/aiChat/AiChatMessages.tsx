@@ -63,6 +63,7 @@ export const AiChatMessages: React.FunctionComponent<{
     // What the AI had changed before its program ended is reported after the problem, so this need not be the last message.
     const latestProblem = messages.findLast((m) => m.kind === "problem");
 
+    const latestAnswer = messages.findLast((m) => m.kind === "assistant");
     const choosing = readChoosing(messages);
     const isClaude = props.conversation.models.assistant === "claude";
     const waitingForPerson = messages.some((m) => m.answer === "asking");
@@ -154,6 +155,8 @@ export const AiChatMessages: React.FunctionComponent<{
                                     status === "off" &&
                                     message === latestProblem
                                 }
+                                isLatestAnswer={message === latestAnswer}
+                                aiIsWaiting={status === "idle"}
                                 {...getStateOfAnswer(
                                     messages,
                                     index,

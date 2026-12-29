@@ -20,7 +20,9 @@ import {
     kChatProblemText,
     kChatQuietText,
 } from "./aiChatTheme";
+import { AiChatHow } from "./AiChatHow";
 import { AiChatChoices, PictureOrName } from "./AiChatChoices";
+import { AiChatConnect } from "./AiChatConnect";
 import { IAiChatMessage, openChat, splitIntoParts } from "./aiChatConversation";
 import { renderMarkdown } from "./aiChatMarkdown";
 
@@ -41,6 +43,9 @@ export const AiChatMessage = React.memo<{
     canUndo: boolean;
     busy: boolean;
     canStartAgain: boolean;
+    // The AI has said nothing after this.
+    isLatestAnswer: boolean;
+    aiIsWaiting: boolean;
     // The AI is still writing this.
     isGrowing: boolean;
     // Of an answer with choices: whether the person can click one now, and whether the time for that has passed.
@@ -89,43 +94,74 @@ export const AiChatMessage = React.memo<{
                     )}
                 </>
             );
-        case "assistant":
+        case "assistant": {
+            const parts = splitIntoParts(message.text, props.isGrowing);
+            const lastWords = parts.findLast((part) => part.kind === "words");
+            const showPart = (part: (typeof parts)[number], index: number) => {
+                if (part.kind === "words")
+                    return (
+                        <Bubble key={index}>
+                            <Words text={part.text} />
+                            {part === lastWords && (
+                                <AiChatHow how={message.how} />
+                            )}
+                        </Bubble>
+                    );
+                if (part.kind === "picture")
+                    return (
+                        <Picture
+                            key={index}
+                            url={getBloomLocalFileUrl(part.path)}
+                            enlarge={props.enlarge}
+                        />
+                    );
+                if (part.kind === "choices")
+                    return (
+                        <AiChatChoices
+                            key={index}
+                            choices={part.choices}
+                            canChoose={props.canChoose}
+                            isLocked={props.choicesAreLocked}
+                            chosenName={props.chosenName}
+                        />
+                    );
+                if (part.kind === "connect")
+                    return (
+                        <AiChatConnect
+                            key={index}
+                            serviceId={part.service}
+                            isLatestAnswer={props.isLatestAnswer}
+                            aiIsWaiting={props.aiIsWaiting}
+                        />
+                    );
+                return (
+                    <WebPage
+                        key={index}
+                        url={getBloomLocalFileUrl(part.path)}
+                        enlarge={props.enlarge}
+                    />
+                );
+            };
             return (
                 <>
-                    {splitIntoParts(message.text, props.isGrowing).map(
-                        (part, index) => {
-                            if (part.kind === "words")
-                                return (
-                                    <Bubble key={index}>
-                                        <Words text={part.text} />
-                                    </Bubble>
-                                );
-                            if (part.kind === "picture")
-                                return (
-                                    <Picture
-                                        key={index}
-                                        url={getBloomLocalFileUrl(part.path)}
-                                        enlarge={props.enlarge}
-                                    />
-                                );
-                            if (part.kind === "choices")
-                                return (
-                                    <AiChatChoices
-                                        key={index}
-                                        choices={part.choices}
-                                        canChoose={props.canChoose}
-                                        isLocked={props.choicesAreLocked}
-                                        chosenName={props.chosenName}
-                                    />
-                                );
-                            return (
-                                <WebPage
-                                    key={index}
-                                    url={getBloomLocalFileUrl(part.path)}
-                                    enlarge={props.enlarge}
-                                />
-                            );
-                        },
+                    {(lastWords ? parts : parts.slice(0, -1)).map(showPart)}
+                    {!lastWords && parts.length > 0 && (
+                        // Such as only a picture.
+                        <div
+                            css={css`
+                                position: relative;
+                                align-self: stretch;
+                                display: flex;
+                                flex-direction: column;
+                                align-items: flex-start;
+                            `}
+                        >
+                            {showPart(
+                                parts[parts.length - 1],
+                                parts.length - 1,
+                            )}
+                            <AiChatHow how={message.how} />
+                        </div>
                     )}
                     <RowBelowAnswer
                         message={message}
@@ -134,6 +170,7 @@ export const AiChatMessage = React.memo<{
                     />
                 </>
             );
+        }
         case "permission":
             return <Permission message={message} />;
         case "note":
@@ -179,6 +216,7 @@ const Bubble: React.FunctionComponent<{
 }> = (props) => (
     <div
         css={css`
+            position: relative; // for AiChatHow
             max-width: ${props.fromPerson ? 85 : 95}%;
             box-sizing: border-box;
             padding: 8px 13px;

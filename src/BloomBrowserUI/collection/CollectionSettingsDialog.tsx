@@ -1,6 +1,7 @@
 import { css } from "@emotion/react";
 import { kBloomBlue } from "../bloomMaterialUITheme";
 import * as React from "react";
+import { flushSync } from "react-dom";
 import {
     ConfigrValues,
     type ConfigrPaneHandle,
@@ -29,6 +30,10 @@ import {
 import type { AxiosError } from "axios";
 import { ErrorBox } from "../react_components/boxes";
 import { useL10n } from "../react_components/l10nHooks";
+import {
+    AcceptedKeys,
+    announceSettingsClosed,
+} from "../react_components/onlineServices/useConnectService";
 import { StringWithOptionalLink } from "../react_components/stringWithOptionalLink";
 import { get, postJson } from "../utils/bloomApi";
 import { useMountEffect } from "../utils/useMountEffect";
@@ -50,6 +55,12 @@ import {
 } from "./settingsPages/settingsPage";
 
 const kCollectionSettingsDialogId = "CollectionSettingsDialog";
+
+// What showCollectionSettingsDialog was given.
+interface IOpeningEvent {
+    initialPageKey?: string;
+    serviceToConnect?: string;
+}
 
 // Help's topic for a page with none of its own (see ISettingsPage.helpTopic), and when no page is
 // showing.
@@ -95,11 +106,20 @@ function withEditedTextTrimmed<T>(value: T, valueWhenOpened: unknown): T {
  * Opens the Collection Settings dialog, on the page named by initialPageKey if one is given.
  * App renders the dialog on every workspace tab, so this works from any of them, with no trip
  * through C#. C# can open it too, by sending LaunchDialog with the same id over the web socket.
+ * On the page "advanced", serviceToConnect is the id of an online service whose form for a key to open. See
+ * useConnectService.
  */
-export function showCollectionSettingsDialog(initialPageKey?: string) {
+export function showCollectionSettingsDialog(
+    initialPageKey?: string,
+    serviceToConnect?: string,
+) {
     document.dispatchEvent(
         new CustomEvent("LaunchDialog", {
-            detail: { id: kCollectionSettingsDialogId, initialPageKey },
+            detail: {
+                id: kCollectionSettingsDialogId,
+                initialPageKey,
+                serviceToConnect,
+            },
         }),
     );
 }
@@ -124,7 +144,7 @@ export const CollectionSettingsDialog: React.FunctionComponent = () => {
 // an administrator, why they may not change them. Nothing shows until Bloom answers, which takes
 // milliseconds.
 const LoadingCollectionSettingsDialog: React.FunctionComponent<{
-    openingEvent: { initialPageKey?: string } | undefined;
+    openingEvent: IOpeningEvent | undefined;
     closeDialog: () => void;
 }> = (props) => {
     const [reply, setReply] = React.useState<ICollectionSettingsReply>();
@@ -206,12 +226,20 @@ const OpenCollectionSettingsDialog: React.FunctionComponent<{
     settings: ICollectionSettingsResponse;
     // The launch event, which may name the page to open on. A new one arrives if the dialog is
     // launched again while open.
-    openingEvent: { initialPageKey?: string } | undefined;
+    openingEvent: IOpeningEvent | undefined;
     closeDialog: () => void;
 }> = (props) => {
     const settings = props.settings;
     const initialPageKey = props.openingEvent?.initialPageKey;
-    const closeDialog = props.closeDialog;
+
+    const acceptedKeys = React.useRef<AcceptedKeys>({});
+    const hasToldClosed = React.useRef(false);
+    function closeDialog() {
+        hasToldClosed.current = true;
+        // At once, because an open dialog does not let anything else have the focus.
+        flushSync(props.closeDialog);
+        announceSettingsClosed(acceptedKeys.current);
+    }
 
     const [currentValues, setCurrentValues] = React.useState(settings.values);
     const [saving, setSaving] = React.useState(false);
@@ -272,6 +300,13 @@ const OpenCollectionSettingsDialog: React.FunctionComponent<{
         editValues: (edit) =>
             setOutsideEdits((edits) => ({ ...edits, ...edit })),
         saveNow: saveAndCloseDialog,
+        serviceToConnect: props.openingEvent?.serviceToConnect,
+        noteKeyChange: (serviceId, check) => {
+            // The person closed the dialog while the service was still checking the key, which Bloom then keeps.
+            if (hasToldClosed.current)
+                announceSettingsClosed({ [serviceId]: check });
+            else acceptedKeys.current[serviceId] = check;
+        },
     };
     // In the order the dialog lists them. Each is a hook in its own file under settingsPages/ (see
     // ISettingsPage).
@@ -328,15 +363,14 @@ const OpenCollectionSettingsDialog: React.FunctionComponent<{
                 settings.values,
             ),
         );
+        const restartRequired = restartNeededFor(valuesToSave);
         postJson(
             "collection/settings",
-            {
-                values: valuesToSave,
-                restartRequired: restartNeededFor(valuesToSave),
-            },
+            { values: valuesToSave, restartRequired },
             () => {
                 // C# performs the restart itself if one is needed.
-                closeDialog();
+                if (restartRequired) props.closeDialog();
+                else closeDialog();
             },
             (error) => {
                 // If the save fails outright, the user keeps whatever they were editing and can

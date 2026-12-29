@@ -118,6 +118,22 @@ describe("makeTranscript", () => {
         expect(page.querySelector("button")).toBeNull();
     });
 
+    it("leaves out how the AI did it", async () => {
+        const { html, page } = await save([
+            {
+                text: "Done",
+                how: {
+                    steps: [{ label: "Crop", command: "magick", skills: [] }],
+                    madePictures: [],
+                },
+            },
+        ]);
+        expect(page.querySelector(".message")!.textContent!.trim()).toBe(
+            "Done",
+        );
+        expect(html).not.toContain("magick");
+    });
+
     it("holds the pictures themselves, and says which are gone", async () => {
         const { page } = await save([
             { kind: "person", images: ["C:\\my work\\cat.png"] },
@@ -159,6 +175,16 @@ describe("makeTranscript", () => {
         expect(describeAll(".person .words")).toEqual(["Neither"]);
         expect(page.querySelector("button")).toBeNull();
         expect(page.body.textContent).not.toContain("choose");
+    });
+
+    it("says where there was a button to connect a service", async () => {
+        const { html, page } = await save([
+            { text: "It costs 12 cents.\n<!--connect:OpenRouter-->" },
+        ]);
+        expect(page.querySelector(".message")!.textContent).toMatch(
+            /^It costs 12 cents\.\s*\(a button to connect OpenRouter\)$/,
+        );
+        expect(html).not.toContain("connect:");
     });
 
     it("holds a web page of the AI with its pictures, and without all that could run or load something", async () => {

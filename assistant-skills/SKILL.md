@@ -26,8 +26,8 @@ Do this once in a conversation. For a question that changes nothing, use the too
    none, say that a helper program of Bloom is missing, so you can look at their books but not change them. If it names no
    collection, `node <package>/tools/survey/survey.mjs "<Documents>/Bloom"` lists them. If several could be meant, ask.
    **In PowerShell, write paths in double quotes**, because the curly ’ of a title ends a text in single quotes.
-2. **`node <package>/tools/bloom/bloom.mjs find`** tells which Bloom is open, on which book and page, with its port. If it
-   says TOO OLD, ask the person to close that Bloom and update it.
+2. **In Bloom's Assistant, skip this**: Bloom tells you what is open. Elsewhere, `node <package>/tools/bloom/bloom.mjs find` tells
+   which Bloom is open, on what, and its port. If it says TOO OLD, ask them to close and update it.
 3. **If it says Team Collection**, or `TeamCollectionLink.txt` is in the collection's folder, read
    the skill [team-collections](skills/team-collections/SKILL.md) before you change a book.
 
@@ -62,8 +62,8 @@ Do this once in a conversation. For a question that changes nothing, use the too
   the book, and let them choose from pictures before you change it.
 - **Say little.** Say in one sentence what you will do, naming the book and the page, and then that it is done: "I'll
   remove page 6 of 'The Lost Dog'." "Done." Leave out your tools, steps and checks, and what they did not ask about.
-- **In a longer job** (more than one new page, or pictures or sounds to make), say a short sentence about their book as each part begins, and
-  never go silent for more than about half a minute. Show a picture of what you made, and go on.
+- **In a job with several parts, say a short sentence before each**: "I'm reading how to convert a game." "I'm converting it." "I'm
+  looking over my work." Never go silent for over half a minute. Show a picture of what you made, and go on.
 - **Speak up** at once about a mistake of yours, a problem that you could not solve, what you could not check, or something that they must do in Bloom. Say nothing of a problem that you are still solving.
 - **Write in their language**, name buttons as their Bloom shows them, and give the page number that is printed on the page. Leave out
   HTML, Node, Git and folder paths. New text in a book is in the language that the book shows. Say when you do not know that language.
@@ -112,7 +112,7 @@ something from there. For a small change that the person named exactly (remove t
    If step 3 needed the `<meta>` and the book is not open in the Edit tab, run `bloom.mjs finish "<book>"` in place of `refresh`, use
    the folder that it prints, and run `done` again. `finish` can change an old book's look and take away a sponsor's logo, so for a book
    without `appearance.json` or from another collection, read [core/what-bloom-does.md](core/what-bloom-does.md) first.
-6. **When you added pages** to the book that is open in the Edit tab, show the first one, with the port from `find`:
+6. **When you added pages** to the book that is open in the Edit tab, show the first one, with Bloom's port:
    `curl -sS --fail-with-body --retry 5 --retry-delay 1 --retry-all-errors -H "Content-Type: text/plain" -d "<page id>" http://localhost:<port>/bloom/api/editView/jumpToPage`.
    `bloom.mjs check "<book>"` says whether readers would get them.
 

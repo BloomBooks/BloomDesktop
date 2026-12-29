@@ -1,11 +1,26 @@
 import * as React from "react";
 import { act } from "react";
 import * as ReactDOM from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    MockInstance,
+    vi,
+} from "vitest";
 
 import * as bloomApi from "../../utils/bloomApi";
 import * as webSockets from "../../utils/WebSocketManager";
 import * as featureStatus from "../featureStatus";
+import * as l10nHooks from "../l10nHooks";
+import {
+    IOnlineService,
+    IServiceKeyCheck,
+} from "../onlineServices/ServiceKeyForm";
+import { announceSettingsClosed } from "../onlineServices/useConnectService";
+import * as workspaceFrames from "../../bookEdit/js/workspaceFrames";
 import { getTestRoot, removeTestRoot } from "../../utils/testHelper";
 import { AiChatComposer, SelectedBook } from "./AiChatComposer";
 import { kAiChatExampleGroups } from "./aiChatExampleGroups";
@@ -23,6 +38,7 @@ import {
     IAiAssistantInfo,
     IAiChatMessage,
     IAiCredit,
+    IAiHow,
     IAiModels,
     IAiReadiness,
     IAiSetup,
@@ -55,6 +71,23 @@ afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
 });
+
+// Returns what gets called when something opens the settings of the collection.
+function catchOpeningOfSettings() {
+    const openSettings = vi.fn();
+    vi.spyOn(workspaceFrames, "getWorkspaceBundleExports").mockReturnValue({
+        showCollectionSettingsDialog: openSettings,
+    } as never);
+    return openSettings;
+}
+
+// The person closes the settings, in which OpenRouter accepted a key if there is a check.
+const closeSettings = (check?: IServiceKeyCheck | "removed") => {
+    let changes = {};
+    if (check)
+        changes = { OpenRouter: check === "removed" ? undefined : check };
+    return act(async () => announceSettingsClosed(changes));
+};
 
 describe("splitIntoParts", () => {
     it("shows a path on a line of its own, between the words around it", () => {
@@ -135,6 +168,27 @@ describe("splitIntoParts", () => {
         expect(splitIntoParts(`Which?\n<!--choose-->\n${list}`)).toEqual([
             { kind: "words", text: `Which?\n\n${list}` },
         ]);
+    });
+
+    it.each([
+        ["on a line of its own", "Connect it:\n\n<!--connect:OpenRouter-->"],
+        ["as code, with spaces", "Connect it:\n`<!-- Connect: OpenRouter -->`"],
+        ["at the end of a line", "Connect it: <!--connect:OpenRouter-->"],
+    ])("reads the line to connect a service %s", (_, text) => {
+        expect(splitIntoParts(text)).toEqual([
+            { kind: "words", text: "Connect it:" },
+            { kind: "connect", service: "OpenRouter" },
+        ]);
+    });
+
+    it("shows nothing of the line to connect a service while it arrives", () => {
+        const text = "Connect it:\n<!--connect:OpenRouter-->";
+        // C# hides what comes before the "o".
+        const first = text.indexOf("<!--co") + "<!--co".length;
+        for (let end = first; end <= text.length; end++)
+            expect(splitIntoParts(text.substring(0, end), true)).toEqual([
+                { kind: "words", text: "Connect it:" },
+            ]);
     });
 
     it("shows a list of pictures without names as pictures", () => {
@@ -328,6 +382,184 @@ describe("AiChatMessages", () => {
         expect(page.querySelectorAll("img[src*='exe']").length).toBe(0);
         act(() => links[0].click());
         expect(post.mock.calls).toEqual([["link", "https://example.com/a"]]);
+    });
+
+    describe("how the AI did it", () => {
+        const step = (
+            label: string,
+            more?: Partial<IAiHow["steps"][number]>,
+        ) => ({ label, skills: [], ...more });
+        const how = (more: Partial<IAiHow>): Partial<IAiChatMessage> => ({
+            how: { steps: [], madePictures: [], ...more },
+        });
+        const totals = {
+            seconds: 48,
+            ai: "Claude Code",
+            model: "Opus 5.6",
+            thinking: "xhigh",
+            tokensIn: 34000,
+            tokensOut: 4300,
+            spent: 0,
+        };
+        const find = (page: HTMLElement, id: string) =>
+            Array.from(
+                page.querySelectorAll<HTMLElement>(
+                    `[data-testid="ai-chat-how${id}"]`,
+                ),
+            );
+        // Opens the only one there is, and returns what it shows.
+        const open = (page: HTMLElement) => {
+            const buttons = find(page, "");
+            expect(buttons.length).toBe(1);
+            act(() => buttons[0].click());
+            return find(page, "-details")[0].textContent;
+        };
+
+        it("has a button only where there is something to tell", () => {
+            const page = showMessages([
+                message("a", "person"),
+                message("of an older chat", "assistant"),
+                message("b", "assistant", how({ seconds: 3 })),
+                message("c", "assistant", how({ steps: [step("Look")] })),
+                message("d", "assistant", how({ totals })),
+                message("e", "assistant", {
+                    ...how({ totals }),
+                    text: "Look:\nC:/a.png\nNice?",
+                }),
+                message("f", "assistant", {
+                    ...how({ totals }),
+                    text: "C:/a.png",
+                }),
+            ]);
+            expect(
+                find(page, "").map((b) =>
+                    b.parentElement!.textContent!.replace("\n", ""),
+                ),
+            ).toEqual(["c", "d", "Nice?", ""]);
+        });
+
+        it("opens and closes", () => {
+            const page = showMessages([
+                message("a", "assistant", how({ steps: [step("Look")] })),
+            ]);
+            const [button] = find(page, "");
+            expect(find(page, "-details").length).toBe(0);
+            expect(button.getAttribute("aria-expanded")).toBe("false");
+            act(() => button.click());
+            expect(button.textContent).toBe("");
+            expect(button.getAttribute("aria-expanded")).toBe("true");
+            expect(find(page, "-details").length).toBe(1);
+            act(() => button.click());
+            expect(button.textContent).toBe("");
+            expect(find(page, "-details").length).toBe(0);
+        });
+
+        it("says each thing once, and then the steps", () => {
+            const page = showMessages([
+                message(
+                    "a",
+                    "assistant",
+                    how({
+                        seconds: 125,
+                        steps: [
+                            step("Read", {
+                                seconds: 0.2,
+                                skills: ["games", "pictures"],
+                            }),
+                            step("Crop", {
+                                seconds: 2.4,
+                                skills: ["games"],
+                                pictureProgram: "ImageMagick",
+                            }),
+                            step("Clean", {
+                                seconds: 65,
+                                pictureProgram: "ImageMagick",
+                            }),
+                            step("Stopped"),
+                        ],
+                        madePictures: [
+                            { model: "Nano Banana", cost: 0.25 },
+                            { model: null, cost: 0 },
+                        ],
+                    }),
+                ),
+            ]);
+            expect(open(page)).toContain(
+                "2 minutes 5 seconds. Read about games and pictures. Used ImageMagick. Pictures made with the AI Image Editor (Nano Banana, US$0.25). Pictures made with the AI Image Editor.",
+            );
+            expect(find(page, "-step").map((s) => s.textContent)).toEqual([
+                "< 1 sRead",
+                "2 sCrop ImageMagick",
+                "1:05Clean ImageMagick",
+                "Stopped",
+            ]);
+        });
+
+        it("shows the exact command of a step after a click on it", () => {
+            const page = showMessages([
+                message(
+                    "a",
+                    "assistant",
+                    how({
+                        steps: [
+                            step("Crop", { command: "magick a.png b.png" }),
+                            step("Read about games"),
+                        ],
+                    }),
+                ),
+            ]);
+            open(page);
+            const [crop, read] = find(page, "-step");
+            expect((read as HTMLButtonElement).disabled).toBe(true);
+            expect(find(page, "-command").length).toBe(0);
+            act(() => crop.click());
+            expect(find(page, "-command").map((c) => c.textContent)).toEqual([
+                "magick a.png b.png",
+            ]);
+            act(() => crop.click());
+            expect(find(page, "-command").length).toBe(0);
+        });
+
+        const kTokens = `${(34000).toLocaleString()} new in, ${(4300).toLocaleString()} out`;
+        it.each([
+            [
+                "all",
+                { ...totals, spent: 0.75 },
+                `Whole job48 secondsAIClaude Code, Opus 5.6, extra high thinkingTokens${kTokens}MoneyUS$0.75 for pictures`,
+            ],
+            [
+                "no money when none was spent",
+                { ...totals, thinking: null },
+                `Whole job48 secondsAIClaude Code, Opus 5.6Tokens${kTokens}`,
+            ],
+            [
+                "only what Bloom knows",
+                { seconds: 0.4, ai: "ChatGPT", spent: 0 },
+                "Whole jobLess than a secondAIChatGPT",
+            ],
+        ])("shows %s in the totals", (_, given, expected) => {
+            expect(
+                open(
+                    showMessages([
+                        message("a", "assistant", how({ totals: given })),
+                    ]),
+                ),
+            ).toBe(expected);
+        });
+
+        it("shows the totals and the steps of an answer with one bubble, and the time once", () => {
+            const page = showMessages([
+                message(
+                    "a",
+                    "assistant",
+                    how({ seconds: 48, totals, steps: [step("Look")] }),
+                ),
+            ]);
+            expect(open(page)).toMatch(/^Whole job48 seconds.*Look$/);
+            expect(find(page, "-details")[0].textContent).toBe(
+                `Whole job48 secondsAIClaude Code, Opus 5.6, extra high thinkingTokens${kTokens}Look`,
+            );
+        });
     });
 
     it("offers Undo only for the latest change that is not undone", () => {
@@ -846,6 +1078,200 @@ describe("choices", () => {
             update([ask(kWords)], "idle");
             expect(labels()).toEqual([]);
         });
+    });
+});
+
+describe("a button to connect a service", () => {
+    const kService: IOnlineService = {
+        id: "OpenRouter",
+        name: "OpenRouter",
+        logo: "data:,",
+        stepUrls: [],
+        isConnected: false,
+    };
+    const kAccepted: IServiceKeyCheck = {
+        problem: null,
+        amountLeft: "US$9.50",
+    };
+    const say = (
+        id: string,
+        kind: IAiChatMessage["kind"],
+        text: string,
+    ): IAiChatMessage => ({
+        id,
+        kind,
+        text,
+        images: [],
+        feedback: kind === "assistant" ? "offered" : undefined,
+    });
+    const kAsk = say(
+        "ask",
+        "assistant",
+        "It costs 12 cents.\n<!--connect:openrouter-->",
+    );
+
+    const render = (messages: IAiChatMessage[], status: AiChatStatus) => (
+        <AiChatMessages
+            conversation={{
+                assistant: "claude",
+                readiness: kReady,
+                account: "",
+                status,
+                messages,
+                usage: [],
+                models: { models: [], model: "", thinking: "" },
+                inTeamCollection: false,
+            }}
+        />
+    );
+    const showMessages = (
+        messages: IAiChatMessage[],
+        status: AiChatStatus = "idle",
+    ) => show(render(messages, status));
+    const update = (messages: IAiChatMessage[], status: AiChatStatus) =>
+        act(() => root!.render(render(messages, status)));
+
+    const findButton = (label: string) =>
+        Array.from(getTestRoot().querySelectorAll("button")).find(
+            (b) => b.textContent === label,
+        );
+    const findConnect = () => findButton("Connect OpenRouter…");
+    const kTellsAi = [
+        "aiChat/send",
+        {
+            text: "I have connected OpenRouter.",
+            images: [],
+            keepUnsent: true,
+        },
+    ];
+    let post: MockInstance;
+    let openSettings: MockInstance;
+    const offer = (service: IOnlineService) =>
+        vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
+            if (url === "serviceKeys/services")
+                callback({ data: [service] } as never);
+        });
+
+    beforeEach(() => {
+        // jsdom has none.
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe = vi.fn();
+                disconnect = vi.fn();
+            },
+        );
+        // The English, and not the ids. That of a service's texts is only in the XLF.
+        const inXlf: Record<string, string> = {
+            "OnlineServices.OpenRouter.Purpose": "Makes pictures.",
+            "OnlineServices.OpenRouter.CreditLeft": "{0} left",
+        };
+        vi.spyOn(l10nHooks, "useL10n").mockImplementation(
+            (english, id, _comment, param0) =>
+                (english || inXlf[id!]).replace("{0}", param0 ?? "{0}"),
+        );
+        offer(kService);
+        post = vi
+            .spyOn(bloomApi, "postJson")
+            .mockResolvedValue({ data: true } as never);
+        openSettings = catchOpeningOfSettings();
+    });
+
+    it("leads to the service in the settings, and tells the AI once when they have closed", async () => {
+        const page = showMessages([kAsk]);
+        expect(page.textContent).toContain("Makes pictures.");
+        expect(page.textContent).not.toContain("connect:");
+        act(() => findConnect()!.click());
+        expect(openSettings.mock.calls).toEqual([["advanced", "OpenRouter"]]);
+        expect(post).not.toHaveBeenCalled();
+
+        await closeSettings(kAccepted);
+        expect(post.mock.calls).toEqual([kTellsAi]);
+        expect(page.textContent).toContain("Connected · US$9.50 left");
+        expect(page.querySelector('[role="group"] button')).toBeNull();
+
+        // The person opens and closes them again for something else.
+        await closeSettings();
+        expect(post).toHaveBeenCalledOnce();
+    });
+
+    it("stays when the person closes the settings without connecting, and the AI hears nothing", async () => {
+        showMessages([kAsk]);
+        act(() => findConnect()!.click());
+        await closeSettings();
+        expect(findConnect()).toBeDefined();
+        expect(post).not.toHaveBeenCalled();
+    });
+
+    it("tells no AI when the person has gone to another chat", async () => {
+        showMessages([kAsk]);
+        act(() => findConnect()!.click());
+        update([say("other", "assistant", "Another chat.")], "idle");
+        await closeSettings(kAccepted);
+        expect(post).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["before this showed", true],
+        ["without this button", false],
+    ])(
+        "lets the person go on when they connected it %s",
+        async (_, isConnected) => {
+            offer({ ...kService, isConnected });
+            const page = showMessages([kAsk]);
+            if (!isConnected) await closeSettings(kAccepted);
+            expect(page.textContent).toContain("Connected");
+            expect(findConnect()).toBeUndefined();
+            expect(post).not.toHaveBeenCalled();
+
+            await act(async () => findButton("Go on")!.click());
+            expect(post.mock.calls).toEqual([kTellsAi]);
+            expect(findButton("Go on")).toBeUndefined();
+        },
+    );
+
+    it("offers to connect again when the person has removed the key", async () => {
+        offer({ ...kService, isConnected: true });
+        showMessages([kAsk]);
+        expect(findConnect()).toBeUndefined();
+        await closeSettings("removed");
+        expect(findConnect()).toBeDefined();
+        expect(findButton("Go on")).toBeUndefined();
+        expect(post).not.toHaveBeenCalled();
+    });
+
+    it("lets the person go on again if Bloom did not take the message", async () => {
+        offer({ ...kService, isConnected: true });
+        post.mockResolvedValue({ data: false });
+        showMessages([kAsk]);
+        await act(async () => findButton("Go on")!.click());
+        expect(findButton("Go on")).toBeDefined();
+    });
+
+    it("does not show for a service that this Bloom does not offer", () => {
+        offer({ ...kService, id: "DeepL" });
+        const page = showMessages([kAsk]);
+        expect(page.textContent).toContain("It costs 12 cents.");
+        expect(
+            page.querySelector('[data-testid="ai-chat-connect"]'),
+        ).toBeNull();
+        expect(page.textContent).not.toMatch(/openrouter/i);
+    });
+
+    it("shows when the answer is complete, and cannot be used while the AI works", () => {
+        showMessages([{ ...kAsk, feedback: undefined }], "working");
+        expect(findConnect()).toBeUndefined();
+        update([kAsk], "idle");
+        expect(findConnect()!.disabled).toBe(false);
+        const question = say("q", "person", "What is a key?");
+        update([kAsk, question], "working");
+        expect(findConnect()!.disabled).toBe(true);
+    });
+
+    it("is only a line of words once the AI has said something else", () => {
+        const page = showMessages([kAsk, say("b", "assistant", "Hello")]);
+        expect(findConnect()).toBeUndefined();
+        expect(page.textContent).toContain("OpenRouter");
     });
 });
 
@@ -1840,10 +2266,12 @@ describe("AiChatSettings", () => {
                 expect(
                     page.textContent!.includes("Uses your OpenRouter key"),
                 ).toBe(canBeChosen);
-                // The box for a key is there at once only if nothing else helps.
-                expect(!!find("ai-chat-use-key")).toBe(
-                    !credit || credit.problem === "wrongKey",
-                );
+                // It offers to connect only if nothing else helps.
+                expect(
+                    find("ai-chat-connect-openrouter")!.textContent!.includes(
+                        "Connect",
+                    ),
+                ).toBe(!credit || credit.problem === "wrongKey");
             });
 
             it.each([
@@ -1863,53 +2291,43 @@ describe("AiChatSettings", () => {
                 },
             );
 
-            it("gives Bloom the key, and says so if OpenRouter does not accept it", async () => {
-                const { page, postJson, find } = showSettings([withCredit()]);
-                postJson.mockResolvedValue({
-                    data: { problem: "wrongKey" },
-                } as never);
-                const input = find("ai-chat-openrouter-key")!.querySelector(
-                    "input",
-                )!;
-                expect(input.type).toBe("password");
-                const button = () =>
-                    find("ai-chat-use-key") as HTMLButtonElement;
-                expect(button().disabled).toBe(true);
-                act(() => {
-                    // React only notices a change that goes through the browser's own setter.
-                    Object.getOwnPropertyDescriptor(
-                        HTMLInputElement.prototype,
-                        "value",
-                    )!.set!.call(input, "my-key");
-                    input.dispatchEvent(new Event("input", { bubbles: true }));
-                });
-                await act(async () => button().click());
+            it.each<[string, IAiCredit | undefined]>([
+                ["there is no key", undefined],
+                ["there is a good key", kBoth],
+            ])(
+                "when %s, leads to the settings, and has Bloom use OpenRouter once it is connected there",
+                async (_when, credit) => {
+                    const { postJson, find } = showSettings([
+                        withCredit(credit),
+                    ]);
+                    const openSettings = catchOpeningOfSettings();
+                    const accepted = { problem: null, amountLeft: null };
+                    // The person connects without this button.
+                    await closeSettings(accepted);
+                    const button = find("ai-chat-connect-openrouter")!;
+                    act(() => button.click());
+                    expect(openSettings.mock.calls).toEqual([
+                        ["advanced", "OpenRouter"],
+                    ]);
+                    await closeSettings();
+                    expect(postJson).not.toHaveBeenCalled();
 
-                expect(postJson.mock.calls).toEqual([
-                    ["aiChat/openRouterKey", { key: "my-key" }],
-                ]);
-                expect(page.textContent).toContain(
-                    "Check that you copied all of it",
-                );
-                expect(input.value).toBe("my-key");
-            });
-
-            it("lets the person use another key, and change their mind", () => {
-                const { page, find } = showSettings([withCredit(kBoth)]);
-                act(() => find("ai-chat-other-key")!.click());
-                expect(find("ai-chat-use-key")).not.toBeNull();
-                const cancel = Array.from(page.querySelectorAll("button")).find(
-                    (b) => b.textContent === "Cancel",
-                )!;
-                act(() => cancel.click());
-                expect(find("ai-chat-use-key")).toBeNull();
-            });
+                    act(() => button.click());
+                    await closeSettings(accepted);
+                    expect(postJson.mock.calls).toEqual([
+                        [
+                            "aiChat/signIn",
+                            { assistant: "openrouter", account: null },
+                        ],
+                    ]);
+                },
+            );
 
             it("installs the program first", () => {
                 const { post, find } = showSettings([
                     assistant("openrouter", { installed: false }),
                 ]);
-                expect(find("ai-chat-use-key")).toBeNull();
+                expect(find("ai-chat-connect-openrouter")).toBeNull();
                 act(() => find("ai-chat-install-openrouter")!.click());
                 expect(post.mock.calls).toEqual([
                     ["aiChat/install", "openrouter"],

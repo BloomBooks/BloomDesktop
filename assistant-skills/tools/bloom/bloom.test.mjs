@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -12,7 +13,37 @@ import {
     newBloomWithCollection,
     picturesRequest,
     refusalMessage,
+    runningBlooms,
 } from "./bloom.mjs";
+
+test("the Assistant's own Bloom is asked, and others are looked for only when it does not have the collection open", async (t) => {
+    const bloom = http.createServer((request, response) =>
+        response.end(
+            JSON.stringify({
+                editableCollectionFolder: "C:/books/Cats",
+                executablePath: process.execPath,
+            }),
+        ),
+    );
+    await new Promise((resolve) => bloom.listen(0, "localhost", resolve));
+    const { port } = bloom.address();
+    process.env.BLOOM_ASSISTANT_HOST = `http://localhost:${port}`;
+    t.after(() => {
+        delete process.env.BLOOM_ASSISTANT_HOST;
+        bloom.close();
+    });
+    const others = [{ collectionFolder: "C:/books/Dogs" }];
+    const portsFor = async (collections) =>
+        (await runningBlooms(collections, () => others)).map((b) => b.httpPort);
+    assert.deepEqual(await portsFor([]), [port]);
+    assert.deepEqual(await portsFor(["c:\\books\\cats"]), [port]);
+    assert.deepEqual(await portsFor(["C:/books/Cats", "C:/books/Dogs"]), [
+        undefined,
+    ]);
+
+    await new Promise((resolve) => bloom.close(resolve));
+    assert.deepEqual(await portsFor([]), [undefined], "it does not answer");
+});
 
 const pictures = [
     { id: "p1:0", file: "cat.png", where: ["Front Cover", "Page 1"] },
@@ -80,6 +111,20 @@ test("with two test versions and no release, the person chooses", (t) => {
         { product: "BloomAlpha", folder: "current", version: "6.6.1" },
     ]);
     assert.throws(() => chooseBloom(), /Ask the person which one they use/);
+});
+
+test("the Assistant's own Bloom does the work, and not an installed release", (t) => {
+    installBlooms(t, [
+        { product: "Bloom", folder: "current", version: "6.4.5" },
+        { product: "BloomAlpha", folder: "current", version: "6.6.1" },
+    ]);
+    assert.equal(chooseBloom().version, "6.4.5");
+    process.env.BLOOM_ASSISTANT_HOST_EXE = path.join(
+        process.env.LOCALAPPDATA,
+        "BloomAlpha/current/BloomAlpha.exe",
+    );
+    t.after(() => delete process.env.BLOOM_ASSISTANT_HOST_EXE);
+    assert.equal(chooseBloom().version, "6.6.1");
 });
 
 test("while a Bloom that is too old can have the collection open, the person has to close it", () => {
@@ -171,11 +216,15 @@ test("an estimate says what to do when make-pictures would refuse the job", () =
         report({ reason: "not-connected", message: "No." }),
         /asks them to connect/,
     );
+    assert.match(
+        report({ reason: "not-connected", message: "No." }),
+        /<!--connect:OpenRouter-->/,
+    );
     // A reason that a later editor adds still says what it is.
     assert.match(report({ reason: "new", message: "Because." }), /Because\./);
 });
 
-test("a refusal to use pictures says how to go on", () => {
+test("a refusal about pictures says how to go on", () => {
     assert.equal(
         refusalMessage({ error: "It changed.", reason: "changed" }),
         "It changed. If the person wants the new one, run this again with --replace-changed.",
@@ -184,6 +233,10 @@ test("a refusal to use pictures says how to go on", () => {
         refusalMessage({ error: "x", reason: "needs-lock" }).endsWith(
             'Run "lock" for it, then run this again.',
         ),
+    );
+    assert.match(
+        refusalMessage({ error: "Not connected.", reason: "not-connected" }),
+        /^Not connected\. .*<!--connect:OpenRouter-->/,
     );
     assert.equal(refusalMessage({ error: "No such book." }), "No such book.");
 });

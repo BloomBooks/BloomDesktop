@@ -29,6 +29,19 @@ namespace Bloom.AiChat
         [JsonIgnore]
         public string exactId;
 
+        /// <summary>The name with the version, such as "Opus 5.6", also if the name itself is only "Opus".</summary>
+        [JsonIgnore]
+        public string NameWithVersion
+        {
+            get
+            {
+                var version = Regex.Match(exactId ?? "", @"-(\d+)-(\d{1,2})\b");
+                return version.Success && name?.Any(char.IsDigit) == false
+                    ? $"{name} {version.Groups[1]}.{version.Groups[2]}"
+                    : name;
+            }
+        }
+
         /// <summary>What the maker of the AI says that it is good for, in English.</summary>
         public string description;
 
@@ -110,6 +123,22 @@ namespace Bloom.AiChat
         /// </summary>
         /// <param name="words">such as "Looking at pictures"</param>
         void OnActivity(AiAssistant from, string words);
+
+        /// <summary>The assistant begins to use a tool.</summary>
+        /// <param name="stepId">what OnStepEnded will get, or null if we will not hear when it ends</param>
+        void OnStep(AiAssistant from, string stepId, AiStep step);
+
+        /// <summary>
+        /// The assistant has finished using a tool. The id can also be one that OnStep did not give.
+        /// </summary>
+        void OnStepEnded(AiAssistant from, string stepId);
+
+        /// <summary>
+        /// How much the model has read and written for the message that the assistant was sent. Comes just before
+        /// OnTurnEnded, from a program that tells it.
+        /// </summary>
+        /// <param name="tokensIn">without what the model still had from before</param>
+        void OnTokens(AiAssistant from, long tokensIn, long tokensOut);
 
         /// <summary>
         /// The assistant has finished with the message that it was sent. <paramref name="problem"/>
@@ -244,6 +273,10 @@ namespace Bloom.AiChat
             start.Environment["BLOOM_ASSISTANT_SNAPSHOTS"] = SnapshotTool.StoresFolder;
             // Tells Bloom, when the tools in assistant-skills ask it to lock a book, that it can stop this AI.
             start.Environment["BLOOM_ASSISTANT_CHAT"] = Path.GetFileName(_workFolder);
+            // The tools ask us, and do not have to find out which Bloom is running.
+            start.Environment["BLOOM_ASSISTANT_HOST"] = BloomServer.ServerUrl;
+            // For a book in no open collection, such as a copy on which the AI tries something, they run this program.
+            start.Environment["BLOOM_ASSISTANT_HOST_EXE"] = Environment.ProcessPath;
             AdjustEnvironment(start.Environment);
             Process process;
             lock (_startLock)
@@ -378,10 +411,51 @@ namespace Bloom.AiChat
         /// <summary>Answer what OnPermissionNeeded asked.</summary>
         public abstract void AnswerPermission(string permissionId, bool allow);
 
-        /// <summary>Tell the listener what the AI is doing now. Does nothing if words is null.</summary>
-        /// <param name="words">from AiActivity.Describe</param>
-        protected void TellActivity(string words)
+        /// <summary>
+        /// Tell the listener that the AI begins to use a tool. Does nothing if we can say nothing about it: if everything
+        /// but stepId is null.
+        /// </summary>
+        /// <param name="stepId">see IAiAssistantListener.OnStep</param>
+        /// <param name="openedFile">the file that the AI opens, or null</param>
+        /// <param name="command">the command that the AI runs, or null</param>
+        /// <param name="skill">the name of the skill that the AI reads, or null</param>
+        /// <param name="label">what the AI itself says about it, or what to say about any other tool, or null</param>
+        /// <param name="input">what any other tool gets, such as the address of a web page, or null</param>
+        protected void TellToolUse(
+            string stepId,
+            string openedFile,
+            string command,
+            string skill = null,
+            string label = null,
+            string input = null
+        )
         {
+            var subjects = AiActivity.GetSubjects(openedFile, command, skill);
+            if (label == null)
+            {
+                if (subjects.Any())
+                    label = $"Read about {subjects[0]}";
+                else if (command != null)
+                    label = "Run a command";
+                else if (openedFile != null)
+                    label =
+                        (AiActivity.IsPicture(openedFile) ? "Look at " : "Read ")
+                        + Path.GetFileName(openedFile);
+                else
+                    return;
+            }
+            Listener.OnStep(
+                this,
+                stepId,
+                new AiStep
+                {
+                    label = label,
+                    command = command ?? openedFile ?? input,
+                    skills = subjects,
+                    pictureProgram = command == null ? null : AiPictureProgram.Find(command),
+                }
+            );
+            var words = AiActivity.Describe(openedFile, command, skill);
             if (words != null)
                 Listener.OnActivity(this, words);
         }

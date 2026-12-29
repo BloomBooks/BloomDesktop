@@ -439,6 +439,54 @@ namespace BloomTests.AiImages
             Assert.That(JsonConvert.SerializeObject(job.Status), Does.Contain("stopped you"));
         }
 
+        [TestCase("run", "chat1", "{resultId:'r1'}", "chat1 Nano Banana 0.25")]
+        [TestCase("run", "chat1", "", null, Description = "none was made")]
+        [TestCase("run", null, "{resultId:'r1'}", null, Description = "not for the Assistant")]
+        [TestCase("estimate", "chat1", "{resultId:'r1'}", null)]
+        public void ReportPicturesMade_TellsOnlyOfPicturesForAChat(
+            string action,
+            string chat,
+            string results,
+            string expected
+        )
+        {
+            string got = null;
+            var api = new AiImagesApi(null, null, null, null, null, null)
+            {
+                PicturesMade = (chatId, model, cost) => got = $"{chatId} {model} {cost}",
+            };
+            api.ReportPicturesMade(
+                new AiImagesRequest { Action = action, Chat = chat },
+                // As the other Bloom prints it.
+                AiImagesJob.ReadReply(
+                    new ChildBloom.Result
+                    {
+                        Output =
+                            $"{{editor:{{model:{{id:'m',name:'Nano Banana'}},spentUsd:0.25,results:[{results}]}}}}",
+                    }
+                )
+            );
+            Assert.That(got, Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void ReportPicturesMade_RunBrokeOff_TellsOfPicturesWithoutACost()
+        {
+            string got = null;
+            var api = new AiImagesApi(null, null, null, null, null, null)
+            {
+                PicturesMade = (chatId, model, cost) => got = $"{chatId} {model ?? "null"} {cost}",
+            };
+            var request = new AiImagesRequest { Action = "run", Chat = "chat1" };
+            var reply = new AiImagesReply { Error = "No connection" };
+            api.ReportPicturesMade(request, reply);
+            Assert.That(got, Is.Null);
+
+            reply.ResultFiles = new Dictionary<string, string> { ["r1"] = "cat.png" };
+            api.ReportPicturesMade(request, reply);
+            Assert.That(got, Is.EqualTo("chat1 null 0"));
+        }
+
         [TestCase("chat1", false)]
         [TestCase("an earlier chat", true)]
         [TestCase(null, false)]
