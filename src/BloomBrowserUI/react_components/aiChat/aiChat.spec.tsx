@@ -446,7 +446,7 @@ describe("AiChatMessages", () => {
             expect(find(page, "-details").length).toBe(0);
             expect(button.getAttribute("aria-expanded")).toBe("false");
             act(() => button.click());
-            expect(button.textContent).toBe("Hide");
+            expect(button.textContent).toBe("");
             expect(button.getAttribute("aria-expanded")).toBe("true");
             expect(find(page, "-details").length).toBe(1);
             act(() => button.click());

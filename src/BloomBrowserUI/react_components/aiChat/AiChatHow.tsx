@@ -1,7 +1,7 @@
 import { css } from "@emotion/react";
 import * as React from "react";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import { kBloomGold, kPanelBackground } from "../../bloomMaterialUITheme";
+import { kBloomGold } from "../../bloomMaterialUITheme";
 import {
     IAiHow,
     IAiMadePictures,
@@ -28,24 +28,19 @@ export const AiChatHow: React.FunctionComponent<{ how?: IAiHow | null }> = (
             <button
                 type="button"
                 aria-expanded={isOpen}
-                aria-label={isOpen ? undefined : "Show how this was done"}
+                aria-label="How this was done"
                 data-testid="ai-chat-how"
                 onClick={() => setIsOpen(!isOpen)}
                 css={css`
-                    // On the lower edge of the bubble, so that it takes no room and covers no words.
+                    // In the corner of the bubble, in the space around its words, so that it takes no room.
                     position: absolute;
-                    right: 14px;
-                    bottom: -11px;
-                    z-index: 1;
+                    right: 4px;
+                    bottom: 2px;
                     display: flex;
-                    align-items: center;
-                    padding: ${isOpen ? "0 4px 0 9px" : "0 4px"};
-                    border: 1px solid ${kChatBorder};
-                    border-radius: 10px;
-                    background: ${kPanelBackground};
+                    padding: 0;
+                    border: none;
+                    background: none;
                     color: ${kChatLink};
-                    font: inherit;
-                    font-size: 12px;
                     cursor: pointer;
                     opacity: ${isOpen ? 1 : 0};
                     transition: opacity 0.12s;
@@ -54,12 +49,11 @@ export const AiChatHow: React.FunctionComponent<{ how?: IAiHow | null }> = (
                         opacity: 1;
                     }
                     svg {
-                        font-size: 16px;
+                        font-size: 18px;
                         transform: rotate(${isOpen ? 180 : 0}deg);
                     }
                 `}
             >
-                {isOpen && "Hide"}
                 <ExpandMoreIcon />
             </button>
         </>
