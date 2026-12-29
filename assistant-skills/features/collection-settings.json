@@ -313,6 +313,24 @@
             "agent": "person"
         },
         {
+            "id": "online-services",
+            "name": "[Online services](OnlineServices.Title): connect Bloom to OpenRouter with a key",
+            "says": [
+                "enter my API key",
+                "where do I paste or put in the key",
+                "connect my OpenRouter account",
+                "change or delete my key",
+                "how much credit is left",
+                "disconnect an account",
+                "pay for AI pictures"
+            ],
+            "where": "The [Collections](CollectionTab.CollectionTabLabel) tab > [Settings](CollectionTab.SettingsButton) > [Advanced](Common.Advanced) > [Online services](OnlineServices.Title) > [Connect…](OnlineServices.Connect), or [Remove](OnlineServices.Remove)",
+            "see": "skills/redraw-pictures-with-ai/SKILL.md",
+            "agent": "person",
+            "since": "6.6",
+            "note": "OpenRouter is the only service there. The key serves all of Bloom on this computer, not only this collection, and is not in the collection's files. Never ask for a key in the chat."
+        },
+        {
             "id": "experimental-features",
             "name": "Turn experimental features on or off",
             "says": [
