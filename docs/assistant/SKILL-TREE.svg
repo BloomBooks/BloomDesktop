@@ -54,15 +54,15 @@
 <g class="skill"><rect x="310" y="140" width="250" height="24" rx="4"/><text x="320" y="157">picture-bubbles-and-buttons</text><text x="550" y="157" text-anchor="end">1,951</text></g><text class="across" x="570" y="157">→ pictures</text>
 <g class="skill"><rect x="310" y="172" width="250" height="24" rx="4"/><text x="320" y="189">picture-descriptions</text><text x="550" y="189" text-anchor="end">682</text></g>
 <g class="skill"><rect x="620" y="204" width="250" height="24" rx="4"/><text x="630" y="221">advanced-games</text><text x="860" y="221" text-anchor="end">1,245</text></g>
-<g class="skill"><rect x="620" y="236" width="250" height="24" rx="4"/><text x="630" y="253">modernize-game</text><text x="860" y="253" text-anchor="end">809</text></g>
-<g class="skill"><rect x="620" y="268" width="250" height="24" rx="4"/><text x="630" y="285">choosing-colors</text><text x="860" y="285" text-anchor="end">1,492</text></g><text class="across" x="880" y="285">→ book-theme-and-colors, picture-bubbles-and-buttons</text>
+<g class="skill"><rect x="620" y="236" width="250" height="24" rx="4"/><text x="630" y="253">modernize-game</text><text x="860" y="253" text-anchor="end">788</text></g>
+<g class="skill"><rect x="620" y="268" width="250" height="24" rx="4"/><text x="630" y="285">choosing-colors</text><text x="860" y="285" text-anchor="end">1,522</text></g><text class="across" x="880" y="285">→ book-theme-and-colors, picture-bubbles-and-buttons</text>
 <g class="gap"><rect x="620" y="300" width="250" height="24" rx="4"/><text x="630" y="317">games-quiz</text><text x="860" y="317" text-anchor="end"></text></g>
 <g class="gap"><rect x="620" y="332" width="250" height="24" rx="4"/><text x="630" y="349">games-drag</text><text x="860" y="349" text-anchor="end"></text></g>
 <g class="gap"><rect x="620" y="364" width="250" height="24" rx="4"/><text x="630" y="381">games-scripted</text><text x="860" y="381" text-anchor="end"></text></g>
 <g class="gap"><rect x="620" y="396" width="250" height="24" rx="4"/><text x="630" y="413">games-colors</text><text x="860" y="413" text-anchor="end"></text></g>
 <g class="gap"><rect x="620" y="428" width="250" height="24" rx="4"/><text x="630" y="445">games-modernize</text><text x="860" y="445" text-anchor="end"></text></g>
 <g class="gap"><rect x="620" y="460" width="250" height="24" rx="4"/><text x="630" y="477">games-widget</text><text x="860" y="477" text-anchor="end"></text></g>
-<g class="skill"><rect x="310" y="332" width="250" height="24" rx="12"/><text x="320" y="349">games</text><text x="550" y="349" text-anchor="end">1,986</text></g><text class="across" x="310" y="372">→ add-or-remove-pages, text-and-languages, picture-bubbles-and-buttons, recordings</text>
+<g class="skill"><rect x="310" y="332" width="250" height="24" rx="12"/><text x="320" y="349">games</text><text x="550" y="349" text-anchor="end">2,062</text></g><text class="across" x="310" y="372">→ add-or-remove-pages, text-and-languages, picture-bubbles-and-buttons, recordings</text>
 <g class="skill"><rect x="310" y="492" width="250" height="24" rx="4"/><text x="320" y="509">add-or-remove-pages</text><text x="550" y="509" text-anchor="end">2,075</text></g><text class="across" x="570" y="509">→ page-layout, check-before-publishing</text>
 <g class="skill"><rect x="310" y="524" width="250" height="24" rx="4"/><text x="320" y="541">page-layout</text><text x="550" y="541" text-anchor="end">1,860</text></g><text class="across" x="570" y="541">→ remove-empty-panes</text>
 <g class="skill"><rect x="310" y="556" width="250" height="24" rx="4"/><text x="320" y="573">tables</text><text x="550" y="573" text-anchor="end">674</text></g><text class="across" x="570" y="573">→ pictures</text>

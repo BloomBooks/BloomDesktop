@@ -444,6 +444,11 @@
         <note>ID: EditTab.Toolbox.DragActivity.TryAgainKeepsPlayersWork</note>
         <note>Checkbox: when on, Try Again leaves the pieces (or choices) where the player left them, instead of starting afresh.</note>
       </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.ShowCheckButton" translate="no">
+        <source xml:lang="en">Show the Check button</source>
+        <note>ID: EditTab.Toolbox.DragActivity.ShowCheckButton</note>
+        <note>Checkbox, on a game page: when on, the reader answers and then taps the Check button. When off, the page has no Check button, and each tap on an answer, or each piece dropped in a place, says at once whether it is right.</note>
+      </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.OfferShowAnswer" translate="no">
         <source xml:lang="en">Offer Show Answer</source>
         <note>ID: EditTab.Toolbox.DragActivity.OfferShowAnswer</note>

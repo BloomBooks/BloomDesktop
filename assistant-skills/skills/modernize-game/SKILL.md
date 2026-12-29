@@ -16,8 +16,8 @@ and wait for a yes. Do not say "canvas": people do not know the word.
 1. `node <package>/tools/bloom/bloom.mjs find` gives the book and the page that are open. `node <package>/skills/modernize-game/modernize-game.mjs "<book>" --list` says
    which pages are of the older kind.
 2. `node <package>/tools/bloom/bloom.mjs lock "<book>"`, then `node <package>/tools/snapshot/snapshot.mjs take "<collection>" "Before the game page was modernized"`.
-3. `node <package>/skills/modernize-game/modernize-game.mjs "<book>" --pages 10 --write`. For a person who wants more answers, add `--answers 4`: the page then has room for
-   four, and they fill in the empty ones. Add `--check-button` only if they want readers to choose first and then tap Check.
+3. `node <package>/skills/modernize-game/modernize-game.mjs "<book>" --pages 10 --write`. Add `--check-button` only if they want
+   readers to choose first and then tap Check.
 4. `node <package>/tools/snapshot/snapshot.mjs done "<collection>" "Modernized page 10"`, then `node <package>/tools/bloom/bloom.mjs refresh "<book>"`, **also when the tool left the page alone**.
 5. Look at the page once: `node <package>/tools/pictures/page-pictures.mjs "<book>" --out <folder> --pages 10 --scale 0.5`. Is every word and picture there, with nothing on
    top of another?
@@ -27,6 +27,6 @@ says at once whether an answer is right. Ask them to try a right and a wrong ans
 and convert them only when they say so.
 
 - **If the tool leaves the page alone, it says why.** Tell the person that in plain words. Do not convert the page by hand.
-- **More answers later, or another right answer:** in the Game Tool this page is a "Scripted Game", which has no button for these. So the person asks you. Copy a
-  `.game-choice` element, with another place, and give the right ones the class `game-choice-correct`.
+- **More answers, or another right one:** the person drags a new answer from the Game Tool, at the right, onto the page, and clicks the circle beside an answer to make it a
+  right one. On a page without circles they point at the answer and click the check at its corner. Do it for them if they ask.
 - Readers need an up-to-date Bloom Reader for the new kind.

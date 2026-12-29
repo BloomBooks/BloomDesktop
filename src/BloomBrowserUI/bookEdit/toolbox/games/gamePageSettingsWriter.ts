@@ -14,7 +14,13 @@ import {
 export type WritableGamePageSettings = Omit<
     GamePageSettings,
     "pageSetsAnySetting"
->;
+> & {
+    // Whether the page has a Check button. Without it, each tap on a choice, or each piece dropped in a place, says at
+    // once whether it is right. A bloom-player that does not know this setting shows the Check button.
+    showCheckButton: boolean;
+};
+
+const kDefaultSettings = { ...kDefaultGamePageSettings, showCheckButton: true };
 
 // The page's settings for the controls. A page whose settings bloom-player cannot read shows the
 // defaults, and the first change drops what made them unreadable (setGamePageSetting).
@@ -26,10 +32,13 @@ export function readWritableGamePageSettings(
         settings = readGamePageSettings(page);
     } catch (e) {
         console.error(e);
-        settings = { ...kDefaultGamePageSettings };
+        settings = { ...kDefaultSettings };
     }
     const { pageSetsAnySetting: _, ...writable } = settings;
-    return writable;
+    return {
+        ...writable,
+        showCheckButton: readSettingsObject(page).showCheckButton !== false,
+    };
 }
 
 // Sets one setting on the page. A setting at its default is removed rather than written, and a
@@ -43,7 +52,7 @@ export function setGamePageSetting<K extends keyof WritableGamePageSettings>(
 ): void {
     const settings = readSettingsObject(page);
     if (
-        value === kDefaultGamePageSettings[name] ||
+        value === kDefaultSettings[name] ||
         value === undefined ||
         value === ""
     ) {
@@ -65,7 +74,7 @@ function dropUnreadableSettings(settings: Record<string, unknown>): void {
     if (isReadable(settings)) {
         return;
     }
-    Object.keys(kDefaultGamePageSettings).forEach((key) => {
+    Object.keys(kDefaultSettings).forEach((key) => {
         if (key in settings && !isReadable({ [key]: settings[key] })) {
             delete settings[key];
         }

@@ -58,3 +58,36 @@ describe("the buttons at the bottom of a game", () => {
         expect(styleOf("next").color).toBe("rgb(0, 0, 0)");
     });
 });
+
+describe("the choices of a Multiple Choice page", () => {
+    const showChoices = (state: string) => {
+        showButtons("game-theme-blue-on-white");
+        const page = document.querySelector<HTMLElement>(".bloom-page")!;
+        page.parentElement!.className = `drag-activity-play ${state}`;
+        page.setAttribute("data-activity", "multiple-choice");
+        page.setAttribute("data-show-choice-markers", "false");
+        page.innerHTML = `<div class="bloom-canvas">${["right", "wrong"]
+            .map(
+                (id) =>
+                    `<div id="${id}" class="bloom-canvas-element game-choice game-choice-${id === "right" ? "selected" : id}"><div class="bloom-translationGroup"><div class="bloom-editable">word</div></div></div>`,
+            )
+            .join("")}</div>`;
+        // As basePage.css does with every canvas element.
+        added[0].textContent +=
+            ".bloom-canvas .bloom-canvas-element { border: none !important; }";
+    };
+
+    it("have their thin outline, which basePage.css takes from other things on a canvas", () => {
+        showChoices("");
+        expect(styleOf("right").borderTopWidth).toBe("1px");
+    });
+
+    it("without a Check button, show which taps were right and wrong", () => {
+        showChoices("game-page-hides-check");
+        const backgrounds = ["right", "wrong"].map(
+            (id) => styleOf(id).backgroundColor,
+        );
+        expect(backgrounds).toEqual(["rgb(0, 88, 204)", "rgb(112, 112, 112)"]);
+        expect(styleOf("wrong").opacity).toBe("1");
+    });
+});

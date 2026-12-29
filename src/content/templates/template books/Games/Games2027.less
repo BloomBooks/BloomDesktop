@@ -27,6 +27,7 @@
 // game-choice is put on a canvas element the reader can select in play; game-choice-correct also on
 //    one that is a right answer.
 // game-choice-selected is put on a choice the reader has selected, only during play. It is never saved.
+// game-choice-wrong likewise on a wrong one that the reader tapped on a page without a Check button.
 // data-choice-mode on the page: "single" (the default) or "multiple". Choices show a radio button in
 //    single mode and a checkbox in multiple mode...
 // data-show-choice-markers="false" on the page: ...unless this hides them.
@@ -924,7 +925,8 @@
         });
         box-sizing: border-box;
         background-color: var(--game-button-bg-color, white);
-        border: 1px solid var(--game-button-outline-color, #0058cc);
+        // basePage.css takes the border of every canvas element away with !important.
+        border: 1px solid var(--game-button-outline-color, #0058cc) !important;
         border-radius: 10px;
         box-shadow:
             0 5px 10px rgba(0, 0, 0, 0.19),
@@ -956,6 +958,41 @@
         outline: 6px solid var(--game-selected-checkbox-bg-color, #0058cc);
         outline-offset: -1px;
         border-radius: 10px;
+    }
+    // On a page without a Check button, a wrong choice stays marked while the reader goes on
+    // (bloom-player's multipleChoiceRuntime.ts).
+    .game-choice.game-choice-wrong {
+        opacity: 0.5;
+    }
+}
+// There, a card takes the colors that the older choosing games gave a right and a wrong button. A picture fills
+// its card, so it shows them around it.
+.game-page-hides-check
+    .bloom-page[data-activity="multiple-choice"][data-show-choice-markers="false"]
+    .game-choice {
+    .card-answered(@color, @background) {
+        background-color: @background;
+        outline: 6px solid @background;
+        outline-offset: -1px;
+        .bloom-editable {
+            color: @color !important;
+        }
+        &:has(> .bloom-translationGroup) {
+            outline: none;
+        }
+    }
+    &.game-choice-selected {
+        .card-answered(
+            var(--game-button-correct-color);
+            var(--game-button-correct-bg-color)
+        );
+    }
+    &.game-choice-wrong {
+        opacity: 1;
+        .card-answered(
+            var(--game-button-wrong-color);
+            var(--game-button-wrong-bg-color)
+        );
     }
 }
 

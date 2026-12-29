@@ -22,17 +22,17 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 | remove-empty-panes | root, many-books | 7,371 | page-layout |
 | black-and-white | root, many-books | 7,121 | redraw-pictures-with-ai, page-size |
 | big-book | root, many-books | 6,784 | page-size, fonts-and-styles, redraw-pictures-with-ai |
-| choosing-colors | root, games | 6,668 | book-theme-and-colors, picture-bubbles-and-buttons |
+| choosing-colors | root, games | 6,776 | book-theme-and-colors, picture-bubbles-and-buttons |
 | page-size | root, many-books | 6,557 | page-layout, front-and-back-matter, fonts-and-styles |
-| advanced-games | root, games | 6,422 |  |
-| modernize-game | root, games | 5,986 |  |
+| advanced-games | root, games | 6,499 |  |
+| modernize-game | root, games | 6,041 |  |
 | many-books | root | 5,768 |  |
 | pictures | root | 5,708 | picture-bubbles-and-buttons, redraw-pictures-with-ai |
 | add-or-remove-pages | root | 5,266 | page-layout, check-before-publishing |
+| games | root | 5,254 | add-or-remove-pages, text-and-languages, picture-bubbles-and-buttons, recordings |
 | upload-to-bloom-library | root, check-before-publishing | 5,191 |  |
 | recordings | root | 5,182 |  |
 | text-and-languages | root | 5,181 | recordings |
-| games | root | 5,177 | add-or-remove-pages, text-and-languages, picture-bubbles-and-buttons, recordings |
 | picture-bubbles-and-buttons | root | 5,142 | pictures |
 | page-layout | root | 5,052 | remove-empty-panes |
 | fonts-and-styles | root | 5,015 | make-text-fit |

@@ -33,6 +33,9 @@ language must be chosen for publishing too: the skill [text-and-languages](../sk
 | Match Word with Image, Drag Images to Targets, Words or Shadows, Drag Sound to Word, Drag Sounds to Words, Custom Game | `drag-image-to-target` | see "Things to drag" |
 | Order Words | `drag-sort-sentence` | the words of the sentence in the `.drag-item-order-sentence`, in the order in which you write them. Bloom mixes them |
 
+**Without a Check button**, on a `multiple-choice` or `drag-image-to-target` page: `data-game-settings='{"showCheckButton":false}'`. Each tap, or each
+piece dropped in a place, says at once if it is right, and a wrong piece goes back. Add `"allowTriesPerTask":1` when the first wrong answer ends the page.
+
 ## A quiz
 
 Put the right answer in another place on each page, because Bloom does not mix the answers of a quiz. A question and two of the

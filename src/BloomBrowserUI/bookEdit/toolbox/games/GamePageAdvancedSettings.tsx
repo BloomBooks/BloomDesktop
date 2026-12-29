@@ -114,7 +114,9 @@ const SettingsOfPage: React.FunctionComponent<{
                 .filter(
                     (checkbox) =>
                         shows(checkbox.setting) &&
-                        (checkbox.setting !== "shuffleOptions" ||
+                        // Neither has a meaning where words are put in order.
+                        ((checkbox.setting !== "shuffleOptions" &&
+                            checkbox.setting !== "showCheckButton") ||
                             !isOrderWordsPage(props.page)),
                 )
                 .map((checkbox) => (
@@ -246,6 +248,7 @@ const SettingsOfPage: React.FunctionComponent<{
 // The settings that are a checkbox each, with the English label and the last part of its l10n id.
 const kCheckboxSettings: {
     setting:
+        | "showCheckButton"
         | "shuffleOptions"
         | "tryAgainKeepsPlayersWork"
         | "offerShowAnswer"
@@ -253,6 +256,11 @@ const kCheckboxSettings: {
     label: string;
     l10nId: string;
 }[] = [
+    {
+        setting: "showCheckButton",
+        label: "Show the Check button",
+        l10nId: "ShowCheckButton",
+    },
     {
         setting: "shuffleOptions",
         label: "Shuffle the answers",

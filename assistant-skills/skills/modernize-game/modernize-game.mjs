@@ -34,7 +34,6 @@ import {
     readTemplatePages,
 } from "../../tools/pages/add-page.mjs";
 
-const kScript = "tap-to-answer.js";
 const kGap = 10;
 const kUsage = `Turns older game pages into the kind that Bloom makes now, on which everything can be moved, resized and added to.
 It handles Comprehension Quiz, Choose Word from Image and Choose Image from Word. A dry run unless you say --write.
@@ -43,7 +42,6 @@ It handles Comprehension Quiz, Choose Word from Image and Choose Image from Word
   node modernize-game.mjs <book> --pages <list> --write       convert these
 
   --pages <list>    numbers printed on the pages, or page ids, such as 10,11. "all" is every one of the older kind
-  --answers <n>     room for this many answers: adds empty ones, for the person to fill in
   --check-button    the reader chooses, and then taps Check. Without this, a tap says at once whether it is right, as before
   --write           change the book
 
@@ -173,7 +171,7 @@ export function readOldGame(page) {
 
 /**
  * A text group as it goes on the canvas. A style that is only on the group goes to its boxes, because the colors of a game
- * are for boxes.
+ * are for boxes. Words that stand in a box without a paragraph, as in the heading of a page that nobody has opened, get one.
  */
 function textOf(html, group) {
     const { startOffset, endOffset } = group.sourceCodeLocation;
@@ -199,6 +197,13 @@ function textOf(html, group) {
                       ),
                   ),
           ];
+    for (const box of kids(group))
+        if (!kids(box).length && rawText(box).trim()) {
+            const { startTag, endTag } = box.sourceCodeLocation;
+            const [start, end] = [startTag.endOffset, endTag.startOffset];
+            const text = `<p>${html.slice(start, end).trim()}</p>`;
+            edits.push({ start, end, text });
+        }
     return applyEdits(
         html.slice(startOffset, endOffset),
         edits.map((e) => ({
@@ -247,14 +252,7 @@ function stackQuiz(places) {
 }
 
 /** The new page: { html, notes }. `source` is the page of Bloom's template. */
-function makePage(
-    html,
-    page,
-    game,
-    source,
-    places,
-    { check, answers, script },
-) {
+function makePage(html, page, game, source, places, { check }) {
     const notes = [];
     let level = 1;
     const element = ({ left, top, width, height } = {}, names, inner) =>
@@ -294,31 +292,6 @@ function makePage(
         isRight: c.isRight,
         inner: c.canvas ? pictureOf(html, c.canvas) : textOf(html, c.words),
     }));
-    // More answers go below the last, or on top of it a little lower when there is no more room.
-    const step =
-        spots.length > 1
-            ? spots.at(-1).top - spots.at(-2).top || spots.at(-1).height + kGap
-            : spots[0].height + kGap;
-    while (choices.length < (answers ?? 0)) {
-        const { spot } = choices.at(-1);
-        const top = Math.min(
-            spot.top + step,
-            places.height - spot.height - kGap,
-        );
-        if (top < spot.top + spot.height)
-            notes.push(
-                "There was no room for another answer, so it lies over the one before it. Move the answers apart.",
-            );
-        const box = (style) =>
-            `<div class="bloom-translationGroup" data-default-languages="${attr(game.choices[0].words, "data-default-languages") ?? "auto"}"><div class="bloom-editable ${style}" lang="z" contenteditable="true"><p></p></div></div>`;
-        choices.push({
-            spot: { ...spot, top },
-            isRight: false,
-            inner: game.choices[0].canvas
-                ? '<div class="bloom-imageContainer"><img src="placeHolder.png" alt=""></div>'
-                : box(styleOf(game.choices[0].words)),
-        });
-    }
 
     const parts = [
         `<div class="bloom-canvas-element bloom-backgroundImage" style="left: 0px; top: 0px; width: ${round(places.width)}px; height: ${round(places.height)}px;" data-bubble="{\`version\`:\`1.0\`,\`style\`:\`none\`,\`tails\`:[],\`level\`:1,\`backgroundColors\`:[\`transparent\`],\`shadowOffset\`:0}"><div class="bloom-imageContainer"><img src="placeHolder.png" alt=""></div></div>`,
@@ -357,7 +330,7 @@ function makePage(
     const rights = choices.filter((c) => c.isRight).length;
     const settings = {
         ...JSON.parse(attr(page, "data-game-settings") ?? "{}"),
-        ...(check ? {} : { showCheckButton: false, showResultScreens: false }),
+        ...(check ? {} : { showCheckButton: false }),
         ...(game.isQuiz ? {} : { shuffleOptions: true }),
     };
     const names = classes(page).filter(
@@ -380,12 +353,6 @@ function makePage(
         "data-game-settings": Object.keys(settings).length
             ? JSON.stringify(settings)
             : undefined,
-        "data-game-script": check ? undefined : script,
-        "data-game-script-uses": check
-            ? undefined
-            : game.isQuiz
-              ? "theme"
-              : "theme shuffleOptions",
     };
     const startTagText = applyEdits(
         html.slice(tag.startOffset, tag.endOffset),
@@ -471,21 +438,10 @@ function styleEdits(document, html, styles, isQuiz) {
     return edits;
 }
 
-/** The name under which our script goes into the book: another when the book has something else of that name. */
-function scriptName(folder) {
-    const own = fs.readFileSync(new URL(kScript, import.meta.url));
-    for (let i = 1; ; i++) {
-        const name = i === 1 ? kScript : kScript.replace(".js", `-${i}.js`);
-        const file = path.join(folder, name);
-        if (!fs.existsSync(file)) return { name, isNew: true };
-        if (fs.readFileSync(file).equals(own)) return { name, isNew: false };
-    }
-}
-
 const numberOf = (page) => attr(page, "data-page-number") || attr(page, "id");
 
 /** Converts the pages, or plans it: { converted, refused, others, written }. */
-export function modernize(folder, { pages: wanted, check, answers, write }) {
+export function modernize(folder, { pages: wanted, check, write }) {
     const browser = findBrowserFolder();
     const file = bookFile(folder);
     let html = fs.readFileSync(file, "utf8");
@@ -555,7 +511,6 @@ export function modernize(folder, { pages: wanted, check, answers, write }) {
             },
         ),
     );
-    const script = scriptName(folder);
     const templates = readTemplatePages(browser);
     const toCopy = new Map();
     for (const done of [...result.converted]) {
@@ -595,11 +550,9 @@ export function modernize(folder, { pages: wanted, check, answers, write }) {
             );
         const made = makePage(html, page, game, source, places, {
             check,
-            answers,
-            script: script.name,
         });
         done.notes = made.notes;
-        done.answers = Math.max(game.choices.length, answers ?? 0);
+        done.answers = game.choices.length;
         const { startOffset, endOffset } = page.sourceCodeLocation;
         html = html.slice(0, startOffset) + made.html + html.slice(endOffset);
         document = parseBook(html, true);
@@ -625,11 +578,6 @@ export function modernize(folder, { pages: wanted, check, answers, write }) {
         for (const f of filesFor(source, sheets, folder, browser))
             toCopy.set(f.to, f.from);
     }
-    if (!check && script.isNew && result.converted.length)
-        toCopy.set(
-            script.name,
-            fileURLToPath(new URL(kScript, import.meta.url)),
-        );
     result.files = [...toCopy.keys()];
     if (write && result.converted.length) {
         for (const [to, from] of toCopy) {
@@ -654,19 +602,9 @@ function main([given, ...others], options) {
         throw new ToolError(
             `Say which pages, with --pages. --list shows what there is.\n\n${kUsage}`,
         );
-    const answers =
-        options.answers === undefined ? undefined : Number(options.answers);
-    if (
-        answers !== undefined &&
-        !(Number.isInteger(answers) && answers >= 2 && answers <= 12)
-    )
-        throw new ToolError(
-            `--answers needs a number from 2 to 12, not "${options.answers}"`,
-        );
     const result = modernize(path.resolve(given), {
         pages: options.list ? [] : pages[0] === "all" ? "all" : pages,
         check: options["check-button"],
-        answers,
         write: options.write && !options.list,
     });
     const { converted, refused, others: rest, files, written } = result;
@@ -708,7 +646,6 @@ await runTool(
     {
         list: { type: "boolean" },
         pages: { type: "string" },
-        answers: { type: "string" },
         "check-button": { type: "boolean" },
         write: { type: "boolean" },
     },

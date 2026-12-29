@@ -218,6 +218,32 @@ describe("the Advanced controls", () => {
         expect(settingsOf(page)).toEqual({ goToPageWhenFinished: "page-7" });
     });
 
+    test.each(["multiple-choice", "drag-image-to-target"])(
+        "a %s page can do without its Check button, and Order Words cannot",
+        (activity) => {
+            const page = makePage();
+            page.setAttribute("data-activity", activity);
+            const c = renderOpen(page);
+            expect(checkboxOf(c, "showCheckButton").checked).toBe(true);
+
+            click(checkboxOf(c, "showCheckButton"));
+            expect(settingsOf(page)).toEqual({ showCheckButton: false });
+            expect(checkboxOf(c, "showCheckButton").checked).toBe(false);
+
+            click(checkboxOf(c, "showCheckButton"));
+            expect(settingsOf(page)).toBeUndefined();
+
+            unmountRoot(c);
+            const orderWords = makePage();
+            orderWords.setAttribute("data-activity", "drag-sort-sentence");
+            expect(
+                renderOpen(orderWords).querySelector(
+                    '[data-testid="game-setting-showCheckButton"]',
+                ),
+            ).toBeNull();
+        },
+    );
+
     test("the number and text boxes have names for a screen reader", () => {
         const c = renderOpen(makePage());
         const tries = byTestId(c, "game-setting-allowTriesPerTask");

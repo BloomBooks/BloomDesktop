@@ -14,7 +14,6 @@ import {
     textBox,
 } from "../../tools/lib/testing.mjs";
 import { checkBook } from "../../tools/validate/lib/check-book.mjs";
-import { declareWhatGameNeeds, startGame } from "./tap-to-answer.js";
 
 const kGames = fileURLToPath(
     new URL(
@@ -155,12 +154,11 @@ test("a quiz keeps its words in every language, its recordings, right answer, th
         read(),
         /\.QuizAnswer-style \{ font-size: 12pt !important ?; color: var\(--game-text-color\) !important;/,
     );
-    // It says at once whether an answer is right, by a script that is in the book now.
-    assert.equal(
-        JSON.parse(attr(page, "data-game-settings")).showCheckButton,
-        false,
-    );
-    assert.ok(fs.existsSync(path.join(book, attr(page, "data-game-script"))));
+    // A tap says at once whether it is right, and nothing else is set, so that no Next shows at the end.
+    assert.deepEqual(JSON.parse(attr(page, "data-game-settings")), {
+        showCheckButton: false,
+    });
+    assert.equal(all(page, (n) => has(n, "check-button")).length, 1);
     const faults = checkBook(book).findings.filter((f) =>
         /^(game|canvas)\//.test(f.rule),
     );
@@ -223,6 +221,19 @@ test("Choose Image from Word turns each picture into an answer, but not an empty
     );
 });
 
+test("a heading that nobody has edited yet gets a paragraph", (t) => {
+    const { run, read } = setUp(
+        t,
+        wordFromImage(1).replace(
+            /<p>Choose<\/p>/,
+            "Choose the word\n          ",
+        ),
+    );
+    assert.match(read(), />Choose the word\n/);
+    run("--pages", "1", "--write");
+    assert.match(read(), /><p>Choose the word<\/p><\/div>/);
+});
+
 test("a second run finds nothing to do", (t) => {
     const { run, read } = setUp(t, quiz(1, [answer({ en: "a" }, true)]));
     run("--pages", "1", "--write");
@@ -233,17 +244,16 @@ test("a second run finds nothing to do", (t) => {
     assert.equal(read(), once);
 });
 
-test("--answers makes room for more, and --check-button brings Bloom's own way", (t) => {
-    const { book, run, pageOf } = setUp(
+test("--check-button brings Bloom's own way, with its faces for right and wrong", (t) => {
+    const { run, pageOf } = setUp(
         t,
         quiz(1, [answer({ en: "a" }, true), answer({ en: "b" })]),
     );
-    run("--pages", "1", "--answers", "4", "--check-button", "--write");
+    run("--pages", "1", "--check-button", "--write");
     const page = pageOf(1);
-    assert.equal(choicesOf(page).length, 4);
-    assert.equal(attr(page, "data-game-script"), undefined);
+    assert.equal(attr(page, "data-game-settings"), undefined);
     assert.equal(all(page, (n) => has(n, "drag-item-correct")).length, 1);
-    assert.ok(!fs.existsSync(path.join(book, "tap-to-answer.js")));
+    assert.equal(all(page, (n) => has(n, "drag-item-wrong")).length, 1);
 });
 
 for (const [name, page, reason] of [
@@ -282,8 +292,3 @@ for (const [name, page, reason] of [
         assert.notEqual(attr(pageOf(1), "data-activity"), "multiple-choice");
         assert.equal(attr(pageOf(2), "data-activity"), "multiple-choice");
     });
-
-test("the script says it can only play without a Check button", () => {
-    assert.equal(declareWhatGameNeeds().canPlayWithCheckButton, false);
-    assert.equal(typeof startGame, "function");
-});
