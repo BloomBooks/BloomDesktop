@@ -1,7 +1,7 @@
 import { css } from "@emotion/react";
 import * as React from "react";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import { kBloomGold } from "../../bloomMaterialUITheme";
+import { kBloomGold, kPanelBackground } from "../../bloomMaterialUITheme";
 import {
     IAiHow,
     IAiMadePictures,
@@ -14,7 +14,7 @@ import { formatMoney } from "./OpenRouterCredit";
 
 // At the bottom of what the AI said: a button that shows how the AI did the work up to the next thing that it said, and
 // with the last one what the whole answer took. It says only what happened, and never what did not. The button is in sight
-// while the mouse is in the element around this. Shows nothing if there is nothing to tell.
+// while the mouse is in the element around this, which must have a position. Shows nothing if there is nothing to tell.
 export const AiChatHow: React.FunctionComponent<{ how?: IAiHow | null }> = (
     props,
 ) => {
@@ -31,13 +31,17 @@ export const AiChatHow: React.FunctionComponent<{ how?: IAiHow | null }> = (
                 data-testid="ai-chat-how"
                 onClick={() => setIsOpen(!isOpen)}
                 css={css`
+                    // On the lower edge of the bubble, so that it takes no room and covers no words.
+                    position: absolute;
+                    right: 14px;
+                    bottom: -11px;
+                    z-index: 1;
                     display: flex;
                     align-items: center;
-                    margin: 0 -6px -5px auto;
-                    padding: 0 2px 0 4px;
-                    border: none;
-                    border-radius: 4px;
-                    background: none;
+                    padding: 0 4px 0 9px;
+                    border: 1px solid ${kChatBorder};
+                    border-radius: 10px;
+                    background: ${kPanelBackground};
                     color: ${kChatLink};
                     font: inherit;
                     font-size: 12px;

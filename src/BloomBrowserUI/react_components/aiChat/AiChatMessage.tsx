@@ -184,6 +184,7 @@ const Bubble: React.FunctionComponent<{
 }> = (props) => (
     <div
         css={css`
+            position: relative; // for AiChatHow
             max-width: ${props.fromPerson ? 85 : 95}%;
             box-sizing: border-box;
             padding: 8px 13px;
