@@ -752,6 +752,126 @@ namespace BloomTests.AiChat
             );
         }
 
+        /// <summary>Begin a request with a clock that only moves when the returned action is called.</summary>
+        private async Task<Action<double>> AskWithClock()
+        {
+            var now = new DateTime(2026, 5, 5, 0, 0, 0, DateTimeKind.Utc);
+            _api.GetTime = () => now;
+            _api.WorkFolderForTests = Path.Combine(AiChatApi.WorkFolders, "chat1");
+            await AskForSomething();
+            return seconds => now = now.AddSeconds(seconds);
+        }
+
+        /// <summary>For each message of the AI: its time and its steps with theirs.</summary>
+        private async Task<string[]> GetHows() =>
+            (await GetMessages())
+                .Where(m => (string)m["kind"] == "assistant")
+                .Select(m =>
+                    $"{m["how"]["seconds"]}: "
+                    + string.Join(
+                        ", ",
+                        m["how"]["steps"].Select(s => $"{s["label"]} {s["seconds"]}")
+                    )
+                )
+                .ToArray();
+
+        [Test]
+        public async Task How_EachMessageHasTheWorkUpToTheNextOne_AndTheLastOneTheTotals()
+        {
+            var wait = await AskWithClock();
+            void Work(string label, double seconds)
+            {
+                _api.OnStep(_assistant, label, new AiStep { label = label });
+                wait(seconds);
+                _api.OnStepEnded(_assistant, label);
+            }
+            Work("before any words", 1);
+            _api.OnText(_assistant, "a", "I read");
+            _api.OnText(_assistant, "a", "I read first");
+            wait(2);
+            Work("read", 3);
+            _api.OnText(_assistant, "b", "I draw");
+            var got = CatchWhatTheSidebarGets();
+            _api.OnStep(_assistant, "1", new AiStep { label = "draw" });
+            _api.OnStep(_assistant, "2", new AiStep { label = "look" });
+            wait(4);
+            _api.OnStepEnded(_assistant, "2");
+            wait(1);
+            _api.OnStepEnded(_assistant, "1");
+            Assert.That(got, Is.Empty, "it would take away what the sidebar shows beside the dots");
+            _api.OnText(_assistant, "c", "Done");
+            Assert.That(
+                (string)got.First().data["message"]["id"],
+                Is.EqualTo("b"),
+                "now the sidebar can show the work of that one"
+            );
+            wait(1);
+            Assert.That(
+                (await GetMessages()).Any(m => m.SelectToken("how.totals") is JObject),
+                Is.False,
+                "the AI is still at work"
+            );
+            _api.OnTokens(_assistant, 34000, 4300);
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+
+            Assert.That(
+                await GetHows(),
+                Is.EqualTo(new[] { "6: before any words 1, read 3", "5: draw 5, look 4", "1: " })
+            );
+            var totals = (await GetMessages()).Select(m => m.SelectToken("how.totals")).ToArray();
+            Assert.That(totals.SkipLast(1).Any(t => t is JObject), Is.False);
+            Assert.That(
+                totals.Last().ToString(Formatting.None).Replace('"', '\''),
+                Is.EqualTo(
+                    "{'seconds':12.0,'ai':'Claude Code','model':'Opus 5.6','thinking':'low','tokensIn':34000,'tokensOut':4300,'spent':0.0}"
+                )
+            );
+            Assert.That(
+                SavedAiChat
+                    .Load(Path.Combine(AiChatApi.WorkFolders, "chat1"))
+                    .messages.Last()
+                    .how.totals.tokensOut,
+                Is.EqualTo(4300),
+                "it is there when the person comes back to the chat"
+            );
+        }
+
+        [Test]
+        public async Task How_PicturesFromTheAiImageEditor_AreInTheMessageAndInTheTotals()
+        {
+            await AskWithClock();
+            _api.OnText(_assistant, "a", "I draw");
+            _api.NotePicturesMade("another chat", "Nano Banana", 5);
+            _api.NotePicturesMade("chat1", "Nano Banana", 0.25);
+            _api.NotePicturesMade("chat1", "Nano Banana", 0.5);
+            _api.OnText(_assistant, "b", "Done");
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+
+            var messages = (await GetMessages())
+                .Where(m => (string)m["kind"] == "assistant")
+                .ToArray();
+            Assert.That(
+                messages[0]["how"]["madePictures"].Select(p => $"{p["model"]} {p["cost"]}"),
+                Is.EqualTo(new[] { "Nano Banana 0.25", "Nano Banana 0.5" })
+            );
+            Assert.That((double)messages[1]["how"]["totals"]["spent"], Is.EqualTo(0.75));
+        }
+
+        [Test]
+        public async Task How_NextRequest_BeginsAnew()
+        {
+            var wait = await AskWithClock();
+            _api.OnText(_assistant, "a", "Done");
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+            wait(100);
+            Assert.That(await Ask("And now?"), Is.EqualTo("true"));
+            wait(2);
+            _api.OnText(_assistant, "b", "Done again");
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+
+            Assert.That(await GetHows(), Is.EqualTo(new[] { "0: ", "2: " }));
+        }
+
         [Test]
         public void AiLocksBooks_TheSidebarSeesWhatItChanges()
         {
@@ -1521,7 +1641,12 @@ namespace BloomTests.AiChat
                 _assistant,
                 new List<AiModel>
                 {
-                    new AiModel { id = "opus", exactId = "claude-opus-5-6" },
+                    new AiModel
+                    {
+                        id = "opus",
+                        name = "Opus",
+                        exactId = "claude-opus-5-6",
+                    },
                 }
             );
             LetProgramStart();

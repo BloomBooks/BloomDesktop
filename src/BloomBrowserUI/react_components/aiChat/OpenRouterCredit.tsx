@@ -57,7 +57,7 @@ function getLimits(credit: IAiCredit): ILimit[] {
     return limits;
 }
 
-function formatMoney(amount: number): string {
+export function formatMoney(amount: number): string {
     // An account can owe a little.
     const formatted = Math.max(0, amount).toLocaleString(undefined, {
         minimumFractionDigits: 2,

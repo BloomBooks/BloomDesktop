@@ -118,6 +118,22 @@ describe("makeTranscript", () => {
         expect(page.querySelector("button")).toBeNull();
     });
 
+    it("leaves out how the AI did it", async () => {
+        const { html, page } = await save([
+            {
+                text: "Done",
+                how: {
+                    steps: [{ label: "Crop", command: "magick", skills: [] }],
+                    madePictures: [],
+                },
+            },
+        ]);
+        expect(page.querySelector(".message")!.textContent!.trim()).toBe(
+            "Done",
+        );
+        expect(html).not.toContain("magick");
+    });
+
     it("holds the pictures themselves, and says which are gone", async () => {
         const { page } = await save([
             { kind: "person", images: ["C:\\my work\\cat.png"] },

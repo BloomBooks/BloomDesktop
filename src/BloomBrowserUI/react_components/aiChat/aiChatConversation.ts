@@ -64,6 +64,40 @@ export interface IAiAssistantInfo {
     whyUnknown?: "checking" | "didNotAnswer" | null;
 }
 
+// See AiStep in AiHow.cs, which explains the fields.
+export interface IAiStep {
+    label: string;
+    command?: string | null;
+    seconds?: number | null;
+    skills: string[];
+    pictureProgram?: string | null;
+}
+
+// See AiMadePictures in AiHow.cs, which explains the fields.
+export interface IAiMadePictures {
+    model?: string | null;
+    cost: number;
+}
+
+// See AiTotals in AiHow.cs, which explains the fields.
+export interface IAiTotals {
+    seconds: number;
+    ai: string;
+    model?: string | null;
+    thinking?: string | null;
+    tokensIn?: number | null;
+    tokensOut?: number | null;
+    spent: number;
+}
+
+// See AiHow in AiHow.cs, which explains the fields.
+export interface IAiHow {
+    seconds?: number | null;
+    steps: IAiStep[];
+    madePictures: IAiMadePictures[];
+    totals?: IAiTotals | null;
+}
+
 // See AiChatMessage in AiChatApi.cs, which explains the fields.
 export interface IAiChatMessage {
     id: string;
@@ -73,6 +107,7 @@ export interface IAiChatMessage {
     undo?: "available" | "undoing" | "undone" | "changedSince";
     feedback?: "offered" | "happy" | "sad";
     usedOfWeek?: string | null;
+    how?: IAiHow | null;
     details?: string;
     answer?: "asking" | "allowed" | "refused";
 }

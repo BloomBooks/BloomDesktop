@@ -20,6 +20,7 @@ import {
     kChatProblemText,
     kChatQuietText,
 } from "./aiChatTheme";
+import { AiChatHow } from "./AiChatHow";
 import { AiChatChoices, PictureOrName } from "./AiChatChoices";
 import { IAiChatMessage, openChat, splitIntoParts } from "./aiChatConversation";
 import { renderMarkdown } from "./aiChatMarkdown";
@@ -89,44 +90,47 @@ export const AiChatMessage = React.memo<{
                     )}
                 </>
             );
-        case "assistant":
+        case "assistant": {
+            const parts = splitIntoParts(message.text, props.isGrowing);
+            const lastWords = parts.findLast((part) => part.kind === "words");
             return (
                 <>
-                    {splitIntoParts(message.text, props.isGrowing).map(
-                        (part, index) => {
-                            if (part.kind === "words")
-                                return (
-                                    <Bubble key={index}>
-                                        <Words text={part.text} />
-                                    </Bubble>
-                                );
-                            if (part.kind === "picture")
-                                return (
-                                    <Picture
-                                        key={index}
-                                        url={getBloomLocalFileUrl(part.path)}
-                                        enlarge={props.enlarge}
-                                    />
-                                );
-                            if (part.kind === "choices")
-                                return (
-                                    <AiChatChoices
-                                        key={index}
-                                        choices={part.choices}
-                                        canChoose={props.canChoose}
-                                        isLocked={props.choicesAreLocked}
-                                        chosenName={props.chosenName}
-                                    />
-                                );
+                    {parts.map((part, index) => {
+                        if (part.kind === "words")
                             return (
-                                <WebPage
+                                <Bubble key={index}>
+                                    <Words text={part.text} />
+                                    {part === lastWords && (
+                                        <AiChatHow how={message.how} />
+                                    )}
+                                </Bubble>
+                            );
+                        if (part.kind === "picture")
+                            return (
+                                <Picture
                                     key={index}
                                     url={getBloomLocalFileUrl(part.path)}
                                     enlarge={props.enlarge}
                                 />
                             );
-                        },
-                    )}
+                        if (part.kind === "choices")
+                            return (
+                                <AiChatChoices
+                                    key={index}
+                                    choices={part.choices}
+                                    canChoose={props.canChoose}
+                                    isLocked={props.choicesAreLocked}
+                                    chosenName={props.chosenName}
+                                />
+                            );
+                        return (
+                            <WebPage
+                                key={index}
+                                url={getBloomLocalFileUrl(part.path)}
+                                enlarge={props.enlarge}
+                            />
+                        );
+                    })}
                     <RowBelowAnswer
                         message={message}
                         canUndo={props.canUndo}
@@ -134,6 +138,7 @@ export const AiChatMessage = React.memo<{
                     />
                 </>
             );
+        }
         case "permission":
             return <Permission message={message} />;
         case "note":

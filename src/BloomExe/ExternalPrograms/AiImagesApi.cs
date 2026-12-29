@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
 using Bloom.AiImages;
@@ -7,6 +8,7 @@ using Bloom.Book;
 using Bloom.CollectionTab;
 using Bloom.web.controllers;
 using Bloom.Workspace;
+using Newtonsoft.Json.Linq;
 using SIL.Reporting;
 
 namespace Bloom.ExternalPrograms
@@ -73,6 +75,28 @@ namespace Bloom.ExternalPrograms
         // The latest job of external/ai-images, or null. Only the UI thread sets it.
         private volatile AiImagesJob _aiImagesJob;
 
+        /// <summary>
+        /// Called on a background thread when the AI of a conversation has had pictures made, with the id of the
+        /// conversation, the name of the model that made them, and what they cost in US dollars.
+        /// </summary>
+        internal Action<string, string, double> PicturesMade;
+
+        /// <summary>Tell PicturesMade about a reply, if some pictures were made for the AI of a conversation.</summary>
+        internal void ReportPicturesMade(AiImagesRequest request, AiImagesReply reply)
+        {
+            if (
+                request.Action == "run"
+                && request.Chat != null
+                && reply.Editor is JObject editor
+                && editor["results"]?.Any() == true
+            )
+                PicturesMade?.Invoke(
+                    request.Chat,
+                    (string)editor["model"]["name"],
+                    (double)editor["spentUsd"]
+                );
+        }
+
         /// <summary>Stop making pictures for the AI of this conversation, which the person has stopped.</summary>
         internal void StopFor(string chatId) => _aiImagesJob?.StopIfFor(chatId);
 
@@ -116,7 +140,12 @@ namespace Bloom.ExternalPrograms
                     _processBookApi.IsFinishingABook = true;
                 }
                 else
-                    work = () => job.RunCommand(aiRequest);
+                    work = async () =>
+                    {
+                        var reply = await job.RunCommand(aiRequest);
+                        ReportPicturesMade(aiRequest, reply);
+                        return reply;
+                    };
             }
             catch (AiImageRuns.RefusedException e)
             {

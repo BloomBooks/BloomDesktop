@@ -23,6 +23,7 @@ import {
     IAiAssistantInfo,
     IAiChatMessage,
     IAiCredit,
+    IAiHow,
     IAiModels,
     IAiReadiness,
     IAiSetup,
@@ -328,6 +329,180 @@ describe("AiChatMessages", () => {
         expect(page.querySelectorAll("img[src*='exe']").length).toBe(0);
         act(() => links[0].click());
         expect(post.mock.calls).toEqual([["link", "https://example.com/a"]]);
+    });
+
+    describe("how the AI did it", () => {
+        const step = (
+            label: string,
+            more?: Partial<IAiHow["steps"][number]>,
+        ) => ({ label, skills: [], ...more });
+        const how = (more: Partial<IAiHow>): Partial<IAiChatMessage> => ({
+            how: { steps: [], madePictures: [], ...more },
+        });
+        const totals = {
+            seconds: 48,
+            ai: "Claude Code",
+            model: "Opus 5.6",
+            thinking: "xhigh",
+            tokensIn: 34000,
+            tokensOut: 4300,
+            spent: 0,
+        };
+        const find = (page: HTMLElement, id: string) =>
+            Array.from(
+                page.querySelectorAll<HTMLElement>(
+                    `[data-testid="ai-chat-how${id}"]`,
+                ),
+            );
+        // Opens the only one there is, and returns what it shows.
+        const open = (page: HTMLElement) => {
+            const buttons = find(page, "");
+            expect(buttons.length).toBe(1);
+            act(() => buttons[0].click());
+            return find(page, "-details")[0].textContent;
+        };
+
+        it("has a button only where there is something to tell", () => {
+            const page = showMessages([
+                message("a", "person"),
+                message("of an older chat", "assistant"),
+                message("b", "assistant", how({ seconds: 3 })),
+                message("c", "assistant", how({ steps: [step("Look")] })),
+                message("d", "assistant", how({ totals })),
+                message("e", "assistant", {
+                    ...how({ totals }),
+                    text: "Look:\nC:/a.png\nNice?",
+                }),
+            ]);
+            expect(
+                find(page, "").map((b) =>
+                    b.parentElement!.textContent!.replace("\n", ""),
+                ),
+            ).toEqual(["cHow?", "dHow?", "Nice?How?"]);
+        });
+
+        it("opens and closes", () => {
+            const page = showMessages([
+                message("a", "assistant", how({ steps: [step("Look")] })),
+            ]);
+            const [button] = find(page, "");
+            expect(find(page, "-details").length).toBe(0);
+            expect(button.getAttribute("aria-expanded")).toBe("false");
+            act(() => button.click());
+            expect(button.textContent).toBe("Hide");
+            expect(button.getAttribute("aria-expanded")).toBe("true");
+            expect(find(page, "-details").length).toBe(1);
+            act(() => button.click());
+            expect(button.textContent).toBe("How?");
+            expect(find(page, "-details").length).toBe(0);
+        });
+
+        it("says each thing once, and then the steps", () => {
+            const page = showMessages([
+                message(
+                    "a",
+                    "assistant",
+                    how({
+                        seconds: 125,
+                        steps: [
+                            step("Read", {
+                                seconds: 0.2,
+                                skills: ["games", "pictures"],
+                            }),
+                            step("Crop", {
+                                seconds: 2.4,
+                                skills: ["games"],
+                                pictureProgram: "ImageMagick",
+                            }),
+                            step("Clean", {
+                                seconds: 65,
+                                pictureProgram: "ImageMagick",
+                            }),
+                            step("Stopped"),
+                        ],
+                        madePictures: [
+                            { model: "Nano Banana", cost: 0.25 },
+                            { model: null, cost: 0 },
+                        ],
+                    }),
+                ),
+            ]);
+            expect(open(page)).toContain(
+                "2 minutes 5 seconds. Read about games and pictures. Used ImageMagick. Pictures made with the AI Image Editor (Nano Banana, US$0.25). Pictures made with the AI Image Editor.",
+            );
+            expect(find(page, "-step").map((s) => s.textContent)).toEqual([
+                "< 1 sRead",
+                "2 sCrop ImageMagick",
+                "1:05Clean ImageMagick",
+                "Stopped",
+            ]);
+        });
+
+        it("shows the exact command of a step after a click on it", () => {
+            const page = showMessages([
+                message(
+                    "a",
+                    "assistant",
+                    how({
+                        steps: [
+                            step("Crop", { command: "magick a.png b.png" }),
+                            step("Read about games"),
+                        ],
+                    }),
+                ),
+            ]);
+            open(page);
+            const [crop, read] = find(page, "-step");
+            expect((read as HTMLButtonElement).disabled).toBe(true);
+            expect(find(page, "-command").length).toBe(0);
+            act(() => crop.click());
+            expect(find(page, "-command").map((c) => c.textContent)).toEqual([
+                "magick a.png b.png",
+            ]);
+            act(() => crop.click());
+            expect(find(page, "-command").length).toBe(0);
+        });
+
+        const kTokens = `${(34000).toLocaleString()} new in, ${(4300).toLocaleString()} out`;
+        it.each([
+            [
+                "all",
+                { ...totals, spent: 0.75 },
+                `Whole job48 secondsAIClaude Code, Opus 5.6, extra high thinkingTokens${kTokens}MoneyUS$0.75 for pictures`,
+            ],
+            [
+                "no money when none was spent",
+                { ...totals, thinking: null },
+                `Whole job48 secondsAIClaude Code, Opus 5.6Tokens${kTokens}`,
+            ],
+            [
+                "only what Bloom knows",
+                { seconds: 0.4, ai: "ChatGPT", spent: 0 },
+                "Whole jobLess than a secondAIChatGPT",
+            ],
+        ])("shows %s in the totals", (_, given, expected) => {
+            expect(
+                open(
+                    showMessages([
+                        message("a", "assistant", how({ totals: given })),
+                    ]),
+                ),
+            ).toBe(expected);
+        });
+
+        it("shows the totals and the steps of an answer with one bubble, and the time once", () => {
+            const page = showMessages([
+                message(
+                    "a",
+                    "assistant",
+                    how({ seconds: 48, totals, steps: [step("Look")] }),
+                ),
+            ]);
+            expect(open(page)).toMatch(/^Whole job48 seconds.*Look$/);
+            expect(find(page, "-details")[0].textContent).toBe(
+                `Whole job48 secondsAIClaude Code, Opus 5.6, extra high thinkingTokens${kTokens}Look`,
+            );
+        });
     });
 
     it("offers Undo only for the latest change that is not undone", () => {

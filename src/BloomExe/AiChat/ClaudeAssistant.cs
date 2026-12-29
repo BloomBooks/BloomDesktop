@@ -216,12 +216,11 @@ namespace Bloom.AiChat
         {
             SessionId = (string)line["session_id"] ?? SessionId;
             if ((string)line["type"] == "assistant")
-                foreach (
-                    var use in line["message"]
-                        ["content"]
-                        .Where(block => (string)block["type"] == "tool_use")
-                )
-                    TellActivity(DescribeToolUse((string)use["name"], use["input"]));
+                foreach (var use in FindBlocks(line, "tool_use"))
+                    TellToolUse((string)use["name"], use["input"], (string)use["id"]);
+            if ((string)line["type"] == "user")
+                foreach (var toolResult in FindBlocks(line, "tool_result"))
+                    Listener.OnStepEnded(this, (string)toolResult["tool_use_id"]);
             // Something that a helper of Claude's says is not for the person.
             if (line["parent_tool_use_id"]?.Type == JTokenType.String)
                 return;
@@ -252,6 +251,14 @@ namespace Bloom.AiChat
                     break;
                 case "result":
                     _currentTextId = null;
+                    // Of this turn only. That of the "assistant" lines does not have all that the model wrote.
+                    if (line["usage"] is JObject usage)
+                        Listener.OnTokens(
+                            this,
+                            (long)usage["input_tokens"]
+                                + ((long?)usage["cache_creation_input_tokens"] ?? 0),
+                            (long)usage["output_tokens"]
+                        );
                     Listener.OnTurnEnded(
                         this,
                         (bool)line["is_error"] && !_interrupted ? DescribeProblem(line) : null
@@ -260,12 +267,66 @@ namespace Bloom.AiChat
             }
         }
 
-        private static string DescribeToolUse(string tool, JToken input) =>
-            AiActivity.Describe(
-                openedFile: tool == "Read" ? (string)input["file_path"] : null,
-                command: tool is "Bash" or "PowerShell" ? (string)input["command"] : null,
-                skill: tool == "Skill" ? (string)input["skill"] : null
-            );
+        /// <summary>The parts of one type in the message of a line. The content can also be a mere string.</summary>
+        private static IEnumerable<JToken> FindBlocks(JObject line, string type) =>
+            line["message"]["content"] is JArray content
+                ? content.Where(block => (string)block["type"] == type)
+                : Enumerable.Empty<JToken>();
+
+        /// <summary>Tell the listener about one use of a tool.</summary>
+        private void TellToolUse(string tool, JToken input, string id)
+        {
+            var file = (string)input["file_path"];
+            var openedFile = tool == "Read" ? file : null;
+            var command = tool is "Bash" or "PowerShell" ? (string)input["command"] : null;
+            var skill = tool == "Skill" ? (string)input["skill"] : null;
+            var step = new AiStep
+            {
+                command =
+                    command
+                    ?? file
+                    ?? (string)input["url"]
+                    ?? (string)input["query"]
+                    ?? (string)input["pattern"],
+                skills = AiActivity.GetSubjects(openedFile, command, skill),
+                pictureProgram = command == null ? null : AiPictureProgram.Find(command),
+            };
+            step.label =
+                (string)input["description"]
+                ?? DescribeTool(tool, Path.GetFileName(file), step.skills.FirstOrDefault());
+            TellActivity(AiActivity.Describe(openedFile, command, skill), step, id);
+        }
+
+        /// <summary>Say what the AI does with a tool, when it does not say so itself.</summary>
+        /// <param name="file">the name of the file that the tool gets, or null</param>
+        /// <param name="subject">what the skill is about that the AI reads, or null</param>
+        private static string DescribeTool(string tool, string file, string subject)
+        {
+            if (subject != null)
+                return $"Read about {subject}";
+            switch (tool)
+            {
+                case "Read":
+                    return (AiActivity.IsPicture(file) ? "Look at " : "Read ") + file;
+                case "Edit":
+                    return $"Change {file}";
+                case "Write":
+                    return $"Write {file}";
+                case "Glob":
+                    return "Look for files";
+                case "Grep":
+                    return "Search in files";
+                case "WebSearch":
+                    return "Search the web";
+                case "WebFetch":
+                    return "Read a web page";
+                case "Bash":
+                case "PowerShell":
+                    return "Run a command";
+                default:
+                    return $"Use the tool {tool}";
+            }
+        }
 
         /// <summary>Handle a piece of something that Claude is in the middle of saying.</summary>
         private void HandleStreamEvent(JObject streamEvent)

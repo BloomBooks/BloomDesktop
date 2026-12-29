@@ -29,6 +29,19 @@ namespace Bloom.AiChat
         [JsonIgnore]
         public string exactId;
 
+        /// <summary>The name with the version, such as "Opus 5.6", also if the name itself is only "Opus".</summary>
+        [JsonIgnore]
+        public string NameWithVersion
+        {
+            get
+            {
+                var version = Regex.Match(exactId ?? "", @"-(\d+)-(\d{1,2})\b");
+                return version.Success && name?.Any(char.IsDigit) == false
+                    ? $"{name} {version.Groups[1]}.{version.Groups[2]}"
+                    : name;
+            }
+        }
+
         /// <summary>What the maker of the AI says that it is good for, in English.</summary>
         public string description;
 
@@ -110,6 +123,22 @@ namespace Bloom.AiChat
         /// </summary>
         /// <param name="words">such as "Looking at pictures"</param>
         void OnActivity(AiAssistant from, string words);
+
+        /// <summary>The assistant begins to use a tool.</summary>
+        /// <param name="stepId">what OnStepEnded will get, or null if we will not hear when it ends</param>
+        void OnStep(AiAssistant from, string stepId, AiStep step);
+
+        /// <summary>
+        /// The assistant has finished using a tool. The id can also be one that OnStep did not give.
+        /// </summary>
+        void OnStepEnded(AiAssistant from, string stepId);
+
+        /// <summary>
+        /// How much the model has read and written for the message that the assistant was sent. Comes just before
+        /// OnTurnEnded, from a program that tells it.
+        /// </summary>
+        /// <param name="tokensIn">without what the model still had from before</param>
+        void OnTokens(AiAssistant from, long tokensIn, long tokensOut);
 
         /// <summary>
         /// The assistant has finished with the message that it was sent. <paramref name="problem"/>
@@ -378,10 +407,15 @@ namespace Bloom.AiChat
         /// <summary>Answer what OnPermissionNeeded asked.</summary>
         public abstract void AnswerPermission(string permissionId, bool allow);
 
-        /// <summary>Tell the listener what the AI is doing now. Does nothing if words is null.</summary>
+        /// <summary>Tell the listener what the AI begins to do now.</summary>
         /// <param name="words">from AiActivity.Describe</param>
-        protected void TellActivity(string words)
+        /// <param name="step">more about it, from a program that tells it. If this and words are both null, the listener
+        /// hears nothing.</param>
+        /// <param name="stepId">see IAiAssistantListener.OnStep</param>
+        protected void TellActivity(string words, AiStep step = null, string stepId = null)
         {
+            if (step != null || words != null)
+                Listener.OnStep(this, stepId, step ?? new AiStep { label = words });
             if (words != null)
                 Listener.OnActivity(this, words);
         }
