@@ -9,7 +9,7 @@ export type AcceptedKeys = Record<string, IServiceKeyCheck | undefined>;
 
 /**
  * The Collection Settings dialog calls this after it has closed, unless Bloom then opens the collection again, which would
- * interrupt whatever goes on because of it.
+ * interrupt whatever goes on because of it. If a service accepts a key only after that, the dialog calls this once more.
  */
 export function announceSettingsClosed(acceptedKeys: AcceptedKeys) {
     document.dispatchEvent(
@@ -20,7 +20,8 @@ export function announceSettingsClosed(acceptedKeys: AcceptedKeys) {
 /**
  * Returns a function that takes the person to the only place where they enter the key of an online service, in the settings
  * of the collection. onConnected gets called when the settings have closed, if the service has accepted a key there.
- * openedHere tells whether it was that function that opened them.
+ * openedHere tells whether it was that function that opened them. It is false if the answer about the key came only after
+ * they had closed, because by then the person may be doing something else.
  */
 export function useConnectService(
     serviceId: string,

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Bloom.AiChat;
+using Bloom.Utils;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
@@ -1307,7 +1308,7 @@ namespace BloomTests.AiChat
             Bloom.Utils.ServiceKeyStore.FolderForTests = folder.FolderPath;
             try
             {
-                OpenRouterProgram.Key = "sk-or-v1-secret";
+                ServiceKeyStore.Set(ServiceKeyStore.kOpenRouterName, "sk-or-v1-secret");
                 using var openRouter = new OpenRouterForTest(_listener);
                 Assert.That(string.Join(" ", openRouter.Arguments), Does.Not.Contain("secret"));
                 Assert.That(
@@ -1355,7 +1356,7 @@ namespace BloomTests.AiChat
             _listener.Exits = new List<string>();
             try
             {
-                OpenRouterProgram.Key = key;
+                ServiceKeyStore.Set(ServiceKeyStore.kOpenRouterName, key);
                 using var openRouter = new OpenRouterForTest(_listener);
                 if (hasAsked)
                     openRouter.Send("hello", new string[0]);
@@ -1404,7 +1405,7 @@ namespace BloomTests.AiChat
             );
             try
             {
-                OpenRouterProgram.Key = "old";
+                ServiceKeyStore.Set(ServiceKeyStore.kOpenRouterName, "old");
                 using var openRouter = new OpenRouterAssistant(
                     AiProgram.Get("openrouter"),
                     _listener
@@ -1430,7 +1431,7 @@ namespace BloomTests.AiChat
                 Assert.That(Ask(), Is.EqualTo("old nothing"));
                 Assert.That(Ask(), Is.EqualTo("old nothing"), "the same program goes on");
 
-                OpenRouterProgram.Key = "new";
+                ServiceKeyStore.Set(ServiceKeyStore.kOpenRouterName, "new");
 
                 Assert.That(Ask(), Is.EqualTo("new t1"));
                 Assert.That(Ask(), Is.EqualTo("new t1"));

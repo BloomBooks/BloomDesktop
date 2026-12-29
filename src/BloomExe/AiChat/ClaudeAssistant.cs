@@ -277,41 +277,37 @@ namespace Bloom.AiChat
         private void TellToolUse(string tool, JToken input, string id)
         {
             var file = (string)input["file_path"];
-            var openedFile = tool == "Read" ? file : null;
-            var command = tool is "Bash" or "PowerShell" ? (string)input["command"] : null;
-            var skill = tool == "Skill" ? (string)input["skill"] : null;
-            var step = new AiStep
-            {
-                command =
-                    command
-                    ?? file
+            TellToolUse(
+                id,
+                openedFile: tool == "Read" ? file : null,
+                command: tool is "Bash" or "PowerShell" ? (string)input["command"] : null,
+                skill: tool == "Skill" ? (string)input["skill"] : null,
+                label: (string)input["description"] ?? DescribeOtherTool(tool, file),
+                input: file
                     ?? (string)input["url"]
                     ?? (string)input["query"]
-                    ?? (string)input["pattern"],
-                skills = AiActivity.GetSubjects(openedFile, command, skill),
-                pictureProgram = command == null ? null : AiPictureProgram.Find(command),
-            };
-            step.label =
-                (string)input["description"]
-                ?? DescribeTool(tool, Path.GetFileName(file), step.skills.FirstOrDefault());
-            TellActivity(AiActivity.Describe(openedFile, command, skill), step, id);
+                    ?? (string)input["pattern"]
+            );
         }
 
-        /// <summary>Say what the AI does with a tool, when it does not say so itself.</summary>
-        /// <param name="file">the name of the file that the tool gets, or null</param>
-        /// <param name="subject">what the skill is about that the AI reads, or null</param>
-        private static string DescribeTool(string tool, string file, string subject)
+        /// <summary>
+        /// Say what the AI does with a tool, when it does not say so itself. Returns null for a tool that opens a file, runs
+        /// a command or reads a skill, about which AiAssistant.TellToolUse has its own words.
+        /// </summary>
+        /// <param name="file">the file that the tool gets, or null</param>
+        private static string DescribeOtherTool(string tool, string file)
         {
-            if (subject != null)
-                return $"Read about {subject}";
             switch (tool)
             {
                 case "Read":
-                    return (AiActivity.IsPicture(file) ? "Look at " : "Read ") + file;
+                case "Bash":
+                case "PowerShell":
+                case "Skill":
+                    return null;
                 case "Edit":
-                    return $"Change {file}";
+                    return $"Change {Path.GetFileName(file)}";
                 case "Write":
-                    return $"Write {file}";
+                    return $"Write {Path.GetFileName(file)}";
                 case "Glob":
                     return "Look for files";
                 case "Grep":
@@ -320,9 +316,6 @@ namespace Bloom.AiChat
                     return "Search the web";
                 case "WebFetch":
                     return "Read a web page";
-                case "Bash":
-                case "PowerShell":
-                    return "Run a command";
                 default:
                     return $"Use the tool {tool}";
             }

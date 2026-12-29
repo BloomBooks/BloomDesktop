@@ -233,7 +233,9 @@ const OpenCollectionSettingsDialog: React.FunctionComponent<{
     const initialPageKey = props.openingEvent?.initialPageKey;
 
     const acceptedKeys = React.useRef<AcceptedKeys>({});
+    const hasToldClosed = React.useRef(false);
     function closeDialog() {
+        hasToldClosed.current = true;
         // At once, because an open dialog does not let anything else have the focus.
         flushSync(props.closeDialog);
         announceSettingsClosed(acceptedKeys.current);
@@ -300,7 +302,10 @@ const OpenCollectionSettingsDialog: React.FunctionComponent<{
         saveNow: saveAndCloseDialog,
         serviceToConnect: props.openingEvent?.serviceToConnect,
         noteKeyChange: (serviceId, check) => {
-            acceptedKeys.current[serviceId] = check;
+            // The person closed the dialog while the service was still checking the key, which Bloom then keeps.
+            if (hasToldClosed.current)
+                announceSettingsClosed({ [serviceId]: check });
+            else acceptedKeys.current[serviceId] = check;
         },
     };
     // In the order the dialog lists them. Each is a hook in its own file under settingsPages/ (see

@@ -1561,8 +1561,10 @@ describe("CollectionSettingsDialog", () => {
             ),
         );
 
-        const enterKey = async () => {
-            mockPostJson.mockResolvedValueOnce({ data: accepted });
+        const enterKey = async (
+            reply: Promise<unknown> = Promise.resolve({ data: accepted }),
+        ) => {
+            mockPostJson.mockReturnValueOnce(reply);
             const box = container.querySelector<HTMLInputElement>(
                 'input[type="password"]',
             )!;
@@ -1599,6 +1601,19 @@ describe("CollectionSettingsDialog", () => {
         it("tells that nothing was connected when it closes without a key", () => {
             click("dialog-cancel");
             expect(heard.mock.calls).toEqual([[{}]]);
+        });
+
+        it("tells about a key that the service accepts only after the dialog has closed", async () => {
+            let answer: (reply: unknown) => void = () => {};
+            await enterKey(new Promise((resolve) => (answer = resolve)));
+            click("dialog-cancel");
+            expect(heard.mock.calls).toEqual([[{}]]);
+            act(() => unmountRoot(container));
+            await act(async () => answer({ data: accepted }));
+            expect(heard.mock.calls).toEqual([
+                [{}],
+                [{ OpenRouter: accepted }],
+            ]);
         });
 
         it("tells nothing when Bloom is about to open the collection again", async () => {

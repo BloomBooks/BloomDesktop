@@ -161,7 +161,7 @@ namespace BloomTests.AiChat
             ServiceKeyStore.FolderForTests = folder.FolderPath;
             try
             {
-                OpenRouterProgram.Key = key;
+                ServiceKeyStore.Set(ServiceKeyStore.kOpenRouterName, key);
                 Assert.That(
                     await new OpenRouterProgram().SignIn(
                         null,

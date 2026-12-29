@@ -14,7 +14,7 @@ namespace Bloom.AiChat
 
         // The name of a program where a command begins, perhaps with its folder, and then what it gets.
         private static readonly Regex kUse = new Regex(
-            @"(^|[\n;|&(`]|\b(do|then|else)\s)\s*(""[^""\n]*[\\/]|'[^'\n]*[\\/]|[^\s""';|&()]*[\\/])?"
+            @"(^|[\n;|&(`]|\b(do|then|else)\s)[ \t]*(""[^""\n]*[\\/]|'[^'\n]*[\\/]|[^\s""';|&()]*[\\/])?"
                 + @"(?<program>magick|gm|convert)(\.exe)?[""']?[ \t]+(?<arguments>[^\n;|&]*)",
             RegexOptions.IgnoreCase
         );

@@ -79,11 +79,7 @@ namespace Bloom.AiChat
         /// <summary>
         /// The person's key, or null. It is the one that the AI Image Editor uses too.
         /// </summary>
-        internal static string Key
-        {
-            get => ServiceKeyStore.Get(ServiceKeyStore.kOpenRouterName);
-            set => ServiceKeyStore.Set(ServiceKeyStore.kOpenRouterName, value);
-        }
+        internal static string Key => ServiceKeyStore.Get(ServiceKeyStore.kOpenRouterName);
 
         // One of our own, so that the person's sign-in and settings for Codex stay as they are, and have no effect here.
         private static string Folder =>

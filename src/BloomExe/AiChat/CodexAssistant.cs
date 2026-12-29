@@ -403,13 +403,13 @@ namespace Bloom.AiChat
                     break;
                 case "item/started":
                     var started = parameters["item"];
-                    TellFileOrCommand(
+                    TellToolUse(
+                        (string)started["id"],
                         // The type "commandExecution" has a command, and "imageView" a path.
                         openedFile: (string)started["type"] == "imageView"
                             ? (string)started["path"]
                             : null,
-                        command: RemoveShell((string)started["command"]),
-                        stepId: (string)started["id"]
+                        command: RemoveShell((string)started["command"])
                     );
                     break;
                 case "item/completed":

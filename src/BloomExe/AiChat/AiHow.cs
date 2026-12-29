@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Bloom.Utils;
 
 namespace Bloom.AiChat
 {
@@ -37,7 +38,7 @@ namespace Bloom.AiChat
             set =>
                 _command =
                     value?.Length > kMaxLengthOfCommand
-                        ? value.Substring(0, kMaxLengthOfCommand) + "…"
+                        ? MiscUtils.TruncateSafely(value, kMaxLengthOfCommand) + "…"
                         : value;
         }
         private string _command;

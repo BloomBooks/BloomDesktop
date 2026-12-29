@@ -231,16 +231,11 @@ namespace Bloom.Utils
         }
 
         // See https://developers.deepl.com/api-reference/usage-and-quota
-        private static Task<ServiceKeyCheck> AskDeepL(string key) =>
-            AskDeepL(
-                key,
-                key.EndsWith(":fx", StringComparison.Ordinal)
-                    ? "api-free.deepl.com"
-                    : "api.deepl.com"
-            );
-
-        private static async Task<ServiceKeyCheck> AskDeepL(string key, string host)
+        private static async Task<ServiceKeyCheck> AskDeepL(string key)
         {
+            var host = key.EndsWith(":fx", StringComparison.Ordinal)
+                ? "api-free.deepl.com"
+                : "api.deepl.com";
             var (status, reply) = await Get(
                 $"https://{host}/v2/usage",
                 "Authorization",
