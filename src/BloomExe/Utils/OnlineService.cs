@@ -182,6 +182,12 @@ namespace Bloom.Utils
             {
                 return await AskAboutKey(key);
             }
+            catch (FormatException)
+            {
+                // It cannot stand in a header, such as "abc,def". The exception's message has the key, so it may not go on to
+                // the log or a problem report.
+                return new ServiceKeyCheck { problem = "wrongKey" };
+            }
             catch (Exception e)
                 when (e is HttpRequestException or OperationCanceledException or JsonException)
             {

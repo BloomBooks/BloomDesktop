@@ -116,6 +116,8 @@ export const ServiceKeyForm: React.FunctionComponent<{
             service: id,
             key,
         });
+        // The person has gone elsewhere, perhaps to another chat, whose AI did not ask for this.
+        if (!formRef.current) return;
         setIsChecking(false);
         if (!result) return;
         const check = result.data as IServiceKeyCheck;

@@ -127,6 +127,7 @@ namespace BloomTests.Utils
         [TestCase("")]
         [TestCase("some words that I copied")]
         [TestCase("clé")]
+        [TestCase("abc,def")]
         public async Task Check_CannotBeAKey_SendsNothing(string key)
         {
             Assert.That((await Get("DeepL").Check(key)).problem, Is.EqualTo("wrongKey"));

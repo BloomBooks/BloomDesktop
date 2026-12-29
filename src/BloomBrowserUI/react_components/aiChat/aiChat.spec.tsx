@@ -1191,6 +1191,26 @@ describe("a box to connect a service", () => {
         ]);
     });
 
+    it("tells no AI when the person has gone to another chat during the check", async () => {
+        const page = showMessages([kAsk]);
+        let finishCheck: (result: never) => void = () => {};
+        post.mockReturnValue(
+            new Promise((resolve) => {
+                finishCheck = resolve;
+            }),
+        );
+        paste(kKey);
+        await act(async () => findButton("Connect")!.click());
+        expect(page.textContent).toContain("Checking…");
+        update([say("other", "assistant", "Another chat.")], "idle");
+        await act(async () =>
+            finishCheck({ data: { problem: null, amountLeft: null } } as never),
+        );
+        expect(post.mock.calls.map(([url]) => url)).toEqual([
+            "serviceKeys/connect",
+        ]);
+    });
+
     it("closes to a button that opens it again", () => {
         showMessages([kAsk]);
         act(() => findButton("Cancel")!.click());

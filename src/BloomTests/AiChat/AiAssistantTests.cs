@@ -402,13 +402,77 @@ namespace BloomTests.AiChat
             Assert.That(_listener.Tokens, Is.EqualTo(new[] { "34018, 4300" }));
         }
 
-        [Test]
-        public void Codex_ReadsASkill_TellsAStepInPlainWords()
+        [TestCase("cat skills/page-size/SKILL.md", "Read about page size", null)]
+        [TestCase("magick a.png b.png", "Run a command", "ImageMagick")]
+        public void Codex_RunsACommand_TellsTheStepWithoutTheShell(
+            string script,
+            string label,
+            string pictureProgram
+        )
         {
+            foreach (
+                var command in new[]
+                {
+                    script,
+                    $"\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -NoProfile -Command '{script}'",
+                }
+            )
+            {
+                _listener.Steps.Clear();
+                var item = new JObject
+                {
+                    ["id"] = "i1",
+                    ["type"] = "commandExecution",
+                    ["command"] = command,
+                };
+                _codex.Receive($"{{method:'item/started',params:{{item:{item}}}}}");
+                CheckStep("i1", label, script, pictureProgram);
+            }
+            Assert.That(_listener.EndedSteps, Is.Empty);
             _codex.Receive(
-                "{method:'item/started',params:{item:{id:'i1',type:'commandExecution',command:'cat skills/page-size/SKILL.md'}}}"
+                "{method:'item/completed',params:{item:{id:'i1',type:'commandExecution'}}}"
             );
-            Assert.That(_listener.Steps.Single().step.label, Is.EqualTo(kReadsAboutPageSize));
+            Assert.That(_listener.EndedSteps, Is.EqualTo(new[] { "i1" }));
+        }
+
+        [TestCase(
+            "rawInput:{CommandLine:'magick a.png b.png',toolSummary:'Crop it'}",
+            "Crop it",
+            "magick a.png b.png",
+            "ImageMagick"
+        )]
+        [TestCase(
+            "kind:'read',locations:[{path:'/C:/work/a.png'}]",
+            "Look at a.png",
+            "/C:/work/a.png",
+            null
+        )]
+        public void Gemini_UsesATool_TellsTheStep(
+            string call,
+            string label,
+            string command,
+            string pictureProgram
+        )
+        {
+            void Receive(string update) =>
+                _gemini.Receive(
+                    $"{{method:'session/update',params:{{update:{{toolCallId:'c1',{update}}}}}}}"
+                );
+            Receive("sessionUpdate:'tool_call'," + call);
+            CheckStep("c1", label, command, pictureProgram);
+            Receive("sessionUpdate:'tool_call_update',status:'in_progress'");
+            Assert.That(_listener.EndedSteps, Is.Empty);
+            Receive("sessionUpdate:'tool_call_update',status:'completed'");
+            Assert.That(_listener.EndedSteps, Is.EqualTo(new[] { "c1" }));
+        }
+
+        private void CheckStep(string id, string label, string command, string pictureProgram)
+        {
+            var (actualId, step) = _listener.Steps.Single();
+            Assert.That(
+                (actualId, step.label, step.command, step.pictureProgram),
+                Is.EqualTo((id, label, command, pictureProgram))
+            );
         }
 
         [TestCase("Opus", "claude-opus-5-6", "Opus 5.6")]

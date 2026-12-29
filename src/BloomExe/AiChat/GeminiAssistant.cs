@@ -392,14 +392,19 @@ namespace Bloom.AiChat
             var update = parameters["update"];
             var kind = (string)update["sessionUpdate"];
             if (kind == "tool_call")
-                TellActivity(
-                    AiActivity.Describe(
-                        openedFile: (string)update["kind"] == "read"
-                            ? (string)update.SelectToken("locations[0].path")
-                            : null,
-                        command: (string)update.SelectToken("rawInput.CommandLine")
-                    )
+                TellFileOrCommand(
+                    openedFile: (string)update["kind"] == "read"
+                        ? (string)update.SelectToken("locations[0].path")
+                        : null,
+                    command: (string)update.SelectToken("rawInput.CommandLine"),
+                    stepId: (string)update["toolCallId"],
+                    label: (string)update.SelectToken("rawInput.toolSummary")
                 );
+            else if (
+                kind == "tool_call_update"
+                && (string)update["status"] is "completed" or "failed"
+            )
+                Listener.OnStepEnded(this, (string)update["toolCallId"]);
             else if (kind == "agent_message_chunk" && (string)update["content"]["type"] == "text")
                 // The ids of a later prompt could be the same.
                 AddToText(

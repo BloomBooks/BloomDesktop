@@ -407,6 +407,40 @@ namespace Bloom.AiChat
         /// <summary>Answer what OnPermissionNeeded asked.</summary>
         public abstract void AnswerPermission(string permissionId, bool allow);
 
+        /// <summary>
+        /// Tell the listener that the AI begins to open a file or to run a command, from a program that tells us no more
+        /// than that. Does nothing if both are null.
+        /// </summary>
+        /// <param name="stepId">see IAiAssistantListener.OnStep</param>
+        /// <param name="label">what the AI itself says about it, or null</param>
+        protected void TellFileOrCommand(
+            string openedFile,
+            string command,
+            string stepId,
+            string label = null
+        )
+        {
+            if (openedFile == null && command == null)
+                return;
+            var step = new AiStep
+            {
+                command = command ?? openedFile,
+                skills = AiActivity.GetSubjects(openedFile, command, null),
+                pictureProgram = command == null ? null : AiPictureProgram.Find(command),
+            };
+            if (label != null)
+                step.label = label;
+            else if (step.skills.Any())
+                step.label = $"Read about {step.skills[0]}";
+            else if (command != null)
+                step.label = "Run a command";
+            else
+                step.label =
+                    (AiActivity.IsPicture(openedFile) ? "Look at " : "Read ")
+                    + Path.GetFileName(openedFile);
+            TellActivity(AiActivity.Describe(openedFile, command), step, stepId);
+        }
+
         /// <summary>Tell the listener what the AI begins to do now.</summary>
         /// <param name="words">from AiActivity.Describe</param>
         /// <param name="step">more about it, from a program that tells it. If this and words are both null, the listener
