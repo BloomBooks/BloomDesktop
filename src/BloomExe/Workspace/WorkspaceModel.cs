@@ -51,6 +51,15 @@ namespace Bloom.Workspace
         public bool EditTabLocked =>
             _bookSelection.CurrentSelection == null || !_bookSelection.CurrentSelection.IsSaveable;
 
+        /// <summary>
+        /// True while an AI is changing the files of the selected book, so that what Bloom would publish
+        /// could be half changed.
+        /// </summary>
+        public bool PublishTabLocked =>
+            ExternalPrograms.BookLocks.IsLockedInOpenCollection(
+                _bookSelection.CurrentSelection?.ID
+            );
+
         public bool ShowPublishTab
         {
             get

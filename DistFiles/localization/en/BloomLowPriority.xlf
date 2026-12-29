@@ -592,41 +592,131 @@
         <note>ID: Shell.SavingBeforeWindowsShutsDown</note>
         <note>Shown by Windows itself, next to Bloom's name on the screen Windows displays when an application is slow to let it shut down, restart or log off. It appears only if Bloom takes more than a few seconds to finish saving. "Bloom" is a product name and must not be translated.</note>
       </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.Busy" translate="no">
+        <source xml:lang="en">You can change this when the image that is being made is done.</source>
+        <note>ID: AiImageEditor.Connection.Busy</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Shown in the settings, above the choice of what makes the images, while an image is being made and the choice cannot be changed.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.ChatGpt.Catch" translate="no">
+        <source xml:lang="en">It does not use OpenAI's newest and best image models. You cannot choose the image size, or make GIFs.</source>
+        <note>ID: AiImageEditor.Connection.ChatGpt.Catch</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>What is not so good about using a ChatGPT plan, on its card in the settings. 'OpenAI' is a company name. 'GIF' is a file format for short animated pictures.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.ChatGpt.Good" translate="no">
+        <source xml:lang="en">If you already pay for ChatGPT, this makes images at no extra cost.</source>
+        <note>ID: AiImageEditor.Connection.ChatGpt.Good</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>What is good about using a ChatGPT plan, on its card in the settings. 'ChatGPT' is a product name and stays in English.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.Checking" translate="no">
+        <source xml:lang="en">Checking your {0} plan…</source>
+        <note>ID: AiImageEditor.Connection.Checking</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Shown on a tool in place of its Go button while Bloom finds out whether the user's plan can be used. {0} is 'ChatGPT' or 'Google'.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.Google.Catch" translate="no">
+        <source xml:lang="en">Google's plans do not include the high-quality, full-size images that you will probably want for a finished book. Images are only about 1000 pixels wide, and a few tools do not work well.</source>
+        <note>ID: AiImageEditor.Connection.Google.Catch</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>What is not so good about using a Google plan, on its card in the settings. 'Tools' are the tools of the AI Image Editor, such as Improve Quality.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.Google.Good" translate="no">
+        <source xml:lang="en">This is a good way to try out the tools at no extra cost.</source>
+        <note>ID: AiImageEditor.Connection.Google.Good</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>What is good about using a Google plan, on its card in the settings.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.Introduction" translate="no">
+        <source xml:lang="en">Choose what the tools make images with. You can set up more than one. Only the one that you choose here is used, and you can change it whenever you like.</source>
+        <note>ID: AiImageEditor.Connection.Introduction</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Explanation in the settings above a list of ways to make images: OpenRouter, the user's ChatGPT plan, or their Google plan. The user chooses one.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.InUse" translate="no">
+        <source xml:lang="en">In use</source>
+        <note>ID: AiImageEditor.Connection.InUse</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Small label on the card, in the settings, of the connection that the tools use now.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.NoEngine" translate="no">
+        <source xml:lang="en">This tool needs an engine that your {0} plan does not have. To run it, choose another connection.</source>
+        <note>ID: AiImageEditor.Connection.NoEngine</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Shown on a tool in place of its Go button. {0} is 'ChatGPT' or 'Google'. 'Engine' means an AI model that makes images. 'Connection' means the way to make images that the user chose in the settings.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.NotReady" translate="no">
+        <source xml:lang="en">{0} is not ready to use. Set it up, or choose another connection.</source>
+        <note>ID: AiImageEditor.Connection.NotReady</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Shown on a tool in place of its Go button. {0} is 'ChatGPT', 'Google' or 'OpenRouter'. 'Connection' means the way to make images that the user chose in the settings.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.OpenRouter.Catch" translate="no">
+        <source xml:lang="en">You pay for each image, usually 1 to 4 US cents.</source>
+        <note>ID: AiImageEditor.Connection.OpenRouter.Catch</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>What to know about using OpenRouter, on its card in the settings. The amounts are in US money.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.OpenRouter.Good" translate="no">
+        <source xml:lang="en">This lets you use the newest and best image models from both OpenAI and Google, with every tool.</source>
+        <note>ID: AiImageEditor.Connection.OpenRouter.Good</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>What is good about using OpenRouter, on its card in the settings. 'OpenAI' and 'Google' are company names.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.OpenSettings" translate="no">
+        <source xml:lang="en">Open settings</source>
+        <note>ID: AiImageEditor.Connection.OpenSettings</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Button that opens the settings of the AI Image Editor.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Connection.WeakAtTool" translate="no">
+        <source xml:lang="en">{0} is not good at this task. For better results, use another connection.</source>
+        <note>ID: AiImageEditor.Connection.WeakAtTool</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Warning on a tool. {0} is 'ChatGPT' or 'Google'. 'Connection' means the way to make images that the user chose in the settings.</note>
+      </trans-unit>
       <trans-unit id="AiImageEditor.Credits.AccountCreditsUsed">
         <source xml:lang="en">{0} used of {1} account credits</source>
         <note>ID: AiImageEditor.Credits.AccountCreditsUsed</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Line under the money meter when the spending limit is the whole account balance. {0} is what has been spent and {1} the total, both amounts of money like '$4.20'.</note>
+        <note>Obsolete as of Bloom 6.6</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Credits.AmountLeft">
         <source xml:lang="en">{0} left</source>
         <note>ID: AiImageEditor.Credits.AmountLeft</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Money still available for making pictures, shown by the meter at the top of the editor. {0} is an amount like '$4.20'.</note>
+        <note>Obsolete as of Bloom 6.6</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Credits.AmountOfAmount">
         <source xml:lang="en">{0} of {1}</source>
         <note>ID: AiImageEditor.Credits.AmountOfAmount</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Two amounts of money, as in '$1.20 of $5.00'. {0} is what is spent, {1} the limit.</note>
+        <note>Obsolete as of Bloom 6.6</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Credits.AmountTotal">
         <source xml:lang="en">{0} total</source>
         <note>ID: AiImageEditor.Credits.AmountTotal</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Total money spent, shown under the meter at the top of the editor. {0} is an amount like '$4.20'.</note>
+        <note>Obsolete as of Bloom 6.6</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Credits.AmountUsed">
         <source xml:lang="en">{0} used</source>
         <note>ID: AiImageEditor.Credits.AmountUsed</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Money already spent on making pictures, shown by the meter at the top of the editor. {0} is an amount like '$4.20'.</note>
+        <note>Obsolete as of Bloom 6.6</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Credits.Label">
         <source xml:lang="en">AI image generator credits</source>
         <note>ID: AiImageEditor.Credits.Label</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Small heading over the meter showing how much money is left for making pictures.</note>
+        <note>Obsolete as of Bloom 6.6</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Error.CouldNotLoadImage">
         <source xml:lang="en">Could not load image. Please try again.</source>
@@ -706,6 +796,18 @@
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Small tag on the models we suggest for this particular tool. Shown in lower case.</note>
       </trans-unit>
+      <trans-unit id="AiImageEditor.Model.subscription-chatgpt.Description" translate="no">
+        <source xml:lang="en">Made by ChatGPT through the Codex program on this computer. You cannot choose the size or the quality.</source>
+        <note>ID: AiImageEditor.Model.subscription-chatgpt.Description</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Tooltip on the row for ChatGPT in the list of AI models the user chooses from. 'Codex' is the name of a program from OpenAI.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Model.subscription-google.Description" translate="no">
+        <source xml:lang="en">Made by Google through the Antigravity program on this computer. Images are about 1000 pixels wide, and cannot have a transparent background.</source>
+        <note>ID: AiImageEditor.Model.subscription-google.Description</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Tooltip on the row for Google in the list of AI models the user chooses from. 'Antigravity' is the name of a program from Google.</note>
+      </trans-unit>
       <trans-unit id="AiImageEditor.OpenRouter.ForgetKey">
         <source xml:lang="en">Forget Key</source>
         <note>ID: AiImageEditor.OpenRouter.ForgetKey</note>
@@ -735,6 +837,288 @@
         <note>ID: AiImageEditor.Panel.OriginalComic</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Heading over the picture being changed, when the tool cuts a comic strip into separate pictures.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.ChatGpt.Instructions" translate="no">
+        <source xml:lang="en">How to install Codex</source>
+        <note>ID: AiImageEditor.Plan.ChatGpt.Instructions</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Link to a web page of OpenAI. 'Codex' is the name of a program from OpenAI and stays in English.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.ChatGpt.NotIncluded" translate="no">
+        <source xml:lang="en">OpenAI does not include making images in Codex on the free plan.</source>
+        <note>ID: AiImageEditor.Plan.ChatGpt.NotIncluded</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Error on the ChatGPT card in the settings. 'OpenAI' is a company name and 'Codex' the name of its program.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.ChatGpt.SignIn" translate="no">
+        <source xml:lang="en">Sign in with ChatGPT</source>
+        <note>ID: AiImageEditor.Plan.ChatGpt.SignIn</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Button. 'ChatGPT' is a product name and stays in English.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.ChatGpt.SigningIn" translate="no">
+        <source xml:lang="en">Finish signing in, in your browser. Then come back here.</source>
+        <note>ID: AiImageEditor.Plan.ChatGpt.SigningIn</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Shown while the user signs in on a web page that opened in their browser.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.ChatGpt.SignInNote" translate="no">
+        <source xml:lang="en">Codex is installed. Making images needs a paid ChatGPT plan.</source>
+        <note>ID: AiImageEditor.Plan.ChatGpt.SignInNote</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Shown above the button 'Sign in with ChatGPT'. 'Codex' is the name of a program from OpenAI.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.ChatGpt.WhatItIs" translate="no">
+        <source xml:lang="en">This needs Codex, a program that OpenAI supplies, and a paid ChatGPT plan. Install Codex, then check again.</source>
+        <note>ID: AiImageEditor.Plan.ChatGpt.WhatItIs</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Shown when the program is not installed. 'Codex' is the name of a program and 'OpenAI' the company that makes it. 'Check again' is the button 'AiImageEditor.Plan.CheckAgain'.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.CheckAgain" translate="no">
+        <source xml:lang="en">Check again</source>
+        <note>ID: AiImageEditor.Plan.CheckAgain</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Button that looks again whether a program is installed and signed in.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Checking" translate="no">
+        <source xml:lang="en">Checking…</source>
+        <note>ID: AiImageEditor.Plan.Checking</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Shown while Bloom finds out whether the user's plan can be used.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.ChoosesSize" translate="no">
+        <source xml:lang="en">{0} decides how large the image is, usually 1000 to 1700 pixels on the long side.</source>
+        <note>ID: AiImageEditor.Plan.ChoosesSize</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Shown on a tool in place of the menu for the image size. {0} is the name of the program that makes the image.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Details" translate="no">
+        <source xml:lang="en">Details</source>
+        <note>ID: AiImageEditor.Plan.Details</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Heading that the user clicks to see the technical details of an error or of an installation.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.DownloadAndInstall" translate="no">
+        <source xml:lang="en">Download and install</source>
+        <note>ID: AiImageEditor.Plan.DownloadAndInstall</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Button that downloads and installs Google's Antigravity program.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Downloaded" translate="no">
+        <source xml:lang="en">Installing Antigravity… {0} MB downloaded</source>
+        <note>ID: AiImageEditor.Plan.Downloaded</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>'Antigravity' is the name of a program from Google and stays in English. {0} is a number. 'MB' means megabytes.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Error.Busy" translate="no">
+        <source xml:lang="en">{0} is still making another image. Wait until it is done.</source>
+        <note>ID: AiImageEditor.Plan.Error.Busy</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Error after an attempt to make an image. {0} is 'ChatGPT' or 'Google'.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Error.LimitReached" translate="no">
+        <source xml:lang="en">You have used all that your {0} plan allows for now. Try again later.</source>
+        <note>ID: AiImageEditor.Plan.Error.LimitReached</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>{0} is 'ChatGPT' or 'Google'.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Error.LimitReachedUntil" translate="no">
+        <source xml:lang="en">You have used all that your {0} plan allows for now. You can make images again at {1}.</source>
+        <note>ID: AiImageEditor.Plan.Error.LimitReachedUntil</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>{0} is 'ChatGPT' or 'Google'. {1} is a time, or a date and time.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Error.NoImage" translate="no">
+        <source xml:lang="en">{0} answered without an image.</source>
+        <note>ID: AiImageEditor.Plan.Error.NoImage</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Error after an attempt to make an image. {0} is 'ChatGPT' or 'Google'.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Error.NotIncluded" translate="no">
+        <source xml:lang="en">Your {0} plan does not include making images.</source>
+        <note>ID: AiImageEditor.Plan.Error.NotIncluded</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>{0} is 'ChatGPT' or 'Google'.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Error.NotSignedIn" translate="no">
+        <source xml:lang="en">You are not signed in to {0}. Sign in again in the settings.</source>
+        <note>ID: AiImageEditor.Plan.Error.NotSignedIn</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>{0} is 'ChatGPT' or 'Google'.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Error.Timeout" translate="no">
+        <source xml:lang="en">{0} took too long to answer.</source>
+        <note>ID: AiImageEditor.Plan.Error.Timeout</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Error after an attempt to make an image. {0} is 'ChatGPT' or 'Google'.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Google.DataUse" translate="no">
+        <source xml:lang="en">Google may use what you send, pictures included, to improve its products, unless you turn that off in Antigravity's own settings.</source>
+        <note>ID: AiImageEditor.Plan.Google.DataUse</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>A warning about privacy, shown before the user installs Google's Antigravity program. 'Pictures included' means that pictures are among what Google may use.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Google.Instructions" translate="no">
+        <source xml:lang="en">Google's own instructions</source>
+        <note>ID: AiImageEditor.Plan.Google.Instructions</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Link to a web page where Google explains how to install its program.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Google.Quota" translate="no">
+        <source xml:lang="en">Antigravity quota: {0}</source>
+        <note>ID: AiImageEditor.Plan.Google.Quota</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>'Antigravity' is the name of a program from Google. 'Quota' means how much the user may still use. {0} is what is left, such as '80% left'.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Google.SignedInWithStarterQuota" translate="no">
+        <source xml:lang="en">Signed in as {0}, Starter quota (free or AI Plus)</source>
+        <note>ID: AiImageEditor.Plan.Google.SignedInWithStarterQuota</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>{0} is an email address. 'Starter' is Google's own name for its smallest quota and 'AI Plus' the name of one of its plans; both stay in English.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Google.SignIn" translate="no">
+        <source xml:lang="en">Sign in with Google</source>
+        <note>ID: AiImageEditor.Plan.Google.SignIn</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Button. 'Google' is a company name and stays in English.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Google.SigningIn" translate="no">
+        <source xml:lang="en">First, choose your Google account in your browser. Then go to the window named “Antigravity sign-in”, which may be behind this one. Type the number of your plan there and press Enter.</source>
+        <note>ID: AiImageEditor.Plan.Google.SigningIn</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Instructions while the user signs in. “Antigravity sign-in” is the title of a window and stays in English. 'Number of your plan' means a number in a numbered list in that window.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Google.SignInNote" translate="no">
+        <source xml:lang="en">Antigravity is installed. Sign in with the Google account whose plan you want to use.</source>
+        <note>ID: AiImageEditor.Plan.Google.SignInNote</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Shown above the button 'Sign in with Google'. 'Antigravity' is the name of a program from Google.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Google.Terms" translate="no">
+        <source xml:lang="en">Google's terms</source>
+        <note>ID: AiImageEditor.Plan.Google.Terms</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Link to the web page with Google's terms of service.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Google.WhatItIs" translate="no">
+        <source xml:lang="en">This needs Antigravity, a program that Google supplies. You sign in to it with your own Google account, free or paid, and Google's terms apply: you must be 18 or older and in a country where Google offers it.</source>
+        <note>ID: AiImageEditor.Plan.Google.WhatItIs</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Shown when the program is not installed. 'Antigravity' is the name of a program from Google.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.HasReset" translate="no">
+        <source xml:lang="en">Has started again since the last look</source>
+        <note>ID: AiImageEditor.Plan.HasReset</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Shown in place of what is left of a limit, when the limit has started again since Bloom last looked, so that the old amount is no longer true.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Installing" translate="no">
+        <source xml:lang="en">Installing Antigravity…</source>
+        <note>ID: AiImageEditor.Plan.Installing</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>'Antigravity' is the name of a program from Google and stays in English.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.InUse" translate="no">
+        <source xml:lang="en">Using your {0} plan</source>
+        <note>ID: AiImageEditor.Plan.InUse</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Shown in the header. {0} is 'ChatGPT' or 'Google'.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Left" translate="no">
+        <source xml:lang="en">{0}% left</source>
+        <note>ID: AiImageEditor.Plan.Left</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>How much of a limit of the user's plan is left. {0} is a number.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.LeftUntil" translate="no">
+        <source xml:lang="en">{0}% left, resets {1}</source>
+        <note>ID: AiImageEditor.Plan.LeftUntil</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>How much of a limit of the user's plan is left. {0} is a number. {1} is the time, or the date and time, when the limit starts again.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Limit" translate="no">
+        <source xml:lang="en">Limit</source>
+        <note>ID: AiImageEditor.Plan.Limit</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Name of a line that shows how much of the user's plan is left, when nothing more is known about the limit.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.LimitDays" translate="no">
+        <source xml:lang="en">{0}-day limit</source>
+        <note>ID: AiImageEditor.Plan.LimitDays</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Name of a line that shows how much of the user's plan is left. {0} is a number of days: this limit starts again after that time.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.LimitHours" translate="no">
+        <source xml:lang="en">{0}-hour limit</source>
+        <note>ID: AiImageEditor.Plan.LimitHours</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Name of a line that shows how much of the user's plan is left. {0} is a number of hours: this limit starts again after that time.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.NotReady" translate="no">
+        <source xml:lang="en">Your {0} plan is not ready</source>
+        <note>ID: AiImageEditor.Plan.NotReady</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Shown in the header when the chosen plan cannot be used yet. {0} is 'ChatGPT' or 'Google'.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.OpenSignInPage" translate="no">
+        <source xml:lang="en">Open the sign-in page</source>
+        <note>ID: AiImageEditor.Plan.OpenSignInPage</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Button that opens a web page in the user's browser, where they sign in.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.ReadyLabel" translate="no">
+        <source xml:lang="en">Ready to use</source>
+        <note>ID: AiImageEditor.Plan.ReadyLabel</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Small label beside the name of a way to make images that is set up but not the one in use.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.SignedInAs" translate="no">
+        <source xml:lang="en">Signed in as {0}</source>
+        <note>ID: AiImageEditor.Plan.SignedInAs</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>{0} is an email address.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.SignedInAsWithPlan" translate="no">
+        <source xml:lang="en">Signed in as {0}, {1} plan</source>
+        <note>ID: AiImageEditor.Plan.SignedInAsWithPlan</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>{0} is an email address. {1} is the name of the user's plan as the company calls it, such as 'Plus'.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Title" translate="no">
+        <source xml:lang="en">Your {0} plan</source>
+        <note>ID: AiImageEditor.Plan.Title</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Heading of a card in the settings. {0} is 'ChatGPT' or 'Google'. 'Plan' means the user's own subscription with that company, free or paid.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.TryAgain" translate="no">
+        <source xml:lang="en">Try again</source>
+        <note>ID: AiImageEditor.Plan.TryAgain</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Button that repeats the step that failed.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.UsedUp" translate="no">
+        <source xml:lang="en">Used up</source>
+        <note>ID: AiImageEditor.Plan.UsedUp</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Shown when nothing is left of a limit of the user's plan.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.UsedUpUntil" translate="no">
+        <source xml:lang="en">Used up until {0}</source>
+        <note>ID: AiImageEditor.Plan.UsedUpUntil</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Shown when nothing is left of a limit of the user's plan. {0} is the time, or the date and time, when the limit starts again.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Uses" translate="no">
+        <source xml:lang="en">Uses your {0} plan{1}</source>
+        <note>ID: AiImageEditor.Plan.Uses</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Shown under a model's name in place of its price. {0} is 'ChatGPT' or 'Google'. {1} is empty, or says how long an image takes, starting with its own punctuation.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Plan.Workspace" translate="no">
+        <source xml:lang="en">Workspace: {0}</source>
+        <note>ID: AiImageEditor.Plan.Workspace</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>{0} is the name of the group or organization that the user's ChatGPT account belongs to.</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Preview.ResetZoom">
         <source xml:lang="en">Reset zoom</source>
@@ -951,6 +1335,12 @@
         <note>ID: AiImageEditor.Tool.remove_object.Title</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Name of one of the AI tools, in the list the user picks from. Keep it short: it is a single line on a small card.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Welcome.Plans" translate="no">
+        <source xml:lang="en">You can make images with a ChatGPT or Google plan that you already have, or pay for each image through OpenRouter.</source>
+        <note>ID: AiImageEditor.Welcome.Plans</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>First sentence of the dialog shown the first time the user opens the editor. 'OpenRouter' is a company through which the user can pay for images.</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.ABC Reader.Description" sil:dynamic="true">
         <source xml:lang="en">Used by SIL LEAD in the ABC+ Philippines Project, 2020.</source>

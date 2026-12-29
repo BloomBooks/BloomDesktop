@@ -36,7 +36,11 @@ import {
 } from "../helpers/canvasElements";
 import { restartWithCollectionSettings } from "../helpers/collectionSettings";
 import { setCopyrightHolder } from "../helpers/copyrightAndLicense";
-import { chooseImageFile, FIRST_IMAGE } from "../helpers/images";
+import {
+    chooseImageFile,
+    expectPictureCopyright,
+    FIRST_IMAGE,
+} from "../helpers/images";
 import { realClick } from "../helpers/realClick";
 import { getSourceBubble } from "../helpers/sourceBubbles";
 import { getOriginalContributions, goToTitlePage } from "../helpers/titlePage";
@@ -129,19 +133,11 @@ test("Paste Image Credits works from the contributions box's source bubble when 
             );
             await realClick(imageInfoButton(page, pictureBox));
             await setCopyrightHolder(page, kHolder);
-            await expect
-                .poll(
-                    async () =>
-                        picture.evaluate(
-                            (img) => img.getAttribute("data-copyright") ?? "",
-                        ),
-                    {
-                        timeout: slowed(30000),
-                        message:
-                            "OK in the Copyright and License dialog did not put the copyright on the picture.",
-                    },
-                )
-                .toContain(kHolder);
+            await expectPictureCopyright(
+                picture,
+                kHolder,
+                "OK in the Copyright and License dialog did not put the copyright on the picture.",
+            );
         },
     );
 

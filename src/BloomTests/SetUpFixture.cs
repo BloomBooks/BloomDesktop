@@ -13,6 +13,8 @@ namespace BloomTests
         public void Setup()
         {
             L10NSharp.LocalizationManager.StrictInitializationMode = false;
+            // Tests ask Bloom's server without a browser.
+            Bloom.Api.PagePass.IsNeeded = false;
         }
 
         /// <summary>

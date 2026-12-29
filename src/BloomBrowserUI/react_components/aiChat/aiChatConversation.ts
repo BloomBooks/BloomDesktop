@@ -1,0 +1,440 @@
+import * as React from "react";
+import { get, postJson } from "../../utils/bloomApi";
+import { useMountEffect } from "../../utils/useMountEffect";
+import { useSubscribeToWebSocketForObject } from "../../utils/WebSocketManager";
+import { getPlainWords } from "./aiChatMarkdown";
+
+export type AiAssistantId = "claude" | "codex" | "gemini" | "openrouter";
+
+// See OpenRouterCredit in OpenRouterClient.cs, which explains the fields.
+export interface IAiCredit {
+    problem?: "wrongKey" | "unreachable" | null;
+    keyLimit?: number | null;
+    keyLeft?: number | null;
+    keyReset?: string | null;
+    accountTotal?: number | null;
+    accountLeft?: number | null;
+    runsOutFirst?: "key" | "account" | null;
+    isUsedUp?: boolean;
+}
+
+// See AiAccount in AiProgram.cs, which explains the fields.
+export interface IAiAccount {
+    id: string;
+    email?: string;
+    plan?: string;
+    offersGoodModel: boolean;
+    credit?: IAiCredit | null;
+}
+
+// Whether the person can start a chat with this account.
+export function canBeUsed(account?: IAiAccount): boolean {
+    return (
+        !!account?.offersGoodModel &&
+        account.credit?.problem !== "wrongKey" &&
+        !account.credit?.isUsedUp
+    );
+}
+
+// See AiSetupState in AiSetup.cs, which explains the fields.
+export interface IAiSetup {
+    step: "installing" | "signingIn";
+    progress?: number;
+    problem?: string;
+}
+
+// See AssistantReadiness in AiChatApi.cs, which explains the fields.
+export interface IAiReadiness {
+    hasHelperPrograms: boolean;
+    hasAi: boolean;
+    isSetUp: boolean;
+    downloadSize: string;
+    helperProgramsSetup?: IAiSetup | null;
+}
+
+// See AiAssistantInfo in AiProgram.cs, which explains the fields.
+export interface IAiAssistantInfo {
+    id: AiAssistantId;
+    name: string;
+    installed: boolean;
+    accounts: IAiAccount[];
+    asksBeforeEachStep: boolean;
+    // What Bloom is doing, or failed to do, because the person clicked something on the card.
+    setup?: IAiSetup | null;
+    whyUnknown?: "checking" | "didNotAnswer" | null;
+}
+
+// See AiChatMessage in AiChatApi.cs, which explains the fields.
+export interface IAiChatMessage {
+    id: string;
+    kind: "person" | "assistant" | "permission" | "problem" | "note";
+    text: string;
+    images: string[];
+    undo?: "available" | "undoing" | "undone" | "changedSince";
+    feedback?: "offered" | "happy" | "sad";
+    usedOfWeek?: string | null;
+    details?: string;
+    answer?: "asking" | "allowed" | "refused";
+}
+
+// See AiModel in AiAssistant.cs, which explains the fields.
+interface IAiModel {
+    id: string;
+    name: string;
+    description: string;
+    thinkingLevels: string[];
+}
+
+export interface IAiModels {
+    // The AI of this conversation. In an old chat, it can be another than the person uses now.
+    assistant?: AiAssistantId | null;
+    // Such as "Claude Code".
+    assistantName?: string | null;
+    // Empty until the AI has told us.
+    models: IAiModel[];
+    // The id of the one in use, and how much it thinks.
+    model: string;
+    thinking: string;
+}
+
+// See AiUsageLimit in AiAssistant.cs, which explains the fields.
+export interface IAiUsageLimit {
+    minutes: number;
+    percentUsed: number;
+    resetsAt?: number;
+}
+
+// See _status in AiChatApi.cs.
+export type AiChatStatus = "off" | "starting" | "working" | "undoing" | "idle";
+
+// What the person said and no AI got, because they had to choose another one, or what they typed and did not send.
+export interface IUnsent {
+    id: string;
+    text: string;
+    // As data URLs.
+    images: string[];
+}
+
+export interface IAiChatConversation {
+    // Empty until the person has chosen one.
+    assistant: AiAssistantId | "";
+    // The id of the account in use, or null until the person has chosen an assistant, or if it is gone.
+    account: string | null;
+    // While this says that something is missing, there is no way to the chat.
+    readiness: IAiReadiness;
+    // Why the person must choose an assistant again, if so.
+    notice?: string | null;
+    unsent?: IUnsent | null;
+    status: AiChatStatus;
+    // What the list of chats calls this one. Null before the person has said something.
+    name?: string | null;
+    messages: IAiChatMessage[];
+    // Empty until we know it, and for an account that has no limits.
+    usage: IAiUsageLimit[];
+    // Null until we know it, and for any AI but OpenRouter.
+    credit?: IAiCredit | null;
+    models: IAiModels;
+    // If so, Bloom refuses to start an AI.
+    inTeamCollection: boolean;
+}
+
+export const kWebSocketContext = "aiChat";
+
+type Change = (old: IAiChatConversation) => IAiChatConversation;
+
+// The conversation as Bloom's C# side has it (AiChatApi.cs), kept up to date as it goes on. Undefined
+// until we have got it.
+export function useAiChatConversation(): IAiChatConversation | undefined {
+    const [conversation, setConversation] =
+        React.useState<IAiChatConversation>();
+
+    // The changes that have come since we asked for the conversation, which it may not have yet. Null
+    // when we are not waiting for it.
+    const changesWhileLoading = React.useRef<Change[] | null>([]);
+
+    // An effect, because this gets the initial state from outside of React.
+    useMountEffect(() => {
+        get("aiChat/conversation", (result) => {
+            const changes = changesWhileLoading.current ?? [];
+            changesWhileLoading.current = null;
+            // To make a change twice does no harm.
+            setConversation(
+                changes.reduce((c, change) => change(c), result.data),
+            );
+        });
+    });
+
+    const apply = (change: Change) => {
+        changesWhileLoading.current?.push(change);
+        setConversation((old) => old && change(old));
+    };
+
+    useSubscribeToWebSocketForObject<{
+        assistant: AiAssistantId | "";
+        account: string | null;
+        notice?: string | null;
+        unsent?: IUnsent | null;
+        name?: string | null;
+        messages: IAiChatMessage[];
+    }>(kWebSocketContext, "conversationStarted", (data) =>
+        apply((old) => ({
+            ...old,
+            assistant: data.assistant,
+            account: data.account,
+            notice: data.notice,
+            unsent: data.unsent,
+            // Those that we have are of the other one. Bloom sends the new ones when it knows them.
+            models: { models: [], model: "", thinking: "" },
+            name: data.name,
+            // Of an old chat that goes on.
+            messages: data.messages,
+        })),
+    );
+    useSubscribeToWebSocketForObject<{
+        status: AiChatStatus;
+        name?: string | null;
+    }>(kWebSocketContext, "status", (data) =>
+        apply((old) => ({ ...old, status: data.status, name: data.name })),
+    );
+    useSubscribeToWebSocketForObject<{ message: IAiChatMessage }>(
+        kWebSocketContext,
+        "message",
+        (data) =>
+            apply((old) => ({
+                ...old,
+                messages: addOrReplace(old.messages, data.message),
+            })),
+    );
+    useSubscribeToWebSocketForObject<IAiReadiness>(
+        kWebSocketContext,
+        "readiness",
+        (data) => apply((old) => ({ ...old, readiness: data })),
+    );
+    useSubscribeToWebSocketForObject<{ usage: IAiUsageLimit[] }>(
+        kWebSocketContext,
+        "usage",
+        (data) => apply((old) => ({ ...old, usage: data.usage })),
+    );
+    useSubscribeToWebSocketForObject<{ credit: IAiCredit | null }>(
+        kWebSocketContext,
+        "credit",
+        (data) => apply((old) => ({ ...old, credit: data.credit })),
+    );
+    useSubscribeToWebSocketForObject<IAiModels>(
+        kWebSocketContext,
+        "models",
+        (data) => apply((old) => ({ ...old, models: data })),
+    );
+    return conversation;
+}
+
+function addOrReplace(
+    messages: IAiChatMessage[],
+    message: IAiChatMessage,
+): IAiChatMessage[] {
+    return messages.some((m) => m.id === message.id)
+        ? messages.map((m) => (m.id === message.id ? message : m))
+        : [...messages, message];
+}
+
+// Go back to a chat. Without an id, it is the one that is open, or else the latest, or else a new one.
+export function openChat(id?: string) {
+    postJson("aiChat/openChat", { id });
+}
+
+// Returns whether Bloom took the message. If not, the chat says why. `keepUnsent` is for a message that is not what the
+// person had typed in the message box, so that Bloom still keeps that.
+export async function sendToAi(
+    text: string,
+    images: string[],
+    keepUnsent = false,
+): Promise<boolean> {
+    const result = await postJson("aiChat/send", { text, images, keepUnsent });
+    return !!result && result.data;
+}
+
+// One of the things that the person can choose from.
+export interface IAiChatChoice {
+    // What the AI gets when the person chooses this.
+    name: string;
+    // The file of a picture to show in place of the name.
+    path?: string;
+}
+
+// A file that the AI shows by its path.
+interface IAiChatFile {
+    kind: "picture" | "webPage";
+    path: string;
+}
+
+// Something that an assistant said, in the order in which to show it.
+type AiChatPart =
+    | { kind: "words"; text: string }
+    | IAiChatFile
+    | { kind: "choices"; choices: IAiChatChoice[] };
+
+// The words that Bloom starts the AI with (AssistantSkills.GetWordsForSidebar) tell it to show something
+// by writing the path of a file on a line of its own. AIs like to decorate such a line, as code or as a
+// Markdown link or picture, so we allow for that.
+const kLineWithPath =
+    /^[\s>*-]*(?:!?\[[^\]]*\]\()?[`"<]*(file:\/\/\/)?([A-Za-z]:[\\/][^`"<>|]*?\.(png|jpe?g|gif|webp|svg|html?))[`">]*\)?[\s.]*$/i;
+
+// The path that a file URL stands for, such as "C:/my work/a.png" for "C:/my%20work/a.png".
+function withoutEscapes(path: string): string {
+    try {
+        return decodeURIComponent(path);
+    } catch {
+        // It has a % that begins no escape, so it was never encoded.
+        return path;
+    }
+}
+
+// The file that a line shows, or undefined if the line has anything else in it.
+function readFile(line: string): IAiChatFile | undefined {
+    const match = kLineWithPath.exec(line);
+    if (!match) return undefined;
+    return {
+        kind: /^html?$/i.test(match[3]) ? "webPage" : "picture",
+        path: match[1] ? withoutEscapes(match[2]) : match[2],
+    };
+}
+
+function splitIntoWordsAndFiles(text: string): AiChatPart[] {
+    const parts: AiChatPart[] = [];
+    let words: string[] = [];
+    const finishWords = () => {
+        const joined = words.join("\n").trim();
+        if (joined) parts.push({ kind: "words", text: joined });
+        words = [];
+    };
+    for (const line of text.split("\n")) {
+        const file = readFile(line);
+        if (!file) {
+            words.push(line);
+            continue;
+        }
+        finishWords();
+        parts.push(file);
+    }
+    finishWords();
+    return parts;
+}
+
+// With this line, the AI tells Bloom that the list after it holds choices, which the person can click:
+//     Which color theme would you like?
+//     <!--choose-->
+//     - ![Sky](<C:/work/sky.png>)
+//     - ![Sunset](<C:/work/sunset.png>)
+// An item can also be words. AiChatAnalytics.RemoveLinesForBloom hides this line while it arrives.
+const kLineBeforeChoices = /`*<!--\s*choose\s*-->`*/i;
+
+const kListItem = /^(?:[-*+]|\d+[.)])\s+(\S.*)$/;
+
+// Returns undefined for an item that we do not understand.
+function readChoice(item: string): IAiChatChoice | undefined {
+    const file = readFile(item);
+    if (file || item.startsWith("![")) {
+        const name = /^!\[([^\]]+)\]/.exec(item)?.[1].trim();
+        return name && file?.kind === "picture"
+            ? { name, path: file.path }
+            : undefined;
+    }
+    const name = getPlainWords(item);
+    return name ? { name } : undefined;
+}
+
+// Reads the list at the beginning of a text. Returns undefined if it cannot be shown as choices.
+function readChoices(
+    text: string,
+): { choices: IAiChatChoice[]; rest: string } | undefined {
+    const lines = text.split("\n").map((line) => line.trimEnd());
+    const firstOther = lines.findIndex((line) => line && !kListItem.test(line));
+    const end = firstOther < 0 ? lines.length : firstOther;
+    // An indented line belongs to the item before it, which is then more than a button can show.
+    if (/^\s/.test(lines[end] ?? "")) return undefined;
+    const choices: IAiChatChoice[] = [];
+    for (const line of lines.slice(0, end)) {
+        if (!line) continue;
+        const choice = readChoice(kListItem.exec(line)![1]);
+        // The AI could not tell which of two with the same name the person chose.
+        if (!choice || choices.some((c) => c.name === choice.name))
+            return undefined;
+        choices.push(choice);
+    }
+    if (choices.length < 2) return undefined;
+    return { choices, rest: lines.slice(end).join("\n") };
+}
+
+// isGrowing: the AI is still writing the text. The choices are left out until all of them are there.
+export function splitIntoParts(text: string, isGrowing = false): AiChatPart[] {
+    const [question, ...others] = text.split(kLineBeforeChoices);
+    if (others.length === 0 || isGrowing)
+        return splitIntoWordsAndFiles(question);
+    const found = readChoices(others.join(""));
+    if (!found) return splitIntoWordsAndFiles(question + others.join(""));
+    return [
+        ...splitIntoWordsAndFiles(question),
+        { kind: "choices", choices: found.choices },
+        ...splitIntoWordsAndFiles(found.rest),
+    ];
+}
+
+function getChoices(message: IAiChatMessage): IAiChatChoice[] | undefined {
+    for (const part of splitIntoParts(message.text))
+        if (part.kind === "choices") return part.choices;
+    return undefined;
+}
+
+// What the person has chosen in a conversation. Bloom keeps no record of a click, because the person's message has the name
+// of the choice.
+export interface IChoosing {
+    // By the index of a message. One that offered choices has the latest that the person chose of them, and each message with
+    // which they chose has its own.
+    chosen: (IAiChatChoice | undefined)[];
+    // The index of the message with the choices that still count. They do until the person says something else, or the AI
+    // offers others.
+    openQuestion?: number;
+}
+
+export function readChoosing(messages: IAiChatMessage[]): IChoosing {
+    const chosen: IChoosing["chosen"] = [];
+    let open: { index: number; choices: IAiChatChoice[] } | undefined;
+    messages.forEach((message, index) => {
+        if (message.kind === "assistant") {
+            const choices = getChoices(message);
+            if (choices) open = { index, choices };
+        } else if (message.kind === "person" && open) {
+            const choice =
+                message.images.length === 0
+                    ? open.choices.find((c) => c.name === message.text)
+                    : undefined;
+            if (choice) chosen[index] = chosen[open.index] = choice;
+            else open = undefined;
+        }
+    });
+    return { chosen, openQuestion: open?.index };
+}
+
+// What the person can do with the choices in a message, if it has any.
+export function getStateOfAnswer(
+    messages: IAiChatMessage[],
+    index: number,
+    status: AiChatStatus,
+    choosing: IChoosing,
+): { isGrowing: boolean; canChoose: boolean; choicesAreLocked: boolean } {
+    // Bloom offers feedback on the last thing that the AI said, once the AI has finished without a problem.
+    const isComplete = !!messages[index].feedback;
+    const isGrowing =
+        status === "working" && !isComplete && index === messages.length - 1;
+    const choicesAreLocked =
+        !isGrowing && (!isComplete || choosing.openQuestion !== index);
+    // The AI must be waiting for the first choice. Another one after that can wait for the AI, as a typed message does.
+    const canSend = choosing.chosen[index]
+        ? status !== "off"
+        : status === "idle";
+    return {
+        isGrowing,
+        canChoose: isComplete && !choicesAreLocked && canSend,
+        choicesAreLocked,
+    };
+}

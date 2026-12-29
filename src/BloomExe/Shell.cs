@@ -35,6 +35,9 @@ namespace Bloom
             return OpenForms.Snapshot().OfType<Shell>().FirstOrDefault();
         }
 
+        /// <summary>See WorkspaceView.NavigationLocked.</summary>
+        internal bool NavigationLocked => _workspaceView.NavigationLocked;
+
         /// <summary>
         /// The open Bloom main window, or else the form that opened last, or null.
         /// Safe to call from any thread.

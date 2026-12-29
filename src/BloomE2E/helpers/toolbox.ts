@@ -2,9 +2,10 @@
 //
 // The toolbox is a drawer in the Edit tab's own document, not in the page being edited, and its
 // tools live in an iframe of their own. Two quirks are absorbed here. The drawer is driven by a
-// hidden check box (`#pure-toggle-right`) whose visible label is what a person clicks, because the
-// pure-drawer CSS builds the whole open/shut effect on that check box's state; clicking the box
-// itself does nothing. And whether the drawer starts open is remembered per book (BookInfo
+// hidden check box (`#pure-toggle-right`), because the pure-drawer CSS builds the whole open/shut
+// effect on that check box's state. A person opens the toolbox with the Tools tab at the right of
+// Bloom's window, and closes it with that tab or with the X at its top right, which is the check
+// box's label. And whether the drawer starts open is remembered per book (BookInfo
 // ToolboxIsOpen), so a test that needs it open has to ask rather than assume.
 //
 // Nothing here turns a tool on through the toolbox's own "More..." check boxes. The toolbox shows
@@ -50,8 +51,11 @@ export type ToolId =
 /** The check box the pure-drawer CSS reads to decide whether the toolbox is open. */
 const TOOLBOX_CHECKBOX = "#pure-toggle-right";
 
-/** The label a person clicks to expand or shut the toolbox. */
-const TOOLBOX_LABEL = 'label.pure-toggle-label[for="pure-toggle-right"]';
+/** The X at the top right of the toolbox, which is there only while the toolbox is open. */
+const TOOLBOX_CLOSE = 'label.pure-toggle-label[for="pure-toggle-right"]';
+
+/** The tab at the right of Bloom's window that opens and closes the toolbox. */
+export const toolsTab = (page: Page): Locator => page.getByTestId("tools-tab");
 
 /** True when the toolbox drawer is open. */
 export async function isToolboxShowing(page: Page): Promise<boolean> {
@@ -62,7 +66,7 @@ export async function isToolboxShowing(page: Page): Promise<boolean> {
 }
 
 /**
- * Open the toolbox drawer, by clicking the same label a person clicks, and wait until it is open.
+ * Open the toolbox drawer, by clicking the Tools tab, and wait until it is open.
  * Does nothing when it is expanded already, so a test can call it without knowing what the book
  * remembered. Waits for the toolbox's frame too. Throws when Bloom is not showing the Edit tab, where
  * there is no toolbox at all.
@@ -71,46 +75,41 @@ export async function isToolboxShowing(page: Page): Promise<boolean> {
  * open, and shuts it a moment later when that is what the book remembers.
  */
 export async function showToolbox(page: Page): Promise<Frame> {
-    const label = page.locator(TOOLBOX_LABEL);
-    if (
-        (await label.count()) === 0 &&
-        (await page.locator(TOOLBOX_CHECKBOX).count()) === 0
-    )
+    if ((await page.locator(TOOLBOX_CHECKBOX).count()) === 0)
         throw new Error(
-            "There is no toolbox toggle in this document, so Bloom is not showing the Edit tab.",
+            "There is no toolbox in this document, so Bloom is not showing the Edit tab.",
         );
     if (!(await isToolboxShowing(page))) {
-        await label.click();
+        await toolsTab(page).click();
         await expect
             .poll(async () => isToolboxShowing(page), {
                 timeout: slowed(30000),
-                message:
-                    "Clicking the toolbox toggle did not open the toolbox.",
+                message: "Clicking the Tools tab did not open the toolbox.",
             })
             .toBe(true);
     }
     return waitForToolboxFrame(page);
 }
 
-/** Shut the toolbox drawer, and wait until it is shut. Does nothing when it is shut already. */
+/** Shut the toolbox drawer with its X, and wait until it is shut. Does nothing when it is shut already. */
 export async function hideToolbox(page: Page): Promise<void> {
     if (!(await isToolboxShowing(page))) return;
-    await page.locator(TOOLBOX_LABEL).click();
+    await page.locator(TOOLBOX_CLOSE).click();
     await expect
         .poll(async () => isToolboxShowing(page), {
             timeout: slowed(30000),
-            message: "Clicking the toolbox toggle did not shut the toolbox.",
+            message: "Clicking the X of the toolbox did not shut it.",
         })
         .toBe(false);
 }
 
 /**
- * Click the toolbox toggle with a real mouse click and wait only for the click to settle, not for
- * the toolbox to open or shut. For a test of whether the toggle responds at all, such as while a
+ * Click the X of the toolbox with a real mouse click and wait only for the click to settle, not for
+ * the toolbox to shut. For a test of whether the X responds at all, such as while a
  * game is being played and it is disabled.
  */
-export async function pressToolboxToggle(page: Page): Promise<void> {
-    await realClick(page.locator(TOOLBOX_LABEL));
+export async function pressToolboxX(page: Page): Promise<void> {
+    await realClick(page.locator(TOOLBOX_CLOSE));
     await waitForClickToSettle(page);
 }
 

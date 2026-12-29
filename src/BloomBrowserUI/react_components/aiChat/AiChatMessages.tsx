@@ -1,0 +1,287 @@
+import { css } from "@emotion/react";
+import * as React from "react";
+import { useMountEffect } from "../../utils/useMountEffect";
+import { ClaudeAvatar, kClaudeAvatarSize } from "./ClaudeAvatar";
+import { AiChatExamples } from "./AiChatExamples";
+import { AiChatLargePicture } from "./AiChatLargePicture";
+import { AiChatMessage } from "./AiChatMessage";
+import { kChatBubble, kChatQuietText } from "./aiChatTheme";
+import {
+    getStateOfAnswer,
+    IAiChatConversation,
+    IAiChatMessage,
+    readChoosing,
+} from "./aiChatConversation";
+
+// The room at the left for the avatar, with the gap after it.
+const kAvatarColumn = kClaudeAvatarSize + 8;
+
+// How far from the end, in pixels, still counts as reading the end.
+const kNearEnd = 80;
+
+function isFromAi(message?: IAiChatMessage): boolean {
+    return message?.kind === "assistant" || message?.kind === "permission";
+}
+
+// What Bloom itself says at the top of each chat. The AI says nothing before the person has asked for something, because
+// they pay for that, and it is told not to repeat this (AssistantSkills.cs).
+const kGreeting =
+    "What would you like to change, check or make in your books? Bloom keeps a copy of them, so you can undo what the Assistant does.";
+
+// The conversation so far, newest at the bottom.
+export const AiChatMessages: React.FunctionComponent<{
+    conversation: IAiChatConversation;
+}> = (props) => {
+    const [largePicture, setLargePicture] = React.useState<string>();
+    const { status, messages } = props.conversation;
+
+    // Keep the newest message in view, unless the person has scrolled up to read something older. An
+    // observer, because pictures and web pages get their height some time after they are added.
+    const scroller = React.useRef<HTMLDivElement>(null);
+    const content = React.useRef<HTMLDivElement>(null);
+    const followEnd = React.useRef(true);
+    const previousTop = React.useRef(0);
+    useMountEffect(() => {
+        const observer = new ResizeObserver(() => {
+            if (followEnd.current)
+                scroller.current!.scrollTop = scroller.current!.scrollHeight;
+        });
+        observer.observe(content.current!);
+        observer.observe(scroller.current!);
+        return () => observer.disconnect();
+    });
+
+    // Only the latest change can be undone, since undoing an older one also takes back what came after.
+    const undoable = [...messages]
+        .reverse()
+        .find((m) => m.undo && m.undo !== "undone");
+
+    // What the AI had changed before its program ended is reported after the problem, so this need not be the last message.
+    const latestProblem = messages.findLast((m) => m.kind === "problem");
+
+    const choosing = readChoosing(messages);
+    const isClaude = props.conversation.models.assistant === "claude";
+    const waitingForPerson = messages.some((m) => m.answer === "asking");
+    return (
+        <div
+            ref={scroller}
+            data-testid="ai-chat-messages"
+            onScroll={(e) => {
+                const box = e.currentTarget;
+                const nearEnd =
+                    box.scrollHeight - box.scrollTop - box.clientHeight <
+                    kNearEnd;
+                // Being far from the end is not enough to stop, since a picture that has just loaded
+                // moves the end away. The person must have scrolled up.
+                if (nearEnd) followEnd.current = true;
+                else if (box.scrollTop < previousTop.current)
+                    followEnd.current = false;
+                previousTop.current = box.scrollTop;
+            }}
+            css={css`
+                flex: 1;
+                min-height: 0;
+                overflow-y: auto;
+                scrollbar-width: thin;
+                user-select: text;
+            `}
+        >
+            <div
+                ref={content}
+                role="log"
+                css={css`
+                    padding: 16px 12px 8px;
+                    display: flex;
+                    flex-direction: column;
+                    gap: 6px;
+                `}
+            >
+                <div
+                    data-testid="ai-chat-greeting"
+                    css={css`
+                        padding-bottom: 8px;
+                        color: ${kChatQuietText};
+                    `}
+                >
+                    {kGreeting}
+                </div>
+                {messages.length === 0 && <AiChatExamples />}
+                {messages.map((message, index) => {
+                    const chosen = choosing.chosen[index];
+                    return (
+                        <div
+                            key={message.id}
+                            css={css`
+                                position: relative;
+                                padding-left: ${isClaude &&
+                                message.kind !== "person"
+                                    ? kAvatarColumn
+                                    : 0}px;
+                                display: flex;
+                                flex-direction: column;
+                                gap: 6px;
+                                // More room where the speaker changes.
+                                margin-top: ${index > 0 &&
+                                messages[index - 1].kind !== message.kind
+                                    ? 8
+                                    : 0}px;
+                                align-items: ${message.kind === "person"
+                                    ? "flex-end"
+                                    : "flex-start"};
+                            `}
+                        >
+                            {isClaude &&
+                                isFromAi(message) &&
+                                !isFromAi(messages[index - 1]) && (
+                                    <AvatarAtLeft />
+                                )}
+                            <AiChatMessage
+                                message={message}
+                                canUndo={message === undoable}
+                                // While the AI works, it may be changing the same books.
+                                busy={status !== "idle" && status !== "off"}
+                                canStartAgain={
+                                    status === "off" &&
+                                    message === latestProblem
+                                }
+                                {...getStateOfAnswer(
+                                    messages,
+                                    index,
+                                    status,
+                                    choosing,
+                                )}
+                                chosenName={chosen?.name}
+                                chosenPicture={chosen?.path}
+                                enlarge={setLargePicture}
+                            />
+                        </div>
+                    );
+                })}
+                {(status === "working" ||
+                    // The person has sent something before the AI's program was ready.
+                    (status === "starting" &&
+                        messages.some((m) => m.kind === "person"))) &&
+                    !waitingForPerson && (
+                        <div
+                            css={css`
+                                position: relative;
+                                display: flex;
+                                margin-top: 4px;
+                                padding-left: ${isClaude ? kAvatarColumn : 0}px;
+                            `}
+                        >
+                            {isClaude && !isFromAi(messages.at(-1)) && (
+                                <AvatarAtLeft />
+                            )}
+                            <Thinking />
+                            <StillWorking messages={messages} />
+                        </div>
+                    )}
+            </div>
+            <AiChatLargePicture
+                url={largePicture}
+                close={() => setLargePicture(undefined)}
+            />
+        </div>
+    );
+};
+
+// Beside the first line of the first of several messages in a row from the AI.
+const AvatarAtLeft: React.FunctionComponent = () => (
+    <div
+        css={css`
+            position: absolute;
+            left: 0;
+            top: 6px;
+        `}
+    >
+        <ClaudeAvatar />
+    </div>
+);
+
+// Words beside the dots when nothing new has come for a while, so that the person does not think that the AI is stuck.
+// `messages` is another array each time that something new comes.
+const StillWorking: React.FunctionComponent<{ messages: IAiChatMessage[] }> = (
+    props,
+) => {
+    const [words, setWords] = React.useState("");
+    // An effect, because it runs a timer, which starts again with each change of the messages.
+    React.useEffect(() => {
+        const start = Date.now();
+        setWords("");
+        const timer = window.setInterval(
+            () => setWords(describeWait(Date.now() - start)),
+            1000,
+        );
+        return () => window.clearInterval(timer);
+    }, [props.messages]);
+    return (
+        <span
+            data-testid="ai-chat-still-working"
+            // A screen reader would read each change aloud. It has the status "Working" already.
+            aria-hidden
+            css={css`
+                align-self: center;
+                margin-left: 10px;
+                color: ${kChatQuietText};
+                font-size: 12px;
+            `}
+        >
+            {words}
+        </span>
+    );
+};
+
+function describeWait(milliseconds: number): string {
+    const seconds = Math.floor(milliseconds / 1000);
+    if (seconds < 20) return "";
+    const minutes = Math.floor(seconds / 60);
+    if (minutes === 0) return "Still working";
+    return `Still working, ${minutes} minute${minutes === 1 ? "" : "s"}`;
+}
+
+const Thinking: React.FunctionComponent = () => (
+    <div
+        role="status"
+        aria-label="Working"
+        css={css`
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            padding: 11px 14px;
+            border-radius: 18px;
+            border-top-left-radius: 5px;
+            background: ${kChatBubble};
+            color: ${kChatQuietText};
+            i {
+                width: 7px;
+                height: 7px;
+                border-radius: 50%;
+                background: ${kChatQuietText};
+                animation: ai-chat-dot 1.2s infinite ease-in-out;
+            }
+            i:nth-of-type(2) {
+                animation-delay: 0.15s;
+            }
+            i:nth-of-type(3) {
+                animation-delay: 0.3s;
+            }
+            @keyframes ai-chat-dot {
+                0%,
+                60%,
+                100% {
+                    opacity: 0.35;
+                    transform: none;
+                }
+                30% {
+                    opacity: 1;
+                    transform: translateY(-3px);
+                }
+            }
+        `}
+    >
+        <i />
+        <i />
+        <i />
+    </div>
+);

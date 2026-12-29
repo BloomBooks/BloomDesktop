@@ -388,7 +388,7 @@ namespace Bloom.Edit
                 if (reloadFromDiskInsteadOfSaving)
                 {
                     // Discard the page the user was editing; what the external process wrote wins.
-                    CurrentBook?.ReloadFromDisk(null);
+                    ReloadCurrentBookFromDisk();
                     // Force OnBecomeVisible to re-display from the freshly-loaded book if the user
                     // returns to the Edit tab.
                     _currentlyDisplayedBook = null;
@@ -1244,7 +1244,7 @@ namespace Bloom.Edit
                 // The Edit tab isn't showing, so the book isn't live in the browser and there's no
                 // editing state to unwind. Just reload from disk; OnBecomeVisible will display the
                 // fresh version when the user next switches to the Edit tab.
-                book.ReloadFromDisk(null);
+                ReloadCurrentBookFromDisk();
                 _currentlyDisplayedBook = null;
                 return;
             }
@@ -1259,6 +1259,53 @@ namespace Bloom.Edit
             // OnBecomeVisible will display the freshly-loaded book.
             _reloadFromDiskOnLeavingEditTab = true;
             _view.WorkspaceView.ChangeTab(Workspace.WorkspaceTab.collection);
+        }
+
+        /// <summary>
+        /// Read the current book again from the disk, also if another program has renamed its folder.
+        /// </summary>
+        private void ReloadCurrentBookFromDisk()
+        {
+            var book = CurrentBook;
+            if (book == null)
+                return;
+            var renamedTo = Directory.Exists(book.FolderPath)
+                ? null
+                : BookInfo.FindRenamedFolder(book.FolderPath, book.ID);
+            if (renamedTo != null)
+                book.BookInfo.FolderPath = renamedTo;
+            var appearanceBefore = book.BookInfo.AppearanceSettings.Json;
+            // The settings in meta.json, appearance.json and publish-settings.json too. Otherwise the next
+            // save would put back the ones that we have in memory.
+            book.UpdateBookInfoFromDisk();
+            book.ReloadFromDisk(renamedTo);
+            // As when the person changes them in the Book Settings dialog. The settings that we have just read
+            // do not know yet which style sheets of its own the book has, so the pages, and the next save,
+            // would leave those out.
+            book.SettingsUpdated();
+            // That puts the color of the cover into the book's HTML too, which only a full save writes.
+            if (book.BookInfo.AppearanceSettings.Json != appearanceBefore)
+                NoteBookChangedOutsideThePage();
+        }
+
+        /// <summary>
+        /// Go to the Edit tab, on the page with this id, after ReloadCurrentBookDiscardingEdits left the
+        /// tab. If the reloaded book no longer has that page, show the page that is now in its place.
+        /// </summary>
+        public void ReturnToPageAfterReload(string pageId)
+        {
+            _pageIdToShowWhenVisible = pageId;
+            _view.WorkspaceView.ChangeTab(Workspace.WorkspaceTab.edit);
+        }
+
+        /// <summary>
+        /// Leave the Publish tab and come back to it, so that it no longer offers what it made from the
+        /// book before the book was reloaded.
+        /// </summary>
+        public void OpenPublishTabAgain()
+        {
+            _view.WorkspaceView.ChangeTab(Workspace.WorkspaceTab.collection);
+            _view.WorkspaceView.ChangeTab(Workspace.WorkspaceTab.publish);
         }
 
         /// <summary>
@@ -2075,6 +2122,12 @@ namespace Bloom.Edit
         }
 
         /// <summary>
+        /// The page with this id tells us which mode its game is in. See PageSelection.GameMode.
+        /// </summary>
+        public void ReceiveGameMode(string pageId, string mode) =>
+            _pageSelection.SetGameMode(pageId, mode);
+
+        /// <summary>
         /// Show the page with this id in the Edit tab. The page being left is saved on the way,
         /// which is how anything typed on it reaches the file.
         ///
@@ -2143,8 +2196,18 @@ namespace Bloom.Edit
                 || _currentlyDisplayedBook == null
                 // The page layout update is rewriting the book on another thread and must have it
                 // to itself: a click on a page then must not save the book or load a page of it.
-                || BookProcessor.IsPageLayoutUpdateUnderway(CurrentBook);
+                || BookProcessor.IsPageLayoutUpdateUnderway(CurrentBook)
+                || IsCurrentBookLockedByAi;
         }
+
+        /// <summary>
+        /// True while an AI is changing the files of the current book. We hold an older copy then, which
+        /// must not be saved, and which is read again when the AI has finished (see BookLocks).
+        /// </summary>
+        private bool IsCurrentBookLockedByAi =>
+            ExternalPrograms.BookLocks.IsLockedInOpenCollection(
+                _bookSelection?.CurrentSelection?.ID
+            );
 
         // We set this true for the interval between starting to navigate to a new
         // page and when it is loaded. This prevents trying to save when things are in an unstable state
@@ -2315,7 +2378,8 @@ namespace Bloom.Edit
                 haveSelectedBook: selectedBook != null,
                 selectedBookIsTheOneDisplayed: selectedBook != null
                     && selectedBook == _currentlyDisplayedBook,
-                discardingForExternalChange: _reloadFromDiskOnLeavingEditTab,
+                discardingForExternalChange: _reloadFromDiskOnLeavingEditTab
+                    || IsCurrentBookLockedByAi,
                 havePageToSave: _havePageToSave && _pageSelection.CurrentSelection != null,
                 editing: _stateMachine.Editing
             );

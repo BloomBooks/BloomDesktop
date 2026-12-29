@@ -215,6 +215,31 @@ namespace BloomTests.web
             }
         }
 
+        [TestCase("services.blm", 403)]
+        [TestCase("SERVICES.BLM", 403)]
+        [TestCase("services.blm::$DATA", 403)]
+        [TestCase("services.blm. ", 403)]
+        [TestCase("other.blm", 200)]
+        public void ReplyWithFileContent_NeverGivesAwayThePersonsKeys(string name, int expected)
+        {
+            using var folder = new TemporaryFolder("RequestInfoTests_Keys");
+            File.WriteAllText(Path.Combine(folder.Path, "services.blm"), "keys");
+            File.WriteAllText(Path.Combine(folder.Path, "other.blm"), "something else");
+
+            var status = ServeFileOnce(
+                folder.Path + "/" + name,
+                async url =>
+                {
+                    using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+                    // What the url names does not matter: the test serves the file that we gave it.
+                    using var response = await client.GetAsync(new Uri(new Uri(url), "/file"));
+                    return (int)response.StatusCode;
+                }
+            );
+
+            Assert.That(status, Is.EqualTo(expected));
+        }
+
         private static byte[] MakeTestBytes(int length)
         {
             var bytes = new byte[length];

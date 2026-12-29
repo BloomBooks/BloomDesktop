@@ -12,6 +12,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Web;
 using Bloom.Book;
+using Bloom.Utils;
 using Bloom.web;
 using Bloom.web.controllers;
 using SIL.Code;
@@ -155,7 +156,7 @@ namespace Bloom.Api
         // while it is being served (notably for thumbnails and media), so we require
         // FileShare.ReadWrite | FileShare.Delete.
         // robustfile-hook: allow FileStream
-        private static FileStream OpenSharedReadStreamWithRetry(string path)
+        internal static FileStream OpenSharedReadStreamWithRetry(string path)
         {
             return RetryUtility.Retry(() =>
                 new FileStream(
@@ -171,6 +172,12 @@ namespace Bloom.Api
         {
             //Deal with BL-3153, where the file was still open in another thread
             FileStream fs;
+            // No page needs the file with the person's keys, and other programs can ask for any file by its path.
+            if (ServiceKeyStore.IsItsFile(path))
+            {
+                WriteError(403, "Bloom does not give this file away");
+                return;
+            }
             if (!RobustFile.Exists(path))
             {
                 // Earlier there was concern that we were coming here to look for .wav file existence, but that task

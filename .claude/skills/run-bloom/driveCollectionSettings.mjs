@@ -474,9 +474,7 @@ export async function expandTool(page, tool) {
             () => document.querySelector("#pure-toggle-right")?.checked,
         ))
     )
-        await page
-            .locator('label.pure-toggle-label[for="pure-toggle-right"]')
-            .click();
+        await page.getByTestId("tools-tab").click();
     const toolbox = page.frames().find((f) => f.name() === "toolbox");
     const header = toolbox
         .locator(`.MuiAccordionSummary-root:has([data-toolid="${tool}"])`)
