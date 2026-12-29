@@ -322,6 +322,28 @@ for (const { name, finish, error } of [
         assert.deepEqual(refreshed, [original]);
     });
 
+test("a kind of book that Bloom keeps in its size, such as a calendar, is not made", async (t) => {
+    const { folder, makeBook } = makeCollection(t);
+    const original = makeBook("Dog", kBook);
+    const before = filesOf(folder);
+    const finish = async ([book]) => {
+        const file = path.join(
+            book,
+            fs.readdirSync(book).find((f) => f.endsWith(".htm")),
+        );
+        fs.writeFileSync(
+            file,
+            fs.readFileSync(file, "utf8").replaceAll("Landscape", "Portrait"),
+        );
+        return closedBloom.finish([book]);
+    };
+    await assert.rejects(
+        turnBook(original, {}, { ...closedBloom, finish }),
+        /^\w*:? ?Nothing was made\. Bloom does not make this kind of book/,
+    );
+    assert.deepEqual(filesOf(folder), before);
+});
+
 test("it tells when Bloom did not unlock the original", async (t) => {
     const { makeBook } = makeCollection(t);
     const original = makeBook("Dog", kBook);

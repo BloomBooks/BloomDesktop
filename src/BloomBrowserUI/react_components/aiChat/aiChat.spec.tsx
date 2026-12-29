@@ -44,6 +44,8 @@ import {
     IAiSetup,
     IPreviousChat,
     IUnsent,
+    describeChecked,
+    readChecked,
     splitIntoParts,
     useAiChatConversation,
 } from "./aiChatConversation";
@@ -230,6 +232,30 @@ describe("splitIntoParts", () => {
                 "<!--check-->\n- A\n- B\n\nAnd?\n<!--choose-->\n- C\n- D",
             ).at(-1),
         ).toEqual({ kind: "words", text: "And?\n\n- C\n- D" });
+    });
+
+    it("ends a list to click where another begins", () => {
+        const [first, second] = splitIntoParts(
+            "<!--check-->\n- A\n- B\n\n<!--choose-->\n- C\n- D",
+        );
+        expect(first).toMatchObject({
+            kind: "checkBoxes",
+            items: [{ name: "A" }, { name: "B" }],
+        });
+        expect(second).toEqual({ kind: "words", text: "- C\n- D" });
+    });
+
+    it.each([
+        [["Words"]],
+        [["Words; and the dialect"]],
+        [["Words", "Words; and the dialect"]],
+        [["Words; and the dialect", "Colors"]],
+        [["Words", "Words; and the dialect", "Colors"]],
+    ])("reads back that %j were checked", (names) => {
+        const items = ["Words", "Words; and the dialect", "Colors"].map(
+            (name) => ({ name, text: name, explanation: "" }),
+        );
+        expect(readChecked(items, describeChecked(names))).toEqual(names);
     });
 
     it.each([

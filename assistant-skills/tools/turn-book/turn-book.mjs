@@ -52,6 +52,9 @@ Exit code: 0 done, 1 refused or failed, 2 the person has to do something first (
 
 const kOrientation = /(Portrait|Landscape)$/;
 
+/** The size of a page, such as "A5Portrait", or undefined. */
+const sizeOf = (page) => classes(page).find((c) => kOrientation.test(c));
+
 /** The size with the other orientation, or an error that says why there is none. */
 export function turnedSize(size, to) {
     const now = size.match(kOrientation)?.[1];
@@ -176,7 +179,6 @@ function planUndivided(page) {
 export function turnHtml(html, orientation) {
     const document = parseBook(html, true);
     const pages = all(document, (n) => has(n, "bloom-page"));
-    const sizeOf = (page) => classes(page).find((c) => kOrientation.test(c));
     const from = pages.map(sizeOf).find(Boolean) ?? "";
     const to = turnedSize(from, orientation);
     const result = { from, to, turned: [], already: [], notTurned: [] };
@@ -354,6 +356,15 @@ export async function turnBook(
         if (!finished.ok)
             throw new ToolError(`Bloom could not finish it. ${finished.error}`);
         const folder = finished.newBookFolder ?? made.to;
+        const size = all(parseBook(readText(bookFile(folder))), (n) =>
+            has(n, "bloom-page"),
+        )
+            .map(sizeOf)
+            .find(Boolean);
+        if (size !== turned.to)
+            throw new ToolError(
+                `Bloom does not make this kind of book in ${turned.to}, and put it back to ${size}.`,
+            );
         const errors = await timed("validate", () =>
             newErrors(before, errorsOf(folder)),
         );

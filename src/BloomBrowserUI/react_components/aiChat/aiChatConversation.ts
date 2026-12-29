@@ -504,17 +504,17 @@ export function splitIntoParts(text: string, isGrowing = false): AiChatPart[] {
     if (!mark) return splitIntoWordsAndFiles(text);
     const question = text.substring(0, mark.index);
     if (isGrowing) return splitIntoWordsAndFiles(question);
-    // Only the first list can be clicked.
-    const others = text
+    // Only the first list can be clicked. It ends where another begins.
+    const [first, ...others] = text
         .substring(mark.index + mark[0].length)
-        .replace(new RegExp(kLineBeforeList, "gi"), "");
-
-    const list = readListToClick(mark[1].toLowerCase(), others);
-    if (!list) return splitIntoWordsAndFiles(question + others);
+        .split(/`*<!--\s*(?:choose|check)\s*-->`*/i);
+    const list = readListToClick(mark[1].toLowerCase(), first);
+    if (!list)
+        return splitIntoWordsAndFiles([question + first, ...others].join(""));
     return [
         ...splitIntoWordsAndFiles(question),
         list.part,
-        ...splitIntoWordsAndFiles(list.rest),
+        ...splitIntoWordsAndFiles([list.rest, ...others].join("")),
     ];
 }
 
@@ -525,17 +525,30 @@ export function describeChecked(names: string[]): string {
 
 // Which of the items a message from describeChecked names. Empty for any other message.
 export function readChecked(items: IAiChatCheckBox[], reply = ""): string[] {
-    let rest = /^Do (?:this|these): (.*)$/.exec(reply)?.[1];
-    const names: string[] = [];
-    // In the order of the list, because a name can have a semicolon too.
-    for (const { name } of items) {
-        if (rest === name) return [...names, name];
-        if (rest?.startsWith(`${name}; `)) {
-            names.push(name);
-            rest = rest.substring(name.length + 2);
-        }
+    const list = /^Do (?:this|these): (.*)$/.exec(reply)?.[1];
+    return (
+        (list &&
+            findNames(
+                items.map((i) => i.name),
+                list,
+            )) ||
+        []
+    );
+}
+
+// Which of the names, in their order, make up this list from describeChecked. A name can have a semicolon too, so this tries
+// each way to read it.
+function findNames(names: string[], list: string): string[] | undefined {
+    for (let i = 0; i < names.length; i++) {
+        if (list === names[i]) return [names[i]];
+        if (!list.startsWith(`${names[i]}; `)) continue;
+        const others = findNames(
+            names.slice(i + 1),
+            list.substring(names[i].length + 2),
+        );
+        if (others) return [names[i], ...others];
     }
-    return [];
+    return undefined;
 }
 
 // What the person has chosen in a conversation. Bloom keeps no record of a click, because the person's message has the name
