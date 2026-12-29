@@ -139,6 +139,9 @@ export interface IAiChatConversation {
     // The chat that this new one took the place of when the person opened another book, or null.
     previousChat?: IPreviousChat | null;
     messages: IAiChatMessage[];
+    // What the AI has begun to do since it last said something, such as "Looking at pictures". It is another object each time.
+    // Bloom only tells it when it happens, and does not keep it.
+    activity?: { words: string };
     // Empty until we know it, and for an account that has no limits.
     usage: IAiUsageLimit[];
     // Null until we know it, and for any AI but OpenRouter.
@@ -206,7 +209,17 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
         status: AiChatStatus;
         name?: string | null;
     }>(kWebSocketContext, "status", (data) =>
-        apply((old) => ({ ...old, status: data.status, name: data.name })),
+        apply((old) => ({
+            ...old,
+            status: data.status,
+            name: data.name,
+            activity: undefined,
+        })),
+    );
+    useSubscribeToWebSocketForObject<{ words: string }>(
+        kWebSocketContext,
+        "activity",
+        (data) => apply((old) => ({ ...old, activity: data })),
     );
     useSubscribeToWebSocketForObject<{ message: IAiChatMessage }>(
         kWebSocketContext,
@@ -215,6 +228,7 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
             apply((old) => ({
                 ...old,
                 messages: addOrReplace(old.messages, data.message),
+                activity: undefined,
             })),
     );
     useSubscribeToWebSocketForObject<IAiReadiness>(

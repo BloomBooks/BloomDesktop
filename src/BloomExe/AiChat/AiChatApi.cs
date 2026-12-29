@@ -1220,15 +1220,25 @@ namespace Bloom.AiChat
                 ["bookTitle"] = chat.books.Count == 1 ? GetBookTitle(chat.books.Single()) : null,
             };
 
-        /// <summary>The AI has locked a book in order to change it, so this chat is about that book too.</summary>
+        /// <summary>
+        /// The AI has locked a book in order to change it, so this chat is about that book too, and the person sees what the
+        /// AI is doing. (The lock of a book can also have ended.)
+        /// </summary>
         private void NoteBookOfAi(string bookId)
         {
             lock (_lock)
-                if (
-                    _bookLocks.All.Any(l => l.Id == bookId && l.ChatId == ChatId)
-                    && _books.Add(bookId)
-                )
+            {
+                var locked = _bookLocks.All.Where(l => l.ChatId == ChatId).ToList();
+                if (locked.All(l => l.Id != bookId))
+                    return;
+                ShowActivity(
+                    locked.Count == 1
+                        ? $"Changing {GetBookTitle(bookId) ?? "your book"}"
+                        : $"Changing {locked.Count} books"
+                );
+                if (_books.Add(bookId))
                     SaveChat();
+            }
         }
 
         /// <summary>The program of a saved chat, or null if there is no such chat, or if the program or the account is gone.</summary>
@@ -1898,6 +1908,17 @@ namespace Bloom.AiChat
                 }
             );
         }
+
+        /// <inheritdoc />
+        public void OnActivity(AiAssistant from, string words) =>
+            IfCurrent(from, () => ShowActivity(words));
+
+        /// <summary>
+        /// Show for a moment, beside the dots, what the AI is doing. This is no part of the chat, so nothing keeps it. Call it
+        /// inside the lock.
+        /// </summary>
+        private void ShowActivity(string words) =>
+            SendToSidebar("activity", new JObject { ["words"] = words });
 
         /// <inheritdoc />
         public void OnPermissionNeeded(

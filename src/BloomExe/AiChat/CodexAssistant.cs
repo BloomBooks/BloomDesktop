@@ -387,6 +387,18 @@ namespace Bloom.AiChat
                 case "item/agentMessage/delta":
                     AddToText((string)parameters["itemId"], (string)parameters["delta"]);
                     break;
+                case "item/started":
+                    var started = parameters["item"];
+                    TellActivity(
+                        AiActivity.Describe(
+                            // The type "commandExecution" has a command, and "imageView" a path.
+                            openedFile: (string)started["type"] == "imageView"
+                                ? (string)started["path"]
+                                : null,
+                            command: (string)started["command"]
+                        )
+                    );
+                    break;
                 case "item/completed":
                     var item = parameters["item"];
                     if ((string)item["type"] == "agentMessage")

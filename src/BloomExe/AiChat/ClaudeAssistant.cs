@@ -215,6 +215,13 @@ namespace Bloom.AiChat
         protected override void HandleOutput(JObject line)
         {
             SessionId = (string)line["session_id"] ?? SessionId;
+            if ((string)line["type"] == "assistant")
+                foreach (
+                    var use in line["message"]
+                        ["content"]
+                        .Where(block => (string)block["type"] == "tool_use")
+                )
+                    TellActivity(DescribeToolUse((string)use["name"], use["input"]));
             // Something that a helper of Claude's says is not for the person.
             if (line["parent_tool_use_id"]?.Type == JTokenType.String)
                 return;
@@ -252,6 +259,13 @@ namespace Bloom.AiChat
                     break;
             }
         }
+
+        private static string DescribeToolUse(string tool, JToken input) =>
+            AiActivity.Describe(
+                openedFile: tool == "Read" ? (string)input["file_path"] : null,
+                command: tool is "Bash" or "PowerShell" ? (string)input["command"] : null,
+                skill: tool == "Skill" ? (string)input["skill"] : null
+            );
 
         /// <summary>Handle a piece of something that Claude is in the middle of saying.</summary>
         private void HandleStreamEvent(JObject streamEvent)

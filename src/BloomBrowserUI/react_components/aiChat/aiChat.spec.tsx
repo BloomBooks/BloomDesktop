@@ -166,9 +166,11 @@ describe("AiChatMessages", () => {
         messages: IAiChatMessage[],
         assistant: AiAssistantId = "claude",
         status: AiChatStatus = "idle",
+        activity?: { words: string },
     ) => (
         <AiChatMessages
             conversation={{
+                activity,
                 assistant,
                 readiness: kReady,
                 account: "",
@@ -221,9 +223,14 @@ describe("AiChatMessages", () => {
         });
         const wait = (seconds: number) =>
             act(() => vi.advanceTimersByTime(seconds * 1000));
-        const update = (messages: IAiChatMessage[]) =>
+        const update = (
+            messages: IAiChatMessage[],
+            activity?: { words: string },
+        ) =>
             act(() =>
-                root!.render(makeMessages(messages, "claude", "working")),
+                root!.render(
+                    makeMessages(messages, "claude", "working", activity),
+                ),
             );
         const getWords = (page: HTMLElement) =>
             page.querySelector('[data-testid="ai-chat-still-working"]')
@@ -254,6 +261,28 @@ describe("AiChatMessages", () => {
                 wait(19);
                 expect(getWords(page)).toBe("");
             }
+        });
+
+        it("shows what the AI does for a short time, and for how long it has been silent, hidden from screen readers", () => {
+            const messages = [request];
+            const page = showMessages(messages, "claude", "working");
+            update(messages, { words: "Looking at pictures" });
+            expect(getWords(page)).toBe("Looking at pictures");
+            wait(19);
+            expect(getWords(page)).toBe("Looking at pictures");
+            wait(1);
+            expect(getWords(page)).toBe("Still working");
+            wait(40);
+            // The same again.
+            update(messages, { words: "Looking at pictures" });
+            expect(getWords(page)).toBe("Looking at pictures · 1 minute");
+            wait(20);
+            expect(getWords(page)).toBe("Still working, 1 minute");
+            expect(
+                page
+                    .querySelector('[data-testid="ai-chat-still-working"]')
+                    ?.getAttribute("aria-hidden"),
+            ).toBe("true");
         });
 
         it("says nothing while it waits for the person's permission, and counts from the answer", () => {
@@ -1999,6 +2028,31 @@ it("knows the previous chat only until Bloom shows another", () => {
     expect(page.textContent).toBe("Blue cat");
     startChat(null);
     expect(page.textContent).toBe("");
+});
+
+it("knows what the AI does only until it says something or stops", () => {
+    const listeners: Record<string, (data: unknown) => void> = {};
+    vi.spyOn(webSockets, "useSubscribeToWebSocketForObject").mockImplementation(
+        (_context, event, listener) => {
+            listeners[event] = listener as (data: unknown) => void;
+        },
+    );
+    vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
+        callback({ data: { messages: [] } } as never),
+    );
+    const Shower: React.FunctionComponent = () => (
+        <>{useAiChatConversation()?.activity?.words}</>
+    );
+    const page = show(<Shower />);
+    for (const [event, data] of [
+        ["message", { message: { id: "a" } }],
+        ["status", { status: "idle" }],
+    ] as const) {
+        act(() => listeners["activity"]({ words: "Looking at pictures" }));
+        expect(page.textContent).toBe("Looking at pictures");
+        act(() => listeners[event](data));
+        expect(page.textContent).toBe("");
+    }
 });
 
 it("forgets the models of the other AI when Bloom starts a new conversation", () => {

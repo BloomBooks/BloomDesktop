@@ -725,6 +725,58 @@ namespace BloomTests.AiChat
         }
 
         [Test]
+        public async Task AiSpeaksAndUsesTools_TheSidebarSeesWhatItDoes_AndTheReportIsTheLastMessage()
+        {
+            var got = CatchWhatTheSidebarGets();
+            _api.OnActivity(_assistant, "Reading about “games”");
+            _api.OnText(_assistant, "a", "I'm looking at how the old game works.");
+            _api.OnActivity(_assistant, "Looking at pictures");
+            _api.OnText(_assistant, "b", "Done.\n<!--helped:yes-->");
+            _api.EndTurn(_assistant, null, Snapshots("before", "done"), kNoBooks);
+            using var earlier = new FakeAssistant();
+            _api.OnActivity(earlier, "of another conversation");
+
+            Assert.That(
+                got.Where(g => g.eventId is "activity" or "message")
+                    .Select(g => (string)(g.data["words"] ?? g.data["message"]["text"]))
+                    .Distinct(),
+                Is.EqualTo(
+                    new[]
+                    {
+                        "Reading about “games”",
+                        "I'm looking at how the old game works.",
+                        "Looking at pictures",
+                        "Done.",
+                    }
+                )
+            );
+            Assert.That(
+                (await GetMessages()).Select(m => $"{m["text"]} {m["undo"]}"),
+                Is.EqualTo(new[] { "I'm looking at how the old game works. ", "Done. available" })
+            );
+        }
+
+        [Test]
+        public void AiLocksBooks_TheSidebarSeesWhatItChanges()
+        {
+            _bookLocks.WorkingChatId = "none";
+            var got = CatchWhatTheSidebarGets();
+            void Lock(string id, string chatId) =>
+                Assert.That(_bookLocks.Lock(new[] { (id, @"C:\books\" + id) }, null, chatId));
+
+            Lock("emu", null);
+            Assert.That(got, Is.Empty, "that is an AI in a terminal");
+            Lock("cat", "none");
+            Lock("dog", "none");
+            _bookLocks.ReleaseToReadAgain("cat");
+
+            Assert.That(
+                got.Select(g => $"{g.eventId} {g.data["words"]}"),
+                Is.EqualTo(new[] { "activity Changing The cat", "activity Changing 2 books" })
+            );
+        }
+
+        [Test]
         public async Task TurnFailsInTheMiddleOfABook_SaysSo_AndTheHalfDoneWorkCanBeUndone()
         {
             _api.OnText(_assistant, "a", "I will add a quiz");
