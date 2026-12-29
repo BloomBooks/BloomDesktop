@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using SIL.IO;
 using SIL.Reporting;
@@ -136,7 +135,7 @@ namespace Bloom.AiChat
         private bool OffersChoices =>
             messages.LastOrDefault(m => m.kind == "person" || m.kind == "assistant")
                 is { kind: "assistant" } last
-            && Regex.IsMatch(last.text, @"<!--\s*choose\s*-->", RegexOptions.IgnoreCase);
+            && AiChatAnalytics.HasLineBeforeChoices(last.text);
 
         /// <summary>All the chats of a collection, the latest first.</summary>
         /// <param name="chatFolders">see AiChatApi.WorkFolders</param>

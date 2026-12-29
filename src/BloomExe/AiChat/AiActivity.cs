@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Text.RegularExpressions;
 
@@ -45,7 +46,7 @@ namespace Bloom.AiChat
         {
             var name = skill.Split(':').Last();
             // One of the skills for a kind of game, such as games-drag, whose name says little without the others.
-            if (name.StartsWith("games-", System.StringComparison.Ordinal))
+            if (name.StartsWith("games-", StringComparison.Ordinal))
                 return "games";
             return name.Replace('-', ' ');
         }

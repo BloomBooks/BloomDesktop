@@ -1167,8 +1167,10 @@ namespace Bloom.AiChat
                 StartConversation(latest);
                 return;
             }
-            var chat = SavedAiChat.ChooseForBook(bookId, latest, chats, DateTime.Now);
-            StartConversation(chat, chat == null ? DescribePreviousChat(latest) : null);
+            StartChatForBook(
+                SavedAiChat.ChooseForBook(bookId, latest, chats, DateTime.Now),
+                latest
+            );
         }
 
         private void OnTabChanged(TabChangedDetails details)
@@ -1205,12 +1207,17 @@ namespace Bloom.AiChat
                     chat = SavedAiChat.ChooseForBook(bookId, current, saved, DateTime.Now);
                 }
                 var isNew = current.name == null;
-                if (chat != null && chat != current)
-                    StartConversation(chat);
-                else if (chat == null && !isNew)
-                    StartConversation(null, DescribePreviousChat(current));
+                if (chat == current || (chat == null && isNew))
+                    return;
+                StartChatForBook(chat, current);
             });
         }
+
+        /// <summary>
+        /// Start the chat that ChooseForBook chose. A new one offers the way back to <paramref name="previous"/>.
+        /// </summary>
+        private void StartChatForBook(SavedAiChat chosen, SavedAiChat previous) =>
+            StartConversation(chosen, chosen == null ? DescribePreviousChat(previous) : null);
 
         /// <summary>See _previousChat.</summary>
         private JObject DescribePreviousChat(SavedAiChat chat) =>

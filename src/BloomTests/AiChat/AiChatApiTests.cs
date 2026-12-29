@@ -515,11 +515,7 @@ namespace BloomTests.AiChat
             Assert.That(IsChangeOfAi("dog"), Is.False, "locked by another AI");
 
             foreach (var name in new[] { "cat", "emu" })
-            {
-                var book = new Mock<Bloom.Book.Book>();
-                book.Setup(b => b.FolderPath).Returns(@"C:\books\" + name);
-                _bookSelection.SelectBook(book.Object);
-            }
+                SelectBook(name);
 
             Assert.That(IsChangeOfAi("cat"), Is.True, "the person cannot have changed it");
             Assert.That(IsChangeOfAi("emu"), Is.False);
@@ -1518,9 +1514,7 @@ namespace BloomTests.AiChat
         /// </summary>
         private async Task AskForSomething()
         {
-            var book = new Mock<Bloom.Book.Book>();
-            book.Setup(b => b.FolderPath).Returns(@"C:\books\cat");
-            _bookSelection.SelectBook(book.Object);
+            SelectBook("cat");
             _assistant.Use("opus", "low");
             _assistant.HasPlan("Claude Team");
             _api.OnModels(

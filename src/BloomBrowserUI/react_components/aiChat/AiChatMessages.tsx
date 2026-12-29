@@ -281,7 +281,7 @@ const WhatItDoes: React.FunctionComponent<{
     );
     return (
         <span
-            data-testid="ai-chat-still-working"
+            data-testid="ai-chat-what-it-does"
             // A screen reader would read each change aloud. It has the status "Working" already.
             aria-hidden
             css={css`

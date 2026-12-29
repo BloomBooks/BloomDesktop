@@ -233,7 +233,7 @@ describe("AiChatMessages", () => {
                 ),
             );
         const getWords = (page: HTMLElement) =>
-            page.querySelector('[data-testid="ai-chat-still-working"]')
+            page.querySelector('[data-testid="ai-chat-what-it-does"]')
                 ?.textContent;
         const request = message("a", "person");
 
@@ -280,7 +280,7 @@ describe("AiChatMessages", () => {
             expect(getWords(page)).toBe("Still working, 1 minute");
             expect(
                 page
-                    .querySelector('[data-testid="ai-chat-still-working"]')
+                    .querySelector('[data-testid="ai-chat-what-it-does"]')
                     ?.getAttribute("aria-hidden"),
             ).toBe("true");
         });
@@ -1974,13 +1974,19 @@ describe("AiChatSettings", () => {
     });
 });
 
-it("shows the AI that Bloom starts a new conversation with", () => {
+// Returns what the page does with each event that Bloom sends, by the id of the event, so that a test can send one.
+function catchWebSocketListeners() {
     const listeners: Record<string, (data: unknown) => void> = {};
     vi.spyOn(webSockets, "useSubscribeToWebSocketForObject").mockImplementation(
         (_context, event, listener) => {
             listeners[event] = listener as (data: unknown) => void;
         },
     );
+    return listeners;
+}
+
+it("shows the AI that Bloom starts a new conversation with", () => {
+    const listeners = catchWebSocketListeners();
     const old = {
         assistant: "claude",
         readiness: kReady,
@@ -2007,12 +2013,7 @@ it("shows the AI that Bloom starts a new conversation with", () => {
 });
 
 it("knows the previous chat only until Bloom shows another", () => {
-    const listeners: Record<string, (data: unknown) => void> = {};
-    vi.spyOn(webSockets, "useSubscribeToWebSocketForObject").mockImplementation(
-        (_context, event, listener) => {
-            listeners[event] = listener as (data: unknown) => void;
-        },
-    );
+    const listeners = catchWebSocketListeners();
     vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
         callback({ data: {} } as never),
     );
@@ -2031,12 +2032,7 @@ it("knows the previous chat only until Bloom shows another", () => {
 });
 
 it("knows what the AI does only until it says something or stops", () => {
-    const listeners: Record<string, (data: unknown) => void> = {};
-    vi.spyOn(webSockets, "useSubscribeToWebSocketForObject").mockImplementation(
-        (_context, event, listener) => {
-            listeners[event] = listener as (data: unknown) => void;
-        },
-    );
+    const listeners = catchWebSocketListeners();
     vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
         callback({ data: { messages: [] } } as never),
     );
@@ -2056,12 +2052,7 @@ it("knows what the AI does only until it says something or stops", () => {
 });
 
 it("forgets the models of the other AI when Bloom starts a new conversation", () => {
-    const listeners: Record<string, (data: unknown) => void> = {};
-    vi.spyOn(webSockets, "useSubscribeToWebSocketForObject").mockImplementation(
-        (_context, event, listener) => {
-            listeners[event] = listener as (data: unknown) => void;
-        },
-    );
+    const listeners = catchWebSocketListeners();
     vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
         callback({ data: { models: { models: [{ id: "big" }] } } } as never),
     );
@@ -2077,12 +2068,7 @@ it("forgets the models of the other AI when Bloom starts a new conversation", ()
 });
 
 it("shows the choice of AIs, and why, when Bloom cannot use the one that the person chose", () => {
-    const listeners: Record<string, (data: unknown) => void> = {};
-    vi.spyOn(webSockets, "useSubscribeToWebSocketForObject").mockImplementation(
-        (_context, event, listener) => {
-            listeners[event] = listener as (data: unknown) => void;
-        },
-    );
+    const listeners = catchWebSocketListeners();
     vi.stubGlobal(
         "ResizeObserver",
         class {

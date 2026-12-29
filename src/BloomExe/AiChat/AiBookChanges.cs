@@ -86,19 +86,21 @@ namespace Bloom.AiChat
         /// does not lock a book that it makes, so BookLocks does not know of them. Quick.
         /// </summary>
         /// <param name="chatId">see BookLock.ChatId</param>
-        public List<string> FindBooksMade(string chatId) =>
-            _isAtWork && Directory.Exists(_collectionSettings.FolderPath)
-                ? Directory
-                    .GetDirectories(_collectionSettings.FolderPath)
-                    // A folder that Bloom renames, because the person changed the title, keeps its time.
-                    .Where(f =>
-                        Directory.GetCreationTimeUtc(f) >= _startOfWork
-                        && IsChangeOfAi(chatId, Path.GetFileName(f))
-                    )
-                    .Select(f => BookMetaData.FromFolder(f)?.Id)
-                    .Where(id => id != null)
-                    .ToList()
-                : new List<string>();
+        public List<string> FindBooksMade(string chatId)
+        {
+            if (!_isAtWork || !Directory.Exists(_collectionSettings.FolderPath))
+                return new List<string>();
+            return Directory
+                .GetDirectories(_collectionSettings.FolderPath)
+                // A folder that Bloom renames, because the person changed the title, keeps its time.
+                .Where(f =>
+                    Directory.GetCreationTimeUtc(f) >= _startOfWork
+                    && IsChangeOfAi(chatId, Path.GetFileName(f))
+                )
+                .Select(f => BookMetaData.FromFolder(f)?.Id)
+                .Where(id => id != null)
+                .ToList();
+        }
 
         private void OnLocksChanged(string bookId) => NoteLocksOfAnotherAi();
 
