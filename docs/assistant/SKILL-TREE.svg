@@ -17,10 +17,9 @@
 <path d="M560 296C590 296 590 312 620 312"/>
 <path d="M560 296C590 296 590 344 620 344"/>
 <path d="M560 296C590 296 590 376 620 376"/>
-<path d="M560 712C590 712 590 664 620 664"/>
-<path d="M560 712C590 712 590 696 620 696"/>
-<path d="M560 712C590 712 590 728 620 728"/>
-<path d="M560 712C590 712 590 760 620 760"/>
+<path d="M560 728C590 728 590 696 620 696"/>
+<path d="M560 728C590 728 590 728 620 728"/>
+<path d="M560 728C590 728 590 760 620 760"/>
 <path d="M560 808C590 808 590 792 620 792"/>
 <path d="M560 808C590 808 590 824 620 824"/>
 <path d="M250 488C280 488 280 24 310 24"/>
@@ -38,7 +37,8 @@
 <path d="M250 488C280 488 280 568 310 568"/>
 <path d="M250 488C280 488 280 600 310 600"/>
 <path d="M250 488C280 488 280 632 310 632"/>
-<path d="M250 488C280 488 280 712 310 712"/>
+<path d="M250 488C280 488 280 664 310 664"/>
+<path d="M250 488C280 488 280 728 310 728"/>
 <path d="M250 488C280 488 280 808 310 808"/>
 <path d="M250 488C280 488 280 856 310 856"/>
 <path d="M250 488C280 488 280 888 310 888"/>
@@ -62,14 +62,14 @@
 <g class="skill"><rect x="310" y="460" width="250" height="24" rx="4"/><text x="320" y="477">tables</text><text x="550" y="477" text-anchor="end">674</text></g><text class="across" x="570" y="477">→ pictures</text>
 <g class="skill"><rect x="310" y="492" width="250" height="24" rx="4"/><text x="320" y="509">fonts-and-styles</text><text x="550" y="509" text-anchor="end">1,793</text></g><text class="across" x="570" y="509">→ make-text-fit</text>
 <g class="skill"><rect x="310" y="524" width="250" height="24" rx="4"/><text x="320" y="541">make-text-fit</text><text x="550" y="541" text-anchor="end">539</text></g><text class="across" x="570" y="541">→ add-or-remove-pages</text>
-<g class="skill"><rect x="310" y="556" width="250" height="24" rx="4"/><text x="320" y="573">book-theme-and-colors</text><text x="550" y="573" text-anchor="end">1,699</text></g><text class="across" x="570" y="573">→ page-layout</text>
+<g class="skill"><rect x="310" y="556" width="250" height="24" rx="4"/><text x="320" y="573">book-theme-and-colors</text><text x="550" y="573" text-anchor="end">1,703</text></g><text class="across" x="570" y="573">→ page-layout</text>
 <g class="skill"><rect x="310" y="588" width="250" height="24" rx="4"/><text x="320" y="605">front-and-back-matter</text><text x="550" y="605" text-anchor="end">1,338</text></g><text class="across" x="570" y="605">→ book-theme-and-colors, fonts-and-styles, pictures</text>
 <g class="skill"><rect x="310" y="620" width="250" height="24" rx="4"/><text x="320" y="637">decodable-and-leveled-readers</text><text x="550" y="637" text-anchor="end">1,009</text></g>
-<g class="skill"><rect x="620" y="652" width="250" height="24" rx="4"/><text x="630" y="669">↑ page-size</text><text x="860" y="669" text-anchor="end">789</text></g><text class="across" x="880" y="669">→ page-layout, front-and-back-matter, fonts-and-styles</text>
+<g class="skill"><rect x="310" y="652" width="250" height="24" rx="4"/><text x="320" y="669">page-size</text><text x="550" y="669" text-anchor="end">798</text></g><text class="across" x="570" y="669">→ many-books, page-layout, front-and-back-matter, fonts-and-styles</text>
 <g class="skill"><rect x="620" y="684" width="250" height="24" rx="4"/><text x="630" y="701">↑ big-book</text><text x="860" y="701" text-anchor="end">1,016</text></g><text class="across" x="880" y="701">→ page-size, fonts-and-styles, redraw-pictures-with-ai</text>
 <g class="skill"><rect x="620" y="716" width="250" height="24" rx="4"/><text x="630" y="733">↑ black-and-white</text><text x="860" y="733" text-anchor="end">1,353</text></g><text class="across" x="880" y="733">→ redraw-pictures-with-ai, page-size</text>
 <g class="skill"><rect x="620" y="748" width="250" height="24" rx="4"/><text x="630" y="765">↑ remove-empty-panes</text><text x="860" y="765" text-anchor="end">1,603</text></g><text class="across" x="880" y="765">→ page-layout</text>
-<g class="skill"><rect x="310" y="700" width="250" height="24" rx="4"/><text x="320" y="717">many-books</text><text x="550" y="717" text-anchor="end">2,577</text></g>
+<g class="skill"><rect x="310" y="716" width="250" height="24" rx="4"/><text x="320" y="733">many-books</text><text x="550" y="733" text-anchor="end">2,551</text></g>
 <g class="skill"><rect x="620" y="780" width="250" height="24" rx="4"/><text x="630" y="797">↑ upload-to-bloom-library</text><text x="860" y="797" text-anchor="end">559</text></g>
 <g class="gap"><rect x="620" y="812" width="250" height="24" rx="4"/><text x="630" y="829">export-files</text><text x="860" y="829" text-anchor="end"></text></g>
 <g class="skill"><rect x="310" y="796" width="250" height="24" rx="4"/><text x="320" y="813">check-before-publishing</text><text x="550" y="813" text-anchor="end">1,441</text></g>

@@ -133,7 +133,7 @@ Open a skill by its name, or read the file.
 | an AI that redraws, sharpens or cleans up a picture | [redraw-pictures-with-ai](skills/redraw-pictures-with-ai/SKILL.md) |
 | speech bubbles, captions, videos or buttons on a picture | [picture-bubbles-and-buttons](skills/picture-bubbles-and-buttons/SKILL.md) |
 | descriptions of pictures for blind readers | [picture-descriptions](skills/picture-descriptions/SKILL.md) |
-| a game, a quiz, or a widget (an activity made in another program) | [games](format/games.md). If a link in it is dead, use this table |
+| a game, a quiz, or a widget (an activity from another program) | [games](format/games.md). If a link in it is dead, use this table |
 | adding, copying or deleting a page | [add-or-remove-pages](skills/add-or-remove-pages/SKILL.md) |
 | how a page is divided | [page-layout](skills/page-layout/SKILL.md) |
 | a table | [tables](skills/tables/SKILL.md) |
@@ -142,9 +142,10 @@ Open a skill by its name, or read the file.
 | colors of pages and cover, margins, theme | [book-theme-and-colors](skills/book-theme-and-colors/SKILL.md) |
 | the cover, title or credits page | [front-and-back-matter](skills/front-and-back-matter/SKILL.md) |
 | decodable or leveled readers | [decodable-and-leveled-readers](skills/decodable-and-leveled-readers/SKILL.md) |
-| **many books or a whole book**, a new version of a book (page size, big book, black and white), blank strips | [many-books](skills/many-books/SKILL.md) |
-| what is missing, what readers would get, publishing, uploading | [check-before-publishing](skills/check-before-publishing/SKILL.md) |
+| landscape, portrait, another page size | [page-size](skills/page-size/SKILL.md) |
+| **many books or a whole book**, a big book, black and white, blank strips | [many-books](skills/many-books/SKILL.md) |
+| what readers would get, publishing, uploading | [check-before-publishing](skills/check-before-publishing/SKILL.md) |
 | a book from bloomlibrary.org | [get-books-from-bloom-library](skills/get-books-from-bloom-library/SKILL.md) |
 | a Team Collection | [team-collections](skills/team-collections/SKILL.md) |
 
-To look something up: [the files of a book](format/README.md), and [how to judge pictures of pages](core/looking-at-pages.md). For a job that is big, that you can do only in part, or that ends in questions, read [core/talking-with-the-person.md](core/talking-with-the-person.md).
+To look something up: [the files of a book](format/README.md), and [how to judge pictures of pages](core/looking-at-pages.md). For a job that is big or that you can do only in part, read [core/talking-with-the-person.md](core/talking-with-the-person.md).
