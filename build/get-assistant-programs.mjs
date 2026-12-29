@@ -17,6 +17,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { download } from "./download.mjs";
 
 // To change a version, change its url and its hash here, and the folder and the address in assistant-programs.json. Make a
 // new zip, and run the tests of assistant-skills/tools/snapshot with BLOOM_ASSISTANT_GIT set to the new git.exe.
@@ -54,12 +55,6 @@ function runTar(args) {
     const tar = path.join(process.env.SystemRoot, "System32", "tar.exe");
     const { status, stderr } = spawnSync(tar, args);
     if (status !== 0) throw new Error(`tar failed: ${stderr}`);
-}
-
-async function download(url) {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-    return Buffer.from(await response.arrayBuffer());
 }
 
 async function downloadChecked({ url, sha256 }) {
