@@ -428,10 +428,6 @@ namespace Bloom.ExternalPrograms
                 var props = BookProcessor.MakeUpdateBookProgressProps();
                 dynamic props1 = props;
                 props1.which = kProgressDialogId;
-                // Intentionally NOT localized, like the add-book/update-book toasts: this is an
-                // operator-facing message shown only while another program (BloomBridge, or a
-                // person's AI) has Bloom process a book.
-                props1.message = "Bloom is finishing a book for another program. Please wait…";
                 socketServer.SendBundle(kProgressContext, "open-progress", props);
                 return work(
                     new WebProgressAdapter(new WebSocketProgress(socketServer, kProgressContext))
