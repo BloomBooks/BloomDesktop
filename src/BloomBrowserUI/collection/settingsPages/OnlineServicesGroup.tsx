@@ -85,7 +85,8 @@ const ServiceRow: React.FunctionComponent<{
     useMountEffect(() => {
         if (isConnected)
             get(`serviceKeys/check?service=${id}`, (result) =>
-                setCheck(result.data),
+                // The person can have connected with another key meanwhile.
+                setCheck((newer) => newer ?? result.data),
             );
     });
 

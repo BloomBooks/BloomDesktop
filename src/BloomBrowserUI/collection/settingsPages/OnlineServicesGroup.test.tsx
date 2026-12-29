@@ -123,6 +123,36 @@ describe("Online services", () => {
         expect(button("two", "Connect…")).toBeDefined();
     });
 
+    it("shows what the service said about a new key, also when the answer about the old one comes later", async () => {
+        let answerAboutOldKey: (r: { data: unknown }) => void = () => {};
+        mockGet.mockImplementation((url, callback) => {
+            if (url === "serviceKeys/services")
+                callback({ data: [makeService("one", true)] });
+            else answerAboutOldKey = callback;
+        });
+        const Page: React.FunctionComponent = () => (
+            <>
+                {
+                    useOnlineServicesGroup({
+                        serviceToConnect: "one",
+                        noteKeyChange,
+                    }).props.children
+                }
+            </>
+        );
+        act(() => renderRoot(<Page />, container));
+        type("one", "new-key");
+        mockPostJson.mockResolvedValue({ data: good });
+        await click("one", "Connect");
+        act(() =>
+            answerAboutOldKey({
+                data: { problem: "wrongKey", amountLeft: null },
+            }),
+        );
+        expect(row("one").textContent).toContain("12 credits left");
+        expect(row("one").textContent).not.toContain("does not accept");
+    });
+
     it("connects with a good key, and then no longer has it on the page", async () => {
         show([makeService("one", false), makeService("two", false)]);
         await click("one", "Connect…");
