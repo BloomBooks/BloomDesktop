@@ -1230,6 +1230,240 @@ describe("canvases", () => {
         ["game/targets"],
         game(drag, thing("a").repeat(3) + bucket("any", "2").repeat(2)),
     );
+    const drawer = (id = "row", more = "", inside = "") =>
+        `<div class="bloom-canvas-element game-drawer" data-drawer-id="${id}" style="left: 9px; top: 9px; width: 300px; height: 100px" ${more}><div tabindex="0" class="game-drawer-tray"></div>${inside}</div>`;
+    const stored = (marks = 'data-in-drawer="row"', height = 80, names = "") =>
+        thing("a").replace(
+            'canvas-element"',
+            `canvas-element ${names}" ${marks} style="left: 2000px; top: 9px; width: 90px; height: ${height}px"`,
+        );
+    const inTarget = (content) => game(drag, content + target("a"));
+    allows(
+        "a drawer with a piece that stands past its end",
+        inTarget(drawer() + stored()),
+    );
+    allows(
+        "a drawer with options, and a picture that fits without a card",
+        inTarget(
+            drawer(
+                "row",
+                'data-drawer-swipe="false" data-drawer-ends="stack" data-drawer-cards="false" data-drawer-background="none"',
+            ) + stored(undefined, 95),
+        ),
+    );
+    for (const [name, content] of [
+        ["a thing that names no drawer", stored()],
+        ["a drawer with nothing in it", drawer() + thing("a")],
+        ["two drawers with one id", drawer() + drawer() + stored()],
+        ["a thing higher than its drawer", drawer() + stored(undefined, 120)],
+        ["a drawer that comes after its thing", stored() + drawer()],
+        [
+            "a part of the Correct screen in a drawer",
+            drawer() + stored(undefined, 80, "drag-item-correct"),
+        ],
+        [
+            "a saved arrow",
+            drawer("row", "", '<button class="game-drawer-control"></button>') +
+                stored(),
+        ],
+        [
+            "an option that Bloom does not have",
+            drawer("row", 'data-drawer-controls="arrows"') + stored(),
+        ],
+        [
+            "a background that Bloom does not have",
+            drawer("row", 'data-drawer-background="red"') + stored(),
+        ],
+        [
+            "no way to scroll",
+            drawer("row", 'data-drawer-swipe="false"') + stored(),
+        ],
+        [
+            "a picture that fits only without its card",
+            drawer() + stored(undefined, 95),
+        ],
+    ])
+        breaks(name, ["game/drawer"], inTarget(content));
+    const stackOfAnswers = (marks) =>
+        game(
+            "multiple-choice",
+            drawer("row", 'data-drawer-ends="stack"') +
+                stored(
+                    undefined,
+                    80,
+                    "game-choice game-choice-correct",
+                ).replace('data-draggable-id="a"', ""),
+        ).replace(
+            'data-activity="multiple-choice"',
+            (all) => `${all} ${marks}`,
+        );
+    breaks(
+        "a stack that covers the circles beside the answers",
+        ["game/drawer"],
+        stackOfAnswers(""),
+    );
+    allows(
+        "a stack of answers without circles",
+        stackOfAnswers('data-show-choice-markers="false"'),
+    );
+    const tile = (id, text, lang = "en") =>
+        `<div class="bloom-canvas-element" data-draggable-id="${id}"><div class="bloom-translationGroup"><div class="bloom-editable a-style" lang="${lang}"><p>${text}</p></div></div></div>${target(id)}`;
+    const asking = (mark = 'data-get-attention="gentle-pulse"') =>
+        thing("a").replace(' data-draggable-id="a"', ` ${mark}`);
+    const kHand = 'data-get-attention="dragging-hand"';
+    const handOn = (piece) =>
+        piece.replace("data-draggable-id", `${kHand} data-draggable-id`);
+    allows("a play button that pulses", game(drag, asking()));
+    allows("a hand on a piece", inTarget(handOn(thing("a"))));
+    allows(
+        "a hand on a thing in a drawer",
+        inTarget(drawer() + handOn(stored())),
+    );
+    for (const [name, html] of [
+        [
+            "a way to get attention that is none",
+            game(drag, asking('data-get-attention="true"')),
+        ],
+        ["a dragging hand on a thing to tap", game(drag, asking(kHand))],
+        [
+            "a dragging hand in a drawer that only takes taps",
+            game(
+                drag,
+                drawer("row", 'data-drawer-use="tap"') +
+                    stored(`data-in-drawer="row" ${kHand}`).replace(
+                        ' data-draggable-id="a"',
+                        "",
+                    ),
+            ),
+        ],
+        [
+            "attention inside the canvas element",
+            game(
+                drag,
+                asking("").replace(
+                    'class="bloom-imageContainer"',
+                    '$& data-get-attention="wiggle"',
+                ),
+            ),
+        ],
+        [
+            "attention for a target",
+            game(
+                drag,
+                thing("a") +
+                    target("a").replace(
+                        "<div",
+                        '<div data-get-attention="wiggle"',
+                    ),
+            ),
+        ],
+        [
+            "attention on a page that is no game",
+            change(GOOD, [BACKGROUND, BACKGROUND + asking()]),
+        ],
+        ["three things that ask at once", game(drag, asking().repeat(3))],
+        [
+            "the hand that play adds",
+            game(drag, '<div class="game-hand"></div>'),
+        ],
+    ])
+        breaks(name, ["game/attention"], html);
+    const sides = (left, right, top, bottom) =>
+        `left: ${left} !important; right: ${right} !important; top: ${top} !important; bottom: ${bottom} !important`;
+    const buttons = (check, tryAgain, showAnswer) =>
+        [
+            ["check", check],
+            ["try-again", tryAgain],
+            ["show-correct", showAnswer],
+        ]
+            .map(
+                ([name, style]) =>
+                    `<button class="${name}-button page-content game-button" style="${style}"></button>`,
+            )
+            .join("");
+    const atRight = buttons(
+        sides("auto", "2%", "3%", "auto"),
+        sides("auto", "calc(2% + 60px)", "3%", "auto"),
+        sides("auto", "2%", "3%", "auto"),
+    );
+    const kMoved = 'data-game-buttons="right 2% top 3%"';
+    const row = (marks, content) => configured(marks, content);
+    allows("buttons at the upper right", row(kMoved, atRight));
+    allows(
+        "buttons in the middle, and elsewhere after a wrong answer",
+        row(
+            'data-game-buttons="center 50% bottom 0%" data-game-buttons-wrong="left 1.5% bottom 2%"',
+            buttons(
+                sides("calc(50% - 25px)", "auto", "auto", "0%"),
+                sides("1.5%", "auto", "auto", "2%"),
+                sides("calc(1.5% + 60px)", "auto", "auto", "2%"),
+            ),
+        ),
+    );
+    allows(
+        "Try Again alone where Check was",
+        row(
+            `${kMoved} data-game-settings='{"offerShowAnswer":false}'`,
+            atRight.replace("calc(2% + 60px)", "2%"),
+        ),
+    );
+    const boxAt = (left, top) =>
+        thing("a").replace(
+            'data-draggable-id="a"',
+            `data-draggable-id="a" style="left: ${left}px; top: ${top}px; width: 90px; height: 40px"`,
+        ) + target("a");
+    allows("a piece beside the buttons", row(kMoved, atRight + boxAt(20, 20)));
+    for (const [name, html] of [
+        [
+            "buttons at a place that is none",
+            row('data-game-buttons="right 120% top 3%"', atRight),
+        ],
+        [
+            "a place in pixels",
+            row('data-game-buttons="right 2px top 3px"', atRight),
+        ],
+        ["a place without buttons", row(kMoved, "")],
+        [
+            "Try Again elsewhere than the page says",
+            row(kMoved, atRight.replace("calc(2% + 60px)", "130px")),
+        ],
+        [
+            "Check on a piece",
+            row(
+                'data-game-buttons="left 2% top 3%"',
+                atRight
+                    .replaceAll(
+                        "auto !important; right",
+                        "2% !important; right",
+                    )
+                    .replace(
+                        "left: 2% !important; right: calc(2% + 60px)",
+                        "left: 2% !important; right: auto",
+                    )
+                    .replaceAll("right: 2%", "right: auto")
+                    .replace(
+                        /(show-correct[^>]*left: )2%/,
+                        "$1calc(2% + 60px)",
+                    ) + boxAt(20, 20),
+            ),
+        ],
+        [
+            "the row that Bloom shows",
+            game(drag, '<div class="game-finished-buttons"></div>'),
+        ],
+    ])
+        breaks(name, ["game/buttons"], html);
+    const spell = (letters, lang) =>
+        game(drag, letters.map((l, i) => tile(`p${i}`, l, lang)).join(""));
+    const forTranslators = (html) =>
+        rulesFor(html).filter((r) => r === "game/one-language-only");
+    test("game/one-language-only: letter tiles in a language that others translate from", () => {
+        covered.add("game/one-language-only");
+        assert.equal(forTranslators(spell(["d", "o", "g"], "en")).length, 1);
+        assert.equal(forTranslators(spell(["1", "2", "3"], "en")).length, 0);
+        assert.equal(forTranslators(spell(["dog", "o", "g"], "en")).length, 0);
+        assert.equal(forTranslators(spell(["d", "o", "g"], "kqq")).length, 0);
+    });
     breaks("game module supplied by a re-export", [], configured(script), {
         "play.js":
             'export { startGame, declareWhatGameNeeds } from "./game.js";',

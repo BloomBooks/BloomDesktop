@@ -43,9 +43,10 @@ It checks every color of the theme, also those that a page does not use. It does
 they are now. Exit code: 0 all pass, 3 something is too much alike, 1 could not check.`;
 
 /**
- * Runs in the page: the themes of the game pages with these ids, as [{ theme, hasRule, pageIds, colors, followers }].
+ * Runs in the page: the themes of the game pages with these ids, as [{ theme, hasRule, pageIds, colors, followers, mixes }].
  * `colors` has [red, green, blue, alpha] for each variable, and `followers` the variables that get the same color when a
- * variable changes, itself among them.
+ * variable changes, itself among them. `mixes` has those that take only a part of it, such as the colors of cards and drawers: for
+ * each variable { <other>: { share, rest } }, where the other becomes share * color + rest.
  */
 export function readThemes(pageIds, variables) {
     /* global document, getComputedStyle, CSSStyleRule */
@@ -57,7 +58,10 @@ export function readThemes(pageIds, variables) {
         const probe = document.createElement("span");
         page.append(probe);
         const colors = {};
+        const style = getComputedStyle(page);
         for (const name of variables) {
+            // The game styles in a book from an older Bloom have no colors for what is new.
+            if (!style.getPropertyValue(name)) continue;
             probe.style.color = `var(${name})`;
             pen.clearRect(0, 0, 1, 1);
             pen.fillStyle = getComputedStyle(probe).color;
@@ -95,12 +99,35 @@ export function readThemes(pageIds, variables) {
         }
         const mark = "rgb(1, 254, 3)"; // a color that no theme has
         const followers = {};
+        const mixes = {};
         for (const name of variables) {
             const before = page.style.getPropertyValue(name);
-            page.style.setProperty(name, mark, "important");
-            const changed = readColors(page);
+            const readWith = (color) => {
+                page.style.setProperty(name, color, "important");
+                return readColors(page);
+            };
+            const changed = readWith(mark);
             followers[name] = variables.filter(
-                (v) => changed[v].join() === "1,254,3,1",
+                (v) => changed[v]?.join() === "1,254,3,1",
+            );
+            const [dark, light] = ["rgb(0, 0, 0)", "rgb(255, 255, 255)"].map(
+                readWith,
+            );
+            mixes[name] = Object.fromEntries(
+                variables
+                    .filter(
+                        (v) =>
+                            light[v] &&
+                            !followers[name].includes(v) &&
+                            light[v][0] - dark[v][0] > 5,
+                    )
+                    .map((v) => [
+                        v,
+                        {
+                            share: (light[v][0] - dark[v][0]) / 255,
+                            rest: dark[v].slice(0, 3),
+                        },
+                    ]),
             );
             page.style.setProperty(name, before);
         }
@@ -111,13 +138,18 @@ export function readThemes(pageIds, variables) {
             pageIds: [id],
             colors,
             followers,
+            mixes,
         });
     }
     return [...themes.values()];
 }
 
 const failing = (colors) =>
-    themeChecks.filter((c) => !checkContrast(c, (v) => colors[v]).passes);
+    themeChecks.filter(
+        (c) =>
+            [c.fg, c.bg, c.border].every((v) => !v || colors[v]) &&
+            !checkContrast(c, (v) => colors[v]).passes,
+    );
 
 const distance = (p, q) => {
     const [a, b] = [toLab(p), toLab(q)];
@@ -125,14 +157,22 @@ const distance = (p, q) => {
 };
 
 /** The best change of one variable that mends some of the checks and spoils none, or undefined. */
-function bestChange(colors, followers) {
+function bestChange(colors, followers, mixes) {
     const failed = failing(colors);
     let best;
     for (const variable of Object.keys(followers)) {
+        if (!colors[variable]) continue;
         const seen = compositeOver(colors[variable], colors[kPageColor]);
         for (const rgb of sameHue(colors[variable])) {
             const after = { ...colors };
             for (const v of followers[variable]) after[v] = [...rgb, 1];
+            for (const [v, { share, rest }] of Object.entries(
+                mixes[variable] ?? {},
+            ))
+                after[v] = [
+                    ...rgb.map((n, i) => Math.round(n * share + rest[i])),
+                    colors[v][3],
+                ];
             const still = failing(after);
             const mends = failed.filter((c) => !still.includes(c));
             if (!mends.length || still.some((c) => !failed.includes(c)))
@@ -164,12 +204,12 @@ const isBefore = (p, q) => {
  * What to change in a theme so that more checks pass: [{ variable, color, mends }], where `mends` has the labels of the
  * checks. Together the changes spoil no check that passed.
  */
-export function suggestChanges(colors, followers) {
+export function suggestChanges(colors, followers, mixes = {}) {
     const changes = new Map();
     for (
-        let change = bestChange(colors, followers);
+        let change = bestChange(colors, followers, mixes);
         change;
-        change = bestChange(colors, followers)
+        change = bestChange(colors, followers, mixes)
     ) {
         const { variable, color, mends, after } = change;
         const earlier = changes.get(variable)?.mends ?? [];
@@ -187,7 +227,10 @@ const written = ([r, g, b, a]) =>
     toHex(a < 1 ? [r, g, b, Math.round(a * 255)] : [r, g, b]);
 
 /** What fails in a theme, and what to change. */
-export function judge({ theme, hasRule, pageIds, colors, followers }, nameOf) {
+export function judge(
+    { theme, hasRule, pageIds, colors, followers, mixes },
+    nameOf,
+) {
     const result = {
         theme,
         isBuiltIn: builtInGameThemes.includes(theme),
@@ -217,7 +260,7 @@ export function judge({ theme, hasRule, pageIds, colors, followers }, nameOf) {
             needs: limit,
         };
     });
-    result.changes = suggestChanges(colors, followers);
+    result.changes = suggestChanges(colors, followers, mixes);
     return result;
 }
 

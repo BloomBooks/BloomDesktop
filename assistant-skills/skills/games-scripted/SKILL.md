@@ -21,7 +21,7 @@ The page's `data-game-script="activity.js"` names an ES module beside the book's
 alone: no imports, and no file that it names or loads by itself, because Bloom deletes a picture that only the script knows.
 
 The Game Tool hides its settings on such a page, because the script may ignore them. Name those that do work in `data-game-script-uses`, with spaces between,
-such as `"theme allowTriesPerTask"`. **Take the colors from the theme** (the skill [games-colors](../games-colors/SKILL.md)), and list `theme`.
+such as `"theme allowTriesPerTask"`. **Take the colors from the theme** (the skill [games-colors](../games-colors/SKILL.md)), and list `theme`. With `judgesAnswers: false`, also list `judges-nothing`: Bloom then shows no buttons.
 
 ## The script
 
@@ -49,6 +49,9 @@ export function startGame(page, host) {
     };
 }
 ```
+
+**A play button asks for attention**: `data-get-attention="gentle-pulse"` on the canvas element of the one thing that the page waits for ("The reader does not see what to do" in [games](../games/SKILL.md)). It stops at a tap,
+and starts again when the script hides the thing and later shows it. It is only a look: your script does what the tap does.
 
 Keep counters and the like inside `startGame`, which runs again on replay. Listen for clicks on the page, as here, because in the Play tab they can stop before they reach an element.
 

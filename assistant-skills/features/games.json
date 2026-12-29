@@ -307,6 +307,81 @@
             "note": "Not in the game Order Words."
         },
         {
+            "id": "game-drawer",
+            "name": "Drawer: a strip on a game page that holds more things than fit and scrolls",
+            "says": [
+                "more pictures than fit on the page",
+                "scroll through the choices",
+                "swipe to see more answers",
+                "a row that goes on past the edge",
+                "too many pieces for the game page",
+                "tray of items",
+                "stack of cards"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > drag the picture of the drawer, whose tooltip is [Drawer, for more items than fit on the page](EditTab.Toolbox.DragActivity.Drawer.Tooltip), onto the page, and drop things in it. While the drawer is selected, the Game Tool has its settings: [Scroll controls](EditTab.Toolbox.DragActivity.Drawer.Controls), [Swipe to scroll](EditTab.Toolbox.DragActivity.Drawer.Swipe), [Items at the ends](EditTab.Toolbox.DragActivity.Drawer.Ends), [Rows](EditTab.Toolbox.DragActivity.Drawer.Rows), [Items can be](EditTab.Toolbox.DragActivity.Drawer.Use), [Used items](EditTab.Toolbox.DragActivity.Drawer.Used), [Show pictures as cards](EditTab.Toolbox.DragActivity.Drawer.Cards), [Background](EditTab.Toolbox.DragActivity.Drawer.Background)",
+            "stores": "an element with the class game-drawer, and data-in-drawer on the things in it",
+            "see": "skills/games-drag/SKILL.md#more-things-than-fit",
+            "agent": "files",
+            "feature": "Game",
+            "tier": "Pro",
+            "note": "Not in the game Order Words. Readers need an up-to-date Bloom Reader."
+        },
+        {
+            "id": "game-card",
+            "name": "Show a picture on a game page as a card",
+            "says": [
+                "round corners on a picture",
+                "border around the game pictures",
+                "playing cards",
+                "flash card look",
+                "frame a picture in the game"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > drag the picture of the card, whose tooltip is [Card: a picture with a border](EditTab.Toolbox.DragActivity.Card.Tooltip), onto the page. For a picture that is there: select it and tick [Show as a card](EditTab.Toolbox.DragActivity.ShowAsCard) in the Game Tool",
+            "stores": "data-show-as-card on the element of the picture",
+            "see": "skills/games-drag/SKILL.md#more-things-than-fit",
+            "agent": "files",
+            "feature": "Game",
+            "tier": "Pro"
+        },
+        {
+            "id": "game-attention",
+            "name": "Get attention: a picture, text, video or sound button on a game page that pulses or wiggles, or a hand that shows how to tap or drag it",
+            "says": [
+                "make the play button pulse",
+                "animate the start button",
+                "blinking button",
+                "show readers where to tap",
+                "children do not notice the button",
+                "make a picture wiggle",
+                "a hand that shows how to drag"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > select the thing on the page > choose under [Get attention](EditTab.Toolbox.DragActivity.GetAttention). It shows only in play",
+            "stores": "data-get-attention on the element",
+            "see": "skills/games/SKILL.md",
+            "agent": "files",
+            "feature": "Game",
+            "tier": "Pro",
+            "note": "Only one thing on a page should ask for attention, or none stands out. Readers need an up-to-date Bloom Reader."
+        },
+        {
+            "id": "game-buttons",
+            "name": "Move the buttons of a game page: Check, Try Again, Show Answer, Next and Play again",
+            "says": [
+                "the Check button covers my picture",
+                "move the Next button",
+                "put the check mark somewhere else",
+                "buttons are in the way",
+                "button at the bottom right corner"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > drag the row of buttons on the game page. On the tabs [Correct](EditTab.Toolbox.DragActivity.Correct) and [Wrong](EditTab.Toolbox.DragActivity.Wrong) above the page it can have another place than on [Start](EditTab.Toolbox.DragActivity.Start)",
+            "stores": "data-game-buttons, data-game-buttons-wrong and data-game-buttons-correct on the page, and the style of its buttons",
+            "see": "skills/games/buttons.md",
+            "agent": "files",
+            "feature": "Game",
+            "tier": "Pro",
+            "note": "Not on the older choosing pages and quizzes."
+        },
+        {
             "id": "game-options",
             "name": "Options of a drag game",
             "says": [
@@ -327,6 +402,27 @@
             "tier": "Pro",
             "since": "6.2",
             "note": "Not in the game Order Words."
+        },
+        {
+            "id": "widget-to-game",
+            "name": "Turn a widget into Bloom's own game pages",
+            "says": [
+                "convert this activity",
+                "replace the H5P with a Bloom game",
+                "translate the words in the widget",
+                "change the ActivePresenter game",
+                "remake the web activity as a Bloom game",
+                "I lost the program that made this activity",
+                "Click and Learn template",
+                "upgrade the widget page"
+            ],
+            "where": "Bloom has no command for it, and the person cannot do it in the window. They can delete the old page in the [Edit](EditTab.Edit) tab when they like the new ones",
+            "stores": "new pages with data-tool-id=\"game\" after the page with the widget, which stays as it is",
+            "see": "skills/games-from-widget/SKILL.md",
+            "agent": "files",
+            "how": "skills/games-from-widget/convert-widget.mjs",
+            "feature": "Game",
+            "tier": "Pro"
         },
         {
             "id": "widget",

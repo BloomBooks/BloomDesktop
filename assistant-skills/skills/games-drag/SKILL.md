@@ -31,6 +31,18 @@ Read [`games`](../games/SKILL.md) first, if you have not already.
 - **On the page** can stand `data-show-targets-during-play="false"` (no dashed boxes) and `data-show-answers-in-targets="true"` (a pale
   copy of the answer in each target).
 
+## More things than fit
+
+A **drawer** is a strip that the reader scrolls, for pieces or for the answers of a multiple-choice page:
+`<div class="bloom-canvas-element game-drawer" data-drawer-id="row" data-bubble="…" style="left: 26px; top: 260px; width: 460px; height: 104px"><div tabindex="0" class="game-drawer-tray"></div></div>`.
+
+- The things in it stand **beside and after it** in the canvas, never inside it, each with `data-in-drawer="row"` and `data-drawer-order="1"`, `2`, … Bloom finds their places. Their targets are outside the drawer.
+- One that is higher than wide scrolls up and down. Make it 32 px higher than its highest picture, because a picture gets a card around it. `data-drawer-cards="false"` leaves the card out.
+- The reader swipes to scroll, and taps a thing or drags it out. `data-drawer-use="tap"` or `"drag"` allows only one of them, and `data-drawer-controls="buttons"` or `"scrollbar"` shows how to scroll.
+- `data-drawer-used="stay"` leaves a used thing there, faded, and `"leave"` closes the gap. `data-drawer-rows="2"` makes two rows. `data-drawer-ends="stack"` piles up what is out of sight, but not on a page that shows circles beside its answers.
+- `data-drawer-background="none"` takes away its color and edge, for a page whose picture has a shelf or a strip of its own.
+- **A card anywhere**: `data-show-as-card="true"` on the element of a picture gives it a light ground and a round edge.
+
 ## Counting and sorting
 
 - **A place that holds several pieces**: `data-target-holds="3"` on the target, or `any`.

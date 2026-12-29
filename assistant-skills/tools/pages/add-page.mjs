@@ -59,7 +59,7 @@ const labelOf = (page) => {
 const isPage = (n) => has(n, "bloom-page");
 export const orientationOf = (sizeClass) =>
     /Landscape$/.test(sizeClass) ? "landscape" : "portrait";
-const kSizeClass = /^\w+(Portrait|Landscape)$/;
+export const kSizeClass = /^\w+(Portrait|Landscape)$/;
 
 /** Every page that Bloom offers under Add Page: { template, folder, name, page, html, document }. */
 export function readTemplatePages(browser = findBrowserFolder()) {
@@ -160,7 +160,7 @@ const themeFor = (page) =>
         : [];
 
 /** The template page as it goes into the book: { id, html }. */
-function makePage({ page, html }, sizeClass) {
+export function makePage({ page, html }, sizeClass) {
     const start = page.sourceCodeLocation.startOffset;
     const id = crypto.randomUUID();
     const edits = [

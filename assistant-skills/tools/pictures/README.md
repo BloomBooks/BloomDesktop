@@ -9,6 +9,7 @@ node list-pictures.mjs  <book or collection>... [--below 150]
 node picture-colors.mjs <book>
 node check-theme.mjs    <book> [--pages 10]
 node try-themes.mjs     <book> --page 10 --theme "<name>:<colors>" --theme ... --out <folder>
+node play-page.mjs      <book> --page 12 --out <folder> [--steps "tap Start; shot second"] [--beside <folder>]
 node old-game-places.mjs <book> [--pages <page id>]
 node check-credits.mjs  <before> <after>
 node copy-credit.mjs    <original> <new>
@@ -35,6 +36,8 @@ Node 20 or later, nothing to install.
   For what fails it names a color of the same hue that passes, if there is one that spoils nothing else.
 - **try-themes** makes one picture of a game page in 2 to 4 themes, beside a page of the story, so that the person can choose. It checks each
   theme as check-theme does.
+- **play-page** plays a game page in the book player that comes with Bloom, or the widget of a page by itself, and takes a picture of each step. It
+  answers Bloom's own kinds of game by itself, and otherwise follows the steps that you give. `skills/games-from-widget` also has it measure an ActivePresenter widget. Its library is `player.mjs`.
 - **old-game-places** measures where things stand on Bloom's older game pages. `skills/games-modernize` runs it.
 - **copy-credit** puts the artist, copyright and license from one PNG or JPEG file into another.
 - **check-credits** finds pictures that lost the artist, copyright or license inside the file. `compare-books.mjs` cannot see that.

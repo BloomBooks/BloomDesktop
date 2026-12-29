@@ -160,6 +160,33 @@ export const themeChecks = [
     },
 
     {
+        // The light ground of a picture that shows as a card, or else its thick outline, must separate it from the page...
+        label: "Card",
+        fg: "--game-card-bg-color",
+        border: "--game-card-outline-color",
+        bg: PAGE_BG,
+        kind: "graphic",
+        shape: "button",
+        startsGroup: true,
+    },
+    {
+        // ... and from the drawer that it is in.
+        label: "Card in a drawer",
+        fg: "--game-card-bg-color",
+        border: "--game-card-outline-color",
+        bg: "--game-drawer-bg-color",
+        kind: "graphic",
+        shape: "button",
+    },
+    {
+        label: "Drawer button arrow",
+        fg: "--game-drawer-button-color",
+        bg: "--game-drawer-button-bg-color",
+        kind: "graphic",
+        shape: "button",
+    },
+
+    {
         label: "Checkbox label",
         fg: "--game-checkbox-text-color",
         bg: PAGE_BG,

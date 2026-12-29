@@ -54,7 +54,8 @@ function findBrowser() {
 
 /** A running browser, spoken to through a pipe, so that no port is opened. */
 export class Browser {
-    static async start() {
+    /** `more` are options of the browser. One that is given twice counts as it was given last. */
+    static async start(more = []) {
         // It would start, but now and then stop loading a page for ever.
         if (isShutInByWindows()) throw new ToolError(kAskToBeLetOut);
         const program = findBrowser(); // before the folder is made, because there may be none
@@ -72,6 +73,7 @@ export class Browser {
             "--force-color-profile=srgb",
             "--host-resolver-rules=MAP * ~NOTFOUND", // Nothing in a book needs the internet.
             `--user-data-dir=${path.join(browser.folder, "profile")}`,
+            ...more,
             "about:blank",
         ];
         browser.process = spawn(program, options, {
@@ -134,6 +136,13 @@ export class Browser {
 
     /** Opens a page file and waits until its pictures and fonts are there. */
     async open(file) {
+        const tab = await this.openTab();
+        await tab.go(pathToFileURL(file).href);
+        return tab;
+    }
+
+    /** An empty tab, in which nothing has run yet. */
+    async openTab({ width = 1600, height = 1200 } = {}) {
         const { targetId } = await this.send("Target.createTarget", {
             url: "about:blank",
         });
@@ -144,18 +153,11 @@ export class Browser {
         const tab = new Tab(this, targetId, sessionId);
         await tab.send("Page.enable");
         await tab.send("Emulation.setDeviceMetricsOverride", {
-            width: 1600, // wider than an A3 page
-            height: 1200,
+            width, // unless somebody asks for another, wider than an A3 page
+            height,
             deviceScaleFactor: 1,
             mobile: false,
         });
-        const loaded = this.waitFor(
-            (m) =>
-                m.sessionId === sessionId && m.method === "Page.loadEventFired",
-            60000,
-        );
-        await tab.send("Page.navigate", { url: pathToFileURL(file).href });
-        await loaded;
         return tab;
     }
 
@@ -206,8 +208,8 @@ export class Browser {
 }
 
 /** Runs something with a browser, and closes the browser whatever happens. */
-export async function withBrowser(action) {
-    const browser = await Browser.start();
+export async function withBrowser(action, more) {
+    const browser = await Browser.start(more);
     try {
         return await action(browser);
     } finally {
@@ -221,6 +223,17 @@ class Tab {
     }
     send(method, params) {
         return this.browser.send(method, params, this.sessionId);
+    }
+    /** Goes to an address, and waits until it is loaded. */
+    async go(url) {
+        const loaded = this.browser.waitFor(
+            (m) =>
+                m.sessionId === this.sessionId &&
+                m.method === "Page.loadEventFired",
+            60000,
+        );
+        await this.send("Page.navigate", { url });
+        await loaded;
     }
     /** Runs a function in the page. It must not use anything from outside itself, except its arguments. */
     async run(action, ...values) {

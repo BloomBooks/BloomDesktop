@@ -20,15 +20,21 @@ Read this page to its end, and then the one skill for your job.
 | rules of its own, a score, several rounds, a menu of levels | [games-scripted](../games-scripted/SKILL.md) |
 | the colors of a game | [games-colors](../games-colors/SKILL.md) |
 | an older quiz or choosing game that should be like the new ones, or on which something cannot be changed | [games-modernize](../games-modernize/SKILL.md) |
-| an activity made in another program | [games-widget](../games-widget/SKILL.md) |
+| turning an activity from another program (a widget) into Bloom's own games, or changing or translating what is in it | [games-from-widget](../games-from-widget/SKILL.md) |
+| putting an activity from another program into a page | [games-widget](../games-widget/SKILL.md) |
+
+## A game that others will translate
+
+**When the book is in a language that others translate from**, such as English, Spanish or French, or is meant to be translated, read [translating.md](translating.md) before you make or change a game: some
+hold only in one language. Tell the person once, and offer another way. It is their choice. For a book in a small language of its own, say nothing.
 
 ## Making a game page
 
 1. **Start from Bloom's own page**, because a game has buttons, sounds and hidden parts: `node <package>/tools/pages/add-page.mjs "<book>"
-   "Comprehension Quiz" --count 3 --write`. It fits the game to the size of the book's pages. `--list` names the pages.
+   "Comprehension Quiz" --count 3 --write`. `--list` names the pages.
 2. **Fill in the words.** The page has only boxes with `lang="z"`. Put beside each one a box in the book's language with the same `-style`
    class: `<div class="bloom-editable ButtonText-style" lang="tpi" contenteditable="true"><p>Dok</p></div>`. The line at the top
-   (`GameHeader-style`) is for the instruction. Bloom shows one of its own there in the Edit tab, and readers see only what is written.
+   (`GameHeader-style`) is for the instruction. Bloom shows one of its own in the Edit tab, which readers do not see.
    For words in another language than the book's first, set `data-default-languages` on every group that you write in, or readers get empty boxes: the
    skill [add-or-remove-pages](../add-or-remove-pages/SKILL.md), "Text in a language that the book does not show".
 3. **Fill in the pictures**: change the `src` of the placeholder.
@@ -55,8 +61,13 @@ They stand together in `data-game-settings` on the page, such as `data-game-sett
 
 A Comprehension Quiz and the older choosing games do not have these settings. Order Words always has Check.
 
+**The buttons** (Check, Try Again, Next and so on) are one row at the lower right, which the person can drag elsewhere. Lay out the page with room for it: 50 × 36 px for Check, and 250 × 36 px at the end. To move it in the file, read [buttons.md](buttons.md).
+
+**The reader does not see what to do**: `data-get-attention` on a canvas element invites them in play until they touch it. `gentle-pulse` suits a play button, `strong-pulse` or `wiggle` one that readers miss,
+`tapping-hand` readers who cannot read the instruction, and `dragging-hand` a first page with dragging, on one of the pieces. **Only one thing on a page**, or none stands out.
+
 **Hidden parts**: an element with the class `drag-item-correct` shows only after a right answer, and one with `drag-item-wrong` after a wrong one. (The
-person sees them under **Correct** and **Wrong** above the page.) Change or add such elements like any other.
+person sees them under **Correct** and **Wrong** above the page.)
 
 ## Sounds
 

@@ -35,6 +35,7 @@ All the tools with a "before" accept that.
 | Have pictures redrawn, cleaned up or changed by Bloom's AI Image Editor | `bloom/bloom.mjs estimate-pictures`, `make-pictures`, then `use-pictures`: [redraw-pictures-with-ai](../skills/redraw-pictures-with-ai/SKILL.md). **Costs money, and the last one writes** |
 | Add a page that Bloom has ready: a game, a quiz, a video, another arrangement | `pages/add-page.mjs "<book>" "Just Video" --after 7 --write`. **Writes**. `--list` names them |
 | Turn an older quiz or choosing game into the new kind | `skills/games-modernize/modernize-game.mjs "<book>" --pages 10 --write`: [games-modernize](../skills/games-modernize/SKILL.md). **Writes** |
+| Turn an activity from another program into Bloom's own games | `skills/games-from-widget/convert-widget.mjs "<book>" --page 12 --work <folder> --write`: [games-from-widget](../skills/games-from-widget/SKILL.md). **Writes** |
 | Change a book's words, pages, panes, styles, pictures | your own program: [writing-a-program.md](writing-a-program.md) |
 | Have Bloom lay out the pages and bring the books up to date | `bloom/bloom.mjs finish "<book>"`. **Writes** |
 | Keep the person and Bloom from changing a book while you do | `bloom/bloom.mjs lock "<book>"`, until `refresh` |
@@ -47,6 +48,7 @@ All the tools with a "before" accept that.
 | Can Bloom open these books? | `validate/validate-book.mjs "<collection>"` |
 | What did I change? Was a word, a picture or a recording lost? | `compare/compare-books.mjs "<collection>@1" --expect-no-text-change` |
 | Is the new book the same as the old one, apart from what I meant? | `compare/compare-books.mjs "<old book>" "<new book>"` |
+| Does a game or a widget work, and how does each step look to a reader? | `pictures/play-page.mjs "<book>" --page 12 --out <folder>` |
 | Which of these themes does the person want for a game? | `pictures/try-themes.mjs "<book>" --page 10 --theme "<name>:<colors>" --theme … --out <folder>` |
 | Can people read the colors of a game's theme, and which color would do? | `pictures/check-theme.mjs "<book>"` |
 | Does the text fit, and did a page get worse? | `pictures/check-fit.mjs "<collection>" --before "<collection>@1"` |

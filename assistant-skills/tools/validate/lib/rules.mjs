@@ -371,7 +371,7 @@ export const RULES = [
         id: "canvas/element-content",
         severity: "error",
         page: "../skills/pictures/SKILL.md",
-        rule: "A `.bloom-canvas-element` directly contains a picture, text, video, sound, activity or rectangle.",
+        rule: "A `.bloom-canvas-element` directly contains a picture, text, video, sound, activity, rectangle or the tray of a drawer.",
         why: "An element with nothing in it shows as an empty box that the user cannot fill.",
     },
     {
@@ -445,6 +445,34 @@ export const RULES = [
         page: "../skills/games-drag/SKILL.md",
         rule: "Each drag target names a piece on the page. A target that holds several pieces has a positive capacity or `any`; its required count may be zero. For built-in scoring, enough matching pieces must be available and allowed to land. Remove `draggables-need-shuffling` after pairing targets.",
         why: "A target that belongs to nothing counts for nothing, so a wrong answer passes for right. With that class, Bloom joins them again at random.",
+    },
+    {
+        id: "game/drawer",
+        severity: "warning",
+        page: "../skills/games-drag/SKILL.md",
+        rule: 'A `game-drawer` is a canvas element with a `data-drawer-id` of its own on the page and `<div tabindex="0" class="game-drawer-tray"></div>` in it. The things in it stand beside and after it in the same canvas, name it in `data-in-drawer`, and are not higher than it, with 18 px for the card of a picture (not wider, in one that is higher than wide). Its options have the values in the skill `games-drag`. `data-show-as-card` stands on pictures. They are never a target, the header, the background, a drawer, a part of Correct or Wrong, or a speech bubble.',
+        why: "A thing that names no drawer can lie outside the page, and one that does not fit is cut off. What is behind the drawer cannot be seen.",
+    },
+    {
+        id: "game/attention",
+        severity: "warning",
+        page: "../skills/games/SKILL.md",
+        rule: "`data-get-attention` is `gentle-pulse`, `strong-pulse`, `wiggle`, `tapping-hand` or `dragging-hand`. It stands on a canvas element of a game page, not on a drawer or a target, and on no more than two of a page. A `dragging-hand` is on a thing that can be dragged. The class `game-hand`, which play adds, is not in the file.",
+        why: "Elsewhere, or with another value, nothing happens. When many things ask for attention, none stands out.",
+    },
+    {
+        id: "game/buttons",
+        severity: "warning",
+        page: "../skills/games/buttons.md",
+        rule: "`data-game-buttons`, `data-game-buttons-wrong` and `data-game-buttons-correct` have a value such as `right 4.5% bottom 2%`, on a page with a `check-button game-button`. The `style` of the three buttons says the same. The row covers no piece, answer or place. What Bloom adds while it shows the page (`game-buttons-object`, `game-finished-buttons`, `data-pressed`) is not in the file.",
+        why: "A value that Bloom cannot read leaves the buttons at the lower right, and older readers know only the `style`. The reader cannot use what is under a button.",
+    },
+    {
+        id: "game/one-language-only",
+        severity: "info",
+        page: "../skills/games/translating.md",
+        rule: "In a book in a language that others translate from, a game does not spell a word with letter tiles, nor ask for words to be typed.",
+        why: "A translator can type other words, and would have to make the tiles and their places again, or change the game's code. In a book that is only for its own readers this is fine.",
     },
     {
         id: "game/right-answer",

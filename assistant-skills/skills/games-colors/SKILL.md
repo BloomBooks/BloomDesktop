@@ -17,6 +17,8 @@ cover's color or to one of Bloom's themes.
 
 ## 2. Choose three colors
 
+This is the advice for a theme made from scratch. A theme that must match something, such as an older game, sets as many of Bloom's colors as it needs: all are in `themeChecks` of `tools/lib/theme-contrast.mjs`, and the rest follow.
+
 **Every color more than these makes the page noisy**, even when it is in the pictures too.
 
 | Color | Its job | How to choose it |

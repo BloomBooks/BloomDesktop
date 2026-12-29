@@ -1762,6 +1762,25 @@ test("check-theme: finds buttons at the bottom that cannot be read, or not be se
     }
 });
 
+test("check-theme: a card must stand out from the page and the drawer, and its colors can be mixes", (t) => {
+    const theme =
+        "--game-primary-color:#00467a;--game-secondary-color:white;--game-drawer-button-color:white;--game-drawer-button-bg-color:black;--game-drawer-bg-color:white";
+    const mixed = (part) =>
+        `${theme};--game-card-bg-color:white;--game-card-outline-color:color-mix(in srgb, var(--game-draggable-bg-color) ${part}%, white)`;
+    assert.equal(checkThemes(t, { good: mixed(90) }).code, 0);
+    const { code, themes } = checkThemes(t, { pale: mixed(20) });
+    assert.equal(code, 3);
+    assert.deepEqual(failuresOf(themes[0]), ["Card", "Card in a drawer"]);
+    const lines = themes[0].changes
+        .map((c) => `${c.variable}:${c.color}`)
+        .join(";");
+    assert.equal(checkThemes(t, { mended: `${mixed(20)};${lines}` }).code, 0);
+    const arrows = checkThemes(t, {
+        arrows: `${mixed(90)};--game-drawer-button-color:#222222`,
+    });
+    assert.deepEqual(failuresOf(arrows.themes[0]), ["Drawer button arrow"]);
+});
+
 test("check-theme: names no change that would spoil another check", (t) => {
     // The header can only be told from this page, and its words from it, when both change.
     const { code, themes } = checkThemes(t, {

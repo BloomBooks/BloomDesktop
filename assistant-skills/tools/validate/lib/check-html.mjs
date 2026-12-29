@@ -6,7 +6,14 @@ import {
     languagesOfGroup,
 } from "../../lib/shown-languages.mjs";
 import { RULES_BY_ID } from "./rules.mjs";
-import { checkGameConfiguration, checkTargetMarks } from "./advanced-games.mjs";
+import {
+    checkButtons,
+    checkDrawers,
+    checkForTranslators,
+    checkAttention,
+    checkGameConfiguration,
+    checkTargetMarks,
+} from "./advanced-games.mjs";
 
 // The sizes a user can choose in Bloom (SizeAndOrientation.GetSizeAndOrientationChoices).
 export const PAGE_SIZES = [
@@ -220,6 +227,8 @@ export const checkHtml = (
     for (const page of pageEls) {
         checkGameConfiguration(page, pageIds, add);
         checkGame(page, add);
+        checkAttention(page, add);
+        checkButtons(page, add);
     }
     checkAudioMarkup({ everything, inDataDiv, pageOf, add });
 
@@ -998,6 +1007,7 @@ const checkCanvases = ({
                         "bloom-gif",
                         "bloom-table",
                         "bloom-link-grid",
+                        "game-drawer-tray",
                     ].some((name) => c.has(name)) || c.tag === "img",
             );
         // The data div keeps the parts of a custom cover under other class and attribute names.
@@ -1127,6 +1137,8 @@ const checkCrop = (img, frame, add) => {
 /** A game can look right and be impossible to win. See dragActivityRuntime.ts and SimpleDomChoice.ts in bloom-player. */
 const checkGame = (page, add) => {
     const parts = [...page.descendants()];
+    checkDrawers(parts, add);
+    checkForTranslators(page, parts, add);
     const activity = page.attrs["data-activity"];
     const hasContent = (el) =>
         el.text().trim() !== "" ||

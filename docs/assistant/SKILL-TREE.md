@@ -22,25 +22,26 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 | black-and-white | root, many-books | 7,112 | redraw-pictures-with-ai, page-size |
 | big-book | root, many-books | 6,775 | page-size, fonts-and-styles, redraw-pictures-with-ai |
 | page-size | root, many-books | 6,548 | page-layout, front-and-back-matter, fonts-and-styles |
+| games-from-widget | root, games | 5,998 |  |
+| games-colors | root, games | 5,942 |  |
+| games-scripted | root, games | 5,770 | games-quiz, games-drag, games-colors |
 | many-books | root | 5,759 |  |
 | pictures | root | 5,700 | picture-bubbles-and-buttons, redraw-pictures-with-ai |
-| games-colors | root, games | 5,604 |  |
-| games-scripted | root, games | 5,381 | games-quiz, games-drag, games-colors |
+| games-drag | root, games | 5,672 |  |
+| games-quiz | root, games | 5,377 | games-modernize |
+| games-modernize | root, games | 5,358 |  |
 | add-or-remove-pages | root | 5,257 | page-layout, check-before-publishing |
 | upload-to-bloom-library | root, check-before-publishing | 5,182 |  |
 | recordings | root | 5,174 |  |
 | text-and-languages | root | 5,173 | recordings |
 | picture-bubbles-and-buttons | root | 5,133 | pictures |
-| games-quiz | root, games | 5,097 | games-modernize |
-| games-modernize | root, games | 5,079 |  |
 | page-layout | root | 5,043 | remove-empty-panes |
-| games-drag | root, games | 5,035 |  |
 | fonts-and-styles | root | 5,007 | games-colors, make-text-fit |
 | book-theme-and-colors | root | 4,881 | page-layout |
+| games-widget | root, games | 4,852 | games-from-widget |
 | check-before-publishing | root | 4,624 |  |
-| games-widget | root, games | 4,524 |  |
+| games | root | 4,570 | add-or-remove-pages |
 | front-and-back-matter | root | 4,520 | book-theme-and-colors, fonts-and-styles, pictures |
-| games | root | 4,290 | add-or-remove-pages |
 | redraw-pictures-with-ai | root | 4,272 |  |
 | decodable-and-leveled-readers | root | 4,192 |  |
 | picture-descriptions | root | 3,865 |  |

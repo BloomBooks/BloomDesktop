@@ -110,6 +110,7 @@
     ],
     "skills/games-drag/SKILL.md": [
         "src/BloomBrowserUI/bookEdit/toolbox/games/gameMarks.ts",
+        "docs/scripted-games/drawer.md",
         "src/BloomBrowserUI/bookEdit/toolbox/games/interchangeableTargets.test.ts"
     ],
     "skills/games-quiz/SKILL.md": [
@@ -122,8 +123,17 @@
         "src/BloomE2E/helpers/scriptedGames.ts",
         "src/BloomBrowserUI/bookEdit/toolbox/games/scriptedGames.ts"
     ],
+    "skills/games-from-widget/SKILL.md": [
+        "src/BloomExe/Book/BookStorage.cs#CleanupUnusedActivities",
+        "src/BloomBrowserUI/bookEdit/js/bloomWidgets.ts",
+        ".claude/skills/convert-activepresenter-game/"
+    ],
     "skills/games-widget/SKILL.md": [
         "src/BloomBrowserUI/bookEdit/js/bloomWidgets.ts"
+    ],
+    "skills/games/translating.md": [
+        "src/BloomExe/SubscriptionAndFeatures/FeatureRegistry.cs#Game",
+        "docs/scripted-games/TODO.md"
     ],
     "skills/games/SKILL.md": [
         "src/BloomBrowserUI/bookEdit/toolbox/games/GameTool.tsx",

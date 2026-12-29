@@ -1,6 +1,6 @@
 ---
 name: games-widget
-description: "Put an activity that was made in another program, such as Active Presenter or H5P, into a page of a Bloom book: a widget, a .wdgt or .zip file with HTML inside."
+description: "Put an activity that was made in another program, such as Active Presenter or H5P, into a page of a Bloom book: a widget, a .wdgt or .zip file with HTML inside. Not for converting one into Bloom's games (games-from-widget)."
 ---
 
 # A widget: an activity from another program
@@ -11,4 +11,4 @@ description: "Put an activity that was made in another program, such as Active P
    set `data-activity="iframe"` on the page.
 4. Run the validator. Ask the person to try the activity in the BloomPUB preview in the Publish tab.
 
-You can change the page around a widget, but not the activity inside it: that takes the program that made it. A widget needs a Pro subscription, like Bloom's own games.
+You can change the page around a widget, but not the activity inside it: that takes the program that made it. To change or translate the activity, turn it into Bloom's own games: the skill [games-from-widget](../games-from-widget/SKILL.md). A widget needs a Pro subscription, like Bloom's own games.

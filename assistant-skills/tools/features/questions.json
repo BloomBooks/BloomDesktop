@@ -638,6 +638,26 @@
         "wants": "widget"
     },
     {
+        "person": "The game in my book was made with ActivePresenter, and I cannot translate the words in it.",
+        "words": "translate words inside widget",
+        "wants": "widget-to-game"
+    },
+    {
+        "person": "I have twelve pictures for my game and only room for five on the page.",
+        "words": "more pictures than fit on game page",
+        "wants": "game-drawer"
+    },
+    {
+        "person": "My pupils do not see that they must tap the start button of the game first.",
+        "words": "make start button pulse",
+        "wants": "game-attention"
+    },
+    {
+        "person": "The check mark in my game sits on top of the last picture. Can it go to the left?",
+        "words": "move check button game",
+        "wants": "game-buttons"
+    },
+    {
         "person": "Where do I write the couple of lines people see about the book on the website?",
         "words": "book description blurb online",
         "wants": "summary"
