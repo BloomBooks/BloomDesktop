@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -7,7 +8,9 @@ using System.Threading.Tasks;
 using Bloom;
 using Bloom.AiChat;
 using Bloom.Properties;
+using Bloom.ToPalaso;
 using BloomTemp;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
@@ -307,10 +310,21 @@ namespace BloomTests.AiChat
         public void Codex_CanHideFiles_RemembersOnlyARealAnswer()
         {
             var codex = new CodexForTest { Folder = _folder.FolderPath };
-            // It does not end by itself, not even when nothing can write to it.
-            codex.Exe = MakeProgram("setInterval(() => {}, 1000)");
+            // It notes that its script started, and then does not end by itself, not even when nothing can write to it.
+            var marker = _folder.Combine("started.txt");
+            codex.Exe = MakeProgram(
+                $@"((await import(""node:fs"")).writeFileSync({JsonConvert.SerializeObject(marker)}, """"),
+                    setInterval(() => {{}}, 1000))"
+            );
             codex.TimeToTryHiding = TimeSpan.FromSeconds(1);
-            Assert.That(codex.CanHideFiles(""), Is.False, "it did not end");
+            var timer = Stopwatch.StartNew();
+            var canHide = codex.CanHideFiles("");
+            timer.Stop();
+            // CanHideFiles remembers an answer that came before the time ran out, so the checks below would fail
+            // without saying why the stand-in ended.
+            if (timer.Elapsed < codex.TimeToTryHiding)
+                Assert.Fail(DescribeEarlyEnd(codex, timer.Elapsed, marker));
+            Assert.That(canHide, Is.False, "it did not end");
 
             codex.TimeToTryHiding = TimeSpan.FromMinutes(2);
             MakeProgram("process.exit(7)");
@@ -318,6 +332,48 @@ namespace BloomTests.AiChat
 
             MakeProgram("process.exit(1)");
             Assert.That(codex.CanHideFiles(""), Is.True, "it is not asked again");
+        }
+
+        /// <summary>
+        /// Say why a stand-in that should not end by itself answered CanHideFiles before its time ran out: how soon it
+        /// answered, whether its script started, and what the stand-in does when it is run directly once more, with the
+        /// same arguments and account that CanHideFiles gives it.
+        /// </summary>
+        private static string DescribeEarlyEnd(CodexForTest codex, TimeSpan elapsed, string marker)
+        {
+            var scriptStarted = File.Exists(marker);
+            File.Delete(marker);
+            // The command and account are those that CodexProgram.CanHideFiles gives the program: keep them in step.
+            var start = ProcessExtra.GetHiddenStartInfo(codex.Exe);
+            foreach (
+                var argument in CodexProgram
+                    .MakeArguments(CodexProgram.GetPermissions(Path.GetTempPath()))
+                    .Prepend("sandbox")
+                    .Concat(new[] { "cmd.exe", "/d", "/c", "exit 7" })
+            )
+                start.ArgumentList.Add(argument);
+            codex.UseAccount(start.Environment, "");
+            string again;
+            try
+            {
+                using var timeout = new CancellationTokenSource(codex.TimeToTryHiding);
+                var (exitCode, output, errors) = ProcessExtra
+                    .RunHidden(start, timeout.Token)
+                    .GetAwaiter()
+                    .GetResult();
+                again =
+                    $"it ended with exit code {exitCode}, its script {(File.Exists(marker) ? "started" : "did not start")}, "
+                    + $"and it printed \"{output.Trim()}\" and the errors \"{errors.Trim()}\"";
+            }
+            catch (OperationCanceledException)
+            {
+                again =
+                    $"it did not end within {codex.TimeToTryHiding.TotalSeconds} s, as it should, and its script "
+                    + (File.Exists(marker) ? "started" : "did not start");
+            }
+            return $"CanHideFiles answered after {elapsed.TotalMilliseconds:0} ms, before its time of "
+                + $"{codex.TimeToTryHiding.TotalMilliseconds:0} ms ran out, so the stand-in ended by itself; "
+                + $"its script {(scriptStarted ? "had" : "had not")} started. Run directly once more, {again}.";
         }
 
         [TestCase("claude", "projects/C--books/{0}.jsonl")]
