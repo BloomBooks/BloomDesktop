@@ -24,9 +24,6 @@ These pages are for looking something up.
 | [html-structure.md](html-structure.md) | you write to the HTML file with a program |
 | [data-div.md](data-div.md) | you change a title, a credit, the cover picture or the languages |
 | [pages.md](pages.md) | you change the page size, the order of the pages or a page's classes |
-| [games.md](games.md) | the person wants a quiz, a game or a widget, or one does not work |
-| [game-colors.md](game-colors.md) | you choose or change the colors or the theme of a game |
-| [game-scripts.md](game-scripts.md) | a game needs rules of its own, which a script carries out |
 | [styling-rule.md](styling-rule.md) | you are about to write a `style` attribute |
 | [meta-json.md](meta-json.md) | you copy a book, or read its title, languages or tags in bulk |
 | [validation.md](validation.md) | the validator reported something. Search it for the name of the rule |

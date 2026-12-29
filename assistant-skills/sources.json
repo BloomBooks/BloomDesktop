@@ -33,27 +33,6 @@
         "src/BloomExe/Book/BookStarter.cs#SetOriginalCopyrightAndLicense",
         "src/BloomExe/Book/BookCopyrightAndLicense.cs"
     ],
-    "format/game-colors.md": [
-        "src/gameThemeEditor/src/themeModel.ts",
-        "src/BloomExe/web/controllers/GameThemeEditorApi.cs",
-        "src/content/templates/template books/Games/gamesThemes.less"
-    ],
-    "format/game-scripts.md": [
-        "src/BloomE2E/tests/game-scripted-page-play-tab.spec.ts",
-        "src/BloomE2E/helpers/scriptedGames.ts",
-        "src/BloomBrowserUI/bookEdit/toolbox/games/scriptedGames.ts"
-    ],
-    "format/games.md": [
-        "src/BloomBrowserUI/bookEdit/toolbox/games/gameMarks.ts",
-        "src/BloomBrowserUI/bookEdit/toolbox/games/multipleChoiceAuthoring.ts",
-        "src/BloomBrowserUI/bookEdit/toolbox/games/interchangeableTargets.test.ts",
-        "src/BloomBrowserUI/bookEdit/toolbox/games/GameTool.tsx",
-        "src/BloomBrowserUI/bookEdit/js/simpleComprehensionQuiz.ts",
-        "src/BloomBrowserUI/bookEdit/js/bloomWidgets.ts",
-        "src/content/templates/template books/Games/",
-        "src/content/templates/template books/Activity/",
-        "src/BloomExe/SubscriptionAndFeatures/FeatureRegistry.cs#Game"
-    ],
     "format/html-structure.md": [
         "src/BloomExe/XmlHtmlConverter.cs",
         "src/BloomExe/Book/HtmlDom.cs#ValidateBook",
@@ -123,6 +102,35 @@
         "src/BloomExe/Book/BookData.cs#UpdateOneElementFromDataSet",
         "src/content/templates/xMatter/bloom-xmatter-mixins.pug",
         "src/BloomBrowserUI/bookEdit/js/canvasElementManager/CanvasElementBackgroundImageManager.ts#adjustBackgroundImageSizeToFit"
+    ],
+    "skills/games-colors/SKILL.md": [
+        "src/gameThemeEditor/src/themeModel.ts",
+        "src/BloomExe/web/controllers/GameThemeEditorApi.cs",
+        "src/content/templates/template books/Games/gamesThemes.less"
+    ],
+    "skills/games-drag/SKILL.md": [
+        "src/BloomBrowserUI/bookEdit/toolbox/games/gameMarks.ts",
+        "src/BloomBrowserUI/bookEdit/toolbox/games/interchangeableTargets.test.ts"
+    ],
+    "skills/games-quiz/SKILL.md": [
+        "src/BloomBrowserUI/bookEdit/toolbox/games/multipleChoiceAuthoring.ts",
+        "src/BloomBrowserUI/bookEdit/js/simpleComprehensionQuiz.ts",
+        "src/content/templates/template books/Activity/"
+    ],
+    "skills/games-scripted/SKILL.md": [
+        "src/BloomE2E/tests/game-scripted-page-play-tab.spec.ts",
+        "src/BloomE2E/helpers/scriptedGames.ts",
+        "src/BloomBrowserUI/bookEdit/toolbox/games/scriptedGames.ts"
+    ],
+    "skills/games-widget/SKILL.md": [
+        "src/BloomBrowserUI/bookEdit/js/bloomWidgets.ts"
+    ],
+    "skills/games/SKILL.md": [
+        "src/BloomBrowserUI/bookEdit/toolbox/games/GameTool.tsx",
+        "src/content/templates/template books/Games/",
+        "src/BloomExe/SubscriptionAndFeatures/FeatureRegistry.cs#Game",
+        "src/BloomBrowserUI/bookEdit/toolbox/games/gamePageSettingsWriter.ts",
+        "src/BloomBrowserUI/bookEdit/toolbox/games/GamePageAdvancedSettings.tsx"
     ],
     "skills/get-books-from-bloom-library/SKILL.md": [
         "src/BloomExe/CLI/DownloadBookCommand.cs"

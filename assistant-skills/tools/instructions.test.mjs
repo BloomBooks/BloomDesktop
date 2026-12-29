@@ -20,7 +20,6 @@ import {
 
 const kPackage = fileURLToPath(new URL("..", import.meta.url));
 const skills = readSkills();
-const realSkills = [...skills].filter(([, { isStandIn }]) => !isStandIn);
 
 const kMostInRoot = 12800;
 /** The root and what an AI reads after it for one job: some 6,000 tokens. */
@@ -34,7 +33,7 @@ const kMostForBigJobs = {
 };
 
 test("each skill has a name, that of its folder, and a description", () => {
-    const problems = realSkills.flatMap(([name, { page, fields }]) => {
+    const problems = [...skills].flatMap(([name, { page, fields }]) => {
         const wrong = [];
         const folder = page.split("/").at(-2);
         // The name of the root is that of the whole package.
@@ -90,7 +89,7 @@ test("the skills form a tree", () => {
 });
 
 test("a link to a skill elsewhere in the tree says that it is one", () => {
-    const problems = realSkills.flatMap(([name, { text, across }]) =>
+    const problems = [...skills].flatMap(([name, { text, across }]) =>
         across
             .filter(
                 (other) =>
@@ -152,9 +151,7 @@ test("every link in the pages leads to a file, and to a heading of it", () => {
     const pages = fs
         .readdirSync(kPackage, { recursive: true })
         .filter((name) => name.endsWith(".md"))
-        .map((name) => name.replaceAll("\\", "/"))
-        // It becomes several skills on another branch, which corrects its links. The root tells the AI what to do meanwhile.
-        .filter((name) => name !== "format/games.md");
+        .map((name) => name.replaceAll("\\", "/"));
     assert.ok(pages.includes("skills/pictures/SKILL.md"));
     // As GitHub makes them.
     const anchors = (page) =>

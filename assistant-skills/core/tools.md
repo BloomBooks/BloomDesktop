@@ -34,7 +34,7 @@ All the tools with a "before" accept that.
 | Put the credit of the old picture file into the new one, or a given credit into many files | `pictures/copy-credit.mjs dog.png dog-new.png`. **Writes** the second file |
 | Have pictures redrawn, cleaned up or changed by Bloom's AI Image Editor | `bloom/bloom.mjs estimate-pictures`, `make-pictures`, then `use-pictures`: [redraw-pictures-with-ai](../skills/redraw-pictures-with-ai/SKILL.md). **Costs money, and the last one writes** |
 | Add a page that Bloom has ready: a game, a quiz, a video, another arrangement | `pages/add-page.mjs "<book>" "Just Video" --after 7 --write`. **Writes**. `--list` names them |
-| Turn an older quiz or choosing game into the new kind | `skills/modernize-game/modernize-game.mjs "<book>" --pages 10 --write`: [modernize-game](../skills/modernize-game/SKILL.md). **Writes** |
+| Turn an older quiz or choosing game into the new kind | `skills/games-modernize/modernize-game.mjs "<book>" --pages 10 --write`: [games-modernize](../skills/games-modernize/SKILL.md). **Writes** |
 | Change a book's words, pages, panes, styles, pictures | your own program: [writing-a-program.md](writing-a-program.md) |
 | Have Bloom lay out the pages and bring the books up to date | `bloom/bloom.mjs finish "<book>"`. **Writes** |
 | Keep the person and Bloom from changing a book while you do | `bloom/bloom.mjs lock "<book>"`, until `refresh` |

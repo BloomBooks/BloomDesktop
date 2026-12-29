@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Measures where the words, pictures and answers of older game pages stand, for skills/modernize-game. It needs Node 20
+// Measures where the words, pictures and answers of older game pages stand, for skills/games-modernize. It needs Node 20
 // or later, and Microsoft Edge or Google Chrome. It only reads.
 
 import path from "node:path";
@@ -9,7 +9,7 @@ import { openBook, withBrowser } from "./browser.mjs";
 import { openBooks } from "./sources.mjs";
 
 const kUsage = `Measures where things stand on older game pages (Comprehension Quiz, Choose Word from Image, Choose Image from Word).
-skills/modernize-game/modernize-game.mjs runs it, so there is seldom a reason to run it yourself. It only reads.
+skills/games-modernize/modernize-game.mjs runs it, so there is seldom a reason to run it yourself. It only reads.
 
   node old-game-places.mjs <book> [--pages <page id>,<page id>]
 

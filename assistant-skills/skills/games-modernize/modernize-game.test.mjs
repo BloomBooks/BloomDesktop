@@ -1,4 +1,4 @@
-// Run with: node --test assistant-skills/skills/modernize-game/modernize-game.test.mjs
+// Run with: node --test assistant-skills/skills/games-modernize/modernize-game.test.mjs
 // These tests open Microsoft Edge or Google Chrome without a window.
 import assert from "node:assert/strict";
 import fs from "node:fs";

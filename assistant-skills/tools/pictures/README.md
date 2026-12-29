@@ -35,7 +35,7 @@ Node 20 or later, nothing to install.
   For what fails it names a color of the same hue that passes, if there is one that spoils nothing else.
 - **try-themes** makes one picture of a game page in 2 to 4 themes, beside a page of the story, so that the person can choose. It checks each
   theme as check-theme does.
-- **old-game-places** measures where things stand on Bloom's older game pages. `skills/modernize-game` runs it.
+- **old-game-places** measures where things stand on Bloom's older game pages. `skills/games-modernize` runs it.
 - **copy-credit** puts the artist, copyright and license from one PNG or JPEG file into another.
 - **check-credits** finds pictures that lost the artist, copyright or license inside the file. `compare-books.mjs` cannot see that.
 
