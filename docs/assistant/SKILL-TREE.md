@@ -22,12 +22,12 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 | black-and-white | root, many-books | 7,112 | redraw-pictures-with-ai, page-size |
 | big-book | root, many-books | 6,775 | page-size, fonts-and-styles, redraw-pictures-with-ai |
 | page-size | root, many-books | 6,548 | page-layout, front-and-back-matter, fonts-and-styles |
-| games-from-widget | root, games | 5,998 |  |
+| games-from-widget | root, games | 5,999 |  |
 | games-colors | root, games | 5,942 |  |
 | games-scripted | root, games | 5,770 | games-quiz, games-drag, games-colors |
 | many-books | root | 5,759 |  |
+| games-drag | root, games | 5,707 |  |
 | pictures | root | 5,700 | picture-bubbles-and-buttons, redraw-pictures-with-ai |
-| games-drag | root, games | 5,672 |  |
 | games-quiz | root, games | 5,377 | games-modernize |
 | games-modernize | root, games | 5,358 |  |
 | add-or-remove-pages | root | 5,257 | page-layout, check-before-publishing |

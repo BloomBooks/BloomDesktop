@@ -43,10 +43,11 @@ Any item can have these:
 - `shows: "right"` or `"wrong"`: only after such an answer. Without `results` in the page, Bloom's smiling and sad faces show.
 - `crop: [left, top, width, height]` of an image, in parts of 1; `video` in place of `image`.
 - `"card": true` on an image shows it as Bloom's card, in the colors of the theme, also outside of a drawer; `false` keeps it plain in a drawer.
-- `"attention": "gentle-pulse"` on the one thing that the reader must tap to start or go on. The other ways are in the skill [games](../games/SKILL.md). One with `role: "play"` pulses by itself, unless you say `false`.
+- `"attention": "gentle-pulse"` on the one thing that the reader must tap to start or go on. The other ways are in the skill [games](../games/SKILL.md). A start button pulses by itself, unless you say `false`.
+- `"start": true`, or `role: "play"`, makes an item the button that starts the game or goes on, in the colors of the theme: a triangle, or its `text`. A picture of its own is not used.
 - `{ "drawer": "row", "box": … }` is a strip that scrolls, for more things than fit. Things with `in: "row"` stand in it, in the order of the plan. Make it 64 higher than they are, and put its places outside of it. `options` has what the skill
-  [games-drag](../games-drag/SKILL.md) says of drawers, such as `{ "cards": false, "background": "none" }` for pictures that have an edge of their own, on a strip of the background. Readers can tap a thing in it and drag it out.
+  [games-drag](../games-drag/SKILL.md) says of drawers, such as `{ "background": "none" }` on a strip of the background. The tool sees by itself whether the pictures need cards. Readers can tap a thing in it and drag it out.
 
-Settings are those in "Settings of a game page" of the skill [games](../games/SKILL.md). `background` is a picture behind everything. `colors` of a page (`button`, `buttonText`, `piece`, `pieceText`, `place`, `words`, `box` for the page and messages, `card`, `cardLine`) makes a color theme for the book, one for all pages that look alike. The words then
+Settings are those in "Settings of a game page" of the skill [games](../games/SKILL.md). `background` is a picture behind everything. `colors` of a page (`button`, `buttonText`, `piece`, `pieceText`, `place`, `words`, `box` for the page and messages, `card`, `cardLine`) makes a color theme for the book, one for all pages that look alike. The tool measures the scene for the color of Check, Next and a start button. The words then
 need no `color`, and the pieces no `fill`. `next: "<name>"` says where Next goes. Every word that a reader reads must be a `text`, never part of a picture, or nobody can translate it.
 The tool writes each page's `id` into the plan. Leave it there, so that the page is replaced when you build again.

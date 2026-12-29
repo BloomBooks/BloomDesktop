@@ -17,7 +17,7 @@ let drawers: CanvasElementDrawers;
 let active: HTMLElement | undefined;
 
 const kBubble =
-    "{`version`:`1.0`,`style`:`none`,`tails`:[],`level`:2,`backgroundColors`:[`transparent`],`shadowOffset`:0}";
+    "{`version`:`1.0`,`style`:`none`,`tails`:[],`level`:2,`backgroundColors`:[`#ffeeaa`],`shadowOffset`:0}";
 
 type Box = [left: number, top: number, width: number, height: number];
 
@@ -51,6 +51,8 @@ beforeEach(() => {
     drawer = add("game-drawer", [0, 300, 380, 80]);
     giveDrawerNewId(drawer);
     drawer.setAttribute("data-drawer-controls", "buttons");
+    // The row leaves it there. bloom-player's gameDrawer.test.ts has the default: for things on a color, as here, it is stacks.
+    drawer.setAttribute("data-drawer-ends", "leave");
     drawers = new CanvasElementDrawers({
         getAllBloomCanvasesOnPage: () => [canvas],
         getActiveElement: () => active,
@@ -277,13 +279,15 @@ describe("the settings of a drawer", () => {
         expect(drawer.querySelectorAll(".game-drawer-arrow-over")).toHaveLength(
             2,
         );
+        expect(drawer.getAttribute("data-drawer-ends")).toBe("leave");
         drawers.setOptions(drawer, { ends: "stack" });
+        expect(drawer.hasAttribute("data-drawer-ends")).toBe(false);
         expect(
             drawer.querySelectorAll(".game-drawer-stack").length,
         ).toBeGreaterThan(0);
         for (let i = 0; i < 3; i++) void theOneUndoStack.undo();
         expect(drawer.getAttribute("data-drawer-controls")).toBe("buttons");
-        expect(drawer.hasAttribute("data-drawer-ends")).toBe(false);
+        expect(drawer.getAttribute("data-drawer-ends")).toBe("leave");
         expect(arrows()).toHaveLength(2);
     });
 

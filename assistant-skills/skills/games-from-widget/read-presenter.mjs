@@ -1067,7 +1067,7 @@ function planDrag({ page, all, fileOf, say }) {
         for (const item of row) item.in = "row";
         page.items.unshift({
             drawer: "row",
-            options: { cards: false, background: "none" },
+            options: { background: "none" },
             box: [10, Math.max(0, top - 22), 1260, high + 44],
         });
     }
@@ -1141,7 +1141,11 @@ function planTapGame(show, slide, game, all, fileOf, measured, folder) {
     const { look } = wordBox.words;
     const items = [
         {
-            image: picture(game.play),
+            // Bloom draws the button, in the colors of the theme.
+            ...(/\p{L}/u.test(game.play.words?.words ?? "") && {
+                text: game.play.words.lines,
+                look: { size: game.play.words.look.size },
+            }),
             box: game.play.box,
             role: "play",
             sound: game.chime && fileOf(game.chime),
@@ -1165,10 +1169,11 @@ function planTapGame(show, slide, game, all, fileOf, measured, folder) {
                 role: `scene-${i + 1}`,
                 sound: w.sound && fileOf(w.sound),
             });
-        // On the Correct tab the words stand in a column, where an author can find them.
+        // On the Correct tab the words stand in a column on white, where an author or a translator can find and read them. Play shows them in the box.
         items.push({
             text: [w.name],
-            look: { ...look, size: 24 },
+            look: { ...look, size: 24, color: "#000000" },
+            fill: "#ffffff",
             box: [20, 170 + i * 44, 300, 40],
             shows: "right",
             role: `word-${i + 1}`,
@@ -1204,8 +1209,8 @@ function planTapGame(show, slide, game, all, fileOf, measured, folder) {
         );
         items.push({
             drawer: "row",
-            // The pictures have an edge of their own, and the slide a strip behind them.
-            options: { cards: false, background: "none" },
+            // The slide has a strip behind them.
+            options: { background: "none" },
             box: [from, top - 22, to - from, high + 44],
         });
     }

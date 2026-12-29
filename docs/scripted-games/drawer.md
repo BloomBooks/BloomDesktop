@@ -54,7 +54,7 @@ Attributes on the drawer. Each has a control in the Game Tool while the drawer i
 |---|---|---|
 | `data-drawer-controls` | `scrollbar` or `buttons`. Default: nothing shows, and a thing that is cut off at the end of the drawer says that there is more. | Scroll controls: None, Scrollbar, Buttons |
 | `data-drawer-swipe` | `false`: a swipe does not scroll, and any drag takes a thing out. Default: it does. | Swipe to scroll |
-| `data-drawer-ends` | `stack`: what is scrolled out of sight lies at that end like a stack of cards, of which three show. Default: it leaves the drawer. | Items at the ends |
+| `data-drawer-ends` | `stack`: what is scrolled out of sight lies at that end like a stack of cards, of which three show. `leave`: it leaves the drawer. Default: `stack`, unless something in the drawer would not hide what it lies on: a text or a picture with neither a card nor a background color, or an answer with its radio button or checkbox beside it. Then the default is `leave`. | Items at the ends |
 | `data-drawer-rows` | 2 to 6: how many rows, or columns in a drawer that stands up. They fill up across: in two rows, the first thing is above the second, and the third is beside the first. Default: 1. | Rows, or Columns |
 | `data-drawer-use` | `tap` or `drag`: how the reader uses an item. Default: either. | Items can be |
 | `data-drawer-used` | `stay`: an item that has been used stays in its place, faded. `leave`: the row closes up. Default: `leave` on a drag page, and `stay` on a Multiple Choice page or one with a script. | Used items |
@@ -62,7 +62,7 @@ Attributes on the drawer. Each has a control in the Game Tool while the drawer i
 | `data-drawer-background` | `none`: the drawer has no color and no border, so that only its things show, over a picture of a market stall for example. Its size, its edges where things are cut off, and its buttons or scrollbar stay the same. In Bloom's editor a dashed line shows the author where it is. Default: a tray in the theme's color. | Background |
 | `data-drawer-stack-look` | **Temporary.** `blank`: the cards in a stack show their backs. Default: they show the things that they are. John will choose one of the two, and then this attribute goes. | none |
 
-A drawer with no controls, no swiping, and no stacks would leave a reader with a phone no way to scroll. Bloom and bloom-player give it buttons.
+A drawer with `data-drawer-ends="leave"`, no controls and no swiping would leave a reader with a phone no way to scroll. Bloom and bloom-player give it buttons.
 
 **Sizes.** The things stand 12 px apart, or a little more or less when that shows one cut off. Buttons take 40 px at each end. A scrollbar takes 26 px along the bottom, or at the side of a standing
 drawer. A card takes 9 px more than its picture on each side. So make a drawer about 32 px higher than its highest picture, and 54 px with a scrollbar.
@@ -133,7 +133,7 @@ script makes of a thing in a drawer is not in the drawer.
 - A thing in a drawer that is itself a drawer, a target (`data-target-of`), the page's `bloom-backgroundImage`, its header (`bloom-passive-element`), an element of the Correct or Wrong screen (`drag-item-correct`,
   `drag-item-wrong`), the sentence of an Order Words page, or a text with a drawn speech bubble (a `style` other than `none` in `data-bubble`).
 - A thing that is higher than its drawer (wider, in a column), counting its card: its edges are cut off.
-- An option with a value that is not in the table above, or `data-drawer-swipe="false"` with neither controls nor `data-drawer-ends="stack"`.
+- An option with a value that is not in the table above, or `data-drawer-swipe="false"` with `data-drawer-ends="leave"` and no controls.
 - `data-drawer-ends="stack"` on a Multiple Choice page that shows radio buttons or checkboxes: they stand beside the cards, and are covered in a stack.
 - `data-drawer-stack-look`, in a book that is to be published.
 - `data-show-as-card` on something that is not a picture.

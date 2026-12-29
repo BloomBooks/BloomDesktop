@@ -11,13 +11,16 @@ import {
     kDrawerClass,
     kMostDrawerRows,
     kGetAttentionAttribute,
-    kWaysToGetAttention,
     previewGettingAttention,
 } from "bloom-player";
 import { BloomCheckbox } from "../../../react_components/BloomCheckBox";
 import { useL10n } from "../../../react_components/l10nHooks";
 import { ToolSelect, ToolSetting, ToolSettingsGroup } from "../ToolSettings";
-import { kBackgroundImageClass } from "../canvas/canvasElementConstants";
+import {
+    kBackgroundImageClass,
+    kBloomButtonClass,
+} from "../canvas/canvasElementConstants";
+import { WayToGetAttentionSetting } from "./WayToGetAttentionSetting";
 import { getCanvasElementManager } from "../canvas/canvasElementPageBridge";
 
 const kIds = "EditTab.Toolbox.DragActivity.";
@@ -205,14 +208,14 @@ export const DrawerControls: React.FunctionComponent<{
                     value={options.ends}
                     choices={[
                         {
-                            value: "leave",
-                            label: "Leave the screen",
-                            l10nId: "Drawer.Ends.Leave",
-                        },
-                        {
                             value: "stack",
                             label: "Stack like cards",
                             l10nId: "Drawer.Ends.Stack",
+                        },
+                        {
+                            value: "leave",
+                            label: "Leave the screen",
+                            l10nId: "Drawer.Ends.Leave",
                         },
                     ]}
                     onChange={(ends) => change({ ends })}
@@ -225,7 +228,7 @@ export const DrawerControls: React.FunctionComponent<{
 // What the element is, for the heading of its settings. Undefined for one that has none: a drawer, a plain rectangle, and what belongs to the page itself.
 function getKind(
     element: HTMLElement,
-): "Picture" | "Sound" | "Text" | "Video" | undefined {
+): "Button" | "Picture" | "Sound" | "Text" | "Video" | undefined {
     if (
         [
             kDrawerClass,
@@ -237,6 +240,7 @@ function getKind(
     ) {
         return undefined;
     }
+    if (element.classList.contains(kBloomButtonClass)) return "Button";
     // Bloom's own icon for a sound. A picture that plays a sound is a picture.
     if (element.querySelector('[data-icon-type="audio"]')) return "Sound";
     if (isPicture(element)) return "Picture";
@@ -246,56 +250,24 @@ function getKind(
         : undefined;
 }
 
-// The English of each way to get attention (bloom-player's getAttention.ts). The id of its string is made from its value.
-const kWayLabels: Record<string, string> = {
-    "gentle-pulse": "Gentle pulse",
-    "strong-pulse": "Strong pulse",
-    wiggle: "Wiggle",
-    "tapping-hand": "Tapping hand",
-    "dragging-hand": "Dragging hand",
-};
-
 // How the element invites the reader to tap or drag it. The author sees one round of what they choose.
 const GetAttentionSetting: React.FunctionComponent<{
     element: HTMLElement;
-}> = (props) => {
-    const value = props.element.getAttribute(kGetAttentionAttribute) || "none";
-    const ways = kWaysToGetAttention.filter(
-        (way) =>
-            !way.isAboutDragging ||
-            way.value === value ||
-            canBeDragged(props.element),
-    );
-    const choices: Choice<string>[] = [
-        { value: "none", label: "None", l10nId: "GetAttention.None" },
-        ...ways.map((way) => ({
-            value: way.value,
-            label: kWayLabels[way.value],
-            l10nId: `GetAttention.${way.value}`,
-        })),
-    ];
-    // One of a newer Bloom stays until the author chooses something else.
-    if (!choices.some((choice) => choice.value === value)) {
-        choices.push({ value, label: value });
-    }
-    return (
-        <Setting
-            setting="getAttention"
-            label="Get attention"
-            l10nId="GetAttention"
-            value={value}
-            choices={choices}
-            onChange={(chosen) => {
-                if (chosen === "none") {
-                    props.element.removeAttribute(kGetAttentionAttribute);
-                } else {
-                    props.element.setAttribute(kGetAttentionAttribute, chosen);
-                }
-                previewGettingAttention(props.element);
-            }}
-        />
-    );
-};
+}> = (props) => (
+    <WayToGetAttentionSetting
+        testId="drawer-setting-getAttention"
+        label="Get attention"
+        l10nKey={kIds + "GetAttention"}
+        value={props.element.getAttribute(kGetAttentionAttribute)}
+        isOffered={(way) => !way.isAboutDragging || canBeDragged(props.element)}
+        onChange={(value) => {
+            if (value)
+                props.element.setAttribute(kGetAttentionAttribute, value);
+            else props.element.removeAttribute(kGetAttentionAttribute);
+            previewGettingAttention(props.element);
+        }}
+    />
+);
 
 type Choice<T extends string> = {
     value: T;

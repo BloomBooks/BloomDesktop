@@ -1756,17 +1756,7 @@ svg.bloom-videoControl {
     }
 }
 .game-buttons-object {
-    // Where there is no button yet, only the place of those that come later shows, quietly.
-    &.game-buttons-place-only {
-        border: 1px dashed @bloom-blue;
-        border-radius: 4px;
-        box-sizing: border-box;
-        // To be seen on any background.
-        box-shadow: 0 0 0 1px white;
-        opacity: 0.8;
-    }
     &.game-buttons-selected {
-        opacity: 1;
         outline: 1px solid @bloom-blue;
         outline-offset: 3px;
     }
@@ -1782,12 +1772,36 @@ svg.bloom-videoControl {
     border-radius: 4px;
     background-color: fade(@bloom-blue, 12%);
 }
-#game-buttons-controls {
+// Says what the row is while the author points at it or has selected it.
+.game-buttons-caption {
     position: absolute;
     top: calc(100% + 9px);
-    left: 50%;
-    transform: translateX(-50%);
-    .game-buttons-controls-above > & {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    box-sizing: border-box;
+    width: max-content;
+    min-height: 26px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background-color: white;
+    box-shadow: 0 0 5px rgba(0, 0, 0, 0.4);
+    color: #333;
+    font-family: @UIFontStack;
+    font-size: 12px;
+    line-height: 1.25;
+    // GameButtonsObject.ts measures it before it shows.
+    visibility: hidden;
+    pointer-events: none;
+    .game-buttons-object:hover > &,
+    .game-buttons-selected > & {
+        visibility: visible;
+    }
+    .game-buttons-selected > & {
+        pointer-events: auto;
+        cursor: default;
+    }
+    .game-buttons-caption-above > & {
         top: auto;
         bottom: calc(100% + 9px);
     }

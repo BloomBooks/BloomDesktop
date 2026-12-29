@@ -196,6 +196,8 @@ test("Choose Word from Image keeps the crop, the credit and the description of i
     assert.equal(attr(img, "style"), "width: 300px; left: -20px; top: -10px;");
     assert.equal(attr(img, "data-creator"), "Ana");
     assert.equal(attr(page, "data-show-choice-markers"), "false");
+    // It shows Next at its end, and a quiz does not.
+    assert.equal(attr(page, "data-game-buttons-attention"), "gentle-pulse");
     assert.deepEqual(
         choicesOf(page).map((c) => textIn(c, "en")),
         ["cat", "dog"],
@@ -252,6 +254,7 @@ test("--check-button brings Bloom's own way, with its faces for right and wrong"
     run("--pages", "1", "--check-button", "--write");
     const page = pageOf(1);
     assert.equal(attr(page, "data-game-settings"), undefined);
+    assert.equal(attr(page, "data-game-buttons-attention"), undefined);
     assert.equal(all(page, (n) => has(n, "drag-item-correct")).length, 1);
     assert.equal(all(page, (n) => has(n, "drag-item-wrong")).length, 1);
 });

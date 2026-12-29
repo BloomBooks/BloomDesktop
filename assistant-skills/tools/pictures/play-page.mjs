@@ -214,13 +214,10 @@ async function playWords(stage, tasks, shoot, say) {
             const middle = (o) => o.x + o.width / 2;
             const choice = list.find((o) => o.name === `choice ${value}`);
             const drawer = list.find((o) => o.kind === "drawer");
-            // What the ends of a drawer may cover.
-            const edge = 50;
-            const off = !drawer
-                ? 0
-                : middle(choice) < drawer.x + edge
-                  ? -1
-                  : Number(middle(choice) > drawer.x + drawer.width - edge);
+            let off = 0;
+            // What is out of sight, or lies under a stack or a button at the end.
+            if (choice.isCovered)
+                off = middle(choice) < middle(drawer) ? -1 : 1;
             if (!off) return stage.tap(`choice ${value}`);
             await stage.scroll(drawer.name, off * 120);
             await stage.wait(0.5);

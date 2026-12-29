@@ -464,7 +464,7 @@ export const RULES = [
         id: "game/buttons",
         severity: "warning",
         page: "../skills/games/buttons.md",
-        rule: "`data-game-buttons`, `data-game-buttons-wrong` and `data-game-buttons-correct` have a value such as `right 4.5% bottom 2%`, on a page with a `check-button game-button`. The `style` of the three buttons says the same. The row covers no piece, answer or place. What Bloom adds while it shows the page (`game-buttons-object`, `game-finished-buttons`, `data-pressed`) is not in the file.",
+        rule: "`data-game-buttons`, `data-game-buttons-wrong` and `data-game-buttons-correct` have a value such as `right 4.5% bottom 2%`, on a page with a `check-button game-button`. The `style` of the three buttons says the same. The row covers no piece, answer or place. `data-game-buttons-attention` is `gentle-pulse`, `strong-pulse` or `wiggle`, on a page that shows Next when it is finished. What Bloom adds while it shows the page (`game-buttons-object`, `game-finished-buttons`, `data-pressed`) is not in the file.",
         why: "A value that Bloom cannot read leaves the buttons at the lower right, and older readers know only the `style`. The reader cannot use what is under a button.",
     },
     {

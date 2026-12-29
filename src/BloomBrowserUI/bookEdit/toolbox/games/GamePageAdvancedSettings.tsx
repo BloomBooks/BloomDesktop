@@ -1,11 +1,13 @@
 import * as React from "react";
 import { useState } from "react";
+import { getButtonsOf, kButtonsAttentionAttribute } from "bloom-player";
 import { Div } from "../../../react_components/l10nComponents";
 import { BloomCheckbox } from "../../../react_components/BloomCheckBox";
 import { useL10n } from "../../../react_components/l10nHooks";
 import { TriangleCollapse } from "../../../react_components/TriangleCollapse";
 import { ToolInput, ToolSetting, ToolSettingsGroup } from "../ToolSettings";
 import { parseNavigationURL } from "../../../react_components/LinkTargetChooser/parseNavigationURL";
+import { WayToGetAttentionSetting } from "./WayToGetAttentionSetting";
 import {
     readWritableGamePageSettings,
     setGamePageSetting,
@@ -53,6 +55,9 @@ const SettingsOfPage: React.FunctionComponent<{
         !props.only || props.only.includes(name);
     const [settings, setSettings] = useState<WritableGamePageSettings>(() =>
         readWritableGamePageSettings(props.page),
+    );
+    const [attention, setAttention] = useState(
+        props.page.getAttribute(kButtonsAttentionAttribute),
     );
     const [scoreText, setScoreText] = useState(settings.addScoreTo ?? "");
     const change = <K extends keyof WritableGamePageSettings>(
@@ -207,6 +212,30 @@ const SettingsOfPage: React.FunctionComponent<{
                             </button>
                         )}
                     </ToolSetting>
+                )}
+                {/* Only a page that offers Next has something to point to. */}
+                {getButtonsOf(props.page, "correct").includes("next") && (
+                    <WayToGetAttentionSetting
+                        testId="game-setting-buttonsAttention"
+                        label="Next gets attention"
+                        l10nKey="EditTab.Toolbox.DragActivity.NextGetsAttention"
+                        value={attention}
+                        // A hand would cover the button.
+                        isOffered={(way) => !!way.isMovement}
+                        onChange={(value) => {
+                            if (value) {
+                                props.page.setAttribute(
+                                    kButtonsAttentionAttribute,
+                                    value,
+                                );
+                            } else {
+                                props.page.removeAttribute(
+                                    kButtonsAttentionAttribute,
+                                );
+                            }
+                            setAttention(value ?? null);
+                        }}
+                    />
                 )}
             </ToolSettingsGroup>
         </>

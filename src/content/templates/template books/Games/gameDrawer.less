@@ -316,6 +316,11 @@
 .bloom-canvas-element.game-item-used {
     opacity: 0.4;
     filter: grayscale(40%);
+    // In a stack it lies over others, and has to hide them. So its colors pale, and it stays solid.
+    &.game-drawer-card {
+        opacity: 1;
+        filter: grayscale(65%) contrast(45%) brightness(1.2);
+    }
 }
 .bloom-canvas-element.game-item-ghost {
     pointer-events: none;

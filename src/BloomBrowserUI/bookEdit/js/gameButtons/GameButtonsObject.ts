@@ -17,7 +17,6 @@ import {
     getDirectionOfPage,
     getPageOfButtons,
     kButtonGap,
-    kButtonHeight,
     kButtonsPlaceAttributes,
     kButtonWidth,
     makePictureOfFinishedButtons,
@@ -27,7 +26,11 @@ import {
 } from "bloom-player";
 import theOneLocalizationManager from "../../../lib/localizationManager/localizationManager";
 import { theOneUndoStack } from "../../undo/UndoStack";
-import { removeGameButtonsMenu, showGameButtonsMenu } from "./GameButtonsMenu";
+import {
+    PutBack,
+    removeGameButtonsMenu,
+    showGameButtonsMenu,
+} from "./GameButtonsMenu";
 
 export const kGameButtonsObjectClass = "game-buttons-object";
 
@@ -35,6 +38,8 @@ export const kGameButtonsObjectClass = "game-buttons-object";
 const kLongerWords = 1.5;
 // What a drag, or an arrow key, moves it by, in the pixels of the page: as for a canvas element. With Ctrl, 1.
 const kStep = 10;
+// How far the caption stays from the sides of the page.
+const kCaptionMargin = 6;
 // The pointer has to go so far, in the pixels of the screen, before it moves anything.
 const kSlop = 3;
 
@@ -51,8 +56,24 @@ type SavedPlaces = {
     styles: (string | null | undefined)[];
 };
 
+// The words on the buttons, or the name of the picture on them, and what names the whole row.
+const words: Record<GameButton | "all", string> = {
+    all: "Game buttons: {0}",
+    check: "Check",
+    tryAgain: "Try Again",
+    showAnswer: "Show Answer",
+    playAgain: "Play again",
+    next: "Next",
+};
+const kWordIds: Record<GameButton | "all", string> = {
+    all: "GameButtons.Label",
+    check: "GameButtons.Check",
+    tryAgain: "GameButtons.TryAgain",
+    showAnswer: "GameButtons.ShowAnswer",
+    playAgain: "PlayAgainButton",
+    next: "NextButton",
+};
 let areWordsAsked = false;
-const words = { next: "Next", playAgain: "Play again" };
 
 export class GameButtonsObject {
     private page: HTMLElement | undefined;
@@ -123,14 +144,9 @@ export class GameButtonsObject {
         const page = this.page!;
         const state = this.getState();
         const buttons = state ? getButtonsOf(page, state) : [];
-        // Without Check, the start of the page has no button, but Play again and Next will come there.
-        const isOnlyPlace =
-            state === "start" &&
-            buttons.length === 0 &&
-            this.hasButtonsLater(page);
         const old = this.object;
         this.object = undefined;
-        if (state && (buttons.length > 0 || isOnlyPlace)) {
+        if (state && buttons.length > 0) {
             // What the page's buttons have to show to older players can depend on the settings.
             placeGameButtons(page, false);
             this.object = this.makeObject(page, buttons);
@@ -141,11 +157,16 @@ export class GameButtonsObject {
         this.select(this.isSelected && !!this.object);
     }
 
-    private hasButtonsLater(page: HTMLElement): boolean {
-        return (["wrong", "correct"] as const).some(
-            (state) =>
-                !page.hasAttribute(kButtonsPlaceAttributes[state]) &&
-                getButtonsOf(page, state).length > 0,
+    // Names the row and all the buttons that the page can show in it.
+    private getLabel(page: HTMLElement): string {
+        const all = new Set(
+            (["start", "wrong", "correct"] as const).flatMap((state) =>
+                getButtonsOf(page, state),
+            ),
+        );
+        return words.all.replace(
+            "{0}",
+            Array.from(all, (button) => words[button]).join(", "),
         );
     }
 
@@ -154,13 +175,7 @@ export class GameButtonsObject {
         // bloom-ui keeps it out of what Bloom saves.
         object.className = `bloom-ui ${kGameButtonsObjectClass}`;
         object.tabIndex = -1;
-        if (buttons.length === 0) {
-            object.classList.add("game-buttons-place-only");
-            // What will show there.
-            object.title = `${words.playAgain}, ${words.next}`;
-            object.style.width = `${kButtonWidth}px`;
-            object.style.height = `${kButtonHeight}px`;
-        } else if (buttons.includes("next")) {
+        if (buttons.includes("next")) {
             object.appendChild(makePictureOfFinishedButtons(page));
         } else {
             const inOrder =
@@ -178,6 +193,15 @@ export class GameButtonsObject {
                 object.appendChild(button);
             });
         }
+        const caption = document.createElement("div");
+        caption.className = "game-buttons-caption";
+        const label = document.createElement("span");
+        label.textContent = this.getLabel(page);
+        caption.appendChild(label);
+        object.appendChild(caption);
+        object.setAttribute("role", "group");
+        object.setAttribute("aria-label", label.textContent);
+        object.addEventListener("pointerenter", () => this.placeCaption());
         object.addEventListener("contextmenu", (e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -195,7 +219,7 @@ export class GameButtonsObject {
         const page = this.page!;
         const object = this.object!;
         const place = getButtonsPlace(page, state);
-        this.setControlsSide(!place || place.edge === "bottom");
+        this.setCaptionSide(!place || place.edge === "bottom");
         if (place) {
             putRowAt(object, place);
             return;
@@ -231,9 +255,27 @@ export class GameButtonsObject {
         object.style.bottom = `${end.bottom}px`;
     }
 
-    // The menu button is above a row at the bottom of the page.
-    private setControlsSide(isAbove: boolean): void {
-        this.object!.classList.toggle("game-buttons-controls-above", isAbove);
+    // The caption, with the menu button of a selected row, is above a row in the lower half of the page.
+    private setCaptionSide(isAbove: boolean): void {
+        this.object!.classList.toggle("game-buttons-caption-above", isAbove);
+    }
+
+    // Puts the caption over or under the middle of the row, or as near to that as it can be without leaving the page.
+    private placeCaption(): void {
+        const caption = this.object?.querySelector<HTMLElement>(
+            ".game-buttons-caption",
+        );
+        if (!caption) return;
+        const pageWidth = getPageOfButtons(this.page!)!.clientWidth;
+        caption.style.maxWidth = `${pageWidth - 2 * kCaptionMargin}px`;
+        const { left } = this.getCorner();
+        const middle = left + this.object!.offsetWidth / 2;
+        const width = caption.offsetWidth;
+        const wanted = Math.max(
+            kCaptionMargin,
+            Math.min(middle - width / 2, pageWidth - kCaptionMargin - width),
+        );
+        caption.style.left = `${wanted - left}px`;
     }
 
     // ---------- selecting ----------
@@ -248,20 +290,35 @@ export class GameButtonsObject {
             removeGameButtonsMenu();
             return;
         }
-        this.showRoom(this.getPlaceShown());
         const state = this.getState()!;
-        const isOnItsOwn =
-            state !== "start" &&
-            this.page!.hasAttribute(kButtonsPlaceAttributes[state]);
         showGameButtonsMenu(
-            this.object,
-            isOnItsOwn,
+            this.object.querySelector<HTMLElement>(".game-buttons-caption")!,
+            this.getPutBack(state),
             () => this.putBackWithOthers(state),
+            () => this.placeCaption(),
             opensMenu,
         );
+        this.placeCaption();
     }
 
-    // The room that the widest words may take in another language, on the side to which the row grows.
+    // Whether the command that puts the row where it is on the other tabs can be used ("enabled"), or has nothing to do there because the row has no place of its own
+    // ("disabled"). "none" where no other tab shows a row in the place that all share, such as a page that shows buttons on Correct alone.
+    private getPutBack(state: ButtonsState): PutBack {
+        const page = this.page!;
+        const hasOwnPlace = (s: ButtonsState) =>
+            s !== "start" && page.hasAttribute(kButtonsPlaceAttributes[s]);
+        const isPlaceShared = (["start", "wrong", "correct"] as const).some(
+            (other) =>
+                other !== state &&
+                !hasOwnPlace(other) &&
+                getButtonsOf(page, other).length > 0,
+        );
+        if (!isPlaceShared) return "none";
+        return hasOwnPlace(state) ? "enabled" : "disabled";
+    }
+
+    // The room that the widest words may take in another language, on the side to which the row grows. It shows only while the row is dragged,
+    // when it says why the row can't go further. At rest it would be an empty box that nothing explains.
     private showRoom(place: ButtonsPlace): void {
         let room =
             this.object!.querySelector<HTMLElement>(".game-buttons-room");
@@ -302,19 +359,6 @@ export class GameButtonsObject {
 
     // ---------- moving ----------
 
-    // Where it stands now, also when nobody has moved it.
-    private getPlaceShown(): ButtonsPlace {
-        const state = this.getState()!;
-        return (
-            getButtonsPlace(this.page!, state) ??
-            this.choosePlaceAt(
-                this.object!.offsetLeft,
-                this.object!.offsetTop,
-                0,
-            )
-        );
-    }
-
     private choosePlaceAt(
         left: number,
         top: number,
@@ -353,8 +397,7 @@ export class GameButtonsObject {
 
     private handlePointerDown = (e: PointerEvent): void => {
         const target = e.target as Element;
-        if (target.closest?.("#game-buttons-controls, .MuiPopover-root"))
-            return;
+        if (target.closest?.(".game-buttons-caption, .MuiPopover-root")) return;
         if (!this.object?.contains(target)) {
             if (this.isSelected) this.select(false);
             return;
@@ -394,7 +437,9 @@ export class GameButtonsObject {
         );
         removeGameButtonsMenu();
         putRowAt(this.object!, place);
+        this.setCaptionSide(place.edge === "bottom");
         this.showRoom(place);
+        this.placeCaption();
         this.placeOfDrag = place;
     };
     private placeOfDrag: ButtonsPlace | undefined;
@@ -500,23 +545,22 @@ export class GameButtonsObject {
         if (page === this.page) this.refresh();
     }
 
-    // The words of Next and Play again, in the language of Bloom's interface, as the Play tab has them.
+    // All the words, in the language of Bloom's interface, as the Play tab has them.
     private askForWords(): void {
         setGameButtonWords(() => words);
         if (areWordsAsked) return;
         areWordsAsked = true;
-        const ask = (id: string, english: string) =>
-            theOneLocalizationManager.asyncGetText(
-                `EditTab.Toolbox.DragActivity.${id}`,
-                english,
-                "",
-            );
-        Promise.all([
-            ask("NextButton", words.next),
-            ask("PlayAgainButton", words.playAgain),
-        ]).then(([next, playAgain]) => {
-            words.next = next;
-            words.playAgain = playAgain;
+        const names = Object.keys(kWordIds) as (keyof typeof kWordIds)[];
+        Promise.all(
+            names.map((name) =>
+                theOneLocalizationManager.asyncGetText(
+                    `EditTab.Toolbox.DragActivity.${kWordIds[name]}`,
+                    words[name],
+                    "",
+                ),
+            ),
+        ).then((translations) => {
+            names.forEach((name, i) => (words[name] = translations[i]));
             if (this.page && !this.drag) this.refresh();
         });
     }

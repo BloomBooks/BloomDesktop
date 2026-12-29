@@ -373,7 +373,7 @@
                 "buttons are in the way",
                 "button at the bottom right corner"
             ],
-            "where": "The [Edit](EditTab.Edit) tab > drag the row of buttons on the game page. On the tabs [Correct](EditTab.Toolbox.DragActivity.Correct) and [Wrong](EditTab.Toolbox.DragActivity.Wrong) above the page it can have another place than on [Start](EditTab.Toolbox.DragActivity.Start)",
+            "where": "The [Edit](EditTab.Edit) tab > drag the row of buttons on the game page. On the tabs [Correct](EditTab.Toolbox.DragActivity.Correct) and [Wrong](EditTab.Toolbox.DragActivity.Wrong) above the page it can have another place than on [Start](EditTab.Toolbox.DragActivity.Start). A page without Check has the row only on Correct",
             "stores": "data-game-buttons, data-game-buttons-wrong and data-game-buttons-correct on the page, and the style of its buttons",
             "see": "skills/games/buttons.md",
             "agent": "files",

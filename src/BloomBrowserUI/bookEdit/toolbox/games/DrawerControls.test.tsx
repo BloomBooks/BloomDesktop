@@ -80,6 +80,7 @@ test.each([
 });
 
 test.each([
+    ["Button", `<div class="bloom-canvas-button">${kPicture}</div>`],
     ["Sound", `<div data-sound="a.mp3">${kSoundIcon}</div>`],
     ["Text", '<div><div class="bloom-translationGroup"></div></div>'],
     ["Video", '<div><div class="bloom-videoContainer"></div></div>'],

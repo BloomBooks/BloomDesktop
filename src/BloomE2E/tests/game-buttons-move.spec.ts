@@ -1,5 +1,5 @@
-// The author moves the buttons of a game page: on the Start tab for the whole page, and on the Wrong tab for that state alone. The book keeps
-// both places, and in play the buttons stand and work there.
+// The author moves the buttons of a game page: on the Start tab for the whole page, and on the Wrong and Correct tabs for that state alone. The book keeps
+// these places, and in play the buttons stand and work there.
 //
 // GameButtonsObject.browser.spec.ts tests what each tab shows and the rest of the moving; bloom-player's e2e/game-buttons-place.spec.ts tests
 // the reader's side.
@@ -9,7 +9,14 @@ import { expect, test } from "../fixtures/bloomTest";
 import { slowed } from "../fixtures/slowMode";
 import { editablePageFrame, goToPage } from "../helpers/bookMaking";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
-import { pressGameButton } from "../helpers/gamePlay";
+import { setGamePageSettings } from "../helpers/gameAdvancedControls";
+import {
+    dragInPlay,
+    gamePieces,
+    gameTarget,
+    getPieceIds,
+    pressGameButton,
+} from "../helpers/gamePlay";
 import {
     clickGameTab,
     goToGamePage,
@@ -31,6 +38,16 @@ const button = (page: Page, name: string): Locator =>
     editablePageFrame(page).locator(
         `.bloom-page .${name}:not(.game-buttons-object *)`,
     );
+
+/** Where the page says that its buttons are, in each state: the attributes that Bloom and bloom-player go by. */
+const savedPlaces = (page: Page): Promise<(string | null)[]> =>
+    editablePageFrame(page)
+        .locator(".bloom-page")
+        .evaluate((elt) =>
+            ["", "-wrong", "-correct"].map((state) =>
+                elt.getAttribute(`data-game-buttons${state}`),
+            ),
+        );
 
 /** Where the middle of the element is on the page: 0 is its left or top edge, and 1 the other. */
 async function placeOf(page: Page, element: Locator) {
@@ -87,7 +104,11 @@ test("An author moves the game buttons, and the reader finds them there", async 
         "portrait",
     );
 
-    await step("Move them on Start, and on Wrong", async () => {
+    // With a setting, the page shows Play again and Next when it is finished.
+    await setGamePageSettings(page, { allowTriesPerTask: 2 });
+    let places: (string | null)[] = [];
+
+    await step("Move them on Start, Wrong and Correct", async () => {
         await expectPlace(page, row(page), 0.94, 0.95);
         await moveRowTo(page, 0.15, 0.8);
         await expectPlace(page, row(page), 0.15, 0.8);
@@ -95,21 +116,38 @@ test("An author moves the game buttons, and the reader finds them there", async 
         await expect(row(page).locator("button.game-button")).toHaveCount(2);
         await moveRowTo(page, 0.5, 0.7);
         await expectPlace(page, row(page), 0.5, 0.7);
+        await clickGameTab(page, "Correct");
+        await expect(row(page)).toBeVisible();
+        await moveRowTo(page, 0.5, 0.75);
+        await expectPlace(page, row(page), 0.5, 0.75);
+        places = await savedPlaces(page);
+        expect(places, "each state has its own place").not.toContain(null);
     });
 
     await step("They are there when the page opens again", async () => {
         await goToPage(page, otherPageId);
         await goToGamePage(page, gamePageId);
+        // The style of the buttons is saved apart from these, and can be right without them.
+        expect(await savedPlaces(page)).toEqual(places);
         await clickGameTab(page, "Start");
         await expectPlace(page, row(page), 0.15, 0.8);
         await clickGameTab(page, "Wrong");
         await expectPlace(page, row(page), 0.5, 0.7);
+        await clickGameTab(page, "Correct");
+        await expectPlace(page, row(page), 0.5, 0.75);
     });
 
     await step("Play", async () => {
         await clickGameTab(page, "Play");
         await expect(row(page)).toHaveCount(0);
         await expectPlace(page, button(page, "check-button"), 0.15, 0.8);
+        // Where the tries are counted, Check waits for an answer. This one is wrong.
+        const [first, second] = await getPieceIds(page);
+        await dragInPlay(
+            page,
+            gamePieces(page, first),
+            gameTarget(page, second),
+        );
         await pressGameButton(page, "Check");
         const [again, answer] = [
             button(page, "try-again-button"),

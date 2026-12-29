@@ -39,7 +39,7 @@ A **drawer** is a strip that the reader scrolls, for pieces or for the answers o
 - The things in it stand **beside and after it** in the canvas, never inside it, each with `data-in-drawer="row"` and `data-drawer-order="1"`, `2`, … Bloom finds their places. Their targets are outside the drawer.
 - One that is higher than wide scrolls up and down. Make it 32 px higher than its highest picture, because a picture gets a card around it. `data-drawer-cards="false"` leaves the card out.
 - The reader swipes to scroll, and taps a thing or drags it out. `data-drawer-use="tap"` or `"drag"` allows only one of them, and `data-drawer-controls="buttons"` or `"scrollbar"` shows how to scroll.
-- `data-drawer-used="stay"` leaves a used thing there, faded, and `"leave"` closes the gap. `data-drawer-rows="2"` makes two rows. `data-drawer-ends="stack"` piles up what is out of sight, but not on a page that shows circles beside its answers.
+- `data-drawer-used="stay"` leaves a used thing there, faded, and `"leave"` closes the gap. `data-drawer-rows="2"` makes two rows. What is out of sight lies at the ends like a stack of cards, unless things there would not hide what is under them, such as pictures without a card. `data-drawer-ends="leave"` or `"stack"` overrides that; circles beside answers do not go with a stack.
 - `data-drawer-background="none"` takes away its color and edge, for a page whose picture has a shelf or a strip of its own.
 - **A card anywhere**: `data-show-as-card="true"` on the element of a picture gives it a light ground and a round edge.
 

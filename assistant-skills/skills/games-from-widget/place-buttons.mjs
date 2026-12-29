@@ -50,21 +50,26 @@ function rowAt({ side, along, edge, away }, width, size) {
     return { left, top, width, height: kButton.height };
 }
 
-/** How much of a box is covered. Two pixels do no harm. */
-function covered(a, b) {
+/** The room around the row, in pixels: what looks good, and less where there is no more. To cover 2 pixels does no harm. */
+const kTight = -2;
+const kRooms = [
+    { things: 6, edge: 4 },
+    { things: 2, edge: 2 },
+    { things: kTight, edge: 0 },
+];
+/** Whether a row covers a part of a box, or is nearer to it than `air`. */
+function covers(a, b, air) {
     const across =
         Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left);
     const down =
         Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top);
-    return across > 2 && down > 2 ? across * down : 0;
+    return across > -air && down > -air;
 }
 
 /** What the reader needs on the page: no button may cover it. A large picture is a part of the scene. */
 function neededThings(page, [width, height]) {
     return page.items.filter((item) => {
         if (item.shows || item.goTo || item.role === "play") return false;
-        // Next comes when a word is done, and stands on a drawer only until the next one.
-        if (item.drawer && page.script === "tap-picture.js") return false;
         if (item.image && !item.piece && item.answer === undefined && !item.in)
             return item.box[2] * item.box[3] < 0.1 * width * height;
         return !item.in;
@@ -91,7 +96,7 @@ function boxesOfWords({ order, look, box: [x, y, width] }, longer) {
 /**
  * Chooses the place of the buttons of a page of a plan, and fits the messages after an answer to it. `buttons` of the page is the box
  * of the original's button. Returns { results, places, covers }: `places` has a place for "start", "wrong" and "correct" where it is
- * not the usual one, and `covers` names what the row covers all the same.
+ * not the usual one, `covers` names what the row covers all the same, and `rows` has the boxes of the buttons.
  */
 export function placeButtons(page, { screen, size, longer = 1 }) {
     const [width, height] = screen;
@@ -115,7 +120,7 @@ export function placeButtons(page, { screen, size, longer = 1 }) {
     // The game with a play button shows only Next, until its last word.
     const isWordByWord = page.script === "tap-picture.js";
     const rowWidth = ({ width, words }) => width + (longer - 1) * words;
-    const widest = rowWidth(isWordByWord ? kNext : kFinished);
+    const widest = rowWidth(kFinished);
     const corner = {
         side: "right",
         along: kCorner,
@@ -128,24 +133,33 @@ export function placeButtons(page, { screen, size, longer = 1 }) {
     const things = neededThings(page, screen).flatMap((item) =>
         item.order ? boxesOfWords(item, longer) : [item],
     );
-    // A piece in no place does not show after an answer.
-    const thingsAfter = things.filter((item) => !item.piece);
-    const coveredBy = (row, items) =>
-        items.filter((item) => covered(row, toPage(item.box)));
+    // What shows after an answer. A piece in no place is gone then, and so is the drawer after the last word (tap-picture.js).
+    const thingsAfter = isWordByWord
+        ? [
+              ...things.filter((item) => !item.drawer),
+              ...page.items.filter((item) => /^scene-/.test(item.role ?? "")),
+          ]
+        : things.filter((item) => !item.piece);
+    const coveredBy = (row, items, air) =>
+        items.filter((item) => covers(row, toPage(item.box), air));
+
+    const kAfter = ["wrong", "correct"];
+    const kAll = ["start", ...kAfter];
+    // Between two words Next stands alone, and the drawer is there.
+    const widthIn = (state) => {
+        if (state !== "start") return kFinished;
+        return isWordByWord ? kNext : { width: kButton.width, words: 0 };
+    };
 
     /** What the row covers at a place in these states, also of the messages, which are fitted to it. */
-    const tryPlace = (place, states) => {
-        const covers = new Set();
+    const tryPlace = (place, states, air = kTight) => {
+        const found = new Set();
         for (const state of states) {
-            const row = rowAt(
-                place,
-                state === "start" ? kButton.width : widest,
-                size,
-            );
+            const row = rowAt(place, rowWidth(widthIn(state)), size);
             const shown = state === "start" ? things : thingsAfter;
-            for (const item of coveredBy(row, shown)) covers.add(item);
+            for (const item of coveredBy(row, shown, air)) found.add(item);
             // Most places fail here already.
-            if (state === "start" || covers.size) continue;
+            if (state === "start" || found.size) continue;
             const shows = state === "correct" ? "right" : "wrong";
             const results = fitResults(
                 (page.results ?? []).filter((i) => i.shows === shows),
@@ -153,51 +167,63 @@ export function placeButtons(page, { screen, size, longer = 1 }) {
                 longer,
                 toPlan(row),
             );
-            for (const item of coveredBy(row, results)) covers.add(item);
+            for (const item of coveredBy(row, results, air)) found.add(item);
         }
-        return [...covers];
+        return [...found];
     };
-    const kAfter = ["wrong", "correct"];
-    const kAll = ["start", ...kAfter];
-    /** The free place that is nearest to this one, and how far it is from there. */
-    const nearestFree = (from, states) => {
-        const kStep = 6;
-        const nearby = [{ ...from, far: 0 }];
-        for (let x = -from.along; x <= size.width; x += kStep)
-            for (let y = -from.away; y <= size.height; y += kStep) {
+    /** The free place that is nearest to this one, no farther than `most` pixels, with as much room around the row as there is. */
+    const nearestFree = (from, states, most = Infinity) => {
+        const nearby = [];
+        const step = { along: 6, away: 2 };
+        const least = (name) => -Math.floor(from[name] / step[name]);
+        for (let i = least("along"); i * step.along <= size.width; i++)
+            for (let j = least("away"); j * step.away <= size.height; j++) {
+                const [x, y] = [i * step.along, j * step.away];
                 const place = {
                     ...from,
                     along: from.along + x,
                     away: from.away + y,
                 };
                 const row = rowAt(place, widest, size);
-                if (
-                    row.left >= 0 &&
-                    row.top >= 0 &&
-                    row.left + row.width <= size.width &&
-                    row.top + row.height <= size.height
-                )
-                    nearby.push({ ...place, far: Math.hypot(x, y) });
+                const edge = Math.min(
+                    row.left,
+                    row.top,
+                    size.width - row.left - row.width,
+                    size.height - row.top - row.height,
+                );
+                const far = Math.hypot(x, y);
+                if (edge >= 0 && far <= most) nearby.push({ place, far, edge });
             }
         nearby.sort((a, b) => a.far - b.far);
-        return nearby.find((place) => !tryPlace(place, states).length);
+        for (const room of kRooms) {
+            const found = nearby.find(
+                ({ place, edge }) =>
+                    edge >= room.edge &&
+                    !tryPlace(place, states, room.things).length,
+            );
+            if (found) return found.place;
+        }
+        return undefined;
     };
 
     // One place for all states, best the original's own. The row would hop when each answer had another.
-    let start = nearestFree(wished, kAll);
+    let start = nearestFree(wished, kAll, kNear);
     let after = start;
-    if (!start || start.far > kNear) {
-        start = tryPlace(wished, ["start"]).length ? corner : wished;
-        after = tryPlace(corner, kAfter).length
-            ? (nearestFree(corner, kAfter) ?? corner)
-            : corner;
+    if (!start) {
+        /** This place if it is free, or else the corner, or else the nearest one that is free. */
+        const firstFree = (place, states) =>
+            [place, corner].find((p) => !tryPlace(p, states).length) ??
+            nearestFree(place, states) ??
+            corner;
+        start = firstFree(wished, isWordByWord ? kAll : ["start"]);
+        after = isWordByWord ? start : firstFree(corner, kAfter);
     }
     const isCorner = (place) =>
         place.side === "right" &&
         place.edge === "bottom" &&
         place.along === kCorner &&
         place.away === kCorner;
-    const covers = [
+    const coveredThings = [
         ...new Set([...tryPlace(start, ["start"]), ...tryPlace(after, kAfter)]),
     ];
     const isSame = after === start || (isCorner(after) && isCorner(start));
@@ -214,7 +240,12 @@ export function placeButtons(page, { screen, size, longer = 1 }) {
                 toPlan(rowAt(after, widest, size)),
             ),
         places,
-        covers,
+        covers: coveredThings,
+        // Where Check and what follows an answer stand, as boxes of the plan.
+        rows: [
+            toPlan(rowAt(start, kButton.width, size)),
+            toPlan(rowAt(after, rowWidth(kFinished), size)),
+        ],
     };
 }
 

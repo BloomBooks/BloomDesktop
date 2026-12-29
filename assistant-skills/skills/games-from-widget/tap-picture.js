@@ -8,7 +8,7 @@
 //   sentence-n   what is said when it is there, a text box that can have a recording. A page can lack it
 // and these once:
 //   word-box     the text box that shows the word. At the start it says how to begin
-//   play         the picture that starts the game. Its data-sound also plays whenever a word comes
+//   play         the button that starts the game. Its data-sound also plays whenever a word comes
 //   sentence-box a rectangle: the place where every sentence shows during play. A page can lack it
 // Every picture to tap has the role "choice". In a drawer the reader can also drag it out. Its data-game-value is the number of its word, or 0 when it belongs to none.
 //
@@ -24,6 +24,8 @@ const css =
     "[data-game-role='choice'], [data-game-role='play'] { cursor: pointer; }" +
     "[data-tap-done] { opacity: 0.35; cursor: default !important; }" +
     "[data-tap-arrives] { opacity: 0; }" +
+    // After the last word nothing is left to choose, and Play again and Next need the room.
+    "[data-tap-over] { opacity: 0 !important; visibility: hidden; transition: opacity 0.5s, visibility 0.5s; }" +
     "[data-tap-fades] { transition: opacity 1s; }" +
     "[data-tap-word] { overflow: hidden; }" +
     "[data-tap-word] p { transition: transform 0.8s ease-out; }" +
@@ -46,6 +48,7 @@ export function startGame(page, host, task) {
         page.querySelectorAll('[data-game-role="choice"]'),
     );
     const timers = [];
+    const sounds = [];
     const later = (action, ms) => timers.push(setTimeout(action, ms));
 
     const style = page.ownerDocument.createElement("style");
@@ -81,8 +84,14 @@ export function startGame(page, host, task) {
         const name = element.getAttribute("data-sound");
         if (name) {
             const url = host.urlOfBookFile("audio/" + encodeURIComponent(name));
+            // On the page, so that Bloom hears when it ends: only then does Next ask for attention.
+            const audio = page.ownerDocument.createElement("audio");
+            audio.src = url;
+            audio.addEventListener("ended", () => audio.remove());
+            page.appendChild(audio);
+            sounds.push(audio);
             // A browser can refuse to play before the reader has touched the page.
-            new Audio(url).play().catch(() => {});
+            audio.play().catch(() => audio.remove());
         }
     };
 
@@ -154,6 +163,11 @@ export function startGame(page, host, task) {
             // After the sound for a right answer.
             later(() => host.playRecordingOf(sentence), 1100);
         }
+        const tasks = JSON.parse(page.getAttribute("data-game-tasks") || "[]");
+        if (task.word === tasks.length)
+            choices
+                .concat(Array.from(page.querySelectorAll(".game-drawer")))
+                .forEach((e) => e.setAttribute("data-tap-over", ""));
         host.playerAnsweredRight();
     };
 
@@ -188,6 +202,10 @@ export function startGame(page, host, task) {
         },
         stopGame: () => {
             timers.forEach(clearTimeout);
+            sounds.forEach((audio) => {
+                audio.pause();
+                audio.remove();
+            });
             page.removeEventListener("click", handleClick, true);
         },
     };

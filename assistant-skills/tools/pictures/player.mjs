@@ -219,6 +219,8 @@ function listThings() {
                         "answer",
                         text || fileOf(e.querySelector("img, video") ?? e),
                     ];
+                else if (has("game-drawer-control"))
+                    [kind, name] = ["drawer end", e.getAttribute("aria-label")];
                 else if (e.tagName === "BUTTON")
                     [kind, name] = [
                         "button",
@@ -232,9 +234,7 @@ function listThings() {
                                   ? "next"
                                   : has("game-play-again-button")
                                     ? "play again"
-                                    : has("game-drawer-control")
-                                      ? e.getAttribute("aria-label")
-                                      : "",
+                                    : "",
                     ];
                 else if (
                     has("bloom-canvas-element") ||
@@ -283,6 +283,13 @@ function listThings() {
                 text,
                 ...box,
                 ...(e.closest("[data-get-attention]") && { asks: true }),
+                ...(e.dataset.inDrawer !== undefined &&
+                    !e.contains(
+                        doc.elementFromPoint(
+                            r.left + r.width / 2,
+                            r.top + r.height / 2,
+                        ),
+                    ) && { isCovered: true }),
                 ...(e.disabled && { state: "off" }),
                 ...(isPresenter && { id: e.id }),
             });

@@ -121,6 +121,52 @@ describe("the Advanced controls", () => {
         expect(settingsOf(page)).toBeUndefined();
     });
 
+    test("Next gets attention writes the way that is chosen, and None removes it", () => {
+        const page = makePage({ allowTriesPerTask: 2 });
+        const c = renderOpen(page);
+        const choose = (value: string) => {
+            const list = byTestId(
+                c,
+                "game-setting-buttonsAttention",
+            ).querySelector<HTMLElement>("[role=combobox]")!;
+            act(() => {
+                list.dispatchEvent(
+                    new MouseEvent("mousedown", { bubbles: true }),
+                );
+            });
+            click(
+                document.querySelector<HTMLElement>(
+                    `[role=option][data-value="${value}"]`,
+                )!,
+            );
+        };
+        expect(page.hasAttribute("data-game-buttons-attention")).toBe(false);
+
+        choose("gentle-pulse");
+        expect(page.getAttribute("data-game-buttons-attention")).toBe(
+            "gentle-pulse",
+        );
+
+        choose("none");
+        expect(page.hasAttribute("data-game-buttons-attention")).toBe(false);
+    });
+
+    test("Next gets attention shows only while the page offers Next", () => {
+        const c = renderOpen(makePage());
+        const isShown = () =>
+            !!c.querySelector('[data-testid="game-setting-buttonsAttention"]');
+        expect(isShown()).toBe(false);
+
+        const tries = byTestId(
+            c,
+            "game-setting-allowTriesPerTask",
+        ) as HTMLInputElement;
+        typeInto(tries, "2");
+        expect(isShown()).toBe(true);
+        typeInto(tries, "");
+        expect(isShown()).toBe(false);
+    });
+
     test("Shuffle the answers is written when checked, and leaves no setting when unchecked", () => {
         const page = makePage();
         page.setAttribute("data-activity", "multiple-choice");

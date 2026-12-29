@@ -32,6 +32,7 @@ import {
     readCredit,
     withCreditOf,
 } from "../../tools/lib/pictures.mjs";
+import { toLab } from "../../tools/lib/colors.mjs";
 import { isTranslatedFrom } from "../../tools/lib/source-languages.mjs";
 import { isUserStyles } from "../../tools/lib/styles.mjs";
 import {
@@ -51,6 +52,13 @@ import {
     widthOf,
     withoutBoard,
 } from "./fit-words.mjs";
+import {
+    colorsIn,
+    drawScene,
+    isOpaque,
+    isStart,
+    rgbOf,
+} from "./button-colors.mjs";
 import { marksOf, moveButtons, placeButtons } from "./place-buttons.mjs";
 import { chooseThemes, readThemeRules, writeThemeRule } from "./make-theme.mjs";
 import {
@@ -448,12 +456,12 @@ function drawPage(
                     {
                         "data-drawer-id": item.drawer,
                         ...Object.fromEntries(
-                            Object.entries(item.options ?? {}).map(
-                                ([name, value]) => [
-                                    `data-drawer-${name}`,
-                                    String(value),
-                                ],
-                            ),
+                            Object.entries(
+                                drawerOptions(page, item, files),
+                            ).map(([name, value]) => [
+                                `data-drawer-${name}`,
+                                String(value),
+                            ]),
                         ),
                     },
                 ),
@@ -467,14 +475,51 @@ function drawPage(
                 page.items.filter((x) => x.in === item.in).indexOf(item) + 1,
             "data-show-as-card":
                 item.card === undefined ? undefined : String(item.card),
-            // The game waits until the reader taps it.
             "data-get-attention":
-                (item.attention ?? (item.role === "play" && "gentle-pulse")) ||
+                (item.attention ?? (pulses(page, item) && "gentle-pulse")) ||
                 undefined,
             "data-game-role": item.role,
             "data-game-value": item.value,
             "data-href": item.goTo && `#${idOf(item.goTo)}`,
         };
+        if (isStart(item)) {
+            Object.assign(box, toPage(startBox(item, [width, height])), {
+                "background-color": "var(--game-control-button-bg-color)",
+                "border-color": "var(--game-control-button-color)",
+            });
+            if (item.sound) marks["data-sound"] = files.sound(item.sound).name;
+            const label = {
+                text: item.text,
+                look: {
+                    size: 32,
+                    ...item.look,
+                    bold: true,
+                    align: "center",
+                    font: undefined,
+                    color: "var(--game-control-button-color)",
+                },
+            };
+            const symbol = files.place(
+                "",
+                "start-button.svg",
+                Buffer.from(
+                    drawStart(
+                        theme["--game-control-button-color"] ?? "#ffffff",
+                    ),
+                ),
+            );
+            parts.push(
+                element(
+                    box,
+                    [...names, "bloom-canvas-button", "bloom-noAutoHeight"],
+                    item.text
+                        ? words(label)
+                        : `<div tabindex="0" class="bloom-imageContainer bloom-leadingElement"><img src="${symbol}" alt=""></img></div>`,
+                    marks,
+                ),
+            );
+            continue;
+        }
         if (item.goTo) names.push("bloom-canvas-button", "bloom-noAutoHeight");
         if (item.place) {
             parts.push(
@@ -665,6 +710,13 @@ function drawPage(
                     ? "theme judges-nothing"
                     : "theme allowTriesPerTask"),
             ...marksOf(page.places, size),
+            // Next moves when it is the next thing to press. The player knows when.
+            "data-game-buttons-attention": offersNext(
+                settings,
+                script && !judgesNothing(from),
+            )
+                ? "gentle-pulse"
+                : undefined,
             "data-game-tasks": page.tasks && JSON.stringify(page.tasks),
         },
     };
@@ -686,6 +738,11 @@ const nameOf = (item) =>
     item.place !== undefined
         ? "a place for a piece"
         : `"${plainOf([item.text ?? item.order ?? path.basename(item.image ?? item.video ?? (item.drawer ? "the drawer" : "a box"))].flat()[0])}"`;
+
+/** Whether a page shows Next at its end: with any setting but that of Check, or a script that judges. */
+const offersNext = (settings, isJudged) =>
+    isJudged ||
+    Object.keys(settings).some((name) => name !== "showCheckButton");
 
 /** Makes the boxes of answers wide enough for longer words, up to what stands at their right. */
 function giveAnswersRoom(items, [width], buttons) {
@@ -713,6 +770,81 @@ function giveAnswersRoom(items, [width], buttons) {
             box: [x, y, Math.max(w, Math.min(wished, edge - x)), h],
         };
     });
+}
+
+/**
+ * The options of a drawer. Pictures that fill their box need no card of Bloom's, and make a stack as they are. Bloom puts others on cards, and
+ * stacks those by itself.
+ */
+function drawerOptions(page, { drawer, options = {} }, files) {
+    const pictures = page.items.filter((i) => i.in === drawer && i.image);
+    const areCards =
+        options.cards === undefined &&
+        pictures.length > 0 &&
+        pictures.length === page.items.filter((i) => i.in === drawer).length &&
+        pictures.every(
+            (i) => i.fill || isOpaque(files.find(i.image), findGm()),
+        );
+    return areCards ? { cards: false, ends: "stack", ...options } : options;
+}
+
+/** The triangle of a start button without words, which needs no translation. It is large, because Bloom makes a picture on a button smaller, never larger. */
+const drawStart = (color) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 2 20 20" width="200" height="200"><path d="M6 3.5v17a1 1 0 0 0 1.5.9l14-8.5a1 1 0 0 0 0-1.8l-14-8.5A1 1 0 0 0 6 3.5z" fill="${color}"/></svg>`;
+
+/** The box of a start button of the plan: in the middle of the original's, and as large as a finger and longer words need. */
+function startBox({ box: [x, y, w, h], text, look }, [width, height]) {
+    const size = look?.size ?? 32;
+    const wide = text
+        ? Math.max(
+              ...[text].flat().map((line) => widthOf(plainOf(line), look)),
+          ) *
+              size *
+              kLonger +
+          60
+        : 110;
+    const high = Math.max(88, size * 1.4 * [text].flat().length + 34);
+    const within = (middle, long, most) =>
+        Math.max(8, Math.min(middle - long / 2, most - 8 - long));
+    return [
+        within(x + w / 2, wide, width),
+        within(y + h / 2, high, height),
+        wide,
+        high,
+    ];
+}
+
+/** Whether a start button pulses by itself. On a page that asks a question there is more to do, and only one thing may ask for attention. */
+const pulses = (page, item) =>
+    isStart(item) &&
+    ["page", "script"].includes(page.kind) &&
+    !page.items.some((other) => other !== item && other.attention) &&
+    page.items.find(isStart) === item;
+
+/** What is behind the buttons of a page, the colors of its scene, and those of what the reader moves or chooses. */
+function lookOf(page, boxes, { screen, files }) {
+    const ground = page.colors?.box ?? "#ffffff";
+    const scene = drawScene(page, screen, {
+        gm: findGm(),
+        find: (file) => files.find(file),
+        ground,
+    });
+    const plain = [{ rgb: rgbOf(ground), lab: toLab(rgbOf(ground)), share: 1 }];
+    const area = boxes.reduce((sum, [, , w, h]) => sum + w * h, 0);
+    return {
+        scene: scene ? colorsIn(scene) : plain,
+        behind: scene
+            ? boxes.flatMap((box) =>
+                  colorsIn(scene, box).map((c) => ({
+                      ...c,
+                      share: (c.share * box[2] * box[3]) / area,
+                  })),
+              )
+            : plain,
+        pieces: page.items
+            .filter((i) => i.piece || i.answer !== undefined || i.order)
+            .map((i) => i.fill),
+    };
 }
 
 /** What a page of this size has room for, in Bloom's pixels. */
@@ -791,29 +923,26 @@ export function buildPages(folder, plan, { planFolder, after, write }) {
     const toCopy = new Map();
     const themeFile = path.join(folder, "customBookStyles2.css");
     const themeCss = readIfThere(themeFile);
-    const { added, known } = plan.theme
-        ? { added: new Map(), known: readThemeRules(themeCss) }
-        : chooseThemes(plan, themeCss, path.basename(folder));
-    let previous = after;
     // For a language that others translate from, longer words get room, and what cannot be translated is told.
     const isSource = isTranslatedFrom(lang);
     const screen = plan.from ?? [1280, 720];
     const troubles = [];
-    for (const planned of plan.pages) {
+    const size = pageSize(sizeClass);
+    const looks = new Map();
+    const layouts = plan.pages.map((planned) => {
         const page = { ...planned };
         if (plan.lettersInOrder && spellsWord(page))
             Object.assign(page, lettersInOrder(page));
         if (page.results) {
             if (plan.plainResults) page.results = withoutBoard(page.results);
         }
-        const size = pageSize(sizeClass);
         if (isSource)
             page.items = giveAnswersRoom(page.items, screen, page.buttons);
         const longer = isSource ? kLonger : 1;
         const hasButtons = !judgesNothing(scriptOf(page, files));
-        const { results, places, covers } = hasButtons
+        const { results, places, covers, rows } = hasButtons
             ? placeButtons(page, { screen, size, longer })
-            : { places: {}, covers: [] };
+            : { places: {}, covers: [], rows: [] };
         page.results = results;
         page.places = places;
         if (covers.length)
@@ -824,6 +953,21 @@ export function buildPages(folder, plan, { planFolder, after, write }) {
             for (const trouble of findTroubles(page))
                 troubles.push([page.name, trouble]);
         }
+        const buttons = [
+            ...rows,
+            ...page.items.filter(isStart).map((i) => startBox(i, screen)),
+        ];
+        if (page.background) planned.colors ??= {};
+        if (planned.colors && buttons.length)
+            looks.set(planned, lookOf(page, buttons, { screen, files }));
+        return { planned, page };
+    });
+    const { added, known } = plan.theme
+        ? { added: new Map(), known: readThemeRules(themeCss) }
+        : chooseThemes(plan, themeCss, path.basename(folder), looks);
+    let previous = after;
+    for (const { planned, page } of layouts) {
+        page.theme = planned.theme;
         const same = templates.filter((t) => t.name === kPages[page.kind]);
         const source =
             same.find(
@@ -897,7 +1041,7 @@ export function buildPages(folder, plan, { planFolder, after, write }) {
         ]);
         const pageHtml = moveButtons(
             drawnHtml,
-            places,
+            page.places,
             size,
             page.settings?.offerShowAnswer !== false,
         );

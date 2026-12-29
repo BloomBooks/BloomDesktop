@@ -9,20 +9,25 @@ import { renderRoot, unmountRoot } from "../../../utils/reactRender";
 
 const kControlsId = "game-buttons-controls";
 
+// The one command of the row, which puts it where it is on the other tabs. "none": there is no such place, and so no menu.
+export type PutBack = "enabled" | "disabled" | "none";
+
 // The menu button by the selected row of game buttons, as canvas elements have one, with the row's one command.
 const GameButtonsControls: React.FunctionComponent<{
-    // Whether the row has a place of its own in the state that shows.
-    canPutBack: boolean;
+    putBack: PutBack;
     onPutBack: () => void;
     // Counts the times that the menu was asked for with a right click.
     openCount: number;
+    onShown: () => void;
 }> = (props) => {
+    React.useLayoutEffect(() => props.onShown());
     const [anchor, setAnchor] = React.useState<HTMLElement | null>(null);
     const button = React.useRef<HTMLButtonElement>(null);
     React.useEffect(() => {
         if (props.openCount > 0) setAnchor(button.current);
     }, [props.openCount]);
     const label = useL10n("Options", "EditTab.Toolbox.DragActivity.Options");
+    if (props.putBack === "none") return null;
     return (
         <ThemeProvider theme={lightTheme}>
             <button
@@ -35,7 +40,6 @@ const GameButtonsControls: React.FunctionComponent<{
                     border: none;
                     border-radius: 4px;
                     background-color: white;
-                    box-shadow: 0 0 5px rgba(0, 0, 0, 0.4);
                     cursor: pointer;
                 `}
                 onClick={() => setAnchor(button.current)}
@@ -50,7 +54,7 @@ const GameButtonsControls: React.FunctionComponent<{
                 <LocalizableMenuItem
                     english="Same place as on the other tabs"
                     l10nId="EditTab.Toolbox.DragActivity.GameButtons.SamePlace"
-                    disabled={!props.canPutBack}
+                    disabled={props.putBack === "disabled"}
                     hasLeadingIconSpace={false}
                     onClick={() => {
                         setAnchor(null);
@@ -64,28 +68,31 @@ const GameButtonsControls: React.FunctionComponent<{
 
 let openCount = 0;
 
-// Shows it by the row, or shows it as things now are.
+// Shows it in the caption of the row, or shows it as things now are.
 export function showGameButtonsMenu(
-    row: HTMLElement,
-    canPutBack: boolean,
+    caption: HTMLElement,
+    putBack: PutBack,
     onPutBack: () => void,
+    // Hears when it shows, or shows something else, because its size may have changed.
+    onShown: () => void,
     isOpen = false,
 ): void {
     let controls = document.getElementById(kControlsId);
-    if (controls?.parentElement !== row) {
+    if (controls?.parentElement !== caption) {
         removeGameButtonsMenu();
         controls = document.createElement("div");
         controls.id = kControlsId;
         controls.className = "bloom-ui";
-        row.appendChild(controls);
+        caption.appendChild(controls);
         openCount = 0;
     }
     if (isOpen) openCount++;
     renderRoot(
         <GameButtonsControls
-            canPutBack={canPutBack}
+            putBack={putBack}
             onPutBack={onPutBack}
             openCount={openCount}
+            onShown={onShown}
         />,
         controls,
     );

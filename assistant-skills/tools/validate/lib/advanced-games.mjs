@@ -223,7 +223,7 @@ const notInDrawer = [
 const drawerOptions = {
     "data-drawer-controls": /^(scrollbar|buttons)$/,
     "data-drawer-swipe": /^false$/,
-    "data-drawer-ends": /^stack$/,
+    "data-drawer-ends": /^(stack|leave)$/,
     "data-drawer-rows": /^[2-6]$/,
     "data-drawer-use": /^(tap|drag)$/,
     "data-drawer-used": /^(stay|leave)$/,
@@ -258,24 +258,24 @@ export function checkDrawers(parts, add) {
                 "data-drawer-stack-look is only for trying things out. Take it out.",
                 drawer,
             );
-        const isStacked = drawer.attrs["data-drawer-ends"] === "stack";
+        const ends = drawer.attrs["data-drawer-ends"];
         if (
             drawer.attrs["data-drawer-swipe"] === "false" &&
             !drawer.attrs["data-drawer-controls"] &&
-            !isStacked
+            ends === "leave"
         )
             say(
-                "Without swiping, data-drawer-controls or stacks, nothing on the drawer shows how to scroll it.",
+                'With data-drawer-ends="leave", without swiping and without data-drawer-controls, nothing on the drawer shows how to scroll it.',
                 drawer,
             );
         const page = drawer.closest((e) => e.has("bloom-page"));
         if (
-            isStacked &&
+            ends === "stack" &&
             page?.attrs["data-activity"] === "multiple-choice" &&
             page.attrs["data-show-choice-markers"] !== "false"
         )
             say(
-                'A stack covers the circles beside the answers. Set data-show-choice-markers="false" on the page.',
+                'The stacks at the ends of the drawer cover the circles beside the answers. Set data-show-choice-markers="false" on the page, or take data-drawer-ends="stack" off the drawer.',
                 drawer,
             );
     }
@@ -434,6 +434,36 @@ const sidesOf = (style) =>
         .sort()
         .join(" ");
 
+/** Next asks for attention when the page is finished. */
+function checkButtonsAttention(page, parts, say) {
+    const way = page.attrs["data-game-buttons-attention"];
+    if (way === undefined) return;
+    const allowed = kWaysToGetAttention.filter((w) => !w.endsWith("-hand"));
+    if (!allowed.includes(way))
+        say(
+            `data-game-buttons-attention="${way}" does nothing. It can be ${allowed.join(", ")}.`,
+        );
+    if (!parts.some((e) => e.has("check-button") && e.has("game-button")))
+        return say("This page has no Next that could ask for attention.");
+    const uses = (page.attrs["data-game-script-uses"] ?? "").split(/\s+/);
+    const isScripted = "data-game-script" in page.attrs;
+    let settings = {};
+    try {
+        settings = JSON.parse(page.attrs["data-game-settings"] || "{}") ?? {};
+    } catch {
+        return; // Another rule tells of it.
+    }
+    const setsAny = Object.keys(settings).some(
+        (name) =>
+            name !== "showCheckButton" &&
+            !(name === "shuffleOptions" && settings.showCheckButton === false),
+    );
+    if (uses.includes("judges-nothing") || (!isScripted && !setsAny))
+        say(
+            "This page never shows Next, so nothing asks for attention. Next comes with a setting in data-game-settings, such as allowTriesPerTask, or with a script that judges the answers.",
+        );
+}
+
 /** Check where the row of buttons of a game page stands: docs/scripted-games/game-buttons.md. */
 export function checkButtons(page, add) {
     const say = (message, element = page) =>
@@ -446,6 +476,7 @@ export function checkButtons(page, add) {
             "data-pressed" in e.attrs
         )
             say("Bloom makes this part of the buttons anew. Take it out.", e);
+    checkButtonsAttention(page, parts, say);
     const given = Object.entries(kButtonPlaces).filter(
         ([, name]) => name in page.attrs,
     );

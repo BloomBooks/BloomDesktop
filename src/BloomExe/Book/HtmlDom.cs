@@ -2407,6 +2407,11 @@ namespace Bloom.Book
                 "data-game-settings",
                 // The table of tasks of a scripted game page: one row of values per task.
                 "data-game-tasks",
+                // Where the author put the game's buttons (GameButtonsObject.ts), and how Next asks for attention.
+                "data-game-buttons",
+                "data-game-buttons-wrong",
+                "data-game-buttons-correct",
+                "data-game-buttons-attention",
             };
             foreach (var attr in attrsToCopy)
             {

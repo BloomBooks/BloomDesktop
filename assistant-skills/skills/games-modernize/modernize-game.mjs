@@ -353,6 +353,12 @@ function makePage(html, page, game, source, places, { check }) {
         "data-game-settings": Object.keys(settings).length
             ? JSON.stringify(settings)
             : undefined,
+        // With another setting than that of Check, the page shows Next at its end, which then asks for a tap.
+        "data-game-buttons-attention":
+            attr(page, "data-game-buttons-attention") ??
+            (Object.keys(settings).some((name) => name !== "showCheckButton")
+                ? "gentle-pulse"
+                : undefined),
     };
     const startTagText = applyEdits(
         html.slice(tag.startOffset, tag.endOffset),

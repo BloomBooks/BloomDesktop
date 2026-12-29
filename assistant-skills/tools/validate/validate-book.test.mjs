@@ -1247,9 +1247,13 @@ describe("canvases", () => {
         inTarget(
             drawer(
                 "row",
-                'data-drawer-swipe="false" data-drawer-ends="stack" data-drawer-cards="false" data-drawer-background="none"',
+                'data-drawer-swipe="false" data-drawer-controls="buttons" data-drawer-ends="leave" data-drawer-cards="false" data-drawer-background="none"',
             ) + stored(undefined, 95),
         ),
+    );
+    allows(
+        "a drawer that only its stacks scroll",
+        inTarget(drawer("row", 'data-drawer-swipe="false"') + stored()),
     );
     for (const [name, content] of [
         ["a thing that names no drawer", stored()],
@@ -1276,7 +1280,14 @@ describe("canvases", () => {
         ],
         [
             "no way to scroll",
-            drawer("row", 'data-drawer-swipe="false"') + stored(),
+            drawer(
+                "row",
+                'data-drawer-swipe="false" data-drawer-ends="leave"',
+            ) + stored(),
+        ],
+        [
+            "a kind of end that Bloom does not have",
+            drawer("row", 'data-drawer-ends="pile"') + stored(),
         ],
         [
             "a picture that fits only without its card",
@@ -1284,10 +1295,10 @@ describe("canvases", () => {
         ],
     ])
         breaks(name, ["game/drawer"], inTarget(content));
-    const stackOfAnswers = (marks) =>
+    const stackOfAnswers = (marks, options = "") =>
         game(
             "multiple-choice",
-            drawer("row", 'data-drawer-ends="stack"') +
+            drawer("row", options) +
                 stored(
                     undefined,
                     80,
@@ -1300,11 +1311,18 @@ describe("canvases", () => {
     breaks(
         "a stack that covers the circles beside the answers",
         ["game/drawer"],
-        stackOfAnswers(""),
+        stackOfAnswers("", 'data-drawer-ends="stack"'),
     );
     allows(
         "a stack of answers without circles",
-        stackOfAnswers('data-show-choice-markers="false"'),
+        stackOfAnswers(
+            'data-show-choice-markers="false"',
+            'data-drawer-ends="stack"',
+        ),
+    );
+    allows(
+        "answers with circles in a drawer that does not say what its ends do",
+        stackOfAnswers(""),
     );
     const tile = (id, text, lang = "en") =>
         `<div class="bloom-canvas-element" data-draggable-id="${id}"><div class="bloom-translationGroup"><div class="bloom-editable a-style" lang="${lang}"><p>${text}</p></div></div></div>${target(id)}`;
@@ -1451,6 +1469,17 @@ describe("canvases", () => {
             "the row that Bloom shows",
             game(drag, '<div class="game-finished-buttons"></div>'),
         ],
+    ])
+        breaks(name, ["game/buttons"], html);
+    const pulsing = (settings, way = "gentle-pulse") =>
+        row(
+            `data-game-buttons-attention="${way}" data-game-settings='${JSON.stringify(settings)}'`,
+            atRight,
+        );
+    allows("Next that pulses", pulsing({ allowTriesPerTask: 2 }));
+    for (const [name, html] of [
+        ["a hand on Next", pulsing({ allowTriesPerTask: 2 }, "tapping-hand")],
+        ["a page that never shows Next", pulsing({ showCheckButton: false })],
     ])
         breaks(name, ["game/buttons"], html);
     const spell = (letters, lang) =>

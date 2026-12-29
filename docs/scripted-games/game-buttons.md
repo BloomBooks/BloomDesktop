@@ -14,7 +14,10 @@ Attributes of the `bloom-page`:
 |---|---|
 | `data-game-buttons` | the row in every state of the page, unless one of the next two says otherwise |
 | `data-game-buttons-wrong` | the row after a wrong answer or Show Answer: Try Again and Show Answer, or Play again and Next when the page is finished |
-| `data-game-buttons-correct` | the row after a right answer: Play again and Next |
+| `data-game-buttons-correct` | the row after a right answer: Play again and Next. Also Next between the tasks of a script, and Play again and Next at its end, when the script shows neither the Correct nor the Wrong screen |
+
+In Bloom, each tab shows the row that a reader gets there: Start shows Check, and a page without Check has no row in Start. A script with `"showResultScreens": false` has none in Wrong, because no Try Again comes there. Its author moves the buttons on Correct and Wrong, and each move is saved for that state. On a page with Check, a move
+on Start is for every state that has no place of its own.
 
 The value is `<side> <distance>% <edge> <distance>%`, such as `right 1.5% bottom 2.65%`. The percentages are of the page's `marginBox`, so the row stays on the page when the page gets another size.
 
@@ -49,6 +52,17 @@ An older player puts Next and Play again where Check was, whatever `data-game-bu
 
 The page's settings decide (`data-game-settings`), not this. A page whose script judges no answers has no buttons. So that Bloom's editor knows, write `judges-nothing` among the names in `data-game-script-uses`.
 
+## Next asks for attention
+
+`data-game-buttons-attention` on the `bloom-page` makes Next move when it is the next thing to press: `gentle-pulse`, `strong-pulse` or `wiggle`, as for `data-get-attention` ([get-attention.md](get-attention.md)). Without it, nothing moves.
+The author's way is "Next gets attention" in the Game Tool, on a page that offers Next.
+
+- It starts when the page is finished (a right answer, Show Answer, the last try, or `finishPage()` of a script) and everything that then plays has ended: a sound, narration, a video. Music that repeats does not count. A sound that a script plays
+  with an `Audio` that is not in the page can't be seen, so such a script calls `finishPage()` after it.
+- Where the book has no page after this one, and the page names none to go to, Play again moves instead. Never both.
+- Nothing moves while a try or a task is left, nor on a page whose script judges nothing.
+- It stops when the button is pressed. With "reduce motion", the button glows and stands still.
+
 ## Which pages take part
 
 Every page with a `check-button` that is also a `game-button`: the drag games, Order Words, Multiple Choice and the pages with a script. The older choosing pages and quizzes (`simple-dom-choice`, `simple-checkbox-quiz`) do not. A
@@ -60,4 +74,5 @@ button with a picture of the author's own keeps it.
 - The attributes on a page without a `check-button game-button`.
 - The attributes with buttons whose `style` says something else than the table: an older player would show them there.
 - Buttons with a `style` that puts them off the page, or over something that the reader must see or touch. A warning.
+- `data-game-buttons-attention` with another value, or on a page that never shows Next.
 - Elements with the class `game-buttons-object` or `game-finished-buttons`, or `data-pressed`, in the saved HTML.

@@ -44,6 +44,11 @@ namespace BloomTests.Book
         [TestCase("data-game-settings", "{\"allowTriesPerTask\":2}")]
         // The table of tasks that a scripted game page carries.
         [TestCase("data-game-tasks", "[{\"values\":{\"count\":3}}]")]
+        // Where the author put the game's buttons, and how Next asks for attention.
+        [TestCase("data-game-buttons", "right 2% top 3%")]
+        [TestCase("data-game-buttons-wrong", "left 2% top 3%")]
+        [TestCase("data-game-buttons-correct", "center 50% top 3%")]
+        [TestCase("data-game-buttons-attention", "gentle-pulse")]
         public void ProcessPageAfterEditing_CopiesMultipleChoiceOptions(string attr, string value)
         {
             var dom = new HtmlDom(

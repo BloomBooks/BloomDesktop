@@ -1,11 +1,11 @@
 # Where the buttons of a game page stand
 
-Check, Try Again, Show Answer, Next and Play again are one row. In Bloom the person drags it on the page, on each of the tabs **Start**, **Correct** and **Wrong**. Without a move it stands at the lower right.
+Check, Try Again, Show Answer, Next and Play again are one row. In Bloom the person drags it on the page, on the tab **Correct**, on **Start** if the page has Check, and on **Wrong** if the page shows a result for a wrong answer. Without a move it stands at the lower right.
 
 To move it in the file, change two things together:
 
 1. On the `bloom-page`: `data-game-buttons="right 4.5% bottom 2%"`. That is the side (`left`, `right`, or `center` for the middle of the row) and its distance, then `top` or `bottom` and its distance, in percent of the page.
-   `data-game-buttons-wrong` and `data-game-buttons-correct` give the row another place after a wrong or a right answer. Best is one place for all: a button that jumps is hard to follow.
+   `data-game-buttons-wrong` and `data-game-buttons-correct` give the row another place after a wrong or a right answer. The last also holds for Next between the rounds of a script with `"showResultScreens": false`. Best is one place for all: a button that jumps is hard to follow.
 2. The `style` of the three `<button>`s, because older readers know only that. Each names all four sides with `!important`, the unused ones `auto`. With `x` and `y` for the two distances:
 
 | Side | `check-button` | `try-again-button`, `show-correct-button` | `try-again-button` with `"offerShowAnswer": false` |

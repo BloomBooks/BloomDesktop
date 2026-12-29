@@ -25,6 +25,14 @@ import {
 } from "./make-theme.mjs";
 import { findTroubles, lettersInOrder } from "./other-languages.mjs";
 import { marksOf, moveButtons, placeButtons } from "./place-buttons.mjs";
+import {
+    chooseButtonColors,
+    clearShare,
+    colorsIn,
+    rgbOf,
+} from "./button-colors.mjs";
+import { toLab } from "../../tools/lib/colors.mjs";
+import { contrastRatio } from "../../tools/lib/theme-contrast.mjs";
 import { planH5p, readH5p } from "./read-h5p.mjs";
 import {
     describeSlide,
@@ -1157,7 +1165,7 @@ test("the picture that starts a game pulses, and no other, unless the plan says 
     const items = [
         { role: "play" },
         { role: "choice" },
-        { role: "go", attention: "tapping-hand" },
+        { role: "go" },
         { role: "play", value: "still", attention: false },
     ].map((more) => ({ image: "Sun.png", box: [10, 10, 100, 100], ...more }));
     const pages = [{ name: "one", kind: "page", items }];
@@ -1172,10 +1180,7 @@ test("the picture that starts a game pulses, and no other, unless the plan says 
             attr(n, "data-game-role"),
             attr(n, "data-get-attention"),
         ]),
-        [
-            ["play", "gentle-pulse"],
-            ["go", "tapping-hand"],
-        ],
+        [["play", "gentle-pulse"]],
     );
 });
 
@@ -1288,4 +1293,216 @@ test("a page that judges nothing has no buttons", (t) => {
     assert.equal(code, 0, err + out);
     assert.match(read(), /data-game-script-uses="theme judges-nothing"/);
     assert.doesNotMatch(read(), /data-game-buttons/);
+});
+
+/** Colors as colorsIn gives them: { "#rrggbb": share }. */
+const seen = (colors) =>
+    Object.entries(colors).map(([hex, share]) => ({
+        rgb: rgbOf(hex),
+        lab: toLab(rgbOf(hex)),
+        share,
+    }));
+const contrastOf = (a, b) => contrastRatio([...rgbOf(a), 1], [...rgbOf(b), 1]);
+const far = (a, b) => {
+    const [x, y] = [a, b].map((c) => toLab(rgbOf(c)));
+    return Math.hypot(x.l - y.l, x.a - y.a, x.b - y.b);
+};
+const kMeadow = {
+    "#0d5238": 0.4,
+    "#579a3d": 0.4,
+    "#ffb43c": 0.02,
+    "#8d3190": 0.1,
+};
+test("the buttons get a color that stands out from what is behind them, with words that can be read", () => {
+    for (const [behind, scene, own, piece] of [
+        ["#8d3190", kMeadow, "#528db0", undefined],
+        ["#ffffff", { "#ffffff": 0.8, "#2980bd": 0.1 }, "#2980bd", "#2980bd"],
+        ["#2980bd", { "#2980bd": 0.6, "#fedb14": 0.01 }, "#f1503c", "#97bf1e"],
+        ["#808080", { "#808080": 1 }, undefined, undefined],
+    ]) {
+        const { background, words, clear } = chooseButtonColors({
+            behind: seen({ [behind]: 1 }),
+            scenes: [seen(scene)],
+            own,
+            pieces: [piece],
+            page: "#ffffff",
+        });
+        assert.equal(clear, 1);
+        assert.ok(
+            contrastOf(background, behind) >= 3,
+            `${background} on ${behind}`,
+        );
+        assert.ok(
+            contrastOf(words, background) >= 4.5,
+            `${words} on ${background}`,
+        );
+        if (piece)
+            assert.ok(
+                far(background, piece) > 0.13,
+                `${background} looks like ${piece}`,
+            );
+    }
+});
+test("the colors behind the buttons are those of that part of the scene", () => {
+    const scene = {
+        ...{ width: 4, height: 2, scale: 0.1 },
+        pixels: Buffer.from([
+            ...[255, 0, 0, 255, 0, 0, 0, 0, 255, 0, 0, 255],
+            ...[255, 0, 0, 255, 0, 0, 0, 0, 255, 250, 250, 250],
+        ]),
+    };
+    const share = (box) =>
+        colorsIn(scene, box).map((c) => [c.rgb.join(), c.share]);
+    assert.deepEqual(share([0, 0, 20, 20]), [["255,0,0", 1]]);
+    assert.deepEqual(share([20, 0, 20, 20]), [
+        ["0,0,255", 0.75],
+        ["250,250,250", 0.25],
+    ]);
+    assert.equal(clearShare("#ffffff", colorsIn(scene, [20, 0, 20, 20])), 0.75);
+});
+test("pages with other scenes behind the buttons get another theme only when no color is good on both", () => {
+    const plan = () => ({
+        pages: [1, 2].map(() => ({ colors: { button: "#2980bd" } })),
+    });
+    const look = (behind, scene = { [behind]: 1 }) => ({
+        behind: seen({ [behind]: 1 }),
+        scene: seen(scene),
+        pieces: [],
+    });
+    const themesFor = (...looks) => {
+        const p = plan();
+        const { added } = chooseThemes(
+            p,
+            "",
+            "Book",
+            new Map(looks.map((l, i) => [p.pages[i], l])),
+        );
+        return [...added.values()].map(
+            (t) => t["--game-control-button-bg-color"],
+        );
+    };
+    assert.equal(themesFor(look("#ffffff"), look("#fff8e0")).length, 1);
+    const [onDark, onWhite] = themesFor(look("#1e608d"), look("#ffffff"));
+    assert.ok(
+        contrastOf(onDark, "#1e608d") >= 3 &&
+            contrastOf(onWhite, "#ffffff") >= 3,
+    );
+});
+
+/** Builds one page of a plan in a new book, with the pictures that it names, and gives the page. */
+function buildOne(t, page, pictures = {}) {
+    const { work, read, run } = setUp(t, "<html></html>");
+    for (const [name, bytes] of Object.entries(pictures))
+        fs.writeFileSync(path.join(work, name), bytes);
+    const plan = path.join(work, "plan.json");
+    const pages = [{ name: "one", ...page }];
+    fs.writeFileSync(plan, JSON.stringify({ from: [1280, 720], pages }));
+    const { code, err, out } = run("--page", "1", "--plan", plan, "--write");
+    assert.ok([0, 3].includes(code), err + out);
+    return all(parseBook(read()), (n) => has(n, "bloom-page"))[1];
+}
+const kSun = { "Sun.png": fakePng(10, 10) };
+const startOf = (page) => all(page, (n) => has(n, "bloom-canvas-button"))[0];
+test("a start button is Bloom's own, in the colors of the theme, and its words can be translated", (t) => {
+    const item = { image: "Sun.png", role: "play", box: [1100, 600, 100, 100] };
+    const plain = startOf(buildOne(t, { kind: "page", items: [item] }, kSun));
+    assert.match(
+        attr(plain, "style"),
+        /background-color: var\(--game-control-button-bg-color\)/,
+    );
+    const [symbol] = all(plain, (n) => n.tagName === "img");
+    assert.match(attr(symbol, "src"), /^start-button.*\.svg$/);
+    const worded = startOf(
+        buildOne(t, {
+            kind: "page",
+            items: [{ start: true, text: "Go", box: item.box }],
+        }),
+    );
+    const [words] = all(worded, (n) => has(n, "bloom-editable"));
+    assert.equal(rawText(words).trim(), "Go");
+    assert.equal(attr(worded, "data-get-attention"), "gentle-pulse");
+});
+test("a start button beside a question does not pulse, because there is more to do", (t) => {
+    const items = [
+        { start: true, text: "Go", box: [900, 600, 100, 80] },
+        { text: "Yes", answer: true, box: [60, 160, 300, 60] },
+    ];
+    const start = startOf(buildOne(t, { kind: "choose", items }));
+    assert.equal(attr(start, "data-get-attention"), undefined);
+});
+test("Next asks for attention only on a page that shows it", (t) => {
+    const items = [{ text: "Yes", answer: true, box: [60, 160, 300, 60] }];
+    const mark = (page) =>
+        attr(buildOne(t, { items, ...page }), "data-game-buttons-attention");
+    assert.equal(
+        mark({ kind: "choose", settings: { allowTriesPerTask: 2 } }),
+        "gentle-pulse",
+    );
+    assert.equal(
+        mark({ kind: "choose", settings: { showCheckButton: false } }),
+        undefined,
+    );
+    assert.equal(mark({ kind: "page" }), undefined);
+});
+test("Bloom puts pictures in a drawer on cards, unless the plan says otherwise, and a plan's options stay", (t) => {
+    const drawer = (options) => {
+        const items = [
+            { drawer: "row", box: [0, 400, 900, 150], options },
+            {
+                image: "Sun.png",
+                in: "row",
+                role: "choice",
+                box: [10, 420, 100, 100],
+            },
+        ];
+        const page = buildOne(t, { kind: "page", items }, kSun);
+        return all(page, (n) => has(n, "game-drawer"))[0];
+    };
+    const said = (n) =>
+        ["cards", "ends", "background"].map((o) => attr(n, `data-drawer-${o}`));
+    assert.deepEqual(said(drawer({ background: "none" })), [
+        undefined,
+        undefined,
+        "none",
+    ]);
+    assert.deepEqual(said(drawer({ cards: false, ends: "leave" })), [
+        "false",
+        "leave",
+        undefined,
+    ]);
+});
+test("in the game with a play button, Next covers no drawer between the words, and Play again may use its room at the end", () => {
+    const play = [1151, 596, 105, 108];
+    const page = (drawerEnd) => ({
+        script: "tap-picture.js",
+        buttons: play,
+        items: [
+            { role: "play", box: play },
+            { drawer: "row", box: [198, 533, drawerEnd - 198, 174] },
+            {
+                role: "scene-1",
+                image: "a.png",
+                shows: "right",
+                box: [900, 300, 200, 200],
+            },
+        ],
+    });
+    const free = placed(page(1080), 1.5);
+    assert.deepEqual(free.covers, []);
+    assert.equal(free.marks["data-game-buttons"], "right 1.88% bottom 4.96%");
+    // A drawer that leaves no room beside it sends the row elsewhere.
+    const elsewhere = placed(page(1270), 1.5);
+    assert.deepEqual(elsewhere.covers, []);
+    assert.notEqual(
+        elsewhere.marks["data-game-buttons"],
+        "right 1.88% bottom 4.96%",
+    );
+});
+test("the row keeps a little room from what is near it, where there is any", () => {
+    const above = { place: "a", box: [900, 540, 300, 90] }; // it ends 3 of the plan's pixels above the row
+    const { marks, covers } = placed({ buttons: kLowerRight, items: [above] });
+    assert.deepEqual(covers, []);
+    const away = Number(/bottom ([\d.]+)%/.exec(marks["data-game-buttons"])[1]);
+    const top = kPage.size.height * (1 - away / 100) - 36;
+    assert.ok(top - (630 * 672) / 1280 >= 1.9, `${top}`);
 });

@@ -125,18 +125,79 @@ describe("what a tab shows", () => {
         expect(names()).toEqual(["play-again", "next"]);
     });
 
-    test("without Check, Start has only the place of what comes later, which can be moved", async () => {
-        setSettings({ showCheckButton: false, allowTriesPerTask: 1 });
-        await settle();
-        expect(names()).toEqual([]);
-        expect(object()!.className).toContain("game-buttons-place-only");
-        dragBy(-540, 0);
-        expect(page.getAttribute("data-game-buttons")).toMatch(/^left /);
-        // Nothing ever comes on this page.
+    test("without Check, Start has no row, and Correct and Wrong have one that moves", async () => {
+        page.setAttribute("data-game-script", "x.js");
         setSettings({ showCheckButton: false });
         await settle();
         expect(object()).toBeNull();
+
+        show("correct");
+        await settle();
+        expect(names()).toEqual(["play-again", "next"]);
+        dragBy(-540, 0);
+        expect(page.getAttribute("data-game-buttons-correct")).toMatch(
+            /^left /,
+        );
+        expect(page.hasAttribute("data-game-buttons")).toBe(false);
+
+        show("wrong");
+        await settle();
+        expect(names()).toEqual(["try-again", "show-correct"]);
+        expect(boxOnPage(object()!)).toMatchObject({ right: 70, bottom: 10 });
+        dragBy(0, -300);
+        expect(page.getAttribute("data-game-buttons-wrong")).toMatch(/ top /);
+
+        show("start");
+        await settle();
+        expect(object()).toBeNull();
     });
+
+    const caption = () =>
+        object()!.querySelector<HTMLElement>(".game-buttons-caption")!;
+    test("a caption names the buttons that the page can show, while the author points at them or has selected them", async () => {
+        expect(caption().textContent).toBe(
+            "Game buttons: Check, Try Again, Show Answer",
+        );
+        expect(getComputedStyle(caption()).visibility).toBe("hidden");
+        send("pointerdown", 0, 0);
+        send("pointerup", 0, 0);
+        expect(getComputedStyle(caption()).visibility).toBe("visible");
+        setSettings({ showCheckButton: false, allowTriesPerTask: 1 });
+        show("correct");
+        await settle();
+        expect(caption().textContent).toBe("Game buttons: Play again, Next");
+    });
+
+    test.each([
+        "left 0% top 0%",
+        "right 0% top 0%",
+        "left 0% bottom 0%",
+        "right 0% bottom 0%",
+        "center 50% top 45%",
+    ])(
+        "the caption is wholly on the page beside a row at %s",
+        async (place) => {
+            page.setAttribute("data-game-buttons", place);
+            await settle();
+            send("pointerdown", 0, 0);
+            send("pointerup", 0, 0);
+            // With its menu button, which React adds a moment later.
+            await vi.waitFor(() =>
+                expect(caption().querySelector("button")).not.toBeNull(),
+            );
+            await vi.waitFor(() => {
+                const { left, right, top, bottom } = boxOnPage(caption());
+                expect(
+                    Math.min(left, right, top, bottom),
+                ).toBeGreaterThanOrEqual(0);
+            });
+            const [a, b] = [boxOnPage(caption()), boxOnPage(object()!)];
+            // It covers none of the row.
+            expect(a.bottom >= 400 - b.top || a.top >= 400 - b.bottom).toBe(
+                true,
+            );
+        },
+    );
 });
 
 describe("moving", () => {
@@ -206,6 +267,29 @@ describe("moving", () => {
         ).toBe(saved);
     });
 
+    test("the menu is there only when another tab shows the place that all share", async () => {
+        const menuButton = () =>
+            document.querySelector("[data-testid='game-buttons-menu-button']");
+        const select = () => {
+            send("pointerdown", 0, 0);
+            send("pointerup", 0, 0);
+        };
+        page.setAttribute("data-game-script", "x.js");
+        page.setAttribute("data-game-buttons-correct", "left 5% top 5%");
+        setSettings({ showCheckButton: false });
+        show("correct");
+        await settle();
+        select();
+        // Wrong shows Try Again there.
+        await vi.waitFor(() => expect(menuButton()).not.toBeNull());
+        page.setAttribute("data-game-buttons-wrong", "left 5% top 50%");
+        await settle();
+        await vi.waitFor(() => {
+            expect(object()!.classList).toContain("game-buttons-selected");
+            expect(menuButton()).toBeNull();
+        });
+    });
+
     test("keeps the room for longer words on the page", async () => {
         setSettings({ allowTriesPerTask: 1 });
         show("correct");
@@ -214,10 +298,17 @@ describe("moving", () => {
         // Far past the left edge, and then to the middle.
         dragBy(-900, 0);
         expect(boxOnPage(object()!).left).toBe(0);
+        // The room shows only while the row is dragged. At rest it would be an empty box.
+        const room = () => object()!.querySelector(".game-buttons-room");
         send("pointerdown", 0, 0);
-        const room = object()!.querySelector(".game-buttons-room")!;
-        expect(room.getBoundingClientRect().width).toBeGreaterThan(width * 1.4);
-        send("pointerup", 0, 0);
+        expect(room()).toBeNull();
+        send("pointermove", 4, 0);
+        expect(room()!.getBoundingClientRect().width).toBeGreaterThan(
+            width * 1.4,
+        );
+        send("pointerup", 4, 0);
+        expect(object()!.classList).toContain("game-buttons-selected");
+        expect(room()).toBeNull();
         dragBy((600 - width) / 2, 0);
         expect(page.getAttribute("data-game-buttons-correct")).toMatch(
             /^center 50% /,
