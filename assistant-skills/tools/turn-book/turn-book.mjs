@@ -26,7 +26,7 @@ import {
 import { plural, runTool, ToolError } from "../lib/command.mjs";
 import { beside, readAreas } from "../lib/panes.mjs";
 import { runThroughBloom } from "../lib/sandbox.mjs";
-import { done, take } from "../snapshot/snapshot.mjs";
+import { done, inTurn, take } from "../snapshot/snapshot.mjs";
 import { checkBook } from "../validate/lib/check-book.mjs";
 import { PAGE_SIZES } from "../validate/lib/check-html.mjs";
 
@@ -310,13 +310,19 @@ export async function turnBook(
     const [locked] = (await timed("lock", () => bloomDoes.lock([book]))).result;
     book = locked.newBookFolder ?? book;
     const unlock = async () => {
-        if (locked.isLocked) await bloomDoes.refresh([book]);
+        if (!locked.isLocked) return;
         locked.isLocked = false;
+        const { exitCode, lines } = await bloomDoes.refresh([book]);
+        if (exitCode) notUnlocked = lines.join("\n");
     };
     let id;
+    let notUnlocked;
     try {
         const what = `a copy of "${path.basename(book)}" in the other orientation`;
-        await timed("save a copy", () => take(collection, `Before ${what}`));
+        // Another AI can be recording its own work in this collection.
+        await timed("save a copy", () =>
+            inTurn(collection, () => take(collection, `Before ${what}`)),
+        );
         let turned;
         const made = await timed("make the book", () => {
             const orientation = turnHtml(readText(bookFile(book)), to).to.match(
@@ -354,9 +360,11 @@ export async function turnBook(
             newErrors(before, errorsOf(folder)),
         );
         await timed("record", () =>
-            done(collection, `Made ${what}`, {
-                only: [path.basename(folder)],
-            }),
+            inTurn(collection, () =>
+                done(collection, `Made ${what}`, {
+                    only: [path.basename(folder)],
+                }),
+            ),
         );
         const nameOf = (index) => original.pages[index].name;
         return {
@@ -377,6 +385,7 @@ export async function turnBook(
             })),
             toMention: findNextSteps(original, readBook({ folder }), turned.to),
             seconds,
+            notUnlocked,
         };
     } catch (error) {
         if (id) {
@@ -434,6 +443,8 @@ async function main([given, ...others], options) {
         ...made.newErrors.map(
             (e) => `   ${e.rule}, page ${e.page ?? "none"}: ${e.message}`,
         ),
+        made.notUnlocked &&
+            `The book that it was made from: ${made.notUnlocked}`,
         `NOT CHECKED: how the pages look, and whether the text fits (tools/pictures/check-fit.mjs).`,
         made.toMention.length && "Facts for what could be done next:",
         ...made.toMention.map((fact) => `   ${fact}`),

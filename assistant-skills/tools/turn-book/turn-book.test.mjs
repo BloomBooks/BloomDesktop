@@ -308,7 +308,10 @@ for (const { name, finish, error } of [
                 result: [{ newBookFolder: book, isLocked: true }],
             }),
             finish,
-            refresh: async ([book]) => refreshed.push(book),
+            refresh: async ([book]) => {
+                refreshed.push(book);
+                return { exitCode: 0, lines: [] };
+            },
         };
         await assert.rejects(turnBook(original, {}, bloom), (e) => {
             assert.ok(e instanceof error);
@@ -318,6 +321,23 @@ for (const { name, finish, error } of [
         assert.deepEqual(filesOf(folder), before);
         assert.deepEqual(refreshed, [original]);
     });
+
+test("it tells when Bloom did not unlock the original", async (t) => {
+    const { makeBook } = makeCollection(t);
+    const original = makeBook("Dog", kBook);
+    const made = await turnBook(
+        original,
+        {},
+        {
+            lock: async ([book]) => ({
+                result: [{ newBookFolder: book, isLocked: true }],
+            }),
+            finish: closedBloom.finish,
+            refresh: async () => ({ exitCode: 2, lines: ["Not known"] }),
+        },
+    );
+    assert.equal(made.notUnlocked, "Not known");
+});
 
 test("it refuses before it asks anything of Bloom", (t) => {
     const { folder, makeBook } = makeCollection(t);

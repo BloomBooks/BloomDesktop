@@ -1346,7 +1346,7 @@ export async function takeTurn(collection) {
  * Does the work of a command when no other command is at work on the same collection. Each reads the latest snapshot
  * first and adds one at the end, so of two at the same time, one would undo what the other recorded.
  */
-async function inTurn(collection, work) {
+export async function inTurn(collection, work) {
     const folder = findCollection(collection);
     const giveUpAt = Date.now() + 5 * 60 * 1000;
     for (;;) {
