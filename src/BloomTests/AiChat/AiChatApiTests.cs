@@ -2849,6 +2849,7 @@ namespace BloomTests.AiChat
             {
                 await OpenBook("cat");
                 await AskAndAnswer("Make it blue", "It is blue");
+                await OpenBook("cat");
                 await Request("start", HttpMethods.Post);
                 _api.OnReady(_assistant);
                 foreach (var book in new[] { "dog", "cat" })
@@ -2857,6 +2858,11 @@ namespace BloomTests.AiChat
                     Assert.That(await GetTexts(), Is.Empty);
                     Assert.That(await GetPreviousChat(), Is.Null);
                 }
+
+                await OpenBook("dog");
+                await AskAndAnswer("Make a quiz", "I made it");
+                await OpenBook("cat");
+                Assert.That((await GetTexts())[0], Is.EqualTo("Make it blue"));
             });
 
         [Test]

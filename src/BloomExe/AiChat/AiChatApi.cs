@@ -1203,6 +1203,7 @@ namespace Bloom.AiChat
                     // They only come back to it, perhaps after they chose another chat than ours.
                     if (bookId == _bookOfLatestChoice)
                         return;
+                    _bookOfLatestChoice = null;
                     // Nobody has said anything in it. If the person asked for this new chat, it stays.
                     if (ChatName == null && _previousChat == null)
                         return;
