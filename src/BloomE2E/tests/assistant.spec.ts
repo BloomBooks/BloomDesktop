@@ -12,6 +12,7 @@ import {
     assistantTitle,
     assistantUndoButton,
     closeAssistant,
+    continueChatButton,
     downloadHelpersButton,
     messageBox,
     openAssistant,
@@ -278,6 +279,36 @@ for (const obeys of [true, false])
         await expect.poll(() => ai.program !== program).toBe(true);
         await askAndAnswer(page, ai, "Are you there?", "I am.");
     });
+
+test("opening another book starts a new chat, from which the person can continue the one before", async ({
+    bloomApp,
+}) => {
+    const ai = await getStandIn(bloomApp);
+    const page = bloomApp.page;
+    const other = await makeBasicBookWithText(page, "Night Book");
+    await makeBookAndOpenItsText(page, "Day Book");
+    await openAssistant(page);
+    await askAndAnswer(
+        page,
+        ai,
+        "Make it landscape",
+        "<!--name:Landscape-->\nIt is landscape now.",
+    );
+
+    await switchTab(page, "collection");
+    await selectBook(page, other);
+    await switchTab(page, "edit");
+
+    await expect(continueChatButton(page)).toHaveText("Continue “Landscape”");
+    await expect(assistantMessages(page)).not.toContainText(
+        "Make it landscape",
+    );
+    await continueChatButton(page).click();
+    await expect(assistantTitle(page)).toHaveText("Landscape");
+    await expect(assistantMessages(page)).toContainText("Make it landscape");
+    await expect(continueChatButton(page)).toBeHidden();
+    await askAndAnswer(page, ai, "This one too", "Done as well.");
+});
 
 test("a chat is still there after Bloom restarts, and goes on", async ({
     bloomApp,

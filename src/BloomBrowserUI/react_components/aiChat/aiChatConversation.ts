@@ -115,6 +115,14 @@ export interface IUnsent {
     images: string[];
 }
 
+// See _previousChat in AiChatApi.cs.
+export interface IPreviousChat {
+    id: string;
+    name: string;
+    // Only if that chat was about one book.
+    bookTitle?: string | null;
+}
+
 export interface IAiChatConversation {
     // Empty until the person has chosen one.
     assistant: AiAssistantId | "";
@@ -128,7 +136,12 @@ export interface IAiChatConversation {
     status: AiChatStatus;
     // What the list of chats calls this one. Null before the person has said something.
     name?: string | null;
+    // The chat that this new one took the place of when the person opened another book, or null.
+    previousChat?: IPreviousChat | null;
     messages: IAiChatMessage[];
+    // What the AI has begun to do since it last said something, such as "Looking at pictures". It is another object each time.
+    // Bloom only tells it when it happens, and does not keep it.
+    activity?: { words: string };
     // Empty until we know it, and for an account that has no limits.
     usage: IAiUsageLimit[];
     // Null until we know it, and for any AI but OpenRouter.
@@ -175,6 +188,7 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
         notice?: string | null;
         unsent?: IUnsent | null;
         name?: string | null;
+        previousChat?: IPreviousChat | null;
         messages: IAiChatMessage[];
     }>(kWebSocketContext, "conversationStarted", (data) =>
         apply((old) => ({
@@ -186,6 +200,7 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
             // Those that we have are of the other one. Bloom sends the new ones when it knows them.
             models: { models: [], model: "", thinking: "" },
             name: data.name,
+            previousChat: data.previousChat,
             // Of an old chat that goes on.
             messages: data.messages,
         })),
@@ -194,7 +209,17 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
         status: AiChatStatus;
         name?: string | null;
     }>(kWebSocketContext, "status", (data) =>
-        apply((old) => ({ ...old, status: data.status, name: data.name })),
+        apply((old) => ({
+            ...old,
+            status: data.status,
+            name: data.name,
+            activity: undefined,
+        })),
+    );
+    useSubscribeToWebSocketForObject<{ words: string }>(
+        kWebSocketContext,
+        "activity",
+        (data) => apply((old) => ({ ...old, activity: data })),
     );
     useSubscribeToWebSocketForObject<{ message: IAiChatMessage }>(
         kWebSocketContext,
@@ -203,6 +228,7 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
             apply((old) => ({
                 ...old,
                 messages: addOrReplace(old.messages, data.message),
+                activity: undefined,
             })),
     );
     useSubscribeToWebSocketForObject<IAiReadiness>(

@@ -26,6 +26,7 @@ import {
     IAiModels,
     IAiReadiness,
     IAiSetup,
+    IPreviousChat,
     IUnsent,
     splitIntoParts,
     useAiChatConversation,
@@ -165,9 +166,11 @@ describe("AiChatMessages", () => {
         messages: IAiChatMessage[],
         assistant: AiAssistantId = "claude",
         status: AiChatStatus = "idle",
+        activity?: { words: string },
     ) => (
         <AiChatMessages
             conversation={{
+                activity,
                 assistant,
                 readiness: kReady,
                 account: "",
@@ -220,12 +223,17 @@ describe("AiChatMessages", () => {
         });
         const wait = (seconds: number) =>
             act(() => vi.advanceTimersByTime(seconds * 1000));
-        const update = (messages: IAiChatMessage[]) =>
+        const update = (
+            messages: IAiChatMessage[],
+            activity?: { words: string },
+        ) =>
             act(() =>
-                root!.render(makeMessages(messages, "claude", "working")),
+                root!.render(
+                    makeMessages(messages, "claude", "working", activity),
+                ),
             );
         const getWords = (page: HTMLElement) =>
-            page.querySelector('[data-testid="ai-chat-still-working"]')
+            page.querySelector('[data-testid="ai-chat-what-it-does"]')
                 ?.textContent;
         const request = message("a", "person");
 
@@ -253,6 +261,28 @@ describe("AiChatMessages", () => {
                 wait(19);
                 expect(getWords(page)).toBe("");
             }
+        });
+
+        it("shows what the AI does for a short time, and for how long it has been silent, hidden from screen readers", () => {
+            const messages = [request];
+            const page = showMessages(messages, "claude", "working");
+            update(messages, { words: "Looking at pictures" });
+            expect(getWords(page)).toBe("Looking at pictures");
+            wait(19);
+            expect(getWords(page)).toBe("Looking at pictures");
+            wait(1);
+            expect(getWords(page)).toBe("Still working");
+            wait(40);
+            // The same again.
+            update(messages, { words: "Looking at pictures" });
+            expect(getWords(page)).toBe("Looking at pictures · 1 minute");
+            wait(20);
+            expect(getWords(page)).toBe("Still working, 1 minute");
+            expect(
+                page
+                    .querySelector('[data-testid="ai-chat-what-it-does"]')
+                    ?.getAttribute("aria-hidden"),
+            ).toBe("true");
         });
 
         it("says nothing while it waits for the person's permission, and counts from the answer", () => {
@@ -902,6 +932,7 @@ describe("going back to earlier chats", () => {
         messages: Partial<IAiChatMessage>[] = [
             { id: "a", kind: "person", text: "Make it blue", images: [] },
         ],
+        previousChat?: IPreviousChat,
     ) => {
         const post = vi
             .spyOn(bloomApi, "post")
@@ -930,6 +961,7 @@ describe("going back to earlier chats", () => {
                               readiness: kReady,
                               status,
                               name: messages.length ? "Blue cat" : null,
+                              previousChat,
                               messages,
                               usage: [],
                               models: { models: [], model: "", thinking: "" },
@@ -969,6 +1001,44 @@ describe("going back to earlier chats", () => {
         expect(postJson.mock.calls).toEqual([["aiChat/openChat", { id: "1" }]]);
         expect(find(page, "ai-chat-list")).toBeNull();
         expect(page.querySelector("textarea")).not.toBeNull();
+    });
+
+    it.each<[string, IPreviousChat, string]>([
+        [
+            "its book",
+            { id: "1", name: "Blue cat", bookTitle: "The Cat" },
+            "Continue “Blue cat”from The Cat",
+        ],
+        [
+            "no book",
+            { id: "1", name: "Blue cat", bookTitle: null },
+            "Continue “Blue cat”",
+        ],
+    ])(
+        "offers to continue the chat that Bloom left by itself, with %s, and opens it",
+        (_, previousChat, words) => {
+            const { page, postJson } = showSidebar("idle", [], previousChat);
+            const button = find(page, "ai-chat-continue")!;
+            expect(button.parentElement!.textContent).toBe(words);
+
+            act(() => button.click());
+
+            expect(postJson.mock.calls).toEqual([
+                ["aiChat/openChat", { id: "1" }],
+            ]);
+        },
+    );
+
+    it("offers no chat to continue in a new chat that the person asked for, nor after they have sent something", () => {
+        expect(
+            find(showSidebar("idle", []).page, "ai-chat-continue"),
+        ).toBeNull();
+        act(() => root!.unmount());
+        const { page } = showSidebar("idle", undefined, {
+            id: "1",
+            name: "Blue cat",
+        });
+        expect(find(page, "ai-chat-continue")).toBeNull();
     });
 
     it.each<[AiChatStatus, boolean]>([
@@ -1904,13 +1974,19 @@ describe("AiChatSettings", () => {
     });
 });
 
-it("shows the AI that Bloom starts a new conversation with", () => {
+// Returns what the page does with each event that Bloom sends, by the id of the event, so that a test can send one.
+function catchWebSocketListeners() {
     const listeners: Record<string, (data: unknown) => void> = {};
     vi.spyOn(webSockets, "useSubscribeToWebSocketForObject").mockImplementation(
         (_context, event, listener) => {
             listeners[event] = listener as (data: unknown) => void;
         },
     );
+    return listeners;
+}
+
+it("shows the AI that Bloom starts a new conversation with", () => {
+    const listeners = catchWebSocketListeners();
     const old = {
         assistant: "claude",
         readiness: kReady,
@@ -1936,13 +2012,47 @@ it("shows the AI that Bloom starts a new conversation with", () => {
     expect(page.textContent).toBe("codex 0");
 });
 
-it("forgets the models of the other AI when Bloom starts a new conversation", () => {
-    const listeners: Record<string, (data: unknown) => void> = {};
-    vi.spyOn(webSockets, "useSubscribeToWebSocketForObject").mockImplementation(
-        (_context, event, listener) => {
-            listeners[event] = listener as (data: unknown) => void;
-        },
+it("knows the previous chat only until Bloom shows another", () => {
+    const listeners = catchWebSocketListeners();
+    vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
+        callback({ data: {} } as never),
     );
+    const Shower: React.FunctionComponent = () => (
+        <>{useAiChatConversation()?.previousChat?.name}</>
+    );
+    const page = show(<Shower />);
+    const startChat = (previousChat: IPreviousChat | null) =>
+        act(() =>
+            listeners["conversationStarted"]({ messages: [], previousChat }),
+        );
+    startChat({ id: "1", name: "Blue cat" });
+    expect(page.textContent).toBe("Blue cat");
+    startChat(null);
+    expect(page.textContent).toBe("");
+});
+
+it("knows what the AI does only until it says something or stops", () => {
+    const listeners = catchWebSocketListeners();
+    vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
+        callback({ data: { messages: [] } } as never),
+    );
+    const Shower: React.FunctionComponent = () => (
+        <>{useAiChatConversation()?.activity?.words}</>
+    );
+    const page = show(<Shower />);
+    for (const [event, data] of [
+        ["message", { message: { id: "a" } }],
+        ["status", { status: "idle" }],
+    ] as const) {
+        act(() => listeners["activity"]({ words: "Looking at pictures" }));
+        expect(page.textContent).toBe("Looking at pictures");
+        act(() => listeners[event](data));
+        expect(page.textContent).toBe("");
+    }
+});
+
+it("forgets the models of the other AI when Bloom starts a new conversation", () => {
+    const listeners = catchWebSocketListeners();
     vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
         callback({ data: { models: { models: [{ id: "big" }] } } } as never),
     );
@@ -1958,12 +2068,7 @@ it("forgets the models of the other AI when Bloom starts a new conversation", ()
 });
 
 it("shows the choice of AIs, and why, when Bloom cannot use the one that the person chose", () => {
-    const listeners: Record<string, (data: unknown) => void> = {};
-    vi.spyOn(webSockets, "useSubscribeToWebSocketForObject").mockImplementation(
-        (_context, event, listener) => {
-            listeners[event] = listener as (data: unknown) => void;
-        },
-    );
+    const listeners = catchWebSocketListeners();
     vi.stubGlobal(
         "ResizeObserver",
         class {

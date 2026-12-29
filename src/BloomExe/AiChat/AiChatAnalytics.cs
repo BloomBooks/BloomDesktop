@@ -59,6 +59,12 @@ namespace Bloom.AiChat
         );
 
         /// <summary>
+        /// Whether the AI offers choices in what it says. See kLineBeforeChoices in aiChatConversation.ts.
+        /// </summary>
+        public static bool HasLineBeforeChoices(string text) =>
+            Regex.IsMatch(text, @"<!--\s*choose\s*-->", RegexOptions.IgnoreCase);
+
+        /// <summary>
         /// Remove from something that the AI says the lines that tell Bloom whether the AI could help and what to call the
         /// chat, which the person must never see. The text can be incomplete, and so can those lines.
         /// </summary>

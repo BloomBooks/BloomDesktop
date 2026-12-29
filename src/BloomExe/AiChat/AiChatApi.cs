@@ -20,6 +20,7 @@ using Bloom.SubscriptionAndFeatures;
 using Bloom.ToPalaso;
 using Bloom.Utils;
 using Bloom.web.controllers;
+using Bloom.Workspace;
 using BloomTemp;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -73,6 +74,7 @@ namespace Bloom.AiChat
         private readonly BloomUIState _uiState;
         private readonly BookLocks _bookLocks;
         private readonly AiBookChanges _bookChanges;
+        private readonly SelectedTabChangedEvent _selectedTabChangedEvent;
 
         // Protects everything below, except _bookChanges. The methods that send something to the sidebar expect their caller to
         // hold it.
@@ -198,6 +200,9 @@ namespace Bloom.AiChat
         /// <summary>Takes the id of the conversation. See AiImagesApi.StopFor.</summary>
         internal Action<string> StopPictures;
 
+        /// <summary>The title of the book with this id, or null if it is not in the collection.</summary>
+        internal Func<string, string> GetBookTitle;
+
         /// <summary>See AiBookChanges.PutBack: takes the message that offers it, and overwriteLaterEdits.</summary>
         internal Func<AiChatMessage, bool, bool> PutBooksBack;
         internal Func<string, string> ChooseFileToSave = suggestedPath =>
@@ -215,6 +220,16 @@ namespace Bloom.AiChat
         // When the person last asked for something in this chat.
         private DateTime _lastUsed;
 
+        // See SavedAiChat.books.
+        private HashSet<string> _books = new HashSet<string>();
+
+        // The chat that Bloom left by itself for this new one, because the person opened another book: { id, name, bookTitle },
+        // where bookTitle is null unless that chat was about one book. Otherwise null. The sidebar offers to go back to it.
+        private JObject _previousChat;
+
+        // The id of the book for which Bloom last chose a chat, see ShowChatForBook.
+        private string _bookOfLatestChoice;
+
         // Something that happened outside of the conversation, to tell the AI with the next message. We keep it until the AI
         // has answered, because a message that the person stops may not have reached the AI.
         private string _noteForAi = "";
@@ -229,11 +244,15 @@ namespace Bloom.AiChat
             BookLocks bookLocks,
             BookLockApi bookLockApi,
             AiImagesApi aiImagesApi,
-            BookSelection bookSelection
+            BookSelection bookSelection,
+            SelectedTabChangedEvent selectedTabChangedEvent
         )
         {
             _bookLocks = bookLocks;
             _bookLocks.MustStop += StopIfCurrent;
+            _bookLocks.Changed += NoteBookOfAi;
+            _selectedTabChangedEvent = selectedTabChangedEvent;
+            _selectedTabChangedEvent.Subscribe(OnTabChanged);
             _bookChanges = new AiBookChanges(
                 collectionSettings,
                 collectionModel,
@@ -248,6 +267,8 @@ namespace Bloom.AiChat
             Send = webSocketServer.SendBundle;
             SaveOpenPage = () => _editingModel.SaveCurrentPageAndBook();
             StopPictures = chatId => aiImagesApi.StopFor(chatId);
+            GetBookTitle = id =>
+                _collectionModel.TheOneEditableCollection.GetBookInfoById(id)?.Title;
             _setup.Changed = HandleSetupChanged;
             _setup.SignedIn = UseAfterSigningIn;
             PutBooksBack = (message, overwriteLaterEdits) =>
@@ -632,6 +653,7 @@ namespace Bloom.AiChat
         private void EndLocks()
         {
             _endsOfWork++;
+            _books.UnionWith(_bookChanges.FindBooksMade(ChatId));
             _bookLocks.WorkingChatId = null;
             _assistantTools.StopAll();
             _bookLocks.ReleaseAllOf(ChatId);
@@ -651,6 +673,7 @@ namespace Bloom.AiChat
                         unsent = _unsent,
                         status = _status,
                         name = ChatName,
+                        previousChat = _previousChat,
                         messages = _messages,
                         usage = _usage,
                         credit = _credit,
@@ -971,7 +994,8 @@ namespace Bloom.AiChat
         /// </summary>
         /// <param name="saved">The chat to go on with, or null for a new one. Its own AI goes on with it, if that is still here.
         /// If that has lost the conversation, or another AI has to go on, it gets the text of the chat.</param>
-        internal void StartConversation(SavedAiChat saved = null)
+        /// <param name="previousChat">see _previousChat</param>
+        internal void StartConversation(SavedAiChat saved = null, JObject previousChat = null)
         {
             // The sidebar offers this only with a subscription that includes it.
             if (!SubscriptionIncludesAiChat)
@@ -1029,7 +1053,7 @@ namespace Bloom.AiChat
                     );
                     return;
                 }
-                LeaveConversation(snapshots, unfinished, saved);
+                LeaveConversation(snapshots, unfinished, saved, previousChat);
                 if (canGoOn)
                     _noteForAi =
                         $"[I have opened this chat again after some time. Bloom now runs at {BloomServer.ServerUrl}, and the books can have changed since.]\n";
@@ -1112,9 +1136,12 @@ namespace Bloom.AiChat
         {
             var id = (string)JObject.Parse(request.RequiredPostJson())["id"];
             string openChat;
+            JObject previousChat;
             lock (_lock)
             {
                 openChat = _workFolder;
+                // Starting the same chat again keeps the way back.
+                previousChat = id == null ? _previousChat : null;
                 // It is open already, and its AI has not stopped.
                 if ((id ?? ChatId) == ChatId && _status != "off")
                 {
@@ -1123,10 +1150,111 @@ namespace Bloom.AiChat
                 }
             }
             var folder = id == null ? openChat : Path.Combine(WorkFolders, id);
-            StartConversation(
-                folder == null ? FindSavedChats().FirstOrDefault() : SavedAiChat.Load(folder)
-            );
+            if (folder == null)
+                OpenLatestChat();
+            else
+                StartConversation(SavedAiChat.Load(folder), previousChat);
             request.PostSucceeded();
+        }
+
+        /// <summary>
+        /// Open the chat that the person used last. But if they have a book open, it must fit that, as in ShowChatForBook.
+        /// </summary>
+        private void OpenLatestChat()
+        {
+            var chats = FindSavedChats();
+            var latest = chats.FirstOrDefault();
+            var bookId = _uiState.BookIdInEditTab;
+            if (latest == null || bookId == null || HasUnsent)
+            {
+                StartConversation(latest);
+                return;
+            }
+            lock (_lock)
+                _bookOfLatestChoice = bookId;
+            StartChatForBook(
+                SavedAiChat.ChooseForBook(bookId, latest, chats, DateTime.Now),
+                latest
+            );
+        }
+
+        private void OnTabChanged(TabChangedDetails details)
+        {
+            if (_uiState.BookIdInEditTab is { } bookId)
+                ShowChatForBook(bookId);
+        }
+
+        /// <summary>
+        /// The person has opened a book in the Edit tab, so show the chat that fits it (see SavedAiChat.ChooseForBook). While
+        /// the AI is at work or the person has typed something, the chat stays, until the next time that they open a book.
+        /// </summary>
+        /// <returns>when that is done, only for tests</returns>
+        internal Task ShowChatForBook(string bookId)
+        {
+            if (!GetReadiness().isSetUp)
+                return Task.CompletedTask;
+            // Not on the UI thread, because it reads all the chats.
+            return Task.Run(() =>
+            {
+                var saved = FindSavedChats();
+                // All of the rest, so that nothing that the person sends comes between the choice and the start.
+                lock (_lock)
+                {
+                    // They only come back to it, perhaps after they chose another chat than ours.
+                    if (bookId == _bookOfLatestChoice)
+                        return;
+                    _bookOfLatestChoice = null;
+                    // Nobody has said anything in it. If the person asked for this new chat, it stays.
+                    if (ChatName == null && _previousChat == null)
+                        return;
+                    // An AI that waits for a permission is at work too.
+                    if (_status == "working" || _status == "undoing" || _waiting.Any() || HasUnsent)
+                        return;
+                    _bookOfLatestChoice = bookId;
+                    var current = DescribeChat();
+                    var chat = SavedAiChat.ChooseForBook(bookId, current, saved, DateTime.Now);
+                    var isNew = current.name == null;
+                    if (chat == current || (chat == null && isNew))
+                        return;
+                    StartChatForBook(chat, current);
+                }
+            });
+        }
+
+        /// <summary>
+        /// Start the chat that ChooseForBook chose. A new one offers the way back to <paramref name="previous"/>.
+        /// </summary>
+        private void StartChatForBook(SavedAiChat chosen, SavedAiChat previous) =>
+            StartConversation(chosen, chosen == null ? DescribePreviousChat(previous) : null);
+
+        /// <summary>See _previousChat.</summary>
+        private JObject DescribePreviousChat(SavedAiChat chat) =>
+            new JObject
+            {
+                ["id"] = Path.GetFileName(chat.Folder),
+                ["name"] = chat.name,
+                ["bookTitle"] = chat.books.Count == 1 ? GetBookTitle(chat.books.Single()) : null,
+            };
+
+        /// <summary>
+        /// The AI has locked a book in order to change it, so this chat is about that book too, and the person sees what the
+        /// AI is doing. (The lock of a book can also have ended.)
+        /// </summary>
+        private void NoteBookOfAi(string bookId)
+        {
+            lock (_lock)
+            {
+                var locked = _bookLocks.All.Where(l => l.ChatId == ChatId).ToList();
+                if (locked.All(l => l.Id != bookId))
+                    return;
+                ShowActivity(
+                    locked.Count == 1
+                        ? $"Changing {GetBookTitle(bookId) ?? "your book"}"
+                        : $"Changing {locked.Count} books"
+                );
+                if (_books.Add(bookId))
+                    SaveChat();
+            }
         }
 
         /// <summary>The program of a saved chat, or null if there is no such chat, or if the program or the account is gone.</summary>
@@ -1150,6 +1278,11 @@ namespace Bloom.AiChat
             // There is no assistant for a moment while the person goes to another chat, and then this one is saved already.
             if (_isDisposed || _workFolder == null || _assistant == null || ChatName == null)
                 return;
+            DescribeChat().Save();
+        }
+
+        /// <summary>The chat that is open. Call it inside the lock.</summary>
+        private SavedAiChat DescribeChat() =>
             new SavedAiChat
             {
                 Folder = _workFolder,
@@ -1157,14 +1290,14 @@ namespace Bloom.AiChat
                 collectionFolder = _collectionSettings.FolderPath,
                 name = ChatName,
                 lastUsed = _lastUsed,
-                assistant = _program.Id,
-                account = _assistant.Account,
-                sessionId = _assistant.SessionId,
+                books = _books,
+                assistant = _program?.Id,
+                account = _assistant?.Account,
+                sessionId = _assistant?.SessionId,
                 introduction = _introduction,
                 requests = _requests,
                 messages = _messages,
-            }.Save();
-        }
+            };
 
         // Holds _unsent. There is one for each collection, also when two have folders with the same name in different places.
         private string UnsentFile =>
@@ -1185,6 +1318,11 @@ namespace Bloom.AiChat
                     + ".json"
             );
 
+        // Whether the person has typed or pasted something and not sent it. The sidebar tells us half a second later.
+        private bool HasUnsent =>
+            _unsent != null
+            && (!string.IsNullOrWhiteSpace((string)_unsent["text"]) || _unsent["images"].Any());
+
         /// <summary>Change _unsent, also in its file. Call it inside the lock.</summary>
         private void SetUnsent(JObject unsent)
         {
@@ -1201,10 +1339,12 @@ namespace Bloom.AiChat
         /// <param name="snapshots">from RecordWork, or empty if the AI was not at work</param>
         /// <param name="unfinished">see RecordWork</param>
         /// <param name="next">the chat to show now, or null for a new one</param>
+        /// <param name="previousChat">see _previousChat</param>
         internal void LeaveConversation(
             List<JObject> snapshots,
             List<string> unfinished,
-            SavedAiChat next = null
+            SavedAiChat next = null,
+            JObject previousChat = null
         )
         {
             EndLocks();
@@ -1214,6 +1354,8 @@ namespace Bloom.AiChat
                 _messages.AddRange(next.messages);
             _name = next?.name;
             _lastUsed = next?.lastUsed ?? default;
+            _books = next?.books ?? new HashSet<string>();
+            _previousChat = previousChat;
             _latestReply = null;
             _whenUsageComes.Clear();
             // When the AI has ended, the person starts the same chat again, which still shows what they said.
@@ -1229,6 +1371,7 @@ namespace Bloom.AiChat
                     ["notice"] = _notice,
                     ["unsent"] = _unsent,
                     ["name"] = ChatName,
+                    ["previousChat"] = _previousChat,
                     ["messages"] = JArray.FromObject(_messages),
                 }
             );
@@ -1287,6 +1430,8 @@ namespace Bloom.AiChat
                 }
                 var images = data["images"].Values<string>().Select(SavePastedImage).ToList();
                 _lastUsed = DateTime.UtcNow;
+                if (_uiState.BookIdInEditTab is { } bookId)
+                    _books.Add(bookId);
                 AddOrUpdate(
                     new AiChatMessage
                     {
@@ -1781,6 +1926,17 @@ namespace Bloom.AiChat
         }
 
         /// <inheritdoc />
+        public void OnActivity(AiAssistant from, string words) =>
+            IfCurrent(from, () => ShowActivity(words));
+
+        /// <summary>
+        /// Show for a moment, beside the dots, what the AI is doing. This is no part of the chat, so nothing keeps it. Call it
+        /// inside the lock.
+        /// </summary>
+        private void ShowActivity(string words) =>
+            SendToSidebar("activity", new JObject { ["words"] = words });
+
+        /// <inheritdoc />
         public void OnPermissionNeeded(
             AiAssistant from,
             string permissionId,
@@ -2199,6 +2355,8 @@ namespace Bloom.AiChat
         public void Dispose()
         {
             _bookLocks.MustStop -= StopIfCurrent;
+            _bookLocks.Changed -= NoteBookOfAi;
+            _selectedTabChangedEvent.Unsubscribe(OnTabChanged);
             _setup.Dispose();
             StopPictures(ChatId);
             _assistantTools.Dispose();

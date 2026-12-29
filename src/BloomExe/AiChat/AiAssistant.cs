@@ -106,6 +106,12 @@ namespace Bloom.AiChat
         );
 
         /// <summary>
+        /// The assistant has begun with something that the person may like to know while they wait. See AiActivity.
+        /// </summary>
+        /// <param name="words">such as "Looking at pictures"</param>
+        void OnActivity(AiAssistant from, string words);
+
+        /// <summary>
         /// The assistant has finished with the message that it was sent. <paramref name="problem"/>
         /// is null unless something went wrong.
         /// </summary>
@@ -371,6 +377,14 @@ namespace Bloom.AiChat
 
         /// <summary>Answer what OnPermissionNeeded asked.</summary>
         public abstract void AnswerPermission(string permissionId, bool allow);
+
+        /// <summary>Tell the listener what the AI is doing now. Does nothing if words is null.</summary>
+        /// <param name="words">from AiActivity.Describe</param>
+        protected void TellActivity(string words)
+        {
+            if (words != null)
+                Listener.OnActivity(this, words);
+        }
 
         /// <summary>Handle one line that the program wrote.</summary>
         protected abstract void HandleOutput(JObject line);

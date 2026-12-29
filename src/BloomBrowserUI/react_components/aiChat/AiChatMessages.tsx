@@ -1,5 +1,7 @@
 import { css } from "@emotion/react";
 import * as React from "react";
+import { Button } from "@mui/material";
+import HistoryIcon from "@mui/icons-material/History";
 import { useMountEffect } from "../../utils/useMountEffect";
 import { ClaudeAvatar, kClaudeAvatarSize } from "./ClaudeAvatar";
 import { AiChatExamples } from "./AiChatExamples";
@@ -10,6 +12,8 @@ import {
     getStateOfAnswer,
     IAiChatConversation,
     IAiChatMessage,
+    IPreviousChat,
+    openChat,
     readChoosing,
 } from "./aiChatConversation";
 
@@ -96,6 +100,12 @@ export const AiChatMessages: React.FunctionComponent<{
                     gap: 6px;
                 `}
             >
+                {props.conversation.previousChat &&
+                    !messages.some((m) => m.kind === "person") && (
+                        <ContinuePreviousChat
+                            chat={props.conversation.previousChat}
+                        />
+                    )}
                 <div
                     data-testid="ai-chat-greeting"
                     css={css`
@@ -174,7 +184,10 @@ export const AiChatMessages: React.FunctionComponent<{
                                 <AvatarAtLeft />
                             )}
                             <Thinking />
-                            <StillWorking messages={messages} />
+                            <WhatItDoes
+                                messages={messages}
+                                activity={props.conversation.activity}
+                            />
                         </div>
                     )}
             </div>
@@ -185,6 +198,45 @@ export const AiChatMessages: React.FunctionComponent<{
         </div>
     );
 };
+
+// Bloom has started a new chat because the person opened another book. This is the way back.
+const ContinuePreviousChat: React.FunctionComponent<{ chat: IPreviousChat }> = (
+    props,
+) => (
+    <div
+        css={css`
+            margin-bottom: 14px;
+            overflow-wrap: anywhere;
+        `}
+    >
+        {/* Only as wide as its words, or it looks like a banner. */}
+        <Button
+            variant="outlined"
+            data-testid="ai-chat-continue"
+            startIcon={<HistoryIcon />}
+            onClick={() => openChat(props.chat.id)}
+            css={css`
+                border-radius: 18px;
+                text-align: start;
+                line-height: 1.35;
+            `}
+        >
+            {/* The list of chats calls a chat without words the same. */}
+            Continue &ldquo;{props.chat.name || "Picture"}&rdquo;
+        </Button>
+        {props.chat.bookTitle && (
+            <div
+                css={css`
+                    margin: 3px 0 0 16px;
+                    color: ${kChatQuietText};
+                    font-size: 12px;
+                `}
+            >
+                from {props.chat.bookTitle}
+            </div>
+        )}
+    </div>
+);
 
 // Beside the first line of the first of several messages in a row from the AI.
 const AvatarAtLeft: React.FunctionComponent = () => (
@@ -199,25 +251,37 @@ const AvatarAtLeft: React.FunctionComponent = () => (
     </div>
 );
 
-// Words beside the dots when nothing new has come for a while, so that the person does not think that the AI is stuck.
-// `messages` is another array each time that something new comes.
-const StillWorking: React.FunctionComponent<{ messages: IAiChatMessage[] }> = (
-    props,
-) => {
-    const [words, setWords] = React.useState("");
-    // An effect, because it runs a timer, which starts again with each change of the messages.
+// How many whole seconds ago `thing` last became another object.
+function useSecondsSinceChange(thing: unknown): number {
+    const [seconds, setSeconds] = React.useState(0);
+    // An effect, because it runs a timer, which starts again with each change.
     React.useEffect(() => {
         const start = Date.now();
-        setWords("");
+        setSeconds(0);
         const timer = window.setInterval(
-            () => setWords(describeWait(Date.now() - start)),
+            () => setSeconds(Math.floor((Date.now() - start) / 1000)),
             1000,
         );
         return () => window.clearInterval(timer);
-    }, [props.messages]);
+    }, [thing]);
+    return seconds;
+}
+
+// Words beside the dots, so that the person does not think that the AI is stuck: what it is doing, as far as we know, or
+// else, when it has said nothing for a while, that it still works.
+const WhatItDoes: React.FunctionComponent<{
+    messages: IAiChatMessage[];
+    activity?: { words: string };
+}> = (props) => {
+    const silentFor = useSecondsSinceChange(props.messages);
+    const activityAge = useSecondsSinceChange(props.activity);
+    const words = describeWait(
+        silentFor,
+        activityAge < kShortTime ? props.activity?.words : undefined,
+    );
     return (
         <span
-            data-testid="ai-chat-still-working"
+            data-testid="ai-chat-what-it-does"
             // A screen reader would read each change aloud. It has the status "Working" already.
             aria-hidden
             css={css`
@@ -232,12 +296,16 @@ const StillWorking: React.FunctionComponent<{ messages: IAiChatMessage[] }> = (
     );
 };
 
-function describeWait(milliseconds: number): string {
-    const seconds = Math.floor(milliseconds / 1000);
-    if (seconds < 20) return "";
-    const minutes = Math.floor(seconds / 60);
-    if (minutes === 0) return "Still working";
-    return `Still working, ${minutes} minute${minutes === 1 ? "" : "s"}`;
+// In seconds: how long the AI can be silent before we say that it still works, and how long we go on showing what it
+// began to do.
+const kShortTime = 20;
+
+function describeWait(secondsOfSilence: number, activity?: string): string {
+    const minutes = Math.floor(secondsOfSilence / 60);
+    const time = `${minutes} minute${minutes === 1 ? "" : "s"}`;
+    if (activity) return minutes === 0 ? activity : `${activity} · ${time}`;
+    if (secondsOfSilence < kShortTime) return "";
+    return minutes === 0 ? "Still working" : `Still working, ${time}`;
 }
 
 const Thinking: React.FunctionComponent = () => (

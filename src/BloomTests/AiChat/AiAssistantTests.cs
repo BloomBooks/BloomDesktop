@@ -47,6 +47,10 @@ namespace BloomTests.AiChat
                 string details
             ) => Permissions.Add((id, what, details));
 
+            public readonly List<string> Activities = new List<string>();
+
+            public void OnActivity(AiAssistant from, string words) => Activities.Add(words);
+
             public readonly List<string> Categories = new List<string>();
 
             public void OnTurnEnded(AiAssistant from, string problem, string category = null)
@@ -225,6 +229,81 @@ namespace BloomTests.AiChat
             );
             Assert.That(_listener.Texts, Is.Empty);
         }
+
+        private const string kReadsAboutPageSize = "Reading about “page size”";
+        private const string kLooksAtPictures = "Looking at pictures";
+
+        private void CheckActivity(string expected) =>
+            Assert.That(
+                _listener.Activities,
+                Is.EqualTo(expected == null ? new string[0] : new[] { expected })
+            );
+
+        [TestCase("name:'Skill',input:{skill:'bloom:page-size'}", kReadsAboutPageSize)]
+        [TestCase(
+            @"name:'Read',input:{file_path:'C:\\Bloom\\assistant-skills\\skills\\page-size\\SKILL.md'}",
+            kReadsAboutPageSize
+        )]
+        [TestCase(
+            "name:'Bash',input:{command:'cat /c/Bloom/assistant-skills/skills/page-size/SKILL.md'}",
+            kReadsAboutPageSize
+        )]
+        [TestCase(@"name:'Read',input:{file_path:'C:\\work\\page 1.PNG'}", kLooksAtPictures)]
+        [TestCase("name:'Edit',input:{file_path:'C:/work/drawing.svg'}", null)]
+        [TestCase("name:'Read',input:{file_path:'C:/books/Moon/Moon.htm'}", null)]
+        [TestCase("name:'PowerShell',input:{command:'del a.png'}", null)]
+        [TestCase("name:'WebSearch',input:{query:'moon'}", null)]
+        public void Claude_UsesATool_TellsWhatItDoes_AlsoOfAHelper(string use, string expected)
+        {
+            foreach (var parent in new[] { "null", "'t1'" })
+            {
+                _listener.Activities.Clear();
+                _claude.Receive(
+                    $"{{type:'assistant',parent_tool_use_id:{parent},message:{{content:[{{type:'tool_use',id:'u1',{use}}}]}}}}"
+                );
+                CheckActivity(expected);
+            }
+            Assert.That(_listener.Texts, Is.Empty);
+        }
+
+        [TestCase(
+            "type:'commandExecution',command:'cat C:/Bloom/assistant-skills/skills/page-size/SKILL.md'",
+            kReadsAboutPageSize
+        )]
+        [TestCase("type:'commandExecution',command:'node a.mjs --out a.png'", null)]
+        [TestCase("type:'imageView',path:'C:/work/a.png'", kLooksAtPictures)]
+        [TestCase("type:'reasoning',summary:[]", null)]
+        public void Codex_BeginsWithSomething_TellsWhatItDoes(string item, string expected)
+        {
+            _codex.Receive($"{{method:'item/started',params:{{item:{{id:'i1',{item}}}}}}}");
+            CheckActivity(expected);
+        }
+
+        [TestCase(
+            "kind:'execute',rawInput:{CommandLine:'cat C:/Bloom/assistant-skills/skills/page-size/SKILL.md'}",
+            kReadsAboutPageSize
+        )]
+        [TestCase(
+            "kind:'read',locations:[{path:'/C:/Bloom/assistant-skills/skills/page-size/SKILL.md'}],rawInput:{}",
+            kReadsAboutPageSize
+        )]
+        [TestCase("kind:'read',locations:[{path:'/C:/work/a.png'}]", kLooksAtPictures)]
+        [TestCase("kind:'edit',locations:[{path:'/C:/work/a.png'}]", null)]
+        [TestCase("kind:'other',rawInput:{Action:'status'}", null)]
+        public void Gemini_UsesATool_TellsWhatItDoes(string call, string expected)
+        {
+            _gemini.Receive(
+                $"{{method:'session/update',params:{{update:{{sessionUpdate:'tool_call',toolCallId:'c1',{call}}}}}}}"
+            );
+            CheckActivity(expected);
+            Assert.That(_listener.Texts, Is.Empty);
+        }
+
+        [TestCase("bloom:games-drag", "Reading about “games”")]
+        [TestCase("games", "Reading about “games”")]
+        [TestCase("bloom:add-or-remove-pages", "Reading about “add or remove pages”")]
+        public void AiActivity_NamesTheSubjectOfASkill(string skill, string expected) =>
+            Assert.That(AiActivity.Describe(skill: skill), Is.EqualTo(expected));
 
         [TestCase("{type:'result',is_error:false,result:'Done'}", null)]
         [TestCase("{type:'result',is_error:true,result:'No credit'}", "No credit")]

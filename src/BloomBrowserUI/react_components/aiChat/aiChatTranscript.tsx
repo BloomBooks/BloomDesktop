@@ -35,7 +35,7 @@ header p, .note, .answer { color: #666; font-size: .85rem; }
 .problem { border-color: #c0392b; white-space: pre-wrap; }
 .words > :first-child { margin-top: 0; }
 .words h1, .words h2, .words h3, .words h4 { font-size: 1.05rem; }
-img { max-width: 100%; max-height: 40rem; }
+img { box-sizing: border-box; max-width: 100%; max-height: 40rem; border: 1px solid #999; }
 pre { white-space: pre-wrap; }
 table { border-collapse: collapse; }
 td, th { border: 1px solid #ccc; padding: .2rem .5rem; text-align: left; }

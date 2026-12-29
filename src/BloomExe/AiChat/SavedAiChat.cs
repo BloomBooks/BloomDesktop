@@ -44,6 +44,12 @@ namespace Bloom.AiChat
         /// <summary>When the person last asked for something.</summary>
         public DateTime lastUsed;
 
+        /// <summary>
+        /// The ids of the books that it has been about: those that were open in the Edit tab when the person said something,
+        /// and those that the AI changed or made. Empty for a chat from before Bloom kept this.
+        /// </summary>
+        public HashSet<string> books = new HashSet<string>();
+
         /// <summary>See AiProgram.Id.</summary>
         public string assistant;
 
@@ -101,6 +107,35 @@ namespace Bloom.AiChat
             }
             return chat;
         }
+
+        /// <summary>
+        /// Which chat to show when the person opens a book in the Edit tab: <paramref name="current"/>, another one, or null
+        /// for a new one. A chat about one other book gives way. One about several books, or about none, is about a job that
+        /// can go on in this book.
+        /// </summary>
+        /// <param name="current">the chat that shows now</param>
+        /// <param name="saved">all the chats of the collection, the latest first</param>
+        /// <param name="now">in local time</param>
+        public static SavedAiChat ChooseForBook(
+            string bookId,
+            SavedAiChat current,
+            IEnumerable<SavedAiChat> saved,
+            DateTime now
+        )
+        {
+            bool WasUsedToday(SavedAiChat chat) => chat.lastUsed.ToLocalTime().Date == now.Date;
+            if (current.books.Contains(bookId))
+                return current;
+            if (WasUsedToday(current) && (current.books.Count != 1 || current.OffersChoices))
+                return current;
+            return saved.FirstOrDefault(c => c.books.Contains(bookId) && WasUsedToday(c));
+        }
+
+        /// <summary>Whether the AI has ended with choices, and the person has not answered yet. See AiChatChoices.tsx.</summary>
+        private bool OffersChoices =>
+            messages.LastOrDefault(m => m.kind == "person" || m.kind == "assistant")
+                is { kind: "assistant" } last
+            && AiChatAnalytics.HasLineBeforeChoices(last.text);
 
         /// <summary>All the chats of a collection, the latest first.</summary>
         /// <param name="chatFolders">see AiChatApi.WorkFolders</param>
