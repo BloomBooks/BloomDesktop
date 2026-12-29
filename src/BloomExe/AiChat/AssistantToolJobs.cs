@@ -25,6 +25,12 @@ namespace Bloom.AiChat
     /// </summary>
     public class AssistantToolJobs : IDisposable
     {
+        // Above kTools, which needs it: static fields get their values in the order of the file.
+        private static readonly string[] kToolsThatSaveSnapshots =
+        {
+            "snapshot/snapshot.mjs",
+            "turn-book/turn-book.mjs",
+        };
         private static readonly string[] kTools = new[]
         {
             "bloom/bloom.mjs",
@@ -36,8 +42,6 @@ namespace Bloom.AiChat
         }
             .Concat(kToolsThatSaveSnapshots)
             .ToArray();
-        private static string[] kToolsThatSaveSnapshots =>
-            new[] { "snapshot/snapshot.mjs", "turn-book/turn-book.mjs" };
 
         private class Job
         {

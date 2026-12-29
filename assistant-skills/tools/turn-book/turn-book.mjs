@@ -12,6 +12,7 @@ import {
     attr,
     attrEdit,
     bookFile,
+    classes,
     closest,
     has,
     isMatterPage,
@@ -175,18 +176,13 @@ function planUndivided(page) {
 export function turnHtml(html, orientation) {
     const document = parseBook(html, true);
     const pages = all(document, (n) => has(n, "bloom-page"));
-    const sizeOf = (page) =>
-        (attr(page, "class") ?? "")
-            .split(/\s+/)
-            .find((c) => kOrientation.test(c));
+    const sizeOf = (page) => classes(page).find((c) => kOrientation.test(c));
     const from = pages.map(sizeOf).find(Boolean) ?? "";
     const to = turnedSize(from, orientation);
     const result = { from, to, turned: [], already: [], notTurned: [] };
     const edits = [layoutAgainEdit(document)];
     pages.forEach((page, index) => {
-        const kept = (attr(page, "class") ?? "")
-            .split(/\s+/)
-            .filter((c) => c && c !== sizeOf(page));
+        const kept = classes(page).filter((c) => c !== sizeOf(page));
         edits.push(attrEdit(page, "class", [...kept, to].join(" ")));
         const plan = planPage(page, to.endsWith("Landscape"));
         if (plan.layout) {
@@ -304,19 +300,21 @@ export async function turnBook(
         throw new PersonMustAct(
             "Nothing was made, because this is a Team Collection. See the skill team-collections.",
         );
-    // Refuse before anything is locked or saved.
-    turnHtml(readText(bookFile(book)), to);
+    // This refuses before anything is locked or saved.
+    const newSize = turnHtml(readText(bookFile(book)), to).to;
+    const orientation = newSize.match(kOrientation)[1];
 
     const [locked] = (await timed("lock", () => bloomDoes.lock([book]))).result;
     book = locked.newBookFolder ?? book;
+    let isLocked = locked.isLocked;
+    let notUnlocked;
     const unlock = async () => {
-        if (!locked.isLocked) return;
-        locked.isLocked = false;
+        if (!isLocked) return;
+        isLocked = false;
         const { exitCode, lines } = await bloomDoes.refresh([book]);
         if (exitCode) notUnlocked = lines.join("\n");
     };
     let id;
-    let notUnlocked;
     try {
         const what = `a copy of "${path.basename(book)}" in the other orientation`;
         // Another AI can be recording its own work in this collection.
@@ -324,11 +322,8 @@ export async function turnBook(
             inTurn(collection, () => take(collection, `Before ${what}`)),
         );
         let turned;
-        const made = await timed("make the book", () => {
-            const orientation = turnHtml(readText(bookFile(book)), to).to.match(
-                kOrientation,
-            )[1];
-            return copyBook(
+        const made = await timed("make the book", () =>
+            copyBook(
                 book,
                 name ??
                     freeName(
@@ -338,10 +333,13 @@ export async function turnBook(
                     ),
                 {
                     write: true,
-                    edit: (html) => (turned = turnHtml(html, to)).html,
+                    // Not the text from before the lock, which saves what the person typed.
+                    edit: (html) =>
+                        (turned = turnHtml(html, orientation.toLowerCase()))
+                            .html,
                 },
-            );
-        });
+            ),
+        );
         id = made.id;
         const original = readBook({ folder: book });
         const before = errorsOf(book);

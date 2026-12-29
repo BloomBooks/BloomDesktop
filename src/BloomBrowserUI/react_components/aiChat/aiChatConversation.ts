@@ -473,6 +473,29 @@ function readList<T extends { name: string }>(
     return { items, rest: lines.slice(end).join("\n") };
 }
 
+// Reads the list after a line that matches kLineBeforeList. Returns undefined if it cannot be shown for the person to click.
+function readListToClick(
+    kind: string,
+    text: string,
+): { part: AiChatPart; rest: string } | undefined {
+    if (kind === "choose") {
+        const list = readList(text, readChoice, 2);
+        return (
+            list && {
+                part: { kind: "choices", choices: list.items },
+                rest: list.rest,
+            }
+        );
+    }
+    const list = readList(text, readCheckBox, 1);
+    return (
+        list && {
+            part: { kind: "checkBoxes", items: list.items },
+            rest: list.rest,
+        }
+    );
+}
+
 // isGrowing: the AI is still writing the text. The choices or check boxes, and a button to connect a service, are left
 // out until it is all there.
 export function splitIntoParts(text: string, isGrowing = false): AiChatPart[] {
@@ -486,23 +509,12 @@ export function splitIntoParts(text: string, isGrowing = false): AiChatPart[] {
         .substring(mark.index + mark[0].length)
         .replace(new RegExp(kLineBeforeList, "gi"), "");
 
-    let part: AiChatPart;
-    let rest: string;
-    if (mark[1].toLowerCase() === "choose") {
-        const found = readList(others, readChoice, 2);
-        if (!found) return splitIntoWordsAndFiles(question + others);
-        part = { kind: "choices", choices: found.items };
-        rest = found.rest;
-    } else {
-        const found = readList(others, readCheckBox, 1);
-        if (!found) return splitIntoWordsAndFiles(question + others);
-        part = { kind: "checkBoxes", items: found.items };
-        rest = found.rest;
-    }
+    const list = readListToClick(mark[1].toLowerCase(), others);
+    if (!list) return splitIntoWordsAndFiles(question + others);
     return [
         ...splitIntoWordsAndFiles(question),
-        part,
-        ...splitIntoWordsAndFiles(rest),
+        list.part,
+        ...splitIntoWordsAndFiles(list.rest),
     ];
 }
 
