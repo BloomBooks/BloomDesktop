@@ -8,23 +8,14 @@ import {
     kBloomBlue,
     kBloomBlueTextBackground,
 } from "../../bloomMaterialUITheme";
-import {
-    getBloomLocalFileUrl,
-    postJson,
-    postString,
-} from "../../utils/bloomApi";
-import {
-    kChatBorder,
-    kChatBubble,
-    kChatLink,
-    kChatProblemText,
-    kChatQuietText,
-} from "./aiChatTheme";
+import { getBloomLocalFileUrl, postJson } from "../../utils/bloomApi";
+import { kChatBubble, kChatProblemText, kChatQuietText } from "./aiChatTheme";
 import { AiChatHow } from "./AiChatHow";
+import { AiChatCheckBoxes } from "./AiChatCheckBoxes";
 import { AiChatChoices, PictureOrName } from "./AiChatChoices";
 import { AiChatConnect } from "./AiChatConnect";
 import { IAiChatMessage, openChat, splitIntoParts } from "./aiChatConversation";
-import { renderMarkdown } from "./aiChatMarkdown";
+import { AiChatWords } from "./AiChatWords";
 
 export function describeAnswer(answer: IAiChatMessage["answer"]): string {
     return answer === "allowed" ? "You allowed this" : "You did not allow this";
@@ -48,12 +39,14 @@ export const AiChatMessage = React.memo<{
     aiIsWaiting: boolean;
     // The AI is still writing this.
     isGrowing: boolean;
-    // Of an answer with choices: whether the person can click one now, and whether the time for that has passed.
+    // Of an answer with choices or check boxes: whether the person can answer now, and whether the time for that has passed.
     canChoose: boolean;
     choicesAreLocked: boolean;
     // What the person chose, in the answer that offered it and in their own message. The picture is the path of its file.
     chosenName?: string;
     chosenPicture?: string;
+    // What the person said right after an answer with check boxes.
+    replyToCheckBoxes?: string;
     enlarge: (url: string) => void;
 }>((props) => {
     const message = props.message;
@@ -101,7 +94,7 @@ export const AiChatMessage = React.memo<{
                 if (part.kind === "words")
                     return (
                         <Bubble key={index}>
-                            <Words text={part.text} />
+                            <AiChatWords text={part.text} />
                             {part === lastWords && (
                                 <AiChatHow how={message.how} />
                             )}
@@ -123,6 +116,16 @@ export const AiChatMessage = React.memo<{
                             canChoose={props.canChoose}
                             isLocked={props.choicesAreLocked}
                             chosenName={props.chosenName}
+                        />
+                    );
+                if (part.kind === "checkBoxes")
+                    return (
+                        <AiChatCheckBoxes
+                            key={index}
+                            items={part.items}
+                            canSend={props.canChoose}
+                            isLocked={props.choicesAreLocked}
+                            reply={props.replyToCheckBoxes}
                         />
                     );
                 if (part.kind === "connect")
@@ -229,63 +232,6 @@ const Bubble: React.FunctionComponent<{
     >
         {props.children}
     </div>
-);
-
-// What an AI wrote, in Markdown. Any HTML in it shows as text (markdown-it's default).
-const Words: React.FunctionComponent<{ text: string }> = (props) => (
-    <div
-        css={css`
-            p,
-            ul,
-            ol,
-            pre,
-            table {
-                margin: 0 0 8px;
-            }
-            > :last-child {
-                margin-bottom: 0;
-            }
-            ul,
-            ol {
-                padding-left: 20px;
-            }
-            h1,
-            h2,
-            h3,
-            h4 {
-                font-size: 1em;
-                margin: 0 0 4px;
-            }
-            pre {
-                overflow-x: auto;
-            }
-            code {
-                font-size: 12px;
-            }
-            a {
-                color: ${kChatLink};
-            }
-            table {
-                display: block;
-                overflow-x: auto;
-                border-collapse: collapse;
-            }
-            td,
-            th {
-                border-bottom: 1px solid ${kChatBorder};
-                padding: 3px 8px 3px 0;
-                text-align: left;
-            }
-        `}
-        onClick={(e) => {
-            const link = (e.target as HTMLElement).closest("a");
-            if (!link) return;
-            // Following it here would replace Bloom.
-            e.preventDefault();
-            postString("link", link.href);
-        }}
-        dangerouslySetInnerHTML={{ __html: renderMarkdown(props.text) }}
-    />
 );
 
 const Picture: React.FunctionComponent<{

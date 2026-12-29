@@ -170,6 +170,68 @@ describe("splitIntoParts", () => {
         ]);
     });
 
+    it("reads check boxes: the name in bold, or else the whole item, and the explanation after it", () => {
+        const items = [
+            "**Bigger *text***: It is `small`.",
+            "__Less red:__ Too much",
+            "[ ] **Gray**",
+            "Quiz & **more**",
+        ];
+        expect(
+            splitIntoParts(
+                `Which?\n\`<!-- Check -->\`\n${items.map((i) => `- ${i}\n`).join("")}\nOr type.`,
+            ),
+        ).toEqual([
+            { kind: "words", text: "Which?" },
+            {
+                kind: "checkBoxes",
+                items: [
+                    {
+                        name: "Bigger text",
+                        text: items[0],
+                        explanation: "It is small.",
+                    },
+                    {
+                        name: "Less red",
+                        text: items[1],
+                        explanation: "Too much",
+                    },
+                    { name: "Gray", text: "**Gray**", explanation: "" },
+                    { name: "Quiz & more", text: items[3], explanation: "" },
+                ],
+            },
+            { kind: "words", text: "Or type." },
+        ]);
+    });
+
+    it("reads a check box that is alone", () => {
+        expect(splitIntoParts("<!--check-->\n- A")).toEqual([
+            {
+                kind: "checkBoxes",
+                items: [{ name: "A", text: "A", explanation: "" }],
+            },
+        ]);
+    });
+
+    it.each([
+        ["no list", "Quiz or drag game"],
+        ["nothing", ""],
+        ["a list in a list", "- Quiz\n  - hard\n- Drag game"],
+        ["two items with the same name", "- **Quiz**: a\n- **Quiz**: b"],
+    ])("shows %s after the line for check boxes as it is", (_, list) => {
+        expect(splitIntoParts(`Which?\n<!--check-->\n${list}`)).toEqual([
+            { kind: "words", text: `Which?\n\n${list}`.trim() },
+        ]);
+    });
+
+    it("keeps the words of a second list to click", () => {
+        expect(
+            splitIntoParts(
+                "<!--check-->\n- A\n- B\n\nAnd?\n<!--choose-->\n- C\n- D",
+            ).at(-1),
+        ).toEqual({ kind: "words", text: "And?\n\n- C\n- D" });
+    });
+
     it.each([
         ["on a line of its own", "Connect it:\n\n<!--connect:OpenRouter-->"],
         ["as code, with spaces", "Connect it:\n`<!-- Connect: OpenRouter -->`"],
@@ -705,13 +767,203 @@ describe("AiChatMessages", () => {
     });
 });
 
+const say = (
+    id: string,
+    kind: IAiChatMessage["kind"],
+    text: string,
+    more?: Partial<IAiChatMessage>,
+): IAiChatMessage => ({ id, kind, text, images: [], ...more });
+
+describe("check boxes", () => {
+    const kText =
+        "Check the ones you want.\n<!--check-->\n- **Bigger text**: It is small.\n- **Gray; not black**: It is loud.\n- More space";
+    const ask = (more?: Partial<IAiChatMessage>) =>
+        say("question", "assistant", kText, { feedback: "offered", ...more });
+    const render = (messages: IAiChatMessage[], status: AiChatStatus) => (
+        <AiChatMessages
+            conversation={{
+                assistant: "claude",
+                readiness: kReady,
+                account: "",
+                status,
+                messages,
+                usage: [],
+                models: { models: [], model: "", thinking: "" },
+                inTeamCollection: false,
+            }}
+        />
+    );
+    const showMessages = (
+        messages: IAiChatMessage[],
+        status: AiChatStatus = "idle",
+    ) => show(render(messages, status));
+    const update = (messages: IAiChatMessage[], status: AiChatStatus) =>
+        act(() => root!.render(render(messages, status)));
+
+    const findBoxes = () =>
+        Array.from(
+            getTestRoot().querySelectorAll<HTMLInputElement>(
+                'input[type="checkbox"]',
+            ),
+        );
+    const getChecked = () =>
+        findBoxes()
+            .filter((b) => b.checked)
+            .map((b) => b.getAttribute("aria-label"));
+    const findDoIt = () =>
+        getTestRoot().querySelector<HTMLButtonElement>(
+            '[data-testid="ai-chat-do-it"]',
+        );
+    // As a person does, on the words.
+    const clickItem = (index: number) =>
+        act(() =>
+            findBoxes()
+                [index].closest("label")!
+                .querySelector<HTMLElement>("p")!
+                .click(),
+        );
+    const mockSend = (isTaken: boolean) =>
+        vi
+            .spyOn(bloomApi, "postJson")
+            .mockResolvedValue({ data: isTaken } as never);
+    const expectLocked = () => {
+        expect(findBoxes().length).toBe(3);
+        expect(findBoxes().every((b) => b.disabled)).toBe(true);
+        expect(findDoIt()).toBeNull();
+    };
+
+    beforeEach(() => {
+        // jsdom has none.
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe = vi.fn();
+                disconnect = vi.fn();
+            },
+        );
+    });
+
+    it("show each item once, with its name and explanation for screen readers", () => {
+        const page = showMessages([ask()]);
+        expect(
+            findBoxes().map((b) => [
+                b.getAttribute("aria-label"),
+                b.getAttribute("aria-description"),
+            ]),
+        ).toEqual([
+            ["Bigger text", "It is small."],
+            ["Gray; not black", "It is loud."],
+            ["More space", null],
+        ]);
+        expect(page.textContent!.split("Bigger text").length).toBe(2);
+    });
+
+    it("send what is checked in the order of the list, once, and then stay as they were", async () => {
+        const post = mockSend(true);
+        showMessages([ask()]);
+        expect(getChecked()).toEqual([]);
+        expect(findDoIt()!.disabled).toBe(true);
+        clickItem(2);
+        clickItem(0);
+        clickItem(1);
+        clickItem(0);
+        clickItem(0);
+        clickItem(1);
+        expect(getChecked()).toEqual(["Bigger text", "More space"]);
+        await act(async () => findDoIt()!.click());
+        const text = "Do these: Bigger text; More space";
+        expect(post.mock.calls).toEqual([
+            ["aiChat/send", { text, images: [], keepUnsent: true }],
+        ]);
+        // Before the message of the person comes back from Bloom, and after.
+        expectLocked();
+        expect(getChecked()).toEqual(["Bigger text", "More space"]);
+        update([ask(), say("answer", "person", text)], "working");
+        expectLocked();
+        expect(getChecked()).toEqual(["Bigger text", "More space"]);
+    });
+
+    it("can be sent again if Bloom did not take the message", async () => {
+        mockSend(false);
+        showMessages([ask()]);
+        clickItem(1);
+        await act(async () => findDoIt()!.click());
+        expect(getChecked()).toEqual(["Gray; not black"]);
+        expect(findDoIt()!.disabled).toBe(false);
+    });
+
+    it("appear only when the answer is complete, and can be sent only while the AI waits", () => {
+        const page = showMessages(
+            [say("question", "assistant", kText)],
+            "working",
+        );
+        expect(page.textContent).toContain("Check the ones you want.");
+        expect(page.textContent).not.toMatch(/<!--|Bigger/);
+        expect(findBoxes()).toEqual([]);
+        update([ask()], "idle");
+        clickItem(0);
+        expect(findDoIt()!.disabled).toBe(false);
+        for (const status of [
+            "working",
+            "undoing",
+            "starting",
+            "off",
+        ] as const) {
+            update([ask()], status);
+            expect(findDoIt()!.disabled).toBe(true);
+        }
+    });
+
+    it("cannot be checked in an answer that the person stopped", () => {
+        showMessages([ask({ feedback: undefined })]);
+        expectLocked();
+    });
+
+    // What a chat has when the person opens it again.
+    it.each<[string, string[], string[]]>([
+        ["one", ["Do this: Gray; not black"], ["Gray; not black"]],
+        [
+            "all",
+            ["Do these: Bigger text; Gray; not black; More space"],
+            ["Bigger text", "Gray; not black", "More space"],
+        ],
+        [
+            "only the first answer",
+            ["Do this: More space", "Do this: Bigger text"],
+            ["More space"],
+        ],
+        ["none after typed words", ["Bigger text"], []],
+        [
+            "none when an answer comes after typed words",
+            ["Why?", "Do this: More space"],
+            [],
+        ],
+        ["none for a thing not in the list", ["Do this: Sing"], []],
+    ])(
+        "show from the messages alone what was checked: %s",
+        (_, replies, expected) => {
+            showMessages([
+                ask(),
+                ...replies.map((text, index) =>
+                    say(`r${index}`, "person", text),
+                ),
+            ]);
+            expectLocked();
+            expect(getChecked()).toEqual(expected);
+        },
+    );
+
+    it("lose what was checked when the person types a message instead", () => {
+        showMessages([ask()]);
+        clickItem(0);
+        expect(getChecked()).toEqual(["Bigger text"]);
+        update([ask(), say("typed", "person", "Make it blue")], "working");
+        expectLocked();
+        expect(getChecked()).toEqual([]);
+    });
+});
+
 describe("choices", () => {
-    const say = (
-        id: string,
-        kind: IAiChatMessage["kind"],
-        text: string,
-        more?: Partial<IAiChatMessage>,
-    ): IAiChatMessage => ({ id, kind, text, images: [], ...more });
     const kPictures =
         "Which color?\n<!--choose-->\n- ![Sky](<C:/work/sky.png>)\n- ![Sunset](<C:/work/sunset.png>)";
     const kWords = "Which game?\n<!--choose-->\n- Quiz\n- Drag game";
