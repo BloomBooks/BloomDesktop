@@ -194,9 +194,9 @@ export const OpenRouterKey: React.FunctionComponent<{
 }> = (props) => {
     const openSettings = useConnectService(
         "OpenRouter",
-        (_check, openedHere) => {
+        (check, openedHere) => {
             // Bloom then uses this AI from now on.
-            if (openedHere)
+            if (check && openedHere)
                 postJson("aiChat/signIn", {
                     assistant: "openrouter",
                     account: null,

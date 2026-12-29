@@ -52,8 +52,9 @@ const ConnectService: React.FunctionComponent<{
     aiIsWaiting: boolean;
 }> = (props) => {
     const service = props.service;
-    // What the service said when the person connected it while this shows.
-    const [check, setCheck] = React.useState<IServiceKeyCheck>();
+    // What the person did in the settings while this shows: what the service said when they connected it, or null if they
+    // removed the key.
+    const [check, setCheck] = React.useState<IServiceKeyCheck | null>();
     const [hasToldAi, setHasToldAi] = React.useState(false);
     const tellAi = async () => {
         setHasToldAi(true);
@@ -66,8 +67,8 @@ const ConnectService: React.FunctionComponent<{
     const openSettings = useConnectService(
         service.id,
         (newCheck, openedHere) => {
-            setCheck(newCheck);
-            if (openedHere) tellAi();
+            setCheck(newCheck ?? null);
+            if (newCheck && openedHere) tellAi();
         },
     );
     const purpose = useL10n(
@@ -75,7 +76,8 @@ const ConnectService: React.FunctionComponent<{
         `OnlineServices.${service.id}.Purpose`,
     );
 
-    const isConnected = service.isConnected || !!check;
+    const isConnected =
+        check === undefined ? service.isConnected : check !== null;
     if (!props.isLatestAnswer)
         return (
             <Quiet>

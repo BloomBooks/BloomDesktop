@@ -82,8 +82,12 @@ function catchOpeningOfSettings() {
 }
 
 // The person closes the settings, in which OpenRouter accepted a key if there is a check.
-const closeSettings = (check?: IServiceKeyCheck) =>
-    act(async () => announceSettingsClosed({ OpenRouter: check }));
+const closeSettings = (check?: IServiceKeyCheck | "removed") => {
+    let changes = {};
+    if (check)
+        changes = { OpenRouter: check === "removed" ? undefined : check };
+    return act(async () => announceSettingsClosed(changes));
+};
 
 describe("splitIntoParts", () => {
     it("shows a path on a line of its own, between the words around it", () => {
@@ -422,12 +426,16 @@ describe("AiChatMessages", () => {
                     ...how({ totals }),
                     text: "Look:\nC:/a.png\nNice?",
                 }),
+                message("f", "assistant", {
+                    ...how({ totals }),
+                    text: "C:/a.png",
+                }),
             ]);
             expect(
                 find(page, "").map((b) =>
                     b.parentElement!.textContent!.replace("\n", ""),
                 ),
-            ).toEqual(["c", "d", "Nice?"]);
+            ).toEqual(["c", "d", "Nice?", ""]);
         });
 
         it("opens and closes", () => {
@@ -1219,6 +1227,16 @@ describe("a button to connect a service", () => {
             expect(findButton("Go on")).toBeUndefined();
         },
     );
+
+    it("offers to connect again when the person has removed the key", async () => {
+        offer({ ...kService, isConnected: true });
+        showMessages([kAsk]);
+        expect(findConnect()).toBeUndefined();
+        await closeSettings("removed");
+        expect(findConnect()).toBeDefined();
+        expect(findButton("Go on")).toBeUndefined();
+        expect(post).not.toHaveBeenCalled();
+    });
 
     it("lets the person go on again if Bloom did not take the message", async () => {
         offer({ ...kService, isConnected: true });

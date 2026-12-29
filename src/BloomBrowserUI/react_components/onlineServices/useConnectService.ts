@@ -4,7 +4,10 @@ import { IServiceKeyCheck } from "./ServiceKeyForm";
 
 const kSettingsClosedEvent = "CollectionSettingsClosed";
 
-/** By the id of each online service that accepted a key while the settings were open: what it said about the key. */
+/**
+ * By the id of each online service whose key changed while the settings were open: what it said about the key, or undefined
+ * if the person removed that.
+ */
 export type AcceptedKeys = Record<string, IServiceKeyCheck | undefined>;
 
 /**
@@ -19,24 +22,27 @@ export function announceSettingsClosed(acceptedKeys: AcceptedKeys) {
 
 /**
  * Returns a function that takes the person to the only place where they enter the key of an online service, in the settings
- * of the collection. onConnected gets called when the settings have closed, if the service has accepted a key there.
+ * of the collection. onChanged gets called when the settings have closed, if the key of the service has changed there, with
+ * undefined if the person has removed it.
  * openedHere tells whether it was that function that opened them. It is false if the answer about the key came only after
  * they had closed, because by then the person may be doing something else.
  */
 export function useConnectService(
     serviceId: string,
-    onConnected: (check: IServiceKeyCheck, openedHere: boolean) => void,
+    onChanged: (
+        check: IServiceKeyCheck | undefined,
+        openedHere: boolean,
+    ) => void,
 ): () => void {
     const openedHere = React.useRef(false);
-    // An effect, because the event comes from outside of React. It runs each time, so that it has the newest onConnected.
+    // An effect, because the event comes from outside of React. It runs each time, so that it has the newest onChanged.
     React.useEffect(() => {
         const handleClosed = (event: Event) => {
-            const check = (event as CustomEvent<AcceptedKeys>).detail[
-                serviceId
-            ];
+            const changes = (event as CustomEvent<AcceptedKeys>).detail;
             const wasOpenedHere = openedHere.current;
             openedHere.current = false;
-            if (check) onConnected(check, wasOpenedHere);
+            if (serviceId in changes)
+                onChanged(changes[serviceId], wasOpenedHere);
         };
         document.addEventListener(kSettingsClosedEvent, handleClosed);
         return () =>
