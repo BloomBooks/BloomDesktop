@@ -140,11 +140,14 @@ function changeHtml(html, id, titles) {
     return { html: applyEdits(html, edits), notes };
 }
 
-/** Plans the copy, or makes it when `write` is set. */
+/**
+ * Plans the copy, or makes it when `write` is set. `edit` can change the text of the copy's page file further. When
+ * something fails, no part of the copy stays.
+ */
 export function copyBook(
     given,
     name,
-    { titles = new Map(), write = false } = {},
+    { titles = new Map(), write = false, edit = (html) => html } = {},
 ) {
     if (!fs.existsSync(given))
         throw new ToolError(
@@ -175,11 +178,9 @@ export function copyBook(
         );
 
     const id = crypto.randomUUID();
-    const { html, notes } = changeHtml(
-        fs.readFileSync(file, "utf8"),
-        id,
-        titles,
-    );
+    const changed = changeHtml(fs.readFileSync(file, "utf8"), id, titles);
+    const { notes } = changed;
+    const html = edit(changed.html);
     const newMeta = { ...meta, bookInstanceId: id };
     const dropped = kOnlyAboutOriginal.filter((k) => k in newMeta);
     for (const key of dropped) delete newMeta[key];
@@ -196,18 +197,27 @@ export function copyBook(
     const leftOut = names.filter((n) => kLeftOut.test(n) || isNeverSaved(n));
     if (write) {
         fs.mkdirSync(to);
-        for (const n of names.filter(
-            (x) =>
-                !leftOut.includes(x) &&
-                x !== path.basename(file) &&
-                x !== "meta.json",
-        ))
-            fs.cpSync(path.join(from, n), path.join(to, n), {
-                recursive: true,
-                preserveTimestamps: true,
-            });
-        fs.writeFileSync(path.join(to, "meta.json"), JSON.stringify(newMeta));
-        fs.writeFileSync(path.join(to, `${name}.htm`), html);
+        try {
+            for (const n of names.filter(
+                (x) =>
+                    !leftOut.includes(x) &&
+                    x !== path.basename(file) &&
+                    x !== "meta.json",
+            ))
+                fs.cpSync(path.join(from, n), path.join(to, n), {
+                    recursive: true,
+                    preserveTimestamps: true,
+                });
+            fs.writeFileSync(
+                path.join(to, "meta.json"),
+                JSON.stringify(newMeta),
+            );
+            // Last, because Bloom takes a folder for a book only when it has this.
+            fs.writeFileSync(path.join(to, `${name}.htm`), html);
+        } catch (error) {
+            fs.rmSync(to, { recursive: true, force: true, maxRetries: 3 });
+            throw error;
+        }
     }
     return {
         from,

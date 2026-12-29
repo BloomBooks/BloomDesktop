@@ -47,6 +47,7 @@ namespace BloomTests.AiChat
         [TestCase("Done.\n\n<!-- helped: yes -->")]
         [TestCase("Done.\n\n<!--name:Los gatos-->")]
         [TestCase("Done.\n<!--choose-->")]
+        [TestCase("Done.\n<!-- check -->")]
         public void RemoveLinesForBloom_WhileTheTextArrives_NeverShowsAnyOfIt(string text)
         {
             for (var length = "Done.".Length; length <= text.Length; length++)

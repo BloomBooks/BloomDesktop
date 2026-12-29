@@ -43,8 +43,8 @@ picture and text. That is why older books have empty panes as spacers. The other
 (`--topLevel-text-padding`, 1em in the default theme), but only in the common layouts: see "The space between a picture
 and text" in the skill [page-layout](../page-layout/SKILL.md).
 
-Changing the theme changes every page of the book. Show the person some pages. For a book that is read on a screen, recommend
-`edge-to-edge` ("Edge to Edge" in Bloom) or `rounded-border-ebook` ("Rounded Border Ebook"), which look much better there. They are not for paper: most printers cannot print to the edge.
+Changing the theme changes every page of the book. Show the person some pages. For a book that is read on a screen, have among them
+`edge-to-edge` ("Edge to Edge" in Bloom) and `rounded-border-ebook` ("Rounded Border Ebook"), which are made for screens and fill them. They are not for paper: most printers cannot print to the edge.
 
 ## The cover's color in a book without `appearance.json`
 

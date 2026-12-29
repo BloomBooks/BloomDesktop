@@ -135,7 +135,6 @@ yours into the collection.
 
 | The person wants | Skill |
 | --- | --- |
-| another paper or screen size, or landscape in place of portrait | [page-size](../page-size/SKILL.md) |
 | a big book, or a paper version of a book made for phones | [big-book](../big-book/SKILL.md) |
 | a black and white version of a color book, for printing or copying | [black-and-white](../black-and-white/SKILL.md) |
 | the blank strips or empty boxes gone from their pages | [remove-empty-panes](../remove-empty-panes/SKILL.md) |

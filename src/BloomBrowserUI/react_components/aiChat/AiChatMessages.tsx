@@ -165,6 +165,9 @@ export const AiChatMessages: React.FunctionComponent<{
                                 )}
                                 chosenName={chosen?.name}
                                 chosenPicture={chosen?.path}
+                                replyToCheckBoxes={
+                                    choosing.repliesToCheckBoxes[index]
+                                }
                                 enlarge={setLargePicture}
                             />
                         </div>

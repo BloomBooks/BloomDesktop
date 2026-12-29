@@ -70,7 +70,7 @@ Redrawing or cleaning pictures with Bloom's AI Image Editor, without its window:
 Exit code: 0 done, 1 something failed, 2 the person has to do something first (it says what).`;
 
 /** We can go no further until the person does what the message says. */
-class PersonMustAct extends Error {}
+export class PersonMustAct extends Error {}
 
 // ---------------------------------------------------------------------------------------------
 // What a Bloom program file can do, found out without running it.
@@ -674,7 +674,8 @@ async function finishCollection(
 const kCheckFitNext =
     "Bloom does not say whether the text fits. Now run tools/pictures/check-fit.mjs for these books, by the folders that are named here.";
 
-async function finish(folders, options) {
+/** What "bloom.mjs finish" does. With `json` in the options it prints nothing. */
+export async function finish(folders, options) {
     const books = findBooks(folders);
     const running = await runningBlooms(books.map(path.dirname));
     const report = (lines) => !options.json && console.log(lines.join("\n"));
@@ -762,7 +763,8 @@ async function askWhenFree(httpPort, endpoint, body) {
     }
 }
 
-async function lock(folders) {
+/** What "bloom.mjs lock" does. */
+export async function lock(folders) {
     const lines = [];
     const result = [];
     const groups = groupByCollection(findBooks(folders));
@@ -801,7 +803,8 @@ async function lock(folders) {
     return { exitCode: 0, result, lines };
 }
 
-async function refresh(folders) {
+/** What "bloom.mjs refresh" does. */
+export async function refresh(folders) {
     const lines = [];
     const result = [];
     let exitCode = 0;

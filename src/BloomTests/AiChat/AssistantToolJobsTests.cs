@@ -206,6 +206,7 @@ namespace BloomTests.AiChat
         }
 
         [TestCase("snapshot/snapshot.mjs", "list")]
+        [TestCase("turn-book/turn-book.mjs", "x")]
         [TestCase("../../other.mjs", "x")]
         [TestCase("bloom/bloom.mjs", "check", "x", "--bloom", "C:/other.exe")]
         [TestCase("bloom/bloom.mjs", "check", "x", "--bloom=C:/other.exe")]

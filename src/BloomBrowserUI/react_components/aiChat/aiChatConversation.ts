@@ -322,6 +322,16 @@ export interface IAiChatChoice {
     path?: string;
 }
 
+// One of the things of which the person can check several.
+export interface IAiChatCheckBox {
+    // What the AI gets when the person has checked this.
+    name: string;
+    // All that the AI wrote for it, in Markdown.
+    text: string;
+    // What the text says after the name, in plain words. Often empty.
+    explanation: string;
+}
+
 // A file that the AI shows by its path.
 interface IAiChatFile {
     kind: "picture" | "webPage";
@@ -333,6 +343,7 @@ type AiChatPart =
     | { kind: "words"; text: string }
     | IAiChatFile
     | { kind: "choices"; choices: IAiChatChoice[] }
+    | { kind: "checkBoxes"; items: IAiChatCheckBox[] }
     // service: the id of an IOnlineService, as the AI wrote it.
     | { kind: "connect"; service: string };
 
@@ -402,8 +413,12 @@ function splitIntoWordsAndFiles(text: string): AiChatPart[] {
 //     <!--choose-->
 //     - ![Sky](<C:/work/sky.png>)
 //     - ![Sunset](<C:/work/sunset.png>)
-// An item can also be words. AiChatAnalytics.RemoveLinesForBloom hides this line while it arrives.
-const kLineBeforeChoices = /`*<!--\s*choose\s*-->`*/i;
+// An item can also be words. With this line, the person can check several items, and then send them with one button:
+//     <!--check-->
+//     - **Bigger story text**: The words look small beside the picture.
+//     - **More space around the picture**: It touches the edge of the page.
+// AiChatAnalytics.RemoveLinesForBloom hides these lines while they arrive.
+const kLineBeforeList = /`*<!--\s*(choose|check)\s*-->`*/i;
 
 const kListItem = /^(?:[-*+]|\d+[.)])\s+(\S.*)$/;
 
@@ -420,46 +435,119 @@ function readChoice(item: string): IAiChatChoice | undefined {
     return name ? { name } : undefined;
 }
 
-// Reads the list at the beginning of a text. Returns undefined if it cannot be shown as choices.
-function readChoices(
+// The name is in bold at the start of the item, or else it is the whole item. Returns undefined for an item that we do not
+// understand.
+function readCheckBox(item: string): IAiChatCheckBox | undefined {
+    if (readFile(item) || item.startsWith("![")) return undefined;
+    // An AI may write the box itself.
+    const text = item.replace(/^\[[ x]?\]\s+/i, "");
+    const bold = /^(\*{2,3}|__)(.+?)\1(?!\*)[\s:：–—-]*(.*)$/.exec(text);
+    const boldName = bold && getPlainWords(bold[2]).replace(/[\s:：]+$/, "");
+    if (boldName)
+        return { name: boldName, text, explanation: getPlainWords(bold[3]) };
+    const name = getPlainWords(text);
+    return name ? { name, text, explanation: "" } : undefined;
+}
+
+// Reads the list at the beginning of a text. Returns undefined if there are too few items, or one that readItem does not
+// understand.
+function readList<T extends { name: string }>(
     text: string,
-): { choices: IAiChatChoice[]; rest: string } | undefined {
+    readItem: (item: string) => T | undefined,
+    fewest: number,
+): { items: T[]; rest: string } | undefined {
     const lines = text.split("\n").map((line) => line.trimEnd());
     const firstOther = lines.findIndex((line) => line && !kListItem.test(line));
     const end = firstOther < 0 ? lines.length : firstOther;
-    // An indented line belongs to the item before it, which is then more than a button can show.
+    // An indented line belongs to the item before it, which is then more than we can show.
     if (/^\s/.test(lines[end] ?? "")) return undefined;
-    const choices: IAiChatChoice[] = [];
+    const items: T[] = [];
     for (const line of lines.slice(0, end)) {
         if (!line) continue;
-        const choice = readChoice(kListItem.exec(line)![1]);
+        const item = readItem(kListItem.exec(line)![1]);
         // The AI could not tell which of two with the same name the person chose.
-        if (!choice || choices.some((c) => c.name === choice.name))
-            return undefined;
-        choices.push(choice);
+        if (!item || items.some((i) => i.name === item.name)) return undefined;
+        items.push(item);
     }
-    if (choices.length < 2) return undefined;
-    return { choices, rest: lines.slice(end).join("\n") };
+    if (items.length < fewest) return undefined;
+    return { items, rest: lines.slice(end).join("\n") };
 }
 
-// isGrowing: the AI is still writing the text. The choices, and a button to connect a service, are left out until it is all there.
+// Reads the list after a line that matches kLineBeforeList. Returns undefined if it cannot be shown for the person to click.
+function readListToClick(
+    kind: string,
+    text: string,
+): { part: AiChatPart; rest: string } | undefined {
+    if (kind === "choose") {
+        const list = readList(text, readChoice, 2);
+        return (
+            list && {
+                part: { kind: "choices", choices: list.items },
+                rest: list.rest,
+            }
+        );
+    }
+    const list = readList(text, readCheckBox, 1);
+    return (
+        list && {
+            part: { kind: "checkBoxes", items: list.items },
+            rest: list.rest,
+        }
+    );
+}
+
+// isGrowing: the AI is still writing the text. The choices or check boxes, and a button to connect a service, are left
+// out until it is all there.
 export function splitIntoParts(text: string, isGrowing = false): AiChatPart[] {
     if (isGrowing) text = text.replace(kStartOfLineToConnect, "");
-    const [question, ...others] = text.split(kLineBeforeChoices);
-    if (others.length === 0 || isGrowing)
-        return splitIntoWordsAndFiles(question);
-    const found = readChoices(others.join(""));
-    if (!found) return splitIntoWordsAndFiles(question + others.join(""));
+    const mark = kLineBeforeList.exec(text);
+    if (!mark) return splitIntoWordsAndFiles(text);
+    const question = text.substring(0, mark.index);
+    if (isGrowing) return splitIntoWordsAndFiles(question);
+    // Only the first list can be clicked. It ends where another begins.
+    const [first, ...others] = text
+        .substring(mark.index + mark[0].length)
+        .split(/`*<!--\s*(?:choose|check)\s*-->`*/i);
+    const list = readListToClick(mark[1].toLowerCase(), first);
+    if (!list)
+        return splitIntoWordsAndFiles([question + first, ...others].join(""));
     return [
         ...splitIntoWordsAndFiles(question),
-        { kind: "choices", choices: found.choices },
-        ...splitIntoWordsAndFiles(found.rest),
+        list.part,
+        ...splitIntoWordsAndFiles([list.rest, ...others].join("")),
     ];
 }
 
-function getChoices(message: IAiChatMessage): IAiChatChoice[] | undefined {
-    for (const part of splitIntoParts(message.text))
-        if (part.kind === "choices") return part.choices;
+// What the person tells the AI when they have checked these.
+export function describeChecked(names: string[]): string {
+    return `Do ${names.length === 1 ? "this" : "these"}: ${names.join("; ")}`;
+}
+
+// Which of the items a message from describeChecked names. Empty for any other message.
+export function readChecked(items: IAiChatCheckBox[], reply = ""): string[] {
+    const list = /^Do (?:this|these): (.*)$/.exec(reply)?.[1];
+    return (
+        (list &&
+            findNames(
+                items.map((i) => i.name),
+                list,
+            )) ||
+        []
+    );
+}
+
+// Which of the names, in their order, make up this list from describeChecked. A name can have a semicolon too, so this tries
+// each way to read it.
+function findNames(names: string[], list: string): string[] | undefined {
+    for (let i = 0; i < names.length; i++) {
+        if (list === names[i]) return [names[i]];
+        if (!list.startsWith(`${names[i]}; `)) continue;
+        const others = findNames(
+            names.slice(i + 1),
+            list.substring(names[i].length + 2),
+        );
+        if (others) return [names[i], ...others];
+    }
     return undefined;
 }
 
@@ -469,31 +557,39 @@ export interface IChoosing {
     // By the index of a message. One that offered choices has the latest that the person chose of them, and each message with
     // which they chose has its own.
     chosen: (IAiChatChoice | undefined)[];
-    // The index of the message with the choices that still count. They do until the person says something else, or the AI
-    // offers others.
+    // By the index of a message with check boxes: what the person said next. See readChecked.
+    repliesToCheckBoxes: (string | undefined)[];
+    // The index of the message with the choices or check boxes that still count. Choices do until the person says something
+    // else, or the AI offers others. Check boxes do until the person says anything.
     openQuestion?: number;
 }
 
 export function readChoosing(messages: IAiChatMessage[]): IChoosing {
     const chosen: IChoosing["chosen"] = [];
-    let open: { index: number; choices: IAiChatChoice[] } | undefined;
+    const repliesToCheckBoxes: IChoosing["repliesToCheckBoxes"] = [];
+    // Without choices, it is a message with check boxes.
+    let open: { index: number; choices?: IAiChatChoice[] } | undefined;
     messages.forEach((message, index) => {
         if (message.kind === "assistant") {
-            const choices = getChoices(message);
-            if (choices) open = { index, choices };
+            for (const part of splitIntoParts(message.text)) {
+                if (part.kind === "choices")
+                    open = { index, choices: part.choices };
+                if (part.kind === "checkBoxes") open = { index };
+            }
         } else if (message.kind === "person" && open) {
+            if (!open.choices) repliesToCheckBoxes[open.index] = message.text;
             const choice =
                 message.images.length === 0
-                    ? open.choices.find((c) => c.name === message.text)
+                    ? open.choices?.find((c) => c.name === message.text)
                     : undefined;
             if (choice) chosen[index] = chosen[open.index] = choice;
             else open = undefined;
         }
     });
-    return { chosen, openQuestion: open?.index };
+    return { chosen, repliesToCheckBoxes, openQuestion: open?.index };
 }
 
-// What the person can do with the choices in a message, if it has any.
+// What the person can do with the choices or check boxes in a message, if it has any.
 export function getStateOfAnswer(
     messages: IAiChatMessage[],
     index: number,
