@@ -1,4 +1,4 @@
-import { css, ThemeProvider } from "@emotion/react";
+import { css } from "@emotion/react";
 import tinycolor from "tinycolor2";
 
 import * as React from "react";
@@ -13,12 +13,16 @@ import {
 } from "../../js/canvasElementManager/CanvasElementManager";
 import { Bubble, BubbleSpec, TailSpec } from "comicaljs";
 import { ToolBottomHelpLink } from "../../../react_components/ToolBottomHelpLink";
-import FormControl from "@mui/material/FormControl";
 import { MenuItem, Typography } from "@mui/material";
 import { useL10n } from "../../../react_components/l10nHooks";
 import { Div, Span } from "../../../react_components/l10nComponents";
-import InputLabel from "@mui/material/InputLabel";
 import { BloomCheckbox } from "../../../react_components/BloomCheckBox";
+import {
+    ToolSelect,
+    ToolSetting,
+    ToolSettings,
+    ToolSettingsGroup,
+} from "../ToolSettings";
 import { ColorBar } from "./colorBar";
 import { IColorInfo } from "../../../react_components/color-picking/colorSwatch";
 import { IColorPickerDialogProps } from "../../../react_components/color-picking/colorPickerDialog";
@@ -54,11 +58,9 @@ import {
 import { getPersistedCanvasColor } from "./canvasColorUtils";
 import { deselectVideoContainers } from "../../js/videoUtils";
 import { ToolBox } from "../toolbox";
-import BloomSelect from "../../../react_components/bloomSelect";
 import {
     kBloomBlue,
     kToolboxContentPadding,
-    toolboxMenuPopupTheme,
 } from "../../../bloomMaterialUITheme";
 import { TriangleCollapse } from "../../../react_components/TriangleCollapse";
 import { BloomTooltip } from "../../../react_components/BloomToolTip";
@@ -808,42 +810,39 @@ const CanvasToolControls: React.FunctionComponent = () => {
     const isCaption = currentBubble?.getBubbleSpec()?.style === "caption";
 
     const backgroundColorControl = (
-        <FormControl variant="standard">
-            <InputLabel shrink={true} htmlFor="background-color-bar">
-                <Span l10nKey="EditTab.Toolbox.ComicTool.Options.BackgroundColor">
-                    Background Color
-                </Span>
-            </InputLabel>
+        <ToolSetting
+            controlId="background-color-bar"
+            label="Background Color"
+            l10nKey="EditTab.Toolbox.ComicTool.Options.BackgroundColor"
+        >
             <ColorBar
                 id="background-color-bar"
                 onClick={() => launchBackgroundColorChooser(!isCaption)}
                 colorInfo={backgroundColorSwatch}
                 text={percentTransparencyString}
             />
-        </FormControl>
+        </ToolSetting>
     );
     const textColorControl = (
-        <FormControl variant="standard">
-            <InputLabel htmlFor="text-color-bar" shrink={true}>
-                <Span l10nKey="EditTab.Toolbox.ComicTool.Options.TextColor">
-                    Text Color
-                </Span>
-            </InputLabel>
+        <ToolSetting
+            controlId="text-color-bar"
+            label="Text Color"
+            l10nKey="EditTab.Toolbox.ComicTool.Options.TextColor"
+        >
             <ColorBar
                 id="text-color-bar"
                 onClick={launchTextColorChooser}
                 colorInfo={textColorSwatch}
                 isDefault={textColorIsDefault}
             />
-        </FormControl>
+        </ToolSetting>
     );
     const textOutlineColorControl = (
-        <FormControl variant="standard">
-            <InputLabel htmlFor="text-outline-color-bar" shrink={true}>
-                <Span l10nKey="EditTab.Toolbox.ComicTool.Options.TextOutlineColor">
-                    Text Outline Color
-                </Span>
-            </InputLabel>
+        <ToolSetting
+            controlId="text-outline-color-bar"
+            label="Text Outline Color"
+            l10nKey="EditTab.Toolbox.ComicTool.Options.TextOutlineColor"
+        >
             <ColorBar
                 id="text-outline-color-bar"
                 onClick={launchTextOutlineColorChooser}
@@ -851,7 +850,7 @@ const CanvasToolControls: React.FunctionComponent = () => {
                 text={textOutlineColorIsDefault ? "- - -" : undefined}
                 alignTextLeft={textOutlineColorIsDefault}
             />
-        </FormControl>
+        </ToolSetting>
     );
 
     const activeElement = canvasElementManager?.getActiveElement();
@@ -873,8 +872,6 @@ const CanvasToolControls: React.FunctionComponent = () => {
         <div id="noOptionsSection">
             <Typography
                 css={css`
-                    // "!important" is needed to keep .MuiTypography-root from overriding
-                    margin: 15px 15px 0 15px !important;
                     text-align: center;
                 `}
             >
@@ -886,58 +883,56 @@ const CanvasToolControls: React.FunctionComponent = () => {
     );
 
     const imageFillControl = (
-        <FormControl variant="standard">
-            <InputLabel htmlFor="image-fill-mode-dropdown">
-                <Span l10nKey="EditTab.Toolbox.CanvasTool.ImageFit">
-                    Image Fit
-                </Span>
-            </InputLabel>
-            <ThemeProvider theme={toolboxMenuPopupTheme}>
-                <BloomSelect
-                    variant="standard"
-                    value={imageFillMode}
-                    onChange={(event) => {
-                        handleImageFillChanged(event);
-                    }}
-                    className="canvasElementOptionDropdown"
-                    inputProps={{
-                        name: "imageFillMode",
-                        id: "image-fill-mode-dropdown",
-                    }}
-                    MenuProps={{
-                        className: "canvasElement-options-dropdown-menu",
-                    }}
-                >
-                    <MenuItem value={kImageFillModePaddedValue}>
-                        <Div l10nKey="EditTab.Toolbox.CanvasTool.ImageFit.Margin">
-                            Fit with Margin
-                        </Div>
-                    </MenuItem>
-                    <MenuItem value={kImageFitModeContainValue}>
-                        <Div l10nKey="EditTab.Toolbox.CanvasTool.ImageFit.FitToEdge">
-                            Fit to Edge
-                        </Div>
-                    </MenuItem>
-                    <MenuItem value={kImageFitModeCoverValue}>
-                        <Div l10nKey="EditTab.Toolbox.CanvasTool.ImageFit.Fill">
-                            Fill
-                        </Div>
-                    </MenuItem>
-                </BloomSelect>
-            </ThemeProvider>
-        </FormControl>
+        <ToolSetting
+            controlId="image-fill-mode-dropdown"
+            label="Image Fit"
+            l10nKey="EditTab.Toolbox.CanvasTool.ImageFit"
+        >
+            <ToolSelect
+                value={imageFillMode}
+                onChange={(event) => {
+                    handleImageFillChanged(event);
+                }}
+                inputProps={{
+                    name: "imageFillMode",
+                    id: "image-fill-mode-dropdown",
+                }}
+                MenuProps={{
+                    className: "canvasElement-options-dropdown-menu",
+                }}
+            >
+                <MenuItem value={kImageFillModePaddedValue}>
+                    <Div l10nKey="EditTab.Toolbox.CanvasTool.ImageFit.Margin">
+                        Fit with Margin
+                    </Div>
+                </MenuItem>
+                <MenuItem value={kImageFitModeContainValue}>
+                    <Div l10nKey="EditTab.Toolbox.CanvasTool.ImageFit.FitToEdge">
+                        Fit to Edge
+                    </Div>
+                </MenuItem>
+                <MenuItem value={kImageFitModeCoverValue}>
+                    <Div l10nKey="EditTab.Toolbox.CanvasTool.ImageFit.Fill">
+                        Fill
+                    </Div>
+                </MenuItem>
+            </ToolSelect>
+        </ToolSetting>
     );
 
     const getControlOptionsRegion = (): JSX.Element => {
-        if (isBookGrid) return <>{backgroundColorControl}</>;
+        if (isBookGrid)
+            return (
+                <ToolSettingsGroup>{backgroundColorControl}</ToolSettingsGroup>
+            );
         if (isButton)
             return (
-                <>
+                <ToolSettingsGroup>
                     {hasText && textColorControl}
                     {hasText && textOutlineColorControl}
                     {backgroundColorControl}
                     {hasImage && imageFillControl}
-                </>
+                </ToolSettingsGroup>
             );
         switch (effectiveCanvasElementType) {
             case "image":
@@ -946,154 +941,140 @@ const CanvasToolControls: React.FunctionComponent = () => {
             case undefined:
             case "text":
                 return (
-                    <form autoComplete="off">
-                        <FormControl variant="standard">
-                            <InputLabel htmlFor="canvasElement-style-dropdown">
-                                <Span l10nKey="EditTab.Toolbox.ComicTool.Options.ElementType">
-                                    Element Type
-                                </Span>
-                            </InputLabel>
-                            <ThemeProvider theme={toolboxMenuPopupTheme}>
-                                <BloomSelect
-                                    variant="standard"
-                                    value={style}
-                                    onChange={(event) => {
-                                        handleStyleChanged(event);
-                                    }}
-                                    className="canvasElementOptionDropdown"
-                                    inputProps={{
-                                        name: "style",
-                                        id: "canvasElement-style-dropdown",
-                                    }}
-                                    MenuProps={{
-                                        className:
-                                            "canvasElement-options-dropdown-menu",
-                                    }}
-                                >
-                                    <MenuItem value="caption">
-                                        <Div l10nKey="EditTab.Toolbox.ComicTool.Options.Style.Caption">
-                                            Caption
-                                        </Div>
-                                    </MenuItem>
-                                    <MenuItem value="pointedArcs">
-                                        <Div l10nKey="EditTab.Toolbox.ComicTool.Options.Style.Exclamation">
-                                            Exclamation
-                                        </Div>
-                                    </MenuItem>
-                                    <MenuItem value="none">
-                                        <Div l10nKey="EditTab.Toolbox.ComicTool.Options.Style.JustText">
-                                            Just Text
-                                        </Div>
-                                    </MenuItem>
-                                    <MenuItem value="speech">
-                                        <Div l10nKey="EditTab.Toolbox.ComicTool.Options.Style.Speech">
-                                            Speech
-                                        </Div>
-                                    </MenuItem>
-                                    <MenuItem value="ellipse">
-                                        <Div l10nKey="EditTab.Toolbox.ComicTool.Options.Style.Ellipse">
-                                            Ellipse
-                                        </Div>
-                                    </MenuItem>
-                                    <MenuItem value="thought">
-                                        <Div l10nKey="EditTab.Toolbox.ComicTool.Options.Style.Thought">
-                                            Thought
-                                        </Div>
-                                    </MenuItem>
-                                    <MenuItem value="circle">
-                                        <Div l10nKey="EditTab.Toolbox.ComicTool.Options.Style.Circle">
-                                            Circle
-                                        </Div>
-                                    </MenuItem>
-                                    <MenuItem value="rectangle">
-                                        <Div l10nKey="EditTab.Toolbox.ComicTool.Options.Style.Rectangle">
-                                            Rectangle
-                                        </Div>
-                                    </MenuItem>
-                                </BloomSelect>
-                            </ThemeProvider>
-
-                            <BloomCheckbox
-                                label="Show Tail"
-                                l10nKey="EditTab.Toolbox.ComicTool.Options.ShowTail"
-                                checked={showTailChecked}
-                                disabled={isChild(currentItemSpec) || isButton}
-                                onCheckChanged={(v) => {
-                                    handleShowTailChanged(v as boolean);
+                    <form autoComplete="off" className="tool-settings-group">
+                        <ToolSetting
+                            controlId="canvasElement-style-dropdown"
+                            label="Element Type"
+                            l10nKey="EditTab.Toolbox.ComicTool.Options.ElementType"
+                        >
+                            <ToolSelect
+                                value={style}
+                                onChange={(event) => {
+                                    handleStyleChanged(event);
                                 }}
-                            />
-
-                            <BloomCheckbox
-                                label="Rounded Corners"
-                                l10nKey="EditTab.Toolbox.ComicTool.Options.RoundedCorners"
-                                checked={isRoundedCornersChecked}
-                                disabled={
-                                    !styleSupportsRoundedCorners(
-                                        currentBubble?.getBubbleSpec(),
-                                    )
-                                }
-                                onCheckChanged={(newValue) => {
-                                    handleRoundedCornersChanged(newValue);
+                                inputProps={{
+                                    name: "style",
+                                    id: "canvasElement-style-dropdown",
                                 }}
-                            />
-                        </FormControl>
+                                MenuProps={{
+                                    className:
+                                        "canvasElement-options-dropdown-menu",
+                                }}
+                            >
+                                <MenuItem value="caption">
+                                    <Div l10nKey="EditTab.Toolbox.ComicTool.Options.Style.Caption">
+                                        Caption
+                                    </Div>
+                                </MenuItem>
+                                <MenuItem value="pointedArcs">
+                                    <Div l10nKey="EditTab.Toolbox.ComicTool.Options.Style.Exclamation">
+                                        Exclamation
+                                    </Div>
+                                </MenuItem>
+                                <MenuItem value="none">
+                                    <Div l10nKey="EditTab.Toolbox.ComicTool.Options.Style.JustText">
+                                        Just Text
+                                    </Div>
+                                </MenuItem>
+                                <MenuItem value="speech">
+                                    <Div l10nKey="EditTab.Toolbox.ComicTool.Options.Style.Speech">
+                                        Speech
+                                    </Div>
+                                </MenuItem>
+                                <MenuItem value="ellipse">
+                                    <Div l10nKey="EditTab.Toolbox.ComicTool.Options.Style.Ellipse">
+                                        Ellipse
+                                    </Div>
+                                </MenuItem>
+                                <MenuItem value="thought">
+                                    <Div l10nKey="EditTab.Toolbox.ComicTool.Options.Style.Thought">
+                                        Thought
+                                    </Div>
+                                </MenuItem>
+                                <MenuItem value="circle">
+                                    <Div l10nKey="EditTab.Toolbox.ComicTool.Options.Style.Circle">
+                                        Circle
+                                    </Div>
+                                </MenuItem>
+                                <MenuItem value="rectangle">
+                                    <Div l10nKey="EditTab.Toolbox.ComicTool.Options.Style.Rectangle">
+                                        Rectangle
+                                    </Div>
+                                </MenuItem>
+                            </ToolSelect>
+                        </ToolSetting>
+                        <BloomCheckbox
+                            label="Show Tail"
+                            l10nKey="EditTab.Toolbox.ComicTool.Options.ShowTail"
+                            checked={showTailChecked}
+                            disabled={isChild(currentItemSpec) || isButton}
+                            onCheckChanged={(v) => {
+                                handleShowTailChanged(v as boolean);
+                            }}
+                        />
+
+                        <BloomCheckbox
+                            label="Rounded Corners"
+                            l10nKey="EditTab.Toolbox.ComicTool.Options.RoundedCorners"
+                            checked={isRoundedCornersChecked}
+                            disabled={
+                                !styleSupportsRoundedCorners(
+                                    currentBubble?.getBubbleSpec(),
+                                )
+                            }
+                            onCheckChanged={(newValue) => {
+                                handleRoundedCornersChanged(newValue);
+                            }}
+                        />
+
                         {textColorControl}
                         {textOutlineColorControl}
                         {backgroundColorControl}
-                        <FormControl
-                            variant="standard"
+                        <ToolSetting
+                            controlId="canvasElement-outlineColor-dropdown"
+                            label="Outer Outline Color"
+                            l10nKey="EditTab.Toolbox.ComicTool.Options.OuterOutlineColor"
                             className={
                                 isBubble(currentBubble?.getBubbleSpec())
                                     ? ""
                                     : "disabled"
                             }
                         >
-                            <InputLabel htmlFor="canvasElement-outlineColor-dropdown">
-                                <Span l10nKey="EditTab.Toolbox.ComicTool.Options.OuterOutlineColor">
-                                    Outer Outline Color
-                                </Span>
-                            </InputLabel>
-                            <ThemeProvider theme={toolboxMenuPopupTheme}>
-                                <BloomSelect
-                                    variant="standard"
-                                    value={outlineColor ? outlineColor : "none"}
-                                    className="canvasElementOptionDropdown"
-                                    inputProps={{
-                                        name: "outlineColor",
-                                        id: "canvasElement-outlineColor-dropdown",
-                                    }}
-                                    MenuProps={{
-                                        className:
-                                            "canvasElement-options-dropdown-menu",
-                                    }}
-                                    onChange={(event) => {
-                                        if (
-                                            isBubble(
-                                                currentBubble?.getBubbleSpec(),
-                                            )
-                                        ) {
-                                            handleOutlineColorChanged(event);
-                                        }
-                                    }}
-                                >
-                                    <MenuItem value="none">
-                                        <Div l10nKey="EditTab.Toolbox.ComicTool.Options.OuterOutlineColor.None">
-                                            None
-                                        </Div>
-                                    </MenuItem>
-                                    <MenuItem value="yellow">
-                                        <Div l10nKey="Common.Colors.Yellow">
-                                            Yellow
-                                        </Div>
-                                    </MenuItem>
-                                    <MenuItem value="crimson">
-                                        <Div l10nKey="Common.Colors.Crimson">
-                                            Crimson
-                                        </Div>
-                                    </MenuItem>
-                                </BloomSelect>
-                            </ThemeProvider>
-                        </FormControl>
+                            <ToolSelect
+                                value={outlineColor ? outlineColor : "none"}
+                                inputProps={{
+                                    name: "outlineColor",
+                                    id: "canvasElement-outlineColor-dropdown",
+                                }}
+                                MenuProps={{
+                                    className:
+                                        "canvasElement-options-dropdown-menu",
+                                }}
+                                onChange={(event) => {
+                                    if (
+                                        isBubble(currentBubble?.getBubbleSpec())
+                                    ) {
+                                        handleOutlineColorChanged(event);
+                                    }
+                                }}
+                            >
+                                <MenuItem value="none">
+                                    <Div l10nKey="EditTab.Toolbox.ComicTool.Options.OuterOutlineColor.None">
+                                        None
+                                    </Div>
+                                </MenuItem>
+                                <MenuItem value="yellow">
+                                    <Div l10nKey="Common.Colors.Yellow">
+                                        Yellow
+                                    </Div>
+                                </MenuItem>
+                                <MenuItem value="crimson">
+                                    <Div l10nKey="Common.Colors.Crimson">
+                                        Crimson
+                                    </Div>
+                                </MenuItem>
+                            </ToolSelect>
+                        </ToolSetting>
                     </form>
                 );
         }
@@ -1296,7 +1277,9 @@ const CanvasToolControls: React.FunctionComponent = () => {
                                         : "disabled"
                                 }
                             >
-                                {getControlOptionsRegion()}
+                                <ToolSettings>
+                                    {getControlOptionsRegion()}
+                                </ToolSettings>
                             </div>
                             <div id="canvasToolControlFillerRegion" />
                             <div id={"canvasToolControlFooterRegion"}>

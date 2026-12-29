@@ -8,7 +8,12 @@
 /// <reference path="../collectionSettings.d.ts"/>
 
 import { isNeededByGameScript } from "../../toolbox/games/scriptedGames";
-import { getTarget } from "bloom-player";
+import {
+    DrawerOptions,
+    getDrawerOf,
+    getTarget,
+    putDrawersAsSaved,
+} from "bloom-player";
 import {
     doesAnotherPieceShareTarget,
     keepTargetsWithTheirPieces,
@@ -128,6 +133,8 @@ import {
     adjustDraggableTarget,
     removeDetachedTargets,
 } from "./CanvasElementDraggableIntegration";
+import { CanvasElementDrawers } from "./CanvasElementDrawers";
+import { GameButtonsObject } from "../gameButtons/GameButtonsObject";
 import { CanvasElementEditingSuspension } from "./CanvasElementEditingSuspension";
 import {
     startClearingActiveElementOnClickOutside,
@@ -200,6 +207,8 @@ export class CanvasElementManager {
     private pointerInteractions: CanvasElementPointerInteractions;
     private handleDragInteractions: CanvasElementHandleDragInteractions;
     private editingSuspension: CanvasElementEditingSuspension;
+    private drawers: CanvasElementDrawers;
+    private gameButtons: GameButtonsObject;
     private backgroundImageManagerState: BackgroundImageManagerState = {
         bgImageLoadListeners: new WeakMap(),
     };
@@ -226,6 +235,19 @@ export class CanvasElementManager {
             setActiveElement: this.setActiveElement.bind(this),
             removeDetachedTargets: this.removeDetachedTargets.bind(this),
             updateCanvasElementClass,
+        });
+        this.gameButtons = new GameButtonsObject(() =>
+            this.setActiveElement(undefined),
+        );
+        this.drawers = new CanvasElementDrawers({
+            getAllBloomCanvasesOnPage:
+                this.getAllBloomCanvasesOnPage.bind(this),
+            getActiveElement: () => this.activeElement,
+            setActiveElement: this.setActiveElement.bind(this),
+            followActiveElement: () => {
+                this.alignControlFrameWithActiveElement();
+                this.adjustTarget(this.activeElement);
+            },
         });
         this.snapProvider = new CanvasSnapProvider();
         this.guideProvider = new CanvasGuideProvider();
@@ -329,7 +351,11 @@ export class CanvasElementManager {
                     ),
                 adjustStuffRelatedToImage:
                     this.adjustStuffRelatedToImage.bind(this),
-                startMoving: this.startMoving.bind(this),
+                startMoving: () => {
+                    this.startMoving();
+                    if (this.activeElement)
+                        this.drawers.startResizing(this.activeElement);
+                },
                 stopMoving: this.stopMoving.bind(this),
             },
             this.snapProvider,
@@ -349,7 +375,11 @@ export class CanvasElementManager {
                     this.duplicateCanvasElementBox.bind(this),
                 adjustCanvasElementLocation:
                     this.adjustCanvasElementLocation.bind(this),
-                startMoving: this.startMoving.bind(this),
+                startMoving: () => {
+                    this.startMoving();
+                    if (this.activeElement)
+                        this.drawers.startDragging(this.activeElement);
+                },
                 stopMoving: this.stopMoving.bind(this),
                 checkOverflowAfterMove: this.checkOverflowAfterMove.bind(this),
                 repositionToolbar: this.repositionToolbar.bind(this),
@@ -391,6 +421,7 @@ export class CanvasElementManager {
         _event?: KeyboardEvent,
     ): void {
         if (!this.activeElement) return;
+        if (this.drawers.moveAlongRow(this.activeElement, dx, dy)) return;
 
         //Should i use this instead?
 
@@ -818,6 +849,11 @@ export class CanvasElementManager {
                 this.focusFirstVisibleFocusable(marginBox[0] as HTMLElement);
             }
         }
+
+        this.drawers.start();
+        this.gameButtons.start(
+            document.querySelector<HTMLElement>(".bloom-page"),
+        );
 
         // turn on various behaviors for each image
         Array.from(this.getAllBloomCanvasesOnPage()).forEach(
@@ -1348,6 +1384,8 @@ export class CanvasElementManager {
         // It's safest if we just do it all every time.
         this.activeElement = element;
         this.activeElement?.setAttribute("data-bloom-active", "true");
+        // In a drawer it can be scrolled out of sight.
+        if (this.activeElement) this.drawers.reveal(this.activeElement);
         this.doNotifyChange();
         Comical.activateElement(this.activeElement);
         this.adjustTarget(this.activeElement);
@@ -2375,6 +2413,8 @@ export class CanvasElementManager {
         canvasElements.forEach((canvasElement) => {
             // If the canvas element is not visible, its width will be 0. Don't try to adjust it.
             if (canvasElement.clientWidth === 0) return;
+            // What is far along the row in a drawer may well be outside its parent.
+            if (getDrawerOf(canvasElement)) return;
             // If we're in image description mode, the algorithm won't work right,
             // and it probably isn't necessary.
             if (canvasElement.closest(".bloom-describedImage")) return;
@@ -2535,6 +2575,7 @@ export class CanvasElementManager {
     }
 
     private stopMoving() {
+        this.drawers.endChange();
         if (this.lastMoveContainer) this.lastMoveContainer.style.cursor = "";
         // We want to get rid of it at least from the control frame and the active canvas element,
         // but may as well make sure it doesn't get left anywhere.
@@ -2580,6 +2621,8 @@ export class CanvasElementManager {
             return; // Already off. No work needs to be done.
         }
         this.isCanvasElementEditingOn = false;
+        this.drawers.stop();
+        this.gameButtons.stop();
         this.bloomCanvasesBeingEdited = new WeakSet<HTMLElement>();
         this.removeControlFrame();
         this.removeFocusClass();
@@ -2615,11 +2658,12 @@ export class CanvasElementManager {
 
     // Put into 'clonedPage', a detached copy of the live .bloom-page, what
     // turnOffCanvasElementEditing() would put into the page, leaving the live page still editable.
-    // Only three of the things that method does affect what gets saved:
+    // Only four of the things that method does affect what gets saved:
     //  * Comical's editing <canvas> becomes the <svg> that draws the bubbles without Javascript.
     //    exportSvgToCopiesOfParents writes it into the copy without disturbing the live editing.
     //  * Canvas element positions are recorded as the current language's alternate. That only
     //    reads and writes attributes, so it works on a clone, which has no layout.
+    //  * The things in a game page's drawers go where they are before anyone scrolls.
     //  * The bloom-focusedCanvasElement class comes off; it is not bloom-ui, so C# would keep it.
     // The rest (control frame, image editing buttons, listeners) is bloom-ui or live-only.
     // The live bloom-canvases are those inside 'livePage', the element that was cloned: the
@@ -2647,6 +2691,7 @@ export class CanvasElementManager {
             ]),
         );
 
+        putDrawersAsSaved(clonedPage);
         clonedBloomCanvases.forEach((clonedBloomCanvas) =>
             this.saveCurrentCanvasElementStateAsCurrentLangAlternate(
                 clonedBloomCanvas,
@@ -3093,7 +3138,9 @@ export class CanvasElementManager {
             ? undefined
             : getTarget(textOverPicDiv);
 
+        const finishDelete = this.drawers.prepareForDelete(textOverPicDiv);
         Comical.deleteBubbleFromFamily(textOverPicDiv, containerElement);
+        finishDelete();
         ownTarget?.remove();
 
         // Update UI and make sure things get redrawn correctly.
@@ -3125,10 +3172,36 @@ export class CanvasElementManager {
         if (isNeededByGameScript(textElement)) {
             return undefined;
         }
-        return this.duplication.duplicateCanvasElementBox(
+        const copy = this.duplication.duplicateCanvasElementBox(
             textElement,
             sameLocation,
         );
+        if (copy) this.drawers.handleDuplicated(textElement, copy);
+        return copy;
+    }
+
+    // The Game Tool's settings for a drawer, and for a picture that can be shown as a card.
+    public setDrawerOptions(
+        drawer: HTMLElement,
+        change: Partial<DrawerOptions>,
+    ): void {
+        this.drawers.setOptions(drawer, change);
+        this.alignControlFrameWithActiveElement();
+    }
+    public showPictureAsCard(picture: HTMLElement, isCard: boolean): void {
+        this.drawers.showAsCard(picture, isCard);
+        this.alignControlFrameWithActiveElement();
+    }
+
+    // Puts a canvas element that was just dropped from a tool into the drawer that it was dropped on, if there is one.
+    public putInDrawerUnderDrop(element: HTMLElement): void {
+        // Where the page last saw something dropped (setDragAndDropHandlers); the tool's own event knows only its own window.
+        const lastDrop = (
+            (window.top ?? window) as Window & {
+                __bloomCanvasLastDrop?: { clientX: number; clientY: number };
+            }
+        ).__bloomCanvasLastDrop;
+        if (lastDrop) this.drawers.putInDrawerAt(element, lastDrop);
     }
 
     public makeEditableAudioIndependent(editable: HTMLElement): void {

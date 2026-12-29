@@ -414,6 +414,201 @@
         <source xml:lang="en">Show drag targets during Play</source>
         <note>ID: EditTab.Toolbox.DragActivity.ShowTargetsPlay</note>
       </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Tooltip" translate="no">
+        <source xml:lang="en">Drawer, for more items than fit on the page</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Tooltip</note>
+        <note>Tooltip of an item in the Game Tool that the author drags onto a game page. A drawer is a tray that holds a row of pictures or words that is longer than the tray. The reader scrolls it.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Card.Tooltip" translate="no">
+        <source xml:lang="en">Card: a picture with a border</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Card.Tooltip</note>
+        <note>Tooltip of an item in the Game Tool that the author drags onto a game page. It makes a picture that looks like a playing card, with a thick border and round corners.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.ShowAsCard" translate="no">
+        <source xml:lang="en">Show as a card</source>
+        <note>ID: EditTab.Toolbox.DragActivity.ShowAsCard</note>
+        <note>A setting of a picture on a game page, in the Game Tool. It gives the picture the look of a playing card, with a thick border and round corners.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Controls" translate="no">
+        <source xml:lang="en">Scroll controls</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Controls</note>
+        <note>A setting of a drawer on a game page, in the Game Tool. A drawer is a tray that holds a row of pictures or words that is longer than the tray, which the reader scrolls. This says what the drawer shows for scrolling.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Controls.None" translate="no">
+        <source xml:lang="en">None</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Controls.None</note>
+        <note>A choice of the setting "Scroll controls" of a drawer on a game page.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Controls.Scrollbar" translate="no">
+        <source xml:lang="en">Scrollbar</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Controls.Scrollbar</note>
+        <note>A choice of the setting "Scroll controls" of a drawer on a game page.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Controls.Buttons" translate="no">
+        <source xml:lang="en">Buttons</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Controls.Buttons</note>
+        <note>A choice of the setting "Scroll controls" of a drawer on a game page. An arrow button shows at each end of the drawer.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Swipe" translate="no">
+        <source xml:lang="en">Swipe to scroll</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Swipe</note>
+        <note>A setting of a drawer on a game page, in the Game Tool. A drawer is a tray that holds a row of pictures or words that is longer than the tray, which the reader scrolls. When it is on, the reader can scroll by moving a finger along the drawer.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Ends" translate="no">
+        <source xml:lang="en">Items at the ends</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Ends</note>
+        <note>A setting of a drawer on a game page, in the Game Tool: what the pictures or words do that are scrolled out of sight at the ends of the drawer.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Ends.Leave" translate="no">
+        <source xml:lang="en">Leave the screen</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Ends.Leave</note>
+        <note>A choice of the setting "Items at the ends" of a drawer on a game page. It says what they do.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Ends.Stack" translate="no">
+        <source xml:lang="en">Stack like cards</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Ends.Stack</note>
+        <note>A choice of the setting "Items at the ends" of a drawer on a game page. It says what they do: they lie on each other like a stack of playing cards.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Rows" translate="no">
+        <source xml:lang="en">Rows</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Rows</note>
+        <note>A setting of a drawer on a game page, in the Game Tool. A drawer is a tray that holds a row of pictures or words that is longer than the tray, which the reader scrolls. How many rows of items a drawer has that lies flat.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Columns" translate="no">
+        <source xml:lang="en">Columns</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Columns</note>
+        <note>A setting of a drawer on a game page, in the Game Tool. A drawer is a tray that holds a row of pictures or words that is longer than the tray, which the reader scrolls. How many columns of items a drawer has that stands up.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Use" translate="no">
+        <source xml:lang="en">Items can be</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Use</note>
+        <note>A setting of a drawer on a game page, in the Game Tool: how the reader uses the pictures or words in it. The choices finish the sentence: tapped or dragged, tapped, dragged.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Use.Either" translate="no">
+        <source xml:lang="en">Tapped or dragged</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Use.Either</note>
+        <note>A choice of the setting "Items can be" of a drawer on a game page. It finishes that sentence.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Use.Tap" translate="no">
+        <source xml:lang="en">Tapped</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Use.Tap</note>
+        <note>A choice of the setting "Items can be" of a drawer on a game page. It finishes that sentence.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Use.Drag" translate="no">
+        <source xml:lang="en">Dragged</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Use.Drag</note>
+        <note>A choice of the setting "Items can be" of a drawer on a game page. It finishes that sentence.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Used" translate="no">
+        <source xml:lang="en">Used items</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Used</note>
+        <note>A setting of a drawer on a game page, in the Game Tool: what happens to a picture or word in it once the reader has used it. The choices are: leave the drawer, and stay, faded.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Used.Leave" translate="no">
+        <source xml:lang="en">Leave the drawer</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Used.Leave</note>
+        <note>A choice of the setting "Used items" of a drawer on a game page. It says what they do.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Used.Stay" translate="no">
+        <source xml:lang="en">Stay, faded</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Used.Stay</note>
+        <note>A choice of the setting "Used items" of a drawer on a game page. It says what they do: they stay in their places, and look pale.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Cards" translate="no">
+        <source xml:lang="en">Show pictures as cards</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Cards</note>
+        <note>A setting of a drawer on a game page, in the Game Tool. A drawer is a tray that holds a row of pictures or words that is longer than the tray, which the reader scrolls. It gives every picture in the drawer the look of a playing card, with a thick border and round corners.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Background" translate="no">
+        <source xml:lang="en">Background</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Background</note>
+        <note>A setting of a drawer on a game page, in the Game Tool. A drawer is a tray that holds a row of pictures or words that is longer than the tray, which the reader scrolls. It is about what shows behind the row.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Background.Tray" translate="no">
+        <source xml:lang="en">Theme color</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Background.Tray</note>
+        <note>A choice of the setting "Background" of a drawer on a game page. The drawer looks like a tray, with a border and a pale color from the color theme of the page.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Background.None" translate="no">
+        <source xml:lang="en">None</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Background.None</note>
+        <note>A choice of the setting "Background" of a drawer on a game page. The drawer has no color and no border, so that only the pictures or words in it show.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Heading" translate="no">
+        <source xml:lang="en">Drawer</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Heading</note>
+        <note>The heading above the settings of the selected drawer on a game page, in the Game Tool. A drawer is a tray that holds a row of pictures or words that is longer than the tray, which the reader scrolls.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.SelectedPicture" translate="no">
+        <source xml:lang="en">Selected Picture</source>
+        <note>ID: EditTab.Toolbox.DragActivity.SelectedPicture</note>
+        <note>The heading in the Game Tool above what can be set for the picture that is selected on the page.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.SelectedSound" translate="no">
+        <source xml:lang="en">Selected Sound</source>
+        <note>ID: EditTab.Toolbox.DragActivity.SelectedSound</note>
+        <note>The heading in the Game Tool above what can be set for the sound button that is selected on the page.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.SelectedText" translate="no">
+        <source xml:lang="en">Selected Text</source>
+        <note>ID: EditTab.Toolbox.DragActivity.SelectedText</note>
+        <note>The heading in the Game Tool above what can be set for the text that is selected on the page.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.SelectedVideo" translate="no">
+        <source xml:lang="en">Selected Video</source>
+        <note>ID: EditTab.Toolbox.DragActivity.SelectedVideo</note>
+        <note>The heading in the Game Tool above what can be set for the video that is selected on the page.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention" translate="no">
+        <source xml:lang="en">Get attention</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GetAttention</note>
+        <note>A setting of a picture, sound, text or video on a game page, in the Game Tool: how it invites the reader to tap or drag it while the page is played. It is a list of choices, such as a pulse or a hand.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention.None" translate="no">
+        <source xml:lang="en">None</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GetAttention.None</note>
+        <note>A choice of the setting "Get attention" in the Game Tool. The thing does nothing to get attention.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention.gentle-pulse" translate="no">
+        <source xml:lang="en">Gentle pulse</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GetAttention.gentle-pulse</note>
+        <note>A choice of the setting "Get attention" in the Game Tool. The thing slowly grows and shrinks a little.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention.strong-pulse" translate="no">
+        <source xml:lang="en">Strong pulse</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GetAttention.strong-pulse</note>
+        <note>A choice of the setting "Get attention" in the Game Tool. The thing beats like a heart.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention.wiggle" translate="no">
+        <source xml:lang="en">Wiggle</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GetAttention.wiggle</note>
+        <note>A choice of the setting "Get attention" in the Game Tool. The thing shakes shortly every few seconds.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention.tapping-hand" translate="no">
+        <source xml:lang="en">Tapping hand</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GetAttention.tapping-hand</note>
+        <note>A choice of the setting "Get attention" in the Game Tool. A hand comes and taps the thing.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention.dragging-hand" translate="no">
+        <source xml:lang="en">Dragging hand</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GetAttention.dragging-hand</note>
+        <note>A choice of the setting "Get attention" in the Game Tool. A hand moves a pale copy of the thing a little, to show that it can be dragged.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GameButtons.SamePlace" translate="no">
+        <source xml:lang="en">Same place as on the other tabs</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GameButtons.SamePlace</note>
+        <note>A command in the menu of the buttons of a game page (Check, Try Again and so on), while the author edits it. It puts the buttons that show on the Wrong or Correct tab where they stand on the other tabs.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Back" translate="no">
+        <source xml:lang="en">Back</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Back</note>
+        <note>Said by screen readers for the arrow at the start of a drawer on a game page, which scrolls the row in it back. A drawer is a tray that holds a row of pictures or words that is longer than the tray.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.ShowMore" translate="no">
+        <source xml:lang="en">Show more</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.ShowMore</note>
+        <note>Said by screen readers for the arrow at the end of a drawer on a game page, which scrolls on the row in it. A drawer is a tray that holds a row of pictures or words that is longer than the tray.</note>
+      </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.NextButton" translate="no">
         <source xml:lang="en">Next</source>
         <note>ID: EditTab.Toolbox.DragActivity.NextButton</note>
@@ -430,9 +625,14 @@
         <note>Said by screen readers for the score above a game page in the Play tab. {0} is the number of tasks answered right and {1} the number of tasks played so far.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.AllowTriesPerTask" translate="no">
-        <source xml:lang="en">Tries allowed (empty for no limit)</source>
+        <source xml:lang="en">Tries allowed</source>
         <note>ID: EditTab.Toolbox.DragActivity.AllowTriesPerTask</note>
         <note>Label of a number box: how many wrong answers the game page allows before it counts the answer as wrong and offers Next.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.AllowTriesPerTask.NoLimit" translate="no">
+        <source xml:lang="en">No limit</source>
+        <note>ID: EditTab.Toolbox.DragActivity.AllowTriesPerTask.NoLimit</note>
+        <note>Shown in the empty number box of the setting "Tries allowed" of a game page: the reader may try as often as they like.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.ShuffleOptions" translate="no">
         <source xml:lang="en">Shuffle the answers</source>
@@ -460,9 +660,14 @@
         <note>Checkbox: when on, the reader cannot turn away from the game page until it is answered.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.AddScoreTo" translate="no">
-        <source xml:lang="en">Add the score to (pages with the same name share one score)</source>
+        <source xml:lang="en">Add the score to</source>
         <note>ID: EditTab.Toolbox.DragActivity.AddScoreTo</note>
         <note>Label of a text box: the name of a score that several game pages add to.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.AddScoreTo.Note" translate="no">
+        <source xml:lang="en">Pages with the same name share one score.</source>
+        <note>ID: EditTab.Toolbox.DragActivity.AddScoreTo.Note</note>
+        <note>Below the box of the setting "Add the score to" of a game page, in which the author types a name for a score.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.NextGoesTo" translate="no">
         <source xml:lang="en">Next goes to</source>
@@ -560,9 +765,14 @@
         <note>Checkbox for the target of the selected piece: when on, the target takes several pieces, each in a place of its own.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.TargetHoldsAtMost" translate="no">
-        <source xml:lang="en">At most (empty for any number)</source>
+        <source xml:lang="en">At most</source>
         <note>ID: EditTab.Toolbox.DragActivity.TargetHoldsAtMost</note>
         <note>Label of a number box: how many pieces the target can hold.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.TargetHoldsAtMost.Any" translate="no">
+        <source xml:lang="en">Any number</source>
+        <note>ID: EditTab.Toolbox.DragActivity.TargetHoldsAtMost.Any</note>
+        <note>Shown in the empty number box of the setting "At most", which says how many pieces a target of a game page holds.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.AddAnotherPiece" translate="no">
         <source xml:lang="en">Add another piece for this target</source>

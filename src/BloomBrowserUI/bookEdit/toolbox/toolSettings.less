@@ -1,0 +1,242 @@
+// The settings of a tool in the toolbox: how they look, and how far apart they stand. This is the only place that says so. ToolSettings.tsx has the
+// components that use these classes. A setting, or a tool that uses them, needs no margins, fonts or widths of its own.
+//
+// Only the parent spaces things (with gap), so that no two margins add up. Every row is as high as what is drawn in it: text is cut to the top
+// of its capitals and its baseline, and MUI's empty space around the box of a checkbox is taken away. So these are the distances that
+// a person sees, whatever stands above and below.
+@import (reference) "../../bloomUI.less";
+
+@label-to-control: 8px;
+@setting-to-setting: 16px;
+@group-to-group: 28px;
+
+@control-height: 31px;
+@control-border: 2px solid @bloom-toolboxWhite; // as toolboxMenuPopupTheme has it for a dropdown
+@control-radius: 7px;
+@side: 10px;
+@box-of-checkbox: 15px;
+@capitals: 9px; // how high they are at the font size of a label
+
+.trimmed-text() {
+    line-height: 1.35;
+    // From Chrome 133. Without it, a row is some 3px higher at the top and at the bottom.
+    text-box: trim-both cap alphabetic;
+}
+
+.tool-settings {
+    display: flex;
+    flex-direction: column;
+    gap: @group-to-group;
+    box-sizing: border-box;
+    padding: @setting-to-setting @side;
+    font-size: 12px;
+    color: @bloom-toolboxWhite;
+
+    // Settings that belong together, perhaps with a heading.
+    .tool-settings-group {
+        display: flex;
+        flex-direction: column;
+        gap: @setting-to-setting;
+        min-width: 0;
+        &:empty {
+            display: none;
+        }
+    }
+    .tool-settings-heading {
+        > div {
+            .trimmed-text();
+        }
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 14px;
+        font-weight: bold;
+        color: white;
+    }
+    .tool-settings-text {
+        .trimmed-text();
+    }
+    // What a person needs to know about a setting, below its control.
+    .tool-settings-note {
+        .trimmed-text();
+        opacity: 0.75;
+    }
+    // Settings that only mean something because of the checkbox above them stand under its label.
+    .tool-settings-dependent {
+        padding-left: (@box-of-checkbox + @label-to-control);
+    }
+    // A component that brings groups of its own.
+    .tool-settings-groups {
+        display: flex;
+        flex-direction: column;
+        gap: @group-to-group;
+        min-width: 0;
+    }
+
+    // One setting: its label above its control.
+    .tool-setting {
+        display: flex;
+        flex-direction: column;
+        gap: @label-to-control;
+        min-width: 0;
+    }
+    .tool-setting > label,
+    .tool-setting-label-row > label {
+        .trimmed-text();
+    }
+    .tool-setting-label-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        // An icon behind the label does not push the control away.
+        svg {
+            display: block;
+            margin: -6px 0;
+        }
+    }
+    // Beside a control, such as the pencil of the color themes.
+    .tool-setting-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        > :first-child {
+            flex: 1;
+            min-width: 0;
+        }
+    }
+
+    // Dropdowns. Most of their look is in toolboxMenuPopupTheme, because the open menu is not in here.
+    .MuiInput-root {
+        width: 100%;
+        height: @control-height;
+        margin: 0;
+        box-sizing: border-box;
+        .MuiSelect-select {
+            padding-top: 0;
+            padding-bottom: 0;
+            line-height: (
+                @control-height - 4px
+            ); // in the middle between the borders
+        }
+    }
+
+    input[type="number"],
+    input[type="text"] {
+        width: 100%;
+        height: @control-height;
+        box-sizing: border-box;
+        padding: 0 @side;
+        border: @control-border;
+        border-radius: @control-radius;
+        background-color: transparent;
+        color: @bloom-toolboxWhite;
+        font: inherit;
+        font-size: 13px;
+        color-scheme: dark; // for the arrows of a number
+        &::placeholder {
+            color: @bloom-toolboxWhite;
+            opacity: 0.7;
+        }
+        &:focus-visible {
+            outline: none;
+            border-color: @bloom-blue;
+        }
+    }
+
+    // A checkbox or a radio button, with its label behind it.
+    .MuiFormControlLabel-root {
+        display: flex;
+        align-items: flex-start !important; // MuiRadio.tsx has an !important too
+        margin: 0;
+        padding: 0;
+    }
+    .bloom-checkbox {
+        gap: @label-to-control;
+    }
+    .MuiCheckbox-root,
+    .MuiRadio-root {
+        margin: 0 !important; // MuiRadio.tsx has an !important too
+        padding: 0;
+        svg {
+            // 15px of this are drawn.
+            display: block;
+            font-size: 20px;
+            margin: -2.5px;
+        }
+    }
+    .bloom-checkbox-label,
+    .MuiFormControlLabel-root
+        .MuiFormControlLabel-label.MuiFormControlLabel-label {
+        .trimmed-text();
+        min-height: 0;
+        padding: 0;
+        margin-top: ((@box-of-checkbox - @capitals) / 2);
+        font: inherit;
+        line-height: 1.35;
+        color: inherit;
+        &:empty {
+            display: none;
+        }
+    }
+    .MuiFormGroup-root.MuiRadioGroup-root {
+        flex-wrap: nowrap;
+        gap: @label-to-control;
+        .MuiFormControlLabel-root {
+            gap: @label-to-control;
+        }
+    }
+
+    // Toggles with a picture instead of words.
+    .tool-settings-pictures {
+        display: flex;
+        gap: @label-to-control;
+    }
+
+    button.tool-settings-button {
+        box-sizing: border-box;
+        min-height: @control-height;
+        padding: 6px @side;
+        border: 1px solid fade(@bloom-toolboxWhite, 60%);
+        border-radius: @control-radius;
+        background-color: transparent;
+        color: @bloom-toolboxWhite;
+        font: inherit;
+        line-height: 1.35;
+        text-align: left;
+        cursor: pointer;
+        &:hover {
+            background-color: rgba(255, 255, 255, 0.08);
+        }
+        &:focus-visible {
+            outline: 2px solid @bloom-blue;
+            outline-offset: 1px;
+        }
+    }
+
+    // The part that opens (TriangleCollapse).
+    .tool-settings-more {
+        gap: 0;
+        .MuiButton-root {
+            padding: 0;
+            color: inherit;
+            font: inherit;
+        }
+        .MuiButton-root span {
+            .trimmed-text();
+            display: block;
+        }
+        .MuiCollapse-wrapperInner {
+            gap: @group-to-group;
+            padding-top: @setting-to-setting;
+        }
+    }
+
+    // A disabled checkbox dims its label. Its box is too dark for this panel without this.
+    .MuiCheckbox-root.Mui-disabled {
+        color: @bloom-toolboxWhite;
+        opacity: 0.4;
+    }
+    .disabled {
+        opacity: 0.4;
+    }
+}

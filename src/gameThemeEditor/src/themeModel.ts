@@ -20,7 +20,18 @@ export interface ThemeVariableDef {
     level: number;
     /** the variable this one derives from, when not a root. */
     parent?: string;
+    /**
+     * What gamesThemes.less gives it when a theme does not set it, if that is a mix with the parent rather than
+     * the parent's own color.
+     */
+    valueWhenUnset?: string;
 }
+
+/** The CSS value that a derived variable has when a theme does not set it. A root has none. */
+export const getValueWhenUnset = (
+    variable: ThemeVariableDef,
+): string | undefined =>
+    variable.valueWhenUnset ?? (variable.parent && `var(${variable.parent})`);
 
 /** A node in the outline tree: a variable plus its derived children. */
 export interface HierarchyNode extends ThemeVariableDef {
@@ -67,6 +78,22 @@ export const themeVariables: ThemeVariableDef[] = [
         parent: "--game-draggable-bg-color",
     },
     {
+        name: "--game-card-bg-color",
+        displayName: "Card Background",
+        level: 3,
+        parent: "--game-draggable-bg-color",
+        valueWhenUnset:
+            "color-mix(in srgb, var(--game-draggable-bg-color) 30%, white)",
+    },
+    {
+        name: "--game-card-outline-color",
+        displayName: "Card Outline",
+        level: 3,
+        parent: "--game-draggable-bg-color",
+        valueWhenUnset:
+            "color-mix(in srgb, var(--game-draggable-bg-color) 75%, black)",
+    },
+    {
         name: "--game-header-bg-color",
         displayName: "Header Background",
         level: 2,
@@ -77,6 +104,18 @@ export const themeVariables: ThemeVariableDef[] = [
         displayName: "Control Button Background",
         level: 2,
         parent: "--game-primary-bg-color",
+    },
+    {
+        name: "--game-drawer-outline-color",
+        displayName: "Drawer Outline",
+        level: 3,
+        parent: "--game-control-button-bg-color",
+    },
+    {
+        name: "--game-drawer-button-bg-color",
+        displayName: "Drawer Button Background",
+        level: 4,
+        parent: "--game-drawer-outline-color",
     },
     {
         name: "--game-text-color",
@@ -128,6 +167,14 @@ export const themeVariables: ThemeVariableDef[] = [
         parent: "--game-page-bg-color",
     },
     {
+        name: "--game-drawer-bg-color",
+        displayName: "Drawer Background",
+        level: 2,
+        parent: "--game-page-bg-color",
+        valueWhenUnset:
+            "color-mix(in srgb, color-mix(in srgb, var(--game-control-button-bg-color) 16%, var(--game-page-bg-color)) 87%, transparent)",
+    },
+    {
         name: "--game-button-bg-color",
         displayName: "Button Background",
         level: 1,
@@ -162,6 +209,12 @@ export const themeVariables: ThemeVariableDef[] = [
         displayName: "Control Button Text/Icon",
         level: 1,
         parent: "--game-secondary-color",
+    },
+    {
+        name: "--game-drawer-button-color",
+        displayName: "Drawer Button Icon",
+        level: 2,
+        parent: "--game-control-button-color",
     },
     {
         name: "--game-button-wrong-color",

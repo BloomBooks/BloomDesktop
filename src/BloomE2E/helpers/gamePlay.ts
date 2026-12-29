@@ -42,7 +42,25 @@ export async function pressGameButton(
     page: Page,
     button: GameButton,
 ): Promise<void> {
+    await waitUntilButtonWorks(gameButton(page, button));
     await realClick(gameButton(page, button));
+}
+
+/**
+ * Wait as a person does before pressing a button of a game page that has just come. Such buttons do nothing for a
+ * moment, so that a double tap on one of them does not press the next.
+ */
+export async function waitUntilButtonWorks(button: Locator): Promise<void> {
+    await expect(button).toBeVisible({ timeout: slowed(15000) });
+    await expect(button).not.toHaveAttribute("data-waits", {
+        timeout: slowed(5000),
+    });
+}
+
+/** Press a button of a game page that a reader sees, such as in the preview of a BloomPUB. */
+export async function pressReadersGameButton(button: Locator): Promise<void> {
+    await waitUntilButtonWorks(button);
+    await button.click();
 }
 
 /**

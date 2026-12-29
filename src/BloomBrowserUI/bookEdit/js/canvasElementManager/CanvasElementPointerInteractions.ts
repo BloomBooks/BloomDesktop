@@ -1,4 +1,5 @@
 import { Bubble, Comical } from "comicaljs";
+import { kDrawerControlClass } from "bloom-player";
 import { Point, PointScaling } from "../point";
 import { renderCanvasElementContextControls } from "./CanvasElementContextControls";
 import { handlePlayClick } from "../bloomVideo";
@@ -820,6 +821,9 @@ export class CanvasElementPointerInteractions {
             return true;
         }
         if (targetElement.classList.contains("bloom-dragHandle")) {
+            return true;
+        }
+        if (targetElement.closest(`.${kDrawerControlClass}`)) {
             return true;
         }
         if (

@@ -1740,6 +1740,59 @@ svg.bloom-videoControl {
     }
 }
 
+// A drawer without a background (gameDrawer.less) shows its reader no edge. The author needs to see it, over any picture.
+.game-drawer[data-drawer-background="none"]:not(.drag-activity-play *)
+    > .game-drawer-tray {
+    outline: 1px dashed @bloom-blue;
+    box-shadow: 0 0 0 1px white;
+}
+// The author sees and moves copies of a game page's buttons (GameButtonsObject.ts).
+.drag-activity-start,
+.drag-activity-correct,
+.drag-activity-wrong {
+    &:not(.drag-activity-play)
+        .game-button:not(.game-buttons-object .game-button) {
+        visibility: hidden;
+    }
+}
+.game-buttons-object {
+    // Where there is no button yet, only the place of those that come later shows, quietly.
+    &.game-buttons-place-only {
+        border: 1px dashed @bloom-blue;
+        border-radius: 4px;
+        box-sizing: border-box;
+        // To be seen on any background.
+        box-shadow: 0 0 0 1px white;
+        opacity: 0.8;
+    }
+    &.game-buttons-selected {
+        opacity: 1;
+        outline: 1px solid @bloom-blue;
+        outline-offset: 3px;
+    }
+}
+// The room that longer words may need.
+.game-buttons-room {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: -1;
+    box-sizing: border-box;
+    border: 1px dashed @bloom-blue;
+    border-radius: 4px;
+    background-color: fade(@bloom-blue, 12%);
+}
+#game-buttons-controls {
+    position: absolute;
+    top: calc(100% + 9px);
+    left: 50%;
+    transform: translateX(-50%);
+    .game-buttons-controls-above > & {
+        top: auto;
+        bottom: calc(100% + 9px);
+    }
+}
+
 // If the background image hasn't been set in a game, we don't want to show the placeholder image.
 .bloom-page[data-tool-id="game"]:not([data-activity="simple-dom-choice"]) {
     .bloom-canvas

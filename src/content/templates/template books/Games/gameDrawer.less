@@ -1,0 +1,388 @@
+@import (reference) "../../../../BloomBrowserUI/bloomUI.less";
+
+// A drawer: a tray that holds more things than fit in it. The things in it are canvas elements beside it, each with
+// data-in-drawer. bloom-player places them, cuts them off at the edge of the drawer, scrolls them, and makes what the drawer shows to scroll
+// it with (gameDrawer.ts and drawerView.ts), in play and in Bloom's editor alike.
+
+@drawer-radius: 10px;
+// Color themes set these (gamesThemes.less). The fallbacks are for a page without a theme.
+@drawer-bg-color: var(--game-drawer-bg-color, white);
+@drawer-outline-color: var(--game-drawer-outline-color, #5f6368);
+@drawer-button-bg-color: var(--game-drawer-button-bg-color, #5f6368);
+@drawer-button-color: var(--game-drawer-button-color, white);
+// Not one of the colors of the drawer, which a theme can make as pale as it likes.
+@drawer-focus-color: var(--game-control-button-bg-color, #5f6368);
+
+.game-drawer {
+    cursor: default;
+}
+// Not on the canvas element itself, whose border basePage.css takes away.
+.game-drawer-tray {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    border: 2px solid @drawer-outline-color;
+    border-radius: @drawer-radius;
+    background-color: @drawer-bg-color;
+    // Or it would show through a border that is partly transparent.
+    background-clip: padding-box;
+}
+// The author wants only the things to show, over a picture of a table for example. In Bloom's editor, editMode.less shows where it is.
+.game-drawer[data-drawer-background="none"] > .game-drawer-tray {
+    border-color: transparent;
+    background: none;
+}
+.game-drawer-tray:focus-visible {
+    outline: 3px solid @drawer-focus-color !important;
+    outline-offset: 2px;
+}
+
+// Whatever scrolls it. The parent is here to win over the rule in previewMode.css that hides the buttons of a page.
+.game-drawer > .game-drawer-control {
+    position: absolute;
+    display: flex;
+    // Above the pieces, and above the canvas on which comicaljs draws.
+    z-index: @canvasElementCanvasZIndex + 2;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    &:focus-visible {
+        outline: 3px solid @drawer-focus-color;
+        outline-offset: -3px;
+    }
+}
+
+// The buttons fill the ends of the drawer. gameDrawer.ts leaves the room for them (kButtonRoom).
+.game-drawer > .game-drawer-arrow {
+    align-items: center;
+    justify-content: center;
+    background-color: @drawer-button-bg-color;
+    svg {
+        fill: @drawer-button-color;
+        flex-shrink: 0;
+    }
+    // Shades between the button and its arrow, which stand out from each other in every theme.
+    transition: background-color 0.15s;
+    svg {
+        // Where the arrow moves to when the button is pressed.
+        --press-x: 0;
+        --press-y: 0;
+        transition: translate 0.15s;
+    }
+    @media (hover: hover) {
+        &:hover:not([aria-disabled="true"]) {
+            background-color: color-mix(
+                in srgb,
+                @drawer-button-bg-color 84%,
+                @drawer-button-color
+            );
+        }
+    }
+    // While it is pressed, and a moment longer (drawerPress.ts). It shows at once.
+    &[data-pressed][data-pressed] {
+        // For browsers without color-mix (before Chrome 111).
+        filter: brightness(0.8);
+        transition: none;
+        svg {
+            transition: none;
+            translate: var(--press-x) var(--press-y);
+        }
+    }
+    @supports (color: color-mix(in srgb, red, blue)) {
+        &[data-pressed][data-pressed] {
+            filter: none;
+            background-color: color-mix(
+                in srgb,
+                @drawer-button-bg-color 60%,
+                @drawer-button-color
+            );
+        }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        &[data-pressed][data-pressed] svg {
+            translate: none;
+        }
+    }
+    &:focus-visible {
+        outline-color: @drawer-button-color;
+        outline-offset: -5px;
+    }
+}
+.game-drawer-arrow-left,
+.game-drawer-arrow-right {
+    top: 0;
+    bottom: 0;
+    width: 36px;
+}
+.game-drawer-arrow-left {
+    left: 0;
+    border-radius: @drawer-radius 0 0 @drawer-radius;
+    svg {
+        transform: rotate(180deg);
+        --press-x: -4px;
+    }
+}
+.game-drawer-arrow-right {
+    right: 0;
+    border-radius: 0 @drawer-radius @drawer-radius 0;
+    svg {
+        --press-x: 4px;
+    }
+}
+.game-drawer-arrow-up,
+.game-drawer-arrow-down {
+    left: 0;
+    right: 0;
+    height: 36px;
+}
+.game-drawer-arrow-up {
+    top: 0;
+    border-radius: @drawer-radius @drawer-radius 0 0;
+    svg {
+        transform: rotate(-90deg);
+        --press-y: -4px;
+    }
+}
+.game-drawer-arrow-down {
+    bottom: 0;
+    border-radius: 0 0 @drawer-radius @drawer-radius;
+    svg {
+        transform: rotate(90deg);
+        --press-y: 4px;
+    }
+}
+// In Bloom's editor, over the row of a drawer that shows its reader no buttons.
+.game-drawer > .game-drawer-arrow.game-drawer-arrow-over {
+    opacity: 0.8;
+    &.game-drawer-arrow-left,
+    &.game-drawer-arrow-right {
+        width: 24px;
+    }
+    &.game-drawer-arrow-up,
+    &.game-drawer-arrow-down {
+        height: 24px;
+    }
+    &.game-drawer-arrow-off {
+        display: none;
+    }
+}
+// Nothing more that way.
+.game-drawer > .game-drawer-arrow.game-drawer-arrow-off {
+    opacity: 0.25;
+    cursor: default;
+    filter: none;
+}
+
+// The scrollbar. gameDrawer.ts leaves the room for it (kScrollbarRoom), all of which takes a finger, but it looks slimmer.
+.game-drawer > .game-drawer-bar {
+    bottom: 3px;
+    height: 24px;
+    touch-action: none;
+    &::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 8px;
+        bottom: 8px;
+        border-radius: 4px;
+        background-color: @drawer-button-bg-color;
+        opacity: 0.25;
+    }
+    &.game-drawer-bar-upright {
+        bottom: auto;
+        right: 3px;
+        width: 24px;
+        &::before {
+            left: 8px;
+            right: 8px;
+            top: 0;
+            bottom: 0;
+        }
+    }
+}
+.game-drawer-thumb {
+    position: absolute;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    &::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 5px;
+        bottom: 5px;
+        border-radius: 7px;
+        background-color: @drawer-button-bg-color;
+    }
+    .game-drawer-bar-upright > &::before {
+        left: 5px;
+        right: 5px;
+        top: 0;
+        bottom: 0;
+    }
+}
+.game-page-rtl .game-drawer > .game-drawer-bar-upright {
+    right: auto;
+    left: 3px;
+}
+
+// A stack is one button, which lies clear over its cards. A press puts a shade over them.
+.game-drawer > .game-drawer-stack {
+    top: 0;
+    bottom: 0;
+    &::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: @drawer-button-bg-color;
+        opacity: 0;
+        transition: opacity 0.15s;
+    }
+    &[data-pressed]::before {
+        opacity: 0.45;
+        transition: none;
+    }
+    @media (hover: hover) {
+        &:hover:not([data-pressed])::before {
+            opacity: 0.15;
+        }
+    }
+}
+
+// A picture shown as a card: light, with a thick border and round corners. All of it is around the picture's own box, which stays what it is, and
+// gameDrawer.ts leaves the room for it in a drawer (kCardEdge). The class can be on any picture of a game page.
+@card-bg-color: var(--game-card-bg-color, white);
+@card-outline-color: var(--game-card-outline-color, #4b9fd5);
+@card-padding: 4px;
+@card-border: 5px;
+@card-edge: @card-padding + @card-border;
+// (The class is repeated to win over the look that a choice without a radio button has.)
+.bloom-page .bloom-canvas-element.game-card.game-card.game-card {
+    border-radius: 6px;
+    // basePage.css and the choices without radio buttons set borders of their own.
+    border: none !important;
+    background-color: @card-bg-color;
+    box-shadow:
+        0 0 0 @card-padding @card-bg-color,
+        0 0 0 @card-edge @card-outline-color;
+}
+// The mark of a chosen one goes around the card.
+.bloom-page[data-activity="multiple-choice"][data-show-choice-markers="false"]
+    .game-choice.game-card.game-choice-selected {
+    outline-width: 5px;
+    outline-offset: @card-edge;
+}
+
+// A card of a stack. Its back lies over whatever it holds, and comes and goes as the card slides under another.
+.bloom-canvas-element.game-drawer-card::after {
+    content: "";
+    position: absolute;
+    top: -@card-edge;
+    left: -@card-edge;
+    right: -@card-edge;
+    bottom: -@card-edge;
+    border-radius: 6px + @card-edge;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.12s;
+    background:
+        repeating-linear-gradient(
+            45deg,
+            transparent 0 5px,
+            rgba(255, 255, 255, 0.3) 5px 7px
+        ),
+        @drawer-button-bg-color;
+    box-shadow:
+        inset 0 0 0 2px @card-outline-color,
+        inset 0 0 0 6px @card-bg-color;
+}
+.bloom-canvas-element.game-drawer-card.game-drawer-card-back::after {
+    opacity: 1;
+}
+
+// One that has been used stays in its place, and answers nothing any more.
+.bloom-canvas-element.game-item-used {
+    opacity: 0.4;
+    filter: grayscale(40%);
+}
+.bloom-canvas-element.game-item-ghost {
+    pointer-events: none;
+}
+// One that the reader has tapped, and the places that it can go to.
+.drag-activity-play .bloom-canvas-element.game-item-selected {
+    outline: 5px solid var(--game-selected-checkbox-bg-color, #0058cc);
+    outline-offset: 2px;
+    // With a gap, because its border can have nearly the same color.
+    &.game-card {
+        outline-offset: @card-edge + 2;
+    }
+    // It stands out from the row, which has no room for more than that.
+    scale: 0.9;
+}
+.drag-activity-play [data-target-of].game-target-offered {
+    pointer-events: auto;
+    cursor: pointer;
+    background-color: rgba(255, 255, 255, 0.4);
+    box-shadow: 0 0 0 4px var(--game-selected-checkbox-bg-color, #0058cc);
+}
+.drag-activity-play
+    .bloom-canvas-element.bloom-canvas-element[data-in-drawer]:focus-visible {
+    outline: 3px dashed @drawer-focus-color !important;
+    outline-offset: 2px;
+}
+
+// A piece that comes out of a drawer pops up a little, and has a shadow while the reader holds it, which says that it is the piece that moves now
+// and not the row.
+.drag-activity-play .bloom-canvas-element.bloom-ui-dragging[data-in-drawer] {
+    filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.35));
+    animation: game-drawer-lift 0.2s ease-out;
+}
+@keyframes game-drawer-lift {
+    50% {
+        scale: 1.12;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .drag-activity-play
+        .bloom-canvas-element.bloom-ui-dragging[data-in-drawer] {
+        animation: none;
+    }
+}
+
+// The Correct and Wrong tabs, and a result in play, hide the pieces that were not placed (Games2027.less), and the author may have put what
+// the result shows where they were. So a drawer goes too when it holds only pieces.
+.drag-activity-correct,
+.drag-activity-wrong {
+    .game-drawer:has(~ [data-in-drawer][data-draggable-id]):not(
+            :has(~ [data-in-drawer]:not([data-draggable-id]))
+        ) {
+        display: none;
+    }
+}
+// Nothing else on the page takes the pointer then, but the reader may still scroll to look at the answers. The things let the pointer
+// through to the drawer behind them.
+.drag-activity-play.drag-activity-correct,
+.drag-activity-play.drag-activity-wrong {
+    .bloom-canvas-element.game-drawer.game-drawer {
+        pointer-events: auto;
+    }
+}
+// In those tabs of the editor there is nothing to do with a drawer.
+.drag-activity-correct:not(.drag-activity-play),
+.drag-activity-wrong:not(.drag-activity-play) {
+    .game-drawer > .game-drawer-control {
+        display: none;
+    }
+}

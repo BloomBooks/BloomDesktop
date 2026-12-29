@@ -19,6 +19,7 @@ import {
     expectCheckEnabled,
     expectGameState,
     pressGameButton,
+    pressReadersGameButton,
 } from "../helpers/gamePlay";
 import {
     clickGameTab,
@@ -169,7 +170,7 @@ test("A script that judges: Check waits for a bean in the bowl, Try Again keeps 
             "Each bean dragged in the published game should stay in the bowl",
         ).toHaveCount(bean + 1, { timeout: slowed(15000) });
     }
-    await published.locator(".check-button").click();
+    await pressReadersGameButton(published.locator(".check-button"));
     await expect(
         published.locator(".game-next-button"),
         "Two beans should be right in the published game, and finish the page",

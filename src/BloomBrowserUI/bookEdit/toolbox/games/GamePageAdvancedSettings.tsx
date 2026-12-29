@@ -1,10 +1,10 @@
-import { css } from "@emotion/react";
 import * as React from "react";
 import { useState } from "react";
 import { Div } from "../../../react_components/l10nComponents";
 import { BloomCheckbox } from "../../../react_components/BloomCheckBox";
 import { useL10n } from "../../../react_components/l10nHooks";
 import { TriangleCollapse } from "../../../react_components/TriangleCollapse";
+import { ToolInput, ToolSetting, ToolSettingsGroup } from "../ToolSettings";
 import { parseNavigationURL } from "../../../react_components/LinkTargetChooser/parseNavigationURL";
 import {
     readWritableGamePageSettings,
@@ -64,14 +64,9 @@ const SettingsOfPage: React.FunctionComponent<{
         // which changes what the other controls should show.
         setSettings(readWritableGamePageSettings(props.page));
     };
-    // The names that a screen reader gives the two boxes; the same words show above them.
-    const triesLabel = useL10n(
-        "Tries allowed (empty for no limit)",
-        "EditTab.Toolbox.DragActivity.AllowTriesPerTask",
-    );
-    const scoreLabel = useL10n(
-        "Add the score to (pages with the same name share one score)",
-        "EditTab.Toolbox.DragActivity.AddScoreTo",
+    const noLimit = useL10n(
+        "No limit",
+        "EditTab.Toolbox.DragActivity.AllowTriesPerTask.NoLimit",
     );
     const nextPageLabel = useL10n(
         "the next page",
@@ -84,107 +79,95 @@ const SettingsOfPage: React.FunctionComponent<{
     const controls = (
         <>
             {props.children}
-            {shows("allowTriesPerTask") && (
-                <>
-                    <Div
-                        css={labelCss}
+            <ToolSettingsGroup>
+                {shows("allowTriesPerTask") && (
+                    <ToolSetting
+                        label="Tries allowed"
                         l10nKey="EditTab.Toolbox.DragActivity.AllowTriesPerTask"
                     >
-                        Tries allowed (empty for no limit)
-                    </Div>
-                    <input
-                        css={inputCss}
-                        type="number"
-                        min={1}
-                        step={1}
-                        data-testid="game-setting-allowTriesPerTask"
-                        aria-label={triesLabel}
-                        value={settings.allowTriesPerTask ?? ""}
-                        onChange={(e) => {
-                            const tries = parseInt(e.target.value, 10);
-                            change(
-                                "allowTriesPerTask",
-                                tries >= 1 ? tries : undefined,
-                            );
-                        }}
-                    />
-                </>
-            )}
-            {kCheckboxSettings
-                .filter(
-                    (checkbox) =>
-                        shows(checkbox.setting) &&
-                        // Neither has a meaning where words are put in order.
-                        ((checkbox.setting !== "shuffleOptions" &&
-                            checkbox.setting !== "showCheckButton") ||
-                            !isOrderWordsPage(props.page)),
-                )
-                .map((checkbox) => (
-                    <div
-                        key={checkbox.setting}
-                        data-testid={`game-setting-${checkbox.setting}`}
-                    >
-                        <BloomCheckbox
-                            label={checkbox.label}
-                            l10nKey={`EditTab.Toolbox.DragActivity.${checkbox.l10nId}`}
-                            checked={settings[checkbox.setting]}
-                            onCheckChanged={(checked) =>
-                                change(checkbox.setting, !!checked)
-                            }
+                        <ToolInput
+                            placeholder={noLimit}
+                            type="number"
+                            min={1}
+                            step={1}
+                            data-testid="game-setting-allowTriesPerTask"
+                            value={settings.allowTriesPerTask ?? ""}
+                            onChange={(e) => {
+                                const tries = parseInt(e.target.value, 10);
+                                change(
+                                    "allowTriesPerTask",
+                                    tries >= 1 ? tries : undefined,
+                                );
+                            }}
                         />
-                    </div>
-                ))}
-            {shows("addScoreTo") && (
-                <>
-                    <Div
-                        css={labelCss}
+                    </ToolSetting>
+                )}
+                {kCheckboxSettings
+                    .filter(
+                        (checkbox) =>
+                            shows(checkbox.setting) &&
+                            // Neither has a meaning where words are put in order.
+                            ((checkbox.setting !== "shuffleOptions" &&
+                                checkbox.setting !== "showCheckButton") ||
+                                !isOrderWordsPage(props.page)),
+                    )
+                    .map((checkbox) => (
+                        <div
+                            key={checkbox.setting}
+                            data-testid={`game-setting-${checkbox.setting}`}
+                        >
+                            <BloomCheckbox
+                                label={checkbox.label}
+                                l10nKey={`EditTab.Toolbox.DragActivity.${checkbox.l10nId}`}
+                                checked={settings[checkbox.setting]}
+                                onCheckChanged={(checked) =>
+                                    change(checkbox.setting, !!checked)
+                                }
+                            />
+                        </div>
+                    ))}
+                {shows("addScoreTo") && (
+                    <ToolSetting
+                        label="Add the score to"
                         l10nKey="EditTab.Toolbox.DragActivity.AddScoreTo"
                     >
-                        Add the score to (pages with the same name share one
-                        score)
-                    </Div>
-                    <input
-                        css={inputCss}
-                        type="text"
-                        data-testid="game-setting-addScoreTo"
-                        aria-label={scoreLabel}
-                        value={scoreText}
-                        onChange={(e) => {
-                            // The field shows what the author types; the page gets it trimmed.
-                            setScoreText(e.target.value);
-                            change(
-                                "addScoreTo",
-                                e.target.value.trim() || undefined,
-                            );
-                        }}
-                    />
-                </>
-            )}
-            {shows("goToPageWhenFinished") && (
-                <>
-                    <Div
-                        css={labelCss}
+                        <ToolInput
+                            type="text"
+                            data-testid="game-setting-addScoreTo"
+                            value={scoreText}
+                            onChange={(e) => {
+                                // The field shows what the author types; the page gets it trimmed.
+                                setScoreText(e.target.value);
+                                change(
+                                    "addScoreTo",
+                                    e.target.value.trim() || undefined,
+                                );
+                            }}
+                        />
+                        <Div
+                            className="tool-settings-note"
+                            l10nKey="EditTab.Toolbox.DragActivity.AddScoreTo.Note"
+                        >
+                            Pages with the same name share one score.
+                        </Div>
+                    </ToolSetting>
+                )}
+                {shows("goToPageWhenFinished") && (
+                    <ToolSetting
+                        label="Next goes to"
                         l10nKey="EditTab.Toolbox.DragActivity.NextGoesTo"
                     >
-                        Next goes to
-                    </Div>
-                    <div
-                        css={css`
-                            display: flex;
-                            align-items: center;
-                            flex-wrap: wrap;
-                            gap: 4px;
-                        `}
-                    >
-                        <span
+                        <div
+                            className="tool-settings-text"
                             data-testid="game-setting-goToPageWhenFinished"
                             data-page-id={settings.goToPageWhenFinished ?? ""}
                         >
                             {settings.goToPageWhenFinished
                                 ? chosenPageLabel
                                 : nextPageLabel}
-                        </span>
+                        </div>
                         <button
+                            className="tool-settings-button"
                             data-testid="game-setting-choosePage"
                             onClick={() =>
                                 props.choosePage(
@@ -212,6 +195,7 @@ const SettingsOfPage: React.FunctionComponent<{
                         </button>
                         {settings.goToPageWhenFinished && (
                             <button
+                                className="tool-settings-button"
                                 data-testid="game-setting-useNextPage"
                                 onClick={() =>
                                     change("goToPageWhenFinished", undefined)
@@ -222,22 +206,24 @@ const SettingsOfPage: React.FunctionComponent<{
                                 </Div>
                             </button>
                         )}
-                    </div>
-                </>
-            )}
+                    </ToolSetting>
+                )}
+            </ToolSettingsGroup>
         </>
     );
     return (
         <div
-            css={css`
-                margin-top: 10px;
-            `}
+            className="tool-settings-groups"
             data-testid="game-advanced-settings"
         >
             {props.only ? (
                 controls
             ) : (
-                <TriangleCollapse initiallyOpen={false} indented={true}>
+                <TriangleCollapse
+                    className="tool-settings-more"
+                    initiallyOpen={false}
+                    indented={true}
+                >
                     {controls}
                 </TriangleCollapse>
             )}
@@ -286,15 +272,6 @@ const kCheckboxSettings: {
 // An Order Words page shuffles its words whatever its settings.
 const isOrderWordsPage = (page: HTMLElement) =>
     page.getAttribute("data-activity") === "drag-sort-sentence";
-
-const labelCss = css`
-    margin-top: 6px;
-`;
-const inputCss = css`
-    width: 100%;
-    box-sizing: border-box;
-    margin-top: 2px;
-`;
 
 // The page id of a link to a page of this book ("#<page id>"), or undefined for any other link,
 // which a game page's Next cannot follow: a page of another book, a web page, the cover, or none.

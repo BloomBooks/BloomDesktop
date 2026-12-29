@@ -31,10 +31,13 @@
 // data-choice-mode on the page: "single" (the default) or "multiple". Choices show a radio button in
 //    single mode and a checkbox in multiple mode...
 // data-show-choice-markers="false" on the page: ...unless this hides them.
+// game-drawer is put on a canvas element that is a tray for others, which the reader can scroll; see gameDrawer.less.
 
 @import "gamesThemes.less";
 
 @import "gamePieces.less";
+
+@import "gameDrawer.less";
 
 // These ones show in the Correct tab, or when the user has given a correct answer.
 .drag-item-correct,
@@ -320,6 +323,33 @@
         }
     }
 }
+// A button that is pressed, and a moment longer (pressFeedback.ts in bloom-player): a shade between the button and its icon, which stand out from each other in every theme.
+.drag-activity-play .game-button {
+    transition:
+        background-color 0.15s,
+        translate 0.15s;
+    &[data-pressed] {
+        transition: none;
+        translate: 0 2px;
+        // For browsers without color-mix (before Chrome 111).
+        filter: brightness(0.8);
+    }
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+    .drag-activity-play .game-button[data-pressed] {
+        filter: none;
+        background-color: color-mix(
+            in srgb,
+            var(--game-control-button-bg-color, #5f6368) 60%,
+            var(--game-control-button-color, white)
+        );
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .drag-activity-play .game-button[data-pressed] {
+        translate: none;
+    }
+}
 // On a page that reads from right to left (bloom-player's gamePageDirection.ts adds the class in play),
 // Try Again and Show Answer change places, so that Try Again is the first of the two, as Play again is
 // the first of its row. These are the places that the templates give them the other way round, in their
@@ -330,6 +360,36 @@
     }
     .show-correct-button {
         right: 130px !important;
+    }
+}
+// The row of buttons as Bloom's editor shows it, for the author to move (GameButtonsObject.ts): copies of the buttons that a reader gets in the state of the tab,
+// at full strength.
+.game-buttons-object {
+    position: absolute;
+    z-index: 1006; // as game-button
+    display: flex;
+    gap: 10px;
+    cursor: move;
+    &:focus {
+        outline: none;
+    }
+    .game-button {
+        position: static;
+        opacity: 1;
+        flex-shrink: 0;
+    }
+    .game-finished-buttons {
+        display: flex;
+        gap: 8px;
+        pointer-events: none;
+        .game-button {
+            width: auto;
+            min-width: 50px;
+            padding: 0 8px;
+            font-weight: bold;
+            white-space: nowrap;
+            color: var(--game-control-button-color, black);
+        }
     }
 }
 // A page whose settings do not offer Show Answer.

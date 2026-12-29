@@ -1,18 +1,14 @@
-import { css, ThemeProvider } from "@emotion/react";
+import { css } from "@emotion/react";
 import * as React from "react";
 import { useEffect, useState } from "react";
 import { getBloomPageElement } from "../../../utils/shared";
 import { getVariationsOnClass } from "../../../utils/getVariationsOnClass";
-import {
-    kOptionPanelBackgroundColor,
-    toolboxMenuPopupTheme,
-} from "../../../bloomMaterialUITheme";
 import MenuItem from "@mui/material/MenuItem";
 import Divider from "@mui/material/Divider";
 import { Div } from "../../../react_components/l10nComponents";
 import { useL10n } from "../../../react_components/l10nHooks";
 import { InfoIconUrl } from "../../../react_components/icons/InfoIconUrl";
-import BloomSelect from "../../../react_components/bloomSelect";
+import { ToolSelect, ToolSetting, ToolSettingsGroup } from "../ToolSettings";
 import EditIcon from "@mui/icons-material/Edit";
 import IconButton from "@mui/material/IconButton";
 import { getAsync } from "../../../utils/bloomApi";
@@ -280,138 +276,109 @@ export const ThemeChooser: React.FunctionComponent<{
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [props.pageGeneration, themesRefreshKey]);
     return (
-        <ThemeProvider theme={toolboxMenuPopupTheme}>
-            <div
-                css={css`
-                    display: flex;
-                `}
-            >
-                <Div
-                    css={css`
-                        margin-top: 10px;
-                        margin-bottom: 5px;
-                    `}
-                    l10nKey="EditTab.Toolbox.Games.Theme"
-                ></Div>
-                <InfoIconUrl
-                    href="https://docs.bloomlibrary.org/custom-game-theme"
-                    l10nKey="Common.LearnMore"
-                    css={css`
-                        margin: 5px 10px 0 5px;
-                        max-width: 100px;
-                    `}
-                    placement="top"
-                    slotProps={{
-                        // This pulls the whole thing closer to the icon, which I think looks better,
-                        // and may help make it easier to move the mouse to the link in the tooltip.
-                        // without it going away.
-                        popper: {
-                            modifiers: [
-                                {
-                                    name: "offset",
-                                    options: {
-                                        offset: [0, -8],
-                                    },
-                                },
-                            ],
-                        },
-                        // This fiddle, suggested by copilot, prevents the tooltip from
-                        // being much wider than the text inside it.
-                        tooltip: {
-                            sx: {
-                                maxWidth: "fit-content",
-                                width: "auto",
-                                whiteSpace: "nowrap",
-                            },
-                        },
-                    }}
-                />
-            </div>
-            <div
-                css={css`
-                    display: flex;
-                    align-items: center;
-                `}
-            >
-                <BloomSelect
-                    variant="standard"
-                    value={currentTheme}
-                    disabled={editorOpen}
-                    onChange={(event) => {
-                        handleChooseTheme(event);
-                    }}
-                    inputProps={{
-                        name: "style",
-                        id: "game-theme-dropdown",
-                    }}
-                    css={css`
-                        flex: 1;
-                        // Allow the select to shrink below its content width so a long theme
-                        // name truncates (with an ellipsis) instead of pushing the edit button
-                        // out of the narrow toolbox.
-                        min-width: 0;
-                        .MuiSelect-select {
-                            overflow: hidden;
-                            text-overflow: ellipsis;
-                            white-space: nowrap;
-                        }
-                        // While the editor is open the dropdown is disabled (so themes can't be
-                        // switched out from under it), but MUI's default disabled styling greys the
-                        // text to near-invisible on the dark toolbox. Keep it readable.
-                        .MuiSelect-select.Mui-disabled {
-                            color: white !important;
-                            -webkit-text-fill-color: white !important;
-                        }
-                        svg.MuiSvgIcon-root {
-                            color: white !important;
-                        }
-                        ul {
-                            background-color: ${kOptionPanelBackgroundColor} !important;
-                        }
-                        fieldset {
-                            border-color: rgba(255, 255, 255, 0.5) !important;
-                        }
-                    `}
-                    size="small"
-                >
-                    {/* Factory themes first, then a divider, then "New…", then custom themes. */}
-                    {factoryThemes.map(renderThemeItem)}
-                    <Divider />
-                    {/* Not themes: "New…" starts from Blue On White; "Customize…" copies the
-                        current theme. Both open the editor on a new, unsaved theme. */}
-                    <MenuItem value={kNewThemeValue} key={kNewThemeValue}>
-                        <Div l10nKey="EditTab.Toolbox.Games.NewTheme">New…</Div>
-                    </MenuItem>
-                    <MenuItem
-                        value={kCustomizeThemeValue}
-                        key={kCustomizeThemeValue}
-                    >
-                        <Div l10nKey="EditTab.Toolbox.Games.CustomizeTheme">
-                            Customize…
-                        </Div>
-                    </MenuItem>
-                    {customThemes.map(renderThemeItem)}
-                </BloomSelect>
-                {/* Non-developers can't change factory themes, so don't offer the edit button
-                    for them on a factory theme (they can still use "New…" to make a copy). */}
-                {(isDeveloper || !currentThemeIsFactory) && (
-                    <IconButton
-                        id="game-theme-edit-button"
-                        size="small"
-                        // Opens the floating game theme editor over the live page so it can recolor
-                        // the real game in real time. Mounted from here (toolbox) into the page document.
-                        onClick={() => showGameThemeEditor()}
-                        title={editThemeColorsTitle}
+        <ToolSettingsGroup>
+            <ToolSetting
+                l10nKey="EditTab.Toolbox.Games.Theme"
+                labelIcon={
+                    <InfoIconUrl
+                        href="https://docs.bloomlibrary.org/custom-game-theme"
+                        l10nKey="Common.LearnMore"
                         css={css`
-                            color: white !important;
-                            margin-left: 4px;
-                            flex-shrink: 0;
+                            max-width: 100px;
+                        `}
+                        placement="top"
+                        slotProps={{
+                            // This pulls the whole thing closer to the icon, which I think looks better,
+                            // and may help make it easier to move the mouse to the link in the tooltip.
+                            // without it going away.
+                            popper: {
+                                modifiers: [
+                                    {
+                                        name: "offset",
+                                        options: {
+                                            offset: [0, -8],
+                                        },
+                                    },
+                                ],
+                            },
+                            // This fiddle, suggested by copilot, prevents the tooltip from
+                            // being much wider than the text inside it.
+                            tooltip: {
+                                sx: {
+                                    maxWidth: "fit-content",
+                                    width: "auto",
+                                    whiteSpace: "nowrap",
+                                },
+                            },
+                        }}
+                    />
+                }
+            >
+                <div className="tool-setting-row">
+                    <ToolSelect
+                        value={currentTheme}
+                        disabled={editorOpen}
+                        onChange={(event) => {
+                            handleChooseTheme(event);
+                        }}
+                        inputProps={{
+                            name: "style",
+                            id: "game-theme-dropdown",
+                        }}
+                        css={css`
+                            // While the editor is open the dropdown is disabled (so themes can't be
+                            // switched out from under it), but MUI's default disabled styling greys the
+                            // text to near-invisible on the dark toolbox. Keep it readable.
+                            .MuiSelect-select.Mui-disabled {
+                                opacity: 1;
+                                color: white !important;
+                                -webkit-text-fill-color: white !important;
+                            }
                         `}
                     >
-                        <EditIcon fontSize="small" />
-                    </IconButton>
-                )}
-            </div>
-        </ThemeProvider>
+                        {/* Factory themes first, then a divider, then "New…", then custom themes. */}
+                        {factoryThemes.map(renderThemeItem)}
+                        <Divider />
+                        {/* Not themes: "New…" starts from Blue On White; "Customize…" copies the
+                        current theme. Both open the editor on a new, unsaved theme. */}
+                        <MenuItem value={kNewThemeValue} key={kNewThemeValue}>
+                            <Div l10nKey="EditTab.Toolbox.Games.NewTheme">
+                                New…
+                            </Div>
+                        </MenuItem>
+                        <MenuItem
+                            value={kCustomizeThemeValue}
+                            key={kCustomizeThemeValue}
+                        >
+                            <Div l10nKey="EditTab.Toolbox.Games.CustomizeTheme">
+                                Customize…
+                            </Div>
+                        </MenuItem>
+                        {customThemes.map(renderThemeItem)}
+                    </ToolSelect>
+                    {/* Non-developers can't change factory themes, so don't offer the edit button
+                    for them on a factory theme (they can still use "New…" to make a copy). */}
+                    {(isDeveloper || !currentThemeIsFactory) && (
+                        <IconButton
+                            id="game-theme-edit-button"
+                            size="small"
+                            // Opens the floating game theme editor over the live page so it can recolor
+                            // the real game in real time. Mounted from here (toolbox) into the page document.
+                            onClick={() => showGameThemeEditor()}
+                            title={editThemeColorsTitle}
+                            css={css`
+                                color: white !important;
+                                flex-shrink: 0;
+                                // What is drawn of it ends where the dropdowns below do.
+                                padding: 2px;
+                                margin-right: -4px;
+                            `}
+                        >
+                            <EditIcon fontSize="small" />
+                        </IconButton>
+                    )}
+                </div>
+            </ToolSetting>
+        </ToolSettingsGroup>
     );
 };

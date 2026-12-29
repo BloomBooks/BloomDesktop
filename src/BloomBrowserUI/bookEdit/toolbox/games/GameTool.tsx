@@ -13,6 +13,8 @@ import {
 } from "../../../bloomMaterialUITheme";
 import { Div } from "../../../react_components/l10nComponents";
 import {
+    CanvasElementCardItem,
+    CanvasElementDrawerItem,
     CanvasElementGifItem,
     CanvasElementImageItem,
     CanvasElementItemRegion,
@@ -28,6 +30,7 @@ import {
     adjustDraggablesForLanguage,
     classSetter,
     getTarget,
+    isInSightInEditor,
     playInitialElements,
     shuffle,
 } from "bloom-player";
@@ -91,8 +94,10 @@ import { ThemeChooser } from "./ThemeChooser";
 import { GamePageAdvancedSettings } from "./GamePageAdvancedSettings";
 import { ScriptedGameInfo } from "./ScriptedGameInfo";
 import { getWhatGameScriptUses, isScriptedGamePage } from "./scriptedGames";
+import { DrawerControls } from "./DrawerControls";
 import { GameMarkControls } from "./GameMarkControls";
 import { getWorkspaceBundleExports } from "../../js/workspaceFrames";
+import { ToolSetting, ToolSettings, ToolSettingsGroup } from "../ToolSettings";
 import { SoundSelect } from "./SoundSelect";
 import GameIntroText, { Instructions } from "./GameIntroText";
 import {
@@ -326,8 +331,8 @@ export const adjustTarget = (
     if (!target) {
         return;
     }
-    // if start and end overlap, we don't want an arrow
-    if (overlap(draggable, target)) {
+    // if start and end overlap, or the draggable is scrolled out of sight in a drawer, we don't want an arrow
+    if (overlap(draggable, target) || !isInSightInEditor(draggable)) {
         if (arrow) {
             arrow.remove();
         }
@@ -1279,6 +1284,9 @@ const DragActivityControls: React.FunctionComponent<{
                                 {showSoundDraggable && (
                                     <CanvasElementSoundItem />
                                 )}
+                                {showImageDraggable && (
+                                    <CanvasElementCardItem makeTarget={true} />
+                                )}
                                 <CanvasElementTextItem
                                     css={draggableWordCss}
                                     l10nKey="EditTab.Toolbox.DragActivity.Word"
@@ -1345,32 +1353,25 @@ const DragActivityControls: React.FunctionComponent<{
                                     color={kBloomBlue}
                                     strokeColor={kBloomBlue}
                                 />
+                                {/* A drag page has one to drag, above. */}
+                                {!anyDraggables && <CanvasElementCardItem />}
                                 <GameTextItem capitalize={true} />
                                 <CanvasElementVideoItem />
                             </CanvasElementItemRow>
                             <CanvasElementItemRow>
                                 <CanvasElementGifItem />
                                 <CanvasElementRectangleItem />
+                                {/* An Order Words page makes its own pieces, all in the sentence. */}
+                                {activityType !== "drag-sort-sentence" && (
+                                    <CanvasElementDrawerItem />
+                                )}
                             </CanvasElementItemRow>
                         </CanvasElementItemRegion>
                     )}
                 </div>
             )}
             {props.activeTab === startTabIndex && (
-                <div
-                    css={css`
-                        margin-left: 10px;
-                        // No idea why this is needed, but without it, simple dom choice games
-                        // result in the toolbar getting scroll bars. I've tried limiting the width
-                        // of the child elements and this whole div, but that does not prevent them.
-                        // I also tried deleting children; I have to delete all of the first three
-                        // children to get rid of the scroll bars. None of them has an explicit width;
-                        // they should naturally conform to the width of the parent (and they do).
-                        // They are entirely visible, so hiding overflow seems harmless, and I decided
-                        // it isn't worth further investigation.
-                        overflow-x: hidden;
-                    `}
-                >
+                <ToolSettings>
                     {isScripted ? (
                         <ScriptedGameInfo />
                     ) : (
@@ -1380,6 +1381,9 @@ const DragActivityControls: React.FunctionComponent<{
                     )}
                     {(!isScripted || whatScriptUses.includes("theme")) && (
                         <ThemeChooser pageGeneration={props.pageGeneration} />
+                    )}
+                    {currentCanvasElement && (
+                        <DrawerControls element={currentCanvasElement} />
                     )}
                     {isMultipleChoice && (
                         <MultipleChoiceOptions
@@ -1408,70 +1412,59 @@ const DragActivityControls: React.FunctionComponent<{
                         </>
                     )}
                     {anyOptions && (
-                        <Div
-                            css={css`
-                                margin-top: 10px;
-                            `}
-                            l10nKey="EditTab.Toolbox.DragActivity.Options"
-                        ></Div>
-                    )}
-                    {anyOptions && (
-                        <div
-                            css={css`
-                                display: flex;
-                                margin-top: 5px;
-                            `}
-                        >
-                            <BloomTooltip
-                                id="sameSize"
-                                placement="top-end"
-                                tip={
-                                    <Div l10nKey="EditTab.Toolbox.DragActivity.TargetsSameSize"></Div>
-                                }
-                            >
-                                <div
-                                    css={css`
-                                        ${optionCss(allItemsSameSize)}
-                                    `}
-                                    onClick={toggleAllSameSize}
+                        <ToolSettingsGroup headingL10nKey="EditTab.Toolbox.DragActivity.Options">
+                            <div className="tool-settings-pictures">
+                                <BloomTooltip
+                                    id="sameSize"
+                                    placement="top-end"
+                                    tip={
+                                        <Div l10nKey="EditTab.Toolbox.DragActivity.TargetsSameSize"></Div>
+                                    }
                                 >
-                                    <img src="images/uniform sized targets.svg"></img>
-                                </div>
-                            </BloomTooltip>
-                            <BloomTooltip
-                                id="sameSize"
-                                placement="top-end"
-                                tip={
-                                    <Div l10nKey="EditTab.Toolbox.DragActivity.ShowTargetsPlay"></Div>
-                                }
-                            >
-                                <div
-                                    css={css`
-                                        ${optionCss(showTargetsDuringPlay)}
-                                    `}
-                                    onClick={toggleShowTargetsDuringPlay}
+                                    <div
+                                        css={css`
+                                            ${optionCss(allItemsSameSize)}
+                                        `}
+                                        onClick={toggleAllSameSize}
+                                    >
+                                        <img src="images/uniform sized targets.svg"></img>
+                                    </div>
+                                </BloomTooltip>
+                                <BloomTooltip
+                                    id="sameSize"
+                                    placement="top-end"
+                                    tip={
+                                        <Div l10nKey="EditTab.Toolbox.DragActivity.ShowTargetsPlay"></Div>
+                                    }
                                 >
-                                    <img src="images/Show Targets During Play.svg"></img>
-                                </div>
-                            </BloomTooltip>
+                                    <div
+                                        css={css`
+                                            ${optionCss(showTargetsDuringPlay)}
+                                        `}
+                                        onClick={toggleShowTargetsDuringPlay}
+                                    >
+                                        <img src="images/Show Targets During Play.svg"></img>
+                                    </div>
+                                </BloomTooltip>
 
-                            <BloomTooltip
-                                id="showAnswersInTargets"
-                                placement="top"
-                                tip={
-                                    <Div l10nKey="EditTab.Toolbox.DragActivity.ShowAnswersInTargets"></Div>
-                                }
-                            >
-                                <div
-                                    css={css`
-                                        ${optionCss(showAnswersInTargets)}
-                                    `}
-                                    onClick={toggleShowAnswersInTargets}
+                                <BloomTooltip
+                                    id="showAnswersInTargets"
+                                    placement="top"
+                                    tip={
+                                        <Div l10nKey="EditTab.Toolbox.DragActivity.ShowAnswersInTargets"></Div>
+                                    }
                                 >
-                                    <img src="images/Show answers on targets.svg"></img>
-                                </div>
-                            </BloomTooltip>
-                        </div>
+                                    <div
+                                        css={css`
+                                            ${optionCss(showAnswersInTargets)}
+                                        `}
+                                        onClick={toggleShowAnswersInTargets}
+                                    >
+                                        <img src="images/Show answers on targets.svg"></img>
+                                    </div>
+                                </BloomTooltip>
+                            </div>
+                        </ToolSettingsGroup>
                     )}
                     {(anyFixedInPlace || isMultipleChoice) && (
                         <GamePageAdvancedSettings
@@ -1499,7 +1492,7 @@ const DragActivityControls: React.FunctionComponent<{
                             )}
                         </GamePageAdvancedSettings>
                     )}
-                </div>
+                </ToolSettings>
             )}
 
             {props.activeTab === correctTabIndex && (
@@ -1530,16 +1523,9 @@ const DragActivityControls: React.FunctionComponent<{
                 )
             }
             {props.activeTab === playTabIndex && (
-                <div>
-                    <Div
-                        css={css`
-                            // Don't use margin here. It combines in some weird way with the negative
-                            // margin used by the accordion control and results in a scrollbar.
-                            padding: 5px;
-                        `}
-                        l10nKey="EditTab.Toolbox.DragActivity.TestInstructions"
-                    />
-                </div>
+                <ToolSettings>
+                    <Instructions l10nKey="EditTab.Toolbox.DragActivity.TestInstructions" />
+                </ToolSettings>
             )}
         </RequiresSubscriptionOverlayWrapper>
     );
@@ -1555,13 +1541,17 @@ export const MultipleChoicePalette: React.FunctionComponent = () => {
     const textStartsAsChoice = paletteItemStartsAsChoice("text");
     return (
         <CanvasElementItemRegion l10nKey="" theme="blueOnTan">
-            <CanvasElementItemRow>
+            <CanvasElementItemRow
+                // Four things fill the row. They shrink a little rather than touch.
+                extraCss="justify-content: space-between; & > * { flex: none; width: 36px !important; } & > [data-testid=palette-none] { width: auto !important; padding: 0 !important; } svg, img { max-width: 36px; }"
+            >
                 <CanvasElementImageItem
                     makeTarget={false}
                     addClasses={choiceClass("image")}
                     color={kBloomBlue}
                     strokeColor={kBloomBlue}
                 />
+                <CanvasElementCardItem addClasses={choiceClass("image")} />
                 <GameTextItem
                     capitalize={true}
                     addClasses={choiceClass("text")}
@@ -1581,6 +1571,7 @@ export const MultipleChoicePalette: React.FunctionComponent = () => {
                 <CanvasElementRectangleItem
                     addClasses={choiceClass("rectangle")}
                 />
+                <CanvasElementDrawerItem />
             </CanvasElementItemRow>
         </CanvasElementItemRegion>
     );
@@ -1645,10 +1636,6 @@ const draggableWordCss = textItemCss({
     radius: "5px",
 });
 
-const playAudioCss = css`
-    margin-top: 10px;
-`;
-
 const SoundControls: React.FunctionComponent<{
     soundType: SoundType;
     whenTheAnswerIsSubKey: string;
@@ -1657,24 +1644,22 @@ const SoundControls: React.FunctionComponent<{
     onSoundItemChosen: (soundType: SoundType, value: string) => void;
 }> = (props) => {
     return (
-        <div css={playAudioCss} data-testid={`game-${props.soundType}-sound`}>
-            <Div
-                css={css`
-                    margin-bottom: 5px;
-                `}
+        <ToolSettingsGroup>
+            <ToolSetting
+                testId={`game-${props.soundType}-sound`}
                 l10nKey={
                     "EditTab.Toolbox.DragActivity." +
                     props.whenTheAnswerIsSubKey
                 }
-            />
-
-            <SoundSelect
-                soundType={props.soundType}
-                options={props.soundOptions}
-                value={props.currentSound}
-                setValue={props.onSoundItemChosen}
-            />
-        </div>
+            >
+                <SoundSelect
+                    soundType={props.soundType}
+                    options={props.soundOptions}
+                    value={props.currentSound}
+                    setValue={props.onSoundItemChosen}
+                />
+            </ToolSetting>
+        </ToolSettingsGroup>
     );
 };
 
@@ -1687,42 +1672,33 @@ const MultipleChoiceOptions: React.FunctionComponent<{
     onToggleShowChoiceMarkers: () => void;
 }> = (props) => {
     return (
-        <div
-            css={css`
-                margin-top: 10px;
-            `}
-            data-testid="multiple-choice-options"
-        >
-            <Div
-                css={css`
-                    margin-bottom: 5px;
-                `}
-                l10nKey="EditTab.Toolbox.GameTool.ChoiceMode"
-            />
-            <RadioGroup
-                value={props.choiceMode}
-                onChange={(_e, value) =>
-                    props.onChoiceModeChanged(value as ChoiceMode)
-                }
-            >
-                <MuiRadio
-                    value="single"
-                    label="One answer"
-                    l10nKey="EditTab.Toolbox.GameTool.ChoiceMode.Single"
-                />
-                <MuiRadio
-                    value="multiple"
-                    label="One or more answers"
-                    l10nKey="EditTab.Toolbox.GameTool.ChoiceMode.Multiple"
-                />
-            </RadioGroup>
+        <ToolSettingsGroup testId="multiple-choice-options">
+            <ToolSetting l10nKey="EditTab.Toolbox.GameTool.ChoiceMode">
+                <RadioGroup
+                    value={props.choiceMode}
+                    onChange={(_e, value) =>
+                        props.onChoiceModeChanged(value as ChoiceMode)
+                    }
+                >
+                    <MuiRadio
+                        value="single"
+                        label="One answer"
+                        l10nKey="EditTab.Toolbox.GameTool.ChoiceMode.Single"
+                    />
+                    <MuiRadio
+                        value="multiple"
+                        label="One or more answers"
+                        l10nKey="EditTab.Toolbox.GameTool.ChoiceMode.Multiple"
+                    />
+                </RadioGroup>
+            </ToolSetting>
             <BloomCheckbox
                 label="Show radio buttons or checkboxes"
                 l10nKey="EditTab.Toolbox.GameTool.ShowChoiceMarkers"
                 checked={props.showChoiceMarkers}
                 onCheckChanged={() => props.onToggleShowChoiceMarkers()}
             />
-        </div>
+        </ToolSettingsGroup>
     );
 };
 
@@ -1761,18 +1737,8 @@ const CorrectWrongControls: React.FunctionComponent<{
                     <GameTextItem addClasses={props.classToAddToItems} />
                 </CanvasElementItemRow>
             </CanvasElementItemRegion>
-            <div
-                css={css`
-                    margin-left: 10px;
-                `}
-            >
-                <div
-                    css={css`
-                        margin: 0px;
-                    `}
-                >
-                    <Instructions l10nKey={props.instructionsL10nKey} />
-                </div>
+            <ToolSettings>
+                <Instructions l10nKey={props.instructionsL10nKey} />
                 <SoundControls
                     soundType={props.soundType}
                     whenTheAnswerIsSubKey={props.whenTheAnswerIsSubKey}
@@ -1780,7 +1746,7 @@ const CorrectWrongControls: React.FunctionComponent<{
                     currentSound={props.currentSound}
                     onSoundItemChosen={props.onSoundItemChosen}
                 />
-            </div>
+            </ToolSettings>
         </div>
     );
 };
@@ -1888,7 +1854,6 @@ padding: 6px;
 border-radius: 3px;
 height: 30px;
 width: 30px;
-margin-right: 6px;
 img {
     height: 100%;
     width: 100%;

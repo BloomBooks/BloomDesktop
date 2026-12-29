@@ -20,6 +20,8 @@ import {
     expectCheckEnabled,
     expectGameState,
     pressGameButton,
+    pressReadersGameButton,
+    waitUntilButtonWorks,
 } from "../helpers/gamePlay";
 import { clickGameTab, goToGamePage } from "../helpers/games";
 import {
@@ -187,7 +189,8 @@ test("The menu's buttons go to the levels, each keeps the reader, and the end of
             "Level 1 should end at the menu, not run on into level 2",
         ).not.toBe(destinations[1]);
         await shown.locator(".game-choice-correct").click();
-        await shown.locator(".check-button").click();
+        await pressReadersGameButton(shown.locator(".check-button"));
+        await waitUntilButtonWorks(shown.locator(".game-next-button"));
         await followPreviewLink(player, shown.locator(".game-next-button"));
     }
 });

@@ -26,6 +26,7 @@ import {
     getPieceIds,
     pressGameButton,
     readPlayMarkupInSavedPage,
+    pressReadersGameButton,
 } from "../helpers/gamePlay";
 import {
     clickGameTab,
@@ -341,13 +342,13 @@ test("A page that keeps the player lets the author leave the Play tab, keeps the
         .toEqual({ previous: false, next: false });
     const shown = activePreviewPage(player);
     await shown.locator(".game-choice").nth(0).click();
-    await shown.locator(".check-button").click();
+    await pressReadersGameButton(shown.locator(".check-button"));
     await expect
         .poll(async () => (await getPreviewArrowsShown(player)).previous, {
             message: "The finished page should give the reader the arrows back",
         })
         .toBe(true);
-    await shown.locator(".game-next-button").click();
+    await pressReadersGameButton(shown.locator(".game-next-button"));
     await expect
         .poll(() => getActivePreviewPageId(player), {
             message: "Next should take the reader to the page the author chose",
@@ -425,7 +426,7 @@ test("Two pages that name the same score show the reader of the BloomPUB one sco
     const shown = activePreviewPage(player);
     await goToPreviewPage(page, player, book.gamePageId);
     await shown.locator(".game-choice").nth(0).click();
-    await shown.locator(".check-button").click();
+    await pressReadersGameButton(shown.locator(".check-button"));
     await expectGameScore(
         player,
         { right: 1, played: 1 },
@@ -438,7 +439,7 @@ test("Two pages that name the same score show the reader of the BloomPUB one sco
         "The second page should show the score that the first one earned",
     );
     await shown.locator(".game-choice").nth(1).click();
-    await shown.locator(".check-button").click();
+    await pressReadersGameButton(shown.locator(".check-button"));
     await expectGameScore(
         player,
         { right: 1, played: 2 },

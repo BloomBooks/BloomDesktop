@@ -5,6 +5,7 @@ import * as React from "react";
 import BloomButton from "../../../react_components/bloomButton";
 import { useGetFeatureStatus } from "../../../react_components/featureStatus";
 import { Div } from "../../../react_components/l10nComponents";
+import { ToolSettingsGroup } from "../ToolSettings";
 import { kBloomLightBlue } from "../../../utils/colorUtils";
 import { getWorkspaceBundleExports } from "../../js/workspaceFrames";
 
@@ -26,53 +27,31 @@ const CodeBlocksIcon: React.FunctionComponent<{ className?: string }> = (
 export const ScriptedGameInfo: React.FunctionComponent = () => {
     const assistantIsAvailable = useGetFeatureStatus("AiAssistant")?.visible;
     return (
-        <div
-            data-testid="scripted-game-info"
-            css={css`
-                margin: 12px 10px 16px 0;
-                line-height: 1.4;
-            `}
-        >
-            <div
-                css={css`
-                    display: flex;
-                    align-items: center;
-                    gap: 4px;
-                `}
-            >
+        <ToolSettingsGroup
+            testId="scripted-game-info"
+            heading="Scripted Game"
+            headingL10nKey="EditTab.Toolbox.GameTool.ScriptedGame"
+            headingIcon={
                 <CodeBlocksIcon
                     css={css`
                         color: ${kBloomLightBlue};
-                        // The drawing has this much space inside it, so this puts its edge above the text's.
-                        margin-left: -3px;
+                        // The drawing has this much space inside it.
+                        margin: -5px 0 -5px -3px;
                     `}
                 />
-                <Div
-                    css={css`
-                        font-weight: bold;
-                        font-size: larger;
-                    `}
-                    l10nKey="EditTab.Toolbox.GameTool.ScriptedGame"
-                >
-                    Scripted Game
-                </Div>
-            </div>
+            }
+        >
             <Div
-                css={css`
-                    margin-top: 6px;
-                `}
+                className="tool-settings-text"
                 l10nKey="EditTab.Toolbox.GameTool.ScriptedGameInfo"
             >
                 This game has its own rules. You can change its words,
                 recordings and pictures, rearrange it, and add your own objects.
             </Div>
             {assistantIsAvailable && (
-                <>
+                <div className="tool-setting">
                     <Div
-                        css={css`
-                            // Farther from what is above, because this belongs with the button.
-                            margin: 14px 0 8px;
-                        `}
+                        className="tool-settings-text"
                         l10nKey="EditTab.Toolbox.GameTool.ScriptedGameAskAssistant"
                     >
                         To change how it plays, ask the Assistant.
@@ -93,8 +72,8 @@ export const ScriptedGameInfo: React.FunctionComponent = () => {
                     >
                         Ask the Assistant
                     </BloomButton>
-                </>
+                </div>
             )}
-        </div>
+        </ToolSettingsGroup>
     );
 };

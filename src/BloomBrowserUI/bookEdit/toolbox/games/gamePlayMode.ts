@@ -5,6 +5,7 @@ import {
     kGameScriptAttribute,
     prepareActivity,
     setDefaultSoundUrls,
+    setDrawerWords,
     setGameButtonWords,
     setGameScoreWords,
     setGoToPage,
@@ -47,12 +48,14 @@ export const defaultWrongSoundUrl =
 let pagePreparedForPlay: HTMLElement | undefined;
 
 // The words that bloom-player puts on a game page being played, in Bloom's interface language: those of
-// the Next and Play again buttons of a finished page, and the sentence that a screen reader says for
-// the score. They are English until the translations arrive, soon after the first play starts.
+// the Next and Play again buttons of a finished page, and what a screen reader says for the score and for the arrows of a
+// drawer. They are English until the translations arrive, soon after the first play starts.
 const gameWords = {
     next: "Next",
     playAgain: "Play again",
     score: "Score: {0} of {1}",
+    drawerBack: "Back",
+    drawerForward: "Show more",
 };
 let gameWordsAsked = false;
 function askForGameWords(): void {
@@ -77,6 +80,16 @@ function askForGameWords(): void {
             "",
         )
         .then((words) => (gameWords.score = words));
+    theOneLocalizationManager
+        .asyncGetText("EditTab.Toolbox.DragActivity.Drawer.Back", "Back", "")
+        .then((words) => (gameWords.drawerBack = words));
+    theOneLocalizationManager
+        .asyncGetText(
+            "EditTab.Toolbox.DragActivity.Drawer.ShowMore",
+            "Show more",
+            "",
+        )
+        .then((words) => (gameWords.drawerForward = words));
 }
 
 // What Bloom does in its own way for a page that a script plays.
@@ -145,6 +158,10 @@ export function preparePageForPlay(
     setGameScoreWords(() => ({
         language: theOneLocalizationManager.getCurrentUILocale(),
         sentence: gameWords.score,
+    }));
+    setDrawerWords(() => ({
+        back: gameWords.drawerBack,
+        forward: gameWords.drawerForward,
     }));
     setGoToPage(() => endPlay());
     setStopVideosOfPage(stopVideosOfPage);

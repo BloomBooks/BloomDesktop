@@ -4,6 +4,7 @@ import * as React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { IGameThemeEditorHost, Theme } from "./host/IGameThemeEditorHost";
 import {
+    getValueWhenUnset,
     rootVariableNames,
     slugify,
     slugToDisplayName,
@@ -25,12 +26,19 @@ const sameColor = (a: string, b: string): boolean => {
     return ar === br && ag === bg && ab === bb && aa === ba;
 };
 
-// Each variable's parent in the derivation hierarchy (the chain .apply-game-theme() defines,
-// e.g. --game-text-color derives from --game-primary-color). Built once from the static model.
-const parentByName: Record<string, string> = {};
+// What each variable derives from (the chain .apply-game-theme() defines, e.g. --game-text-color
+// derives from --game-primary-color). Built once from the static model.
+const derivationByName: Record<string, string | undefined> = {};
 themeVariables.forEach((v) => {
-    if (v.parent) parentByName[v.name] = v.parent;
+    derivationByName[v.name] = getValueWhenUnset(v);
 });
+
+// The color that a derivation gives, with these colors for the variables in it.
+const resolveDerivation = (
+    derivation: string,
+    colors: Record<string, string>,
+): string =>
+    derivation.replace(/var\((--[\w-]+)\)/g, (_, name) => colors[name]);
 
 // A small trash-bin glyph for the Delete links, inline so the editor stays dependency-free.
 const TrashIcon: React.FunctionComponent = () => (
@@ -121,8 +129,8 @@ export const GameThemeEditorPanel: React.FunctionComponent<{
 
     // Drop any explicit color that already equals what it would derive to if we hadn't specified
     // it (its parent's resolved value in the derivation hierarchy — the same chain the Colors
-    // outline is built from), keeping the theme minimal. To "drop" one we make it DERIVE from its
-    // parent (override it to var(--parent)) rather than clearing the override: clearing would fall
+    // outline is built from — or a mix with it), keeping the theme minimal. To "drop" one we make it DERIVE
+    // (override it to e.g. var(--parent)) rather than clearing the override: clearing would fall
     // back to the theme's own stylesheet rule, which may pin a different color, so the page would
     // visibly change. Deriving shows the same color, tracks the parent, and isn't saved (it's no
     // longer in "explicit"). Returns the pruned set; order-independent since each variable is
@@ -131,10 +139,16 @@ export const GameThemeEditorPanel: React.FunctionComponent<{
         const resolved = host.readAppliedVariables();
         const next = new Set(currentExplicit);
         for (const def of themeVariables) {
-            // Roots/independent colors have no parent to derive from, so keep them.
-            if (!def.parent || !next.has(def.name)) continue;
-            if (sameColor(resolved[def.name], resolved[def.parent])) {
-                host.setLiveVariable(def.name, `var(${def.parent})`);
+            const derivation = derivationByName[def.name];
+            // Roots/independent colors have nothing to derive from, so keep them.
+            if (!derivation || !next.has(def.name)) continue;
+            if (
+                sameColor(
+                    resolved[def.name],
+                    resolveDerivation(derivation, resolved),
+                )
+            ) {
+                host.setLiveVariable(def.name, derivation);
                 next.delete(def.name);
             }
         }
@@ -183,11 +197,10 @@ export const GameThemeEditorPanel: React.FunctionComponent<{
     };
 
     const handleReset = (name: string) => {
-        // Make the variable derive from its parent again. We override it to var(--parent) rather
+        // Make the variable derive from its parent again. We override it to e.g. var(--parent) rather
         // than clearing the override, because clearing would fall back to the theme's stylesheet
         // rule (which may pin a different color) instead of the derived value the user expects.
-        const parent = parentByName[name];
-        host.setLiveVariable(name, parent ? `var(${parent})` : undefined);
+        host.setLiveVariable(name, derivationByName[name]);
         setExplicit((prev) => {
             const next = new Set(prev);
             next.delete(name);
