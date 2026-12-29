@@ -39,6 +39,8 @@ namespace BloomTests.AiChat
         private FakeAssistant _assistant;
         private BookLocks _bookLocks;
         private BookSelection _bookSelection;
+        private WorkspaceTabSelection _tabSelection;
+        private SelectedTabChangedEvent _tabChanged;
 
         // The analytics events, in place of sending them.
         private List<(string name, Dictionary<string, string> properties)> _events;
@@ -143,6 +145,8 @@ namespace BloomTests.AiChat
             _bookLocks?.Dispose();
             _bookLocks = new BookLocks();
             _handler.ClearEndpointHandlers();
+            _tabSelection = new WorkspaceTabSelection();
+            _tabChanged = new SelectedTabChangedEvent();
             var collectionModel = new CollectionModel(
                 null,
                 null,
@@ -167,12 +171,13 @@ namespace BloomTests.AiChat
                 },
                 collectionModel,
                 null,
-                new BloomUIState(new WorkspaceTabSelection(), new PageSelection(), _bookSelection),
+                new BloomUIState(_tabSelection, new PageSelection(), _bookSelection),
                 _webSocketServer,
                 _bookLocks,
                 null,
                 null,
-                _bookSelection
+                _bookSelection,
+                _tabChanged
             )
             {
                 AssistantForTests = _assistant,
@@ -182,6 +187,7 @@ namespace BloomTests.AiChat
                 SaveOpenPage = () => true,
                 StopPictures = chatId => _picturesStoppedFor.Add(chatId),
                 SendTranscript = conversation => _sent.Add(conversation),
+                GetBookTitle = id => "The " + id,
             };
             _api.RegisterWithApiHandler(_handler);
         }
@@ -2449,6 +2455,12 @@ namespace BloomTests.AiChat
         /// <summary>Close the collection, open one in a new Bloom, and open the panel.</summary>
         private async Task RestartBloom(string collection)
         {
+            RestartBloomWithoutPanel(collection);
+            await OpenChat(null);
+        }
+
+        private void RestartBloomWithoutPanel(string collection)
+        {
             UseCollection(
                 null,
                 SubscriptionTier.Pro,
@@ -2459,7 +2471,6 @@ namespace BloomTests.AiChat
                 _made.Add(_assistant = new FakeAssistant(program.Id));
                 return _assistant;
             };
-            await OpenChat(null);
         }
 
         private async Task OpenChat(string id)
@@ -2686,6 +2697,226 @@ namespace BloomTests.AiChat
                 );
 
                 Assert.That(await GetUnsent(), Is.EqualTo(keepUnsent ? "And big" : null));
+            });
+
+        private void SelectBook(string id)
+        {
+            var book = new Mock<Bloom.Book.Book>();
+            book.Setup(b => b.FolderPath).Returns(@"C:\books\" + id);
+            book.Setup(b => b.BookInfo).Returns(new BookInfo("no such folder", false) { Id = id });
+            _bookSelection.SelectBook(book.Object);
+        }
+
+        /// <summary>Open a book in the Edit tab, and wait until the chat for it shows.</summary>
+        private async Task OpenBook(string id)
+        {
+            SelectBook(id);
+            _tabSelection.ActiveTab = WorkspaceTab.edit;
+            var before = _assistant;
+            await _api.ShowChatForBook(id);
+            if (_assistant != before)
+                _api.OnReady(_assistant);
+        }
+
+        /// <summary>What the button for going back to the previous chat says, or null if there is none.</summary>
+        private async Task<string> GetPreviousChat()
+        {
+            var previous = (await GetConversation())["previousChat"];
+            return previous.Type == JTokenType.Null
+                ? null
+                : $"{previous["name"]}, {previous["bookTitle"]}";
+        }
+
+        private async Task ContinuePreviousChat() =>
+            await OpenChat((string)(await GetConversation())["previousChat"]["id"]);
+
+        [Test]
+        public Task OpenBook_AfterAChatAboutAnother_HasANewChat_AndEachBookGetsItsOwnBack() =>
+            WithSavedChats(async collection =>
+            {
+                await OpenBook("cat");
+                Assert.That(_made.Count, Is.EqualTo(1), "nobody has said anything yet");
+                await AskAndAnswer("Make it blue", "It is blue");
+                await OpenBook("cat");
+                Assert.That(_made.Count, Is.EqualTo(1), "the chat is about this book");
+
+                await OpenBook("dog");
+                Assert.That(await GetTexts(), Is.Empty);
+                Assert.That(await GetPreviousChat(), Is.EqualTo("Make it blue, The cat"));
+
+                await OpenBook("cat");
+                Assert.That(await GetTexts(), Is.EqualTo(new[] { "Make it blue", "It is blue" }));
+                Assert.That(await GetPreviousChat(), Is.Null);
+
+                await OpenBook("dog");
+                await AskAndAnswer("Make a quiz", "I made it");
+                await OpenBook("cat");
+                Assert.That((await GetTexts())[0], Is.EqualTo("Make it blue"));
+                await OpenBook("dog");
+                Assert.That((await GetTexts())[0], Is.EqualTo("Make a quiz"));
+            });
+
+        [Test]
+        public Task OpenBook_InTheRunningBloom_ComesFromTheChangeOfTab() =>
+            WithSavedChats(async collection =>
+            {
+                await OpenBook("cat");
+                await AskAndAnswer("Make it blue", "It is blue");
+                _tabSelection.ActiveTab = WorkspaceTab.collection;
+                SelectBook("dog");
+                _tabChanged.Raise(new TabChangedDetails { ToTab = WorkspaceTab.collection });
+                _tabSelection.ActiveTab = WorkspaceTab.edit;
+                _tabChanged.Raise(new TabChangedDetails { ToTab = WorkspaceTab.edit });
+
+                Assert.That(
+                    () => GetPreviousChat().Result,
+                    Is.EqualTo("Make it blue, The cat").After(10000, 20)
+                );
+            });
+
+        [Test]
+        public Task OpenBook_AfterContinuingThePreviousChatInASecondBook_ThatChatGoesAlongToTheThird() =>
+            WithSavedChats(async collection =>
+            {
+                await OpenBook("cat");
+                await AskAndAnswer("Make it landscape", "It is");
+                await OpenBook("dog");
+                await ContinuePreviousChat();
+                Assert.That((await GetTexts())[0], Is.EqualTo("Make it landscape"));
+
+                await OpenBook("emu");
+                Assert.That(await GetTexts(), Is.Empty, "nothing was said about the dog");
+                Assert.That(await GetPreviousChat(), Is.EqualTo("Make it landscape, The cat"));
+
+                await ContinuePreviousChat();
+                await AskAndAnswer("This one too", "Done");
+                await OpenBook("fox");
+                Assert.That((await GetTexts()).Last(), Is.EqualTo("Done"));
+                Assert.That(await GetPreviousChat(), Is.Null);
+            });
+
+        [Test]
+        public Task OpenBook_NewChatThatThePersonAskedFor_Stays_AndOffersNoOther() =>
+            WithSavedChats(async collection =>
+            {
+                await OpenBook("cat");
+                await AskAndAnswer("Make it blue", "It is blue");
+                await Request("start", HttpMethods.Post);
+                _api.OnReady(_assistant);
+                foreach (var book in new[] { "dog", "cat" })
+                {
+                    await OpenBook(book);
+                    Assert.That(await GetTexts(), Is.Empty);
+                    Assert.That(await GetPreviousChat(), Is.Null);
+                }
+            });
+
+        [Test]
+        public Task OpenBook_AfterAChatInTheCollectionTab_KeepsIt_AlsoWithABookSelectedThere() =>
+            WithSavedChats(async collection =>
+            {
+                SelectBook("cat");
+                await AskAndAnswer("What is a big book?", "A book for a class");
+                await OpenBook("dog");
+                Assert.That((await GetTexts()).Length, Is.EqualTo(2));
+            });
+
+        [Test]
+        public Task OpenBook_WhileTheAiWorks_KeepsTheChat_UntilTheNextTime() =>
+            WithSavedChats(async collection =>
+            {
+                await OpenBook("cat");
+                await Ask("Make it blue");
+                await OpenBook("dog");
+                _api.OnPermissionNeeded(_assistant, "p", "run it", "dir");
+                await OpenBook("dog");
+                _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+                Assert.That((await GetTexts())[0], Is.EqualTo("Make it blue"));
+
+                await OpenBook("dog");
+                Assert.That(await GetPreviousChat(), Is.EqualTo("Make it blue, The cat"));
+            });
+
+        [TestCase("And big", false, true)]
+        [TestCase("", true, true)]
+        [TestCase("", false, false)]
+        public Task OpenBook_WithSomethingTypedOrPastedAndNotSent_KeepsTheChat(
+            string text,
+            bool hasPicture,
+            bool stays
+        ) =>
+            WithSavedChats(async collection =>
+            {
+                await OpenBook("cat");
+                await AskAndAnswer("Make it blue", "It is blue");
+                await Post(
+                    "unsent",
+                    new
+                    {
+                        id = "u",
+                        text,
+                        images = hasPicture
+                            ? new[] { "data:image/png;base64,AA==" }
+                            : new string[0],
+                    }
+                );
+                await OpenBook("dog");
+                Assert.That((await GetTexts()).Length, Is.EqualTo(stays ? 2 : 0));
+            });
+
+        [Test]
+        public Task BooksThatTheAiChangesOrMakes_AreThoseOfTheChatToo() =>
+            WithSavedChats(async collection =>
+            {
+                void MakeBook(string id)
+                {
+                    var folder = Directory.CreateDirectory(Path.Combine(collection, id)).FullName;
+                    File.WriteAllText(
+                        Path.Combine(folder, "meta.json"),
+                        $"{{\"bookInstanceId\":\"{id}\"}}"
+                    );
+                }
+                HashSet<string> GetBooks() =>
+                    SavedAiChat.FindAll(AiChatApi.WorkFolders, null, collection).Single().books;
+                MakeBook("already there");
+
+                await Ask("Make it blue");
+                _bookLocks.Lock(
+                    new[] { ("cat", Path.Combine(collection, "cat")) },
+                    null,
+                    _bookLocks.WorkingChatId
+                );
+                _bookLocks.Lock(new[] { ("of another AI", Path.Combine(collection, "other")) });
+                Assert.That(GetBooks(), Is.EquivalentTo(new[] { "cat" }));
+
+                MakeBook("made");
+                _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+                Assert.That(GetBooks(), Is.EquivalentTo(new[] { "cat", "made" }));
+            });
+
+        [TestCase("dog", "Make it blue, The cat")]
+        [TestCase("cat", null)]
+        public Task OpenThePanel_WithABookInTheEditTab_TheLastChatShowsOnlyIfItFits(
+            string book,
+            string expectedPrevious
+        ) =>
+            WithSavedChats(async collection =>
+            {
+                await OpenBook("cat");
+                await AskAndAnswer("Make it blue", "It is blue");
+                await RestartBloom(collection);
+                Assert.That((await GetTexts()).Length, Is.EqualTo(2), "in the Collection tab");
+
+                RestartBloomWithoutPanel(collection);
+                await OpenBook(book);
+                Assert.That(await GetTexts(), Is.Empty, "no chat is open yet");
+                await OpenChat(null);
+
+                Assert.That(await GetPreviousChat(), Is.EqualTo(expectedPrevious));
+                Assert.That(
+                    (await GetTexts()).Length,
+                    Is.EqualTo(expectedPrevious == null ? 2 : 0)
+                );
             });
 
         [Test]

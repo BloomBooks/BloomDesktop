@@ -1,5 +1,6 @@
 import { css } from "@emotion/react";
 import * as React from "react";
+import { Button } from "@mui/material";
 import { useMountEffect } from "../../utils/useMountEffect";
 import { ClaudeAvatar, kClaudeAvatarSize } from "./ClaudeAvatar";
 import { AiChatExamples } from "./AiChatExamples";
@@ -10,6 +11,8 @@ import {
     getStateOfAnswer,
     IAiChatConversation,
     IAiChatMessage,
+    IPreviousChat,
+    openChat,
     readChoosing,
 } from "./aiChatConversation";
 
@@ -96,6 +99,12 @@ export const AiChatMessages: React.FunctionComponent<{
                     gap: 6px;
                 `}
             >
+                {props.conversation.previousChat &&
+                    !messages.some((m) => m.kind === "person") && (
+                        <ContinuePreviousChat
+                            chat={props.conversation.previousChat}
+                        />
+                    )}
                 <div
                     data-testid="ai-chat-greeting"
                     css={css`
@@ -185,6 +194,40 @@ export const AiChatMessages: React.FunctionComponent<{
         </div>
     );
 };
+
+// Bloom has started a new chat because the person opened another book. This is the way back.
+const ContinuePreviousChat: React.FunctionComponent<{ chat: IPreviousChat }> = (
+    props,
+) => (
+    <Button
+        variant="contained"
+        data-testid="ai-chat-continue"
+        onClick={() => openChat(props.chat.id)}
+        css={css`
+            flex-direction: column;
+            align-items: flex-start;
+            margin-bottom: 10px;
+            text-align: start;
+            font-size: 14px;
+            font-weight: 600;
+            line-height: 1.35;
+            overflow-wrap: anywhere;
+        `}
+    >
+        {/* The list of chats calls a chat without words the same. */}
+        <span>Continue &ldquo;{props.chat.name || "Picture"}&rdquo;</span>
+        {props.chat.bookTitle && (
+            <span
+                css={css`
+                    font-size: 12px;
+                    font-weight: 400;
+                `}
+            >
+                from {props.chat.bookTitle}
+            </span>
+        )}
+    </Button>
+);
 
 // Beside the first line of the first of several messages in a row from the AI.
 const AvatarAtLeft: React.FunctionComponent = () => (

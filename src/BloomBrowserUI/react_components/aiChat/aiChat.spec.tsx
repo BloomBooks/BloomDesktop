@@ -26,6 +26,7 @@ import {
     IAiModels,
     IAiReadiness,
     IAiSetup,
+    IPreviousChat,
     IUnsent,
     splitIntoParts,
     useAiChatConversation,
@@ -902,6 +903,7 @@ describe("going back to earlier chats", () => {
         messages: Partial<IAiChatMessage>[] = [
             { id: "a", kind: "person", text: "Make it blue", images: [] },
         ],
+        previousChat?: IPreviousChat,
     ) => {
         const post = vi
             .spyOn(bloomApi, "post")
@@ -930,6 +932,7 @@ describe("going back to earlier chats", () => {
                               readiness: kReady,
                               status,
                               name: messages.length ? "Blue cat" : null,
+                              previousChat,
                               messages,
                               usage: [],
                               models: { models: [], model: "", thinking: "" },
@@ -969,6 +972,44 @@ describe("going back to earlier chats", () => {
         expect(postJson.mock.calls).toEqual([["aiChat/openChat", { id: "1" }]]);
         expect(find(page, "ai-chat-list")).toBeNull();
         expect(page.querySelector("textarea")).not.toBeNull();
+    });
+
+    it.each<[string, IPreviousChat, string]>([
+        [
+            "its book",
+            { id: "1", name: "Blue cat", bookTitle: "The Cat" },
+            "Continue “Blue cat”from The Cat",
+        ],
+        [
+            "no book",
+            { id: "1", name: "Blue cat", bookTitle: null },
+            "Continue “Blue cat”",
+        ],
+    ])(
+        "offers to continue the chat that Bloom left by itself, with %s, and opens it",
+        (_, previousChat, words) => {
+            const { page, postJson } = showSidebar("idle", [], previousChat);
+            const button = find(page, "ai-chat-continue")!;
+            expect(button.textContent).toBe(words);
+
+            act(() => button.click());
+
+            expect(postJson.mock.calls).toEqual([
+                ["aiChat/openChat", { id: "1" }],
+            ]);
+        },
+    );
+
+    it("offers no chat to continue in a new chat that the person asked for, nor after they have sent something", () => {
+        expect(
+            find(showSidebar("idle", []).page, "ai-chat-continue"),
+        ).toBeNull();
+        act(() => root!.unmount());
+        const { page } = showSidebar("idle", undefined, {
+            id: "1",
+            name: "Blue cat",
+        });
+        expect(find(page, "ai-chat-continue")).toBeNull();
     });
 
     it.each<[AiChatStatus, boolean]>([
@@ -1934,6 +1975,30 @@ it("shows the AI that Bloom starts a new conversation with", () => {
         listeners["conversationStarted"]({ assistant: "codex", messages: [] }),
     );
     expect(page.textContent).toBe("codex 0");
+});
+
+it("knows the previous chat only until Bloom shows another", () => {
+    const listeners: Record<string, (data: unknown) => void> = {};
+    vi.spyOn(webSockets, "useSubscribeToWebSocketForObject").mockImplementation(
+        (_context, event, listener) => {
+            listeners[event] = listener as (data: unknown) => void;
+        },
+    );
+    vi.spyOn(bloomApi, "get").mockImplementation((_url, callback) =>
+        callback({ data: {} } as never),
+    );
+    const Shower: React.FunctionComponent = () => (
+        <>{useAiChatConversation()?.previousChat?.name}</>
+    );
+    const page = show(<Shower />);
+    const startChat = (previousChat: IPreviousChat | null) =>
+        act(() =>
+            listeners["conversationStarted"]({ messages: [], previousChat }),
+        );
+    startChat({ id: "1", name: "Blue cat" });
+    expect(page.textContent).toBe("Blue cat");
+    startChat(null);
+    expect(page.textContent).toBe("");
 });
 
 it("forgets the models of the other AI when Bloom starts a new conversation", () => {

@@ -55,6 +55,10 @@ namespace Bloom.ExternalPrograms
             }
         }
 
+        /// <summary>The id of the book that is open in the Edit tab, or null if that tab is not showing.</summary>
+        public string BookIdInEditTab =>
+            ActiveTab == WorkspaceTab.edit ? _bookSelection.CurrentSelection?.BookInfo.Id : null;
+
         /// <summary>
         /// The mode that a game page is in: "Start", "Correct", "Wrong" or "Play". Null if no such page is open in
         /// the Edit tab.
