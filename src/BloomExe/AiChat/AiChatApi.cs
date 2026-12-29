@@ -227,6 +227,9 @@ namespace Bloom.AiChat
         // where bookTitle is null unless that chat was about one book. Otherwise null. The sidebar offers to go back to it.
         private JObject _previousChat;
 
+        // The id of the book for which Bloom last chose a chat, see ShowChatForBook.
+        private string _bookOfLatestChoice;
+
         // Something that happened outside of the conversation, to tell the AI with the next message. We keep it until the AI
         // has answered, because a message that the person stops may not have reached the AI.
         private string _noteForAi = "";
@@ -1167,6 +1170,8 @@ namespace Bloom.AiChat
                 StartConversation(latest);
                 return;
             }
+            lock (_lock)
+                _bookOfLatestChoice = bookId;
             StartChatForBook(
                 SavedAiChat.ChooseForBook(bookId, latest, chats, DateTime.Now),
                 latest
@@ -1192,24 +1197,26 @@ namespace Bloom.AiChat
             return Task.Run(() =>
             {
                 var saved = FindSavedChats();
-                SavedAiChat current;
-                SavedAiChat chat;
-                // Only now, because the person can have sent something while we read.
+                // All of the rest, so that nothing that the person sends comes between the choice and the start.
                 lock (_lock)
                 {
+                    // They only come back to it, perhaps after they chose another chat than ours.
+                    if (bookId == _bookOfLatestChoice)
+                        return;
                     // Nobody has said anything in it. If the person asked for this new chat, it stays.
                     if (ChatName == null && _previousChat == null)
                         return;
                     // An AI that waits for a permission is at work too.
                     if (_status == "working" || _status == "undoing" || _waiting.Any() || HasUnsent)
                         return;
-                    current = DescribeChat();
-                    chat = SavedAiChat.ChooseForBook(bookId, current, saved, DateTime.Now);
+                    _bookOfLatestChoice = bookId;
+                    var current = DescribeChat();
+                    var chat = SavedAiChat.ChooseForBook(bookId, current, saved, DateTime.Now);
+                    var isNew = current.name == null;
+                    if (chat == current || (chat == null && isNew))
+                        return;
+                    StartChatForBook(chat, current);
                 }
-                var isNew = current.name == null;
-                if (chat == current || (chat == null && isNew))
-                    return;
-                StartChatForBook(chat, current);
             });
         }
 

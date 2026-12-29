@@ -2829,6 +2829,8 @@ namespace BloomTests.AiChat
                 await OpenBook("dog");
                 await ContinuePreviousChat();
                 Assert.That((await GetTexts())[0], Is.EqualTo("Make it landscape"));
+                await OpenBook("dog");
+                Assert.That((await GetTexts()).Length, Is.EqualTo(2), "it is the same book");
 
                 await OpenBook("emu");
                 Assert.That(await GetTexts(), Is.Empty, "nothing was said about the dog");
@@ -2948,6 +2950,8 @@ namespace BloomTests.AiChat
                 Assert.That(GetBooks(), Is.EquivalentTo(new[] { "cat" }));
 
                 MakeBook("made");
+                // Nobody can read the file of this one.
+                Directory.CreateDirectory(Path.Combine(collection, "half made", "meta.json"));
                 // Bloom does this when the person changes the title of another book meanwhile.
                 Directory.Move(
                     Path.Combine(collection, "already there"),

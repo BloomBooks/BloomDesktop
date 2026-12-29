@@ -97,9 +97,23 @@ namespace Bloom.AiChat
                     Directory.GetCreationTimeUtc(f) >= _startOfWork
                     && IsChangeOfAi(chatId, Path.GetFileName(f))
                 )
-                .Select(f => BookMetaData.FromFolder(f)?.Id)
+                .Select(GetBookId)
                 .Where(id => id != null)
                 .ToList();
+        }
+
+        private static string GetBookId(string folder)
+        {
+            try
+            {
+                return BookMetaData.FromFolder(folder)?.Id;
+            }
+            catch (Exception e)
+            {
+                // The AI can have left it half made. The books that it locked must still be released.
+                Logger.WriteEvent("AI chat could not read a new book: {0}", e.GetType());
+                return null;
+            }
         }
 
         private void OnLocksChanged(string bookId) => NoteLocksOfAnotherAi();
