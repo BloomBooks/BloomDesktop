@@ -131,16 +131,18 @@
     "skills/games-widget/SKILL.md": [
         "src/BloomBrowserUI/bookEdit/js/bloomWidgets.ts"
     ],
-    "skills/games/translating.md": [
-        "src/BloomExe/SubscriptionAndFeatures/FeatureRegistry.cs#Game",
-        "docs/scripted-games/TODO.md"
+    "skills/games-modernize/SKILL.md": [
+        "src/BloomBrowserUI/bookEdit/toolbox/games/multipleChoiceAuthoring.ts",
+        "src/BloomBrowserUI/bookEdit/js/simpleComprehensionQuiz.ts",
+        "src/content/templates/template books/Activity/"
     ],
     "skills/games/SKILL.md": [
         "src/BloomBrowserUI/bookEdit/toolbox/games/GameTool.tsx",
         "src/content/templates/template books/Games/",
         "src/BloomExe/SubscriptionAndFeatures/FeatureRegistry.cs#Game",
         "src/BloomBrowserUI/bookEdit/toolbox/games/gamePageSettingsWriter.ts",
-        "src/BloomBrowserUI/bookEdit/toolbox/games/GamePageAdvancedSettings.tsx"
+        "src/BloomBrowserUI/bookEdit/toolbox/games/GamePageAdvancedSettings.tsx",
+        "docs/scripted-games/TODO.md"
     ],
     "skills/get-books-from-bloom-library/SKILL.md": [
         "src/BloomExe/CLI/DownloadBookCommand.cs"
