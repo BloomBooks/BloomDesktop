@@ -31,6 +31,7 @@ namespace Bloom.AiChat
             "pictures/check-fit.mjs",
             "pictures/list-pictures.mjs",
             "pictures/page-pictures.mjs",
+            "pictures/picture-colors.mjs",
             "pictures/text-sizes.mjs",
             kSnapshotTool,
         };

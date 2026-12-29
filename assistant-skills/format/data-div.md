@@ -45,7 +45,7 @@ The `data-book` values that you are likely to need:
 | `bookTitle` | each language | the title. Bloom also names the folder after it |
 | `contentLanguage1`, `2`, `3` | `*` | the languages that the book shows. The user changes them in the Edit tab |
 | `coverImage` | `*` | the cover picture's file name, plain and not URL-encoded. The element may also have a `src` (URL-encoded) and an `alt` with the name in it: change those too |
-| `coverImageDescription` | each language | its description. See [picture-descriptions.md](picture-descriptions.md) |
+| `coverImageDescription` | each language | its description. See [picture-descriptions](../skills/picture-descriptions/SKILL.md) |
 | `smallCoverCredits` | each language | the author and illustrator, on the cover |
 | `originalContributions`, `funding` | each language | on the title page |
 | `originalAcknowledgments`, `versionAcknowledgments` | each language | on the credits page |
@@ -85,4 +85,4 @@ page.
 
 ## See also
 
-[xmatter.md](xmatter.md), [translation-groups.md](translation-groups.md), [meta-json.md](meta-json.md).
+[front-and-back-matter](../skills/front-and-back-matter/SKILL.md), [text-and-languages](../skills/text-and-languages/SKILL.md), [meta-json.md](meta-json.md).

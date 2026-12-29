@@ -1,3 +1,8 @@
+---
+name: recordings
+description: "Work with the voices, music and sounds of a talking book: replace, repair, make louder or copy recordings, change text that is recorded, add music or a sound to a page, find what is not recorded. Use when the person speaks of a recording, voice, narration, audio, noise or background music."
+---
+
 # Recordings
 
 A talking book has recordings of its text. The sound files are in the book's `audio/` folder, and **the `id` of an
@@ -91,10 +96,31 @@ several places is right.
   `audio/`. Music needs a Pro subscription. Without one, Bloom takes the music out of the published book, except in a
   translation or other book made from somebody's book.
 - For front and back matter, the attributes are also kept in the data div. See `data-xmatter-page` in
-  [data-div.md](data-div.md).
+  [data-div.md](../../format/data-div.md).
 - `data-sound` on an element of an activity or canvas, and `data-correct-sound` and `data-wrong-sound` on an activity
   page, name sound effects in `audio/`.
 
-## See also
+## Working with the sound itself
 
-[translation-groups.md](translation-groups.md), [adding-a-page.md](adding-a-page.md).
+- **You cannot hear.** You can measure length, loudness and silence. Whether a word is said right, or the voice suits,
+  the person must judge. Make it easy: a web page in your work folder with the text of each sentence and two play
+  buttons, old and new.
+- **Keep the originals outside the collection**, with the same file names. A voice cannot be recorded again when the
+  speaker has gone home. The `.wav` is the better original.
+- **Work from the original each time.** Every `.mp3` made from an `.mp3` loses a little.
+- **Changed length** means changed marks in the page: see "Replacing a voice", above.
+- **Uneven loudness** is what listeners complain of most, and bringing each recording to one level is the safest repair.
+  Remove little noise: strong removal eats soft consonants, which matter to those who learn to read.
+- **To make another voice say the same thing**, use a voice changer that works on the recording, such as ElevenLabs'
+  Voice Changer. It keeps each sound, the tone and the timing. Text to speech reads the letters by the rules of some
+  other language, and gets a local language wrong in ways that you cannot detect. Nobody has tried this with a Bloom
+  book yet, so do one sentence first, let the person listen, and ask whether the speaker agrees.
+
+Programs for this come with Bloom, beside `Bloom.exe` (`%LOCALAPPDATA%\Bloom\current`), and need no permission to use:
+
+- **`ffmpeg.exe`**, a small one, changes loudness (`-af volume=6dB`), cuts and joins. It cannot write `.wav`, measure
+  loudness or remove noise. The full program can (`loudnorm`, `afftdn`): ask the person, then `winget install
+  Gyan.FFmpeg`.
+- **A file named `.mp3` can hold another kind of sound.** Neither of these programs reads Opus, which `ffmpeg.exe` calls
+  "no decoder found". Edge and Chrome do: `decodeAudioData` in a page that `tools/pictures/browser.mjs` opens.
+- **`lame.exe`**: `lame --decode in.mp3 out.wav` gives plain sound that your own program can measure.

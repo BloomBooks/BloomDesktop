@@ -56,6 +56,7 @@ for (const tool of [
     "check-credits",
     "copy-credit",
     "text-sizes",
+    "picture-colors",
 ])
     test(`${tool}: usage`, () => checkUsage(import.meta.url, `./${tool}.mjs`));
 
@@ -588,6 +589,58 @@ test("text-sizes gives the size that a reader sees, and names the stylesheet tha
     assert.equal(dog.sizes[0].overriddenBy, null);
 });
 
+// ---- picture-colors ----
+
+/** A picture that is half one color, a quarter another, and the rest white. */
+const twoColors = (half, quarter) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="white"/><rect width="60" height="120" fill="${half}"/><rect x="60" width="60" height="60" fill="${quarter}"/></svg>`;
+
+test("picture-colors gives the exact colors of the pictures, and in how many each one is", (t) => {
+    const { makeBook } = makeCollection(t);
+    const book = makeBook("Cat", {
+        pages: [
+            page(1, picture("one.svg")),
+            page(2, picture("two.svg")),
+            page(3, picture("game.svg")).replace(
+                "<div ",
+                '<div data-activity="drag-image-to-target" ',
+            ),
+        ],
+        head: kStyle(),
+        files: {
+            "one.svg": twoColors("#aee0e9", "#6fb543"),
+            "two.svg": twoColors("#aee0e9", "#ec642c"),
+            "game.svg": twoColors("#744991", "#744991"),
+        },
+    });
+    const { pictures, colors, plain } = run(
+        "picture-colors",
+        book,
+        "--json",
+    ).json();
+    assert.equal(pictures, 2, "the picture on the game page does not count");
+    assert.deepEqual(
+        colors.map((c) => [c.color, c.pictures, c.isStrong]).sort(),
+        [
+            ["#6fb543", 1, true],
+            ["#aee0e9", 2, false],
+            ["#ec642c", 1, true],
+        ],
+    );
+    assert.equal(colors[0].color, "#aee0e9", "the largest comes first");
+    assert.ok(Math.abs(plain - 0.25) < 0.02, `plain is ${plain}`);
+});
+
+test("picture-colors says so when the pictures have no colors", (t) => {
+    const { makeBook } = makeCollection(t);
+    const book = makeBook("Cat", {
+        pages: [page(1, picture("one.svg"))],
+        head: kStyle(),
+        files: { "one.svg": twoColors("black", "#808080") },
+    });
+    assert.match(run("picture-colors", book).out, /have no colors/);
+});
+
 // ---- page-pictures ----
 
 const sizeOf = (file) => pictureSize(fs.readFileSync(file));
@@ -625,6 +678,60 @@ test("a page that Bloom has not saved yet shows what Bloom will show", (t) => {
     };
     assert.match(sizesWith("N1"), /"fr"/);
     assert.doesNotMatch(sizesWith("auto"), /"fr"/);
+});
+
+test("a new customBookStyles2.css shows before Bloom has linked it, unless the theme does not use it", async (t) => {
+    const colorWith = async (head) => {
+        const { makeBook } = makeCollection(t);
+        const book = makeBook("Cat", {
+            pages: kTwoPages,
+            head: head + kStyle(),
+            files: {
+                "customBookStyles2.css":
+                    ".marginBox{background-color:rgb(1, 2, 3)}",
+            },
+        });
+        return withBrowser(async (browser) => {
+            const { tab } = await openBook(browser, book);
+            return tab.run(
+                () =>
+                    getComputedStyle(document.querySelector(".marginBox"))
+                        .backgroundColor,
+            );
+        });
+    };
+    assert.equal(
+        await colorWith('<link rel="stylesheet" href="appearance.css">'),
+        "rgb(1, 2, 3)",
+    );
+    assert.equal(await colorWith(""), "rgba(0, 0, 0, 0)");
+});
+
+test("the flower for a missing picture shows only where nothing else lies on the canvas", async (t) => {
+    const { makeBook } = makeCollection(t);
+    const item = (more, content) =>
+        `<div class="bloom-canvas-element ${more}">${content}</div>`;
+    const flower = item(
+        "bloom-backgroundImage",
+        '<div class="bloom-imageContainer"><img src="placeHolder.png" alt=""></div>',
+    );
+    const canvas = (content) => `<div class="bloom-canvas">${content}</div>`;
+    const book = makeBook("Cat", {
+        pages: [
+            page(1, canvas(flower)),
+            page(2, canvas(flower + item("", "Quiz"))),
+        ],
+        head: kStyle(),
+    });
+    const found = await withBrowser(async (browser) => {
+        const { tab } = await openBook(browser, book);
+        return tab.run(() =>
+            [...document.querySelectorAll(".bloom-imageContainer")].map(
+                (container) => getComputedStyle(container).visibility,
+            ),
+        );
+    });
+    assert.deepEqual(found, ["visible", "hidden"]);
 });
 
 test("--show turns a language on in the picture, and leaves the book alone", (t) => {

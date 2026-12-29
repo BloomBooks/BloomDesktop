@@ -921,7 +921,7 @@ export function checkLines(book, result) {
         );
     if (result.dropped.length)
         lines.push(
-            '    For the reasons that Bloom can have, see "Why Bloom leaves a page out" in core/shared-books-and-uploading.md.',
+            '    For the reasons that Bloom can have, see "Why Bloom leaves a page out" in skills/check-before-publishing/SKILL.md.',
         );
     lines.push(
         `  Languages with text in the book: ${list(result.languagesInBook)}`,

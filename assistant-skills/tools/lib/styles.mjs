@@ -1,4 +1,4 @@
-// The sizes in a book's named styles, in the block userModifiedStyles. See format/styles.md.
+// The sizes in a book's named styles, in the block userModifiedStyles. See skills/fonts-and-styles/SKILL.md.
 
 import { all, attr, rawText } from "./books.mjs";
 

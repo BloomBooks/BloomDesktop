@@ -7,50 +7,53 @@ their books. It ships inside Bloom, so that it matches that version of Bloom. Th
 
 | Part | What it is |
 | --- | --- |
-| `SKILL.md` | what Claude reads first: the first look, the way of working for any job, and an index of everything else |
-| `core/` | what holds for every job: what Bloom does to a book and when, the tools, working safely, talking with the person |
-| `format/` | what a Bloom book is on disk |
+| `SKILL.md` | what Claude reads first: the first look, the rules that always hold, all that a job on one page needs, and a table of the skills. Every chat pays for its length, which `tools/instructions.test.mjs` limits |
+| `skills/` | a folder for each kind of job, with its instructions and perhaps a tool of its own. `.claude-plugin/plugin.json` lets Claude Code load them |
+| `core/` | pages for any bigger job: what Bloom does to a book and when, the tools, looking at pages, talking with the person |
+| `format/` | what a Bloom book is on disk, to look up |
 | `features/` | an index of what Bloom can do and where it is in the window. Claude reads it only through `tools/features/find-feature.mjs`. `features/README.md` says how to keep it true |
 | `tools/` | Node scripts that any job can use. `core/tools.md` lists them by the question that they answer |
-| `skills/` | one folder for each common job, with its steps and perhaps a tool of its own |
 
 `tools/bloom/` asks Bloom itself, through the local API of a running Bloom or a `Bloom.exe` command.
 
 ## What goes where
 
-**The core is generic.** The person's Claude must be able to do a request that nobody planned for from the core alone. A
-fact about Bloom belongs in the core or in `format/`, even when we found it while doing one kind of job, because the
-next job needs it too. How Bloom chooses a theme for an old book came from the job of removing blank strips, and every
-layout job needs it. Advice for one kind of request does not belong in the core.
+The skills form a tree. [docs/assistant/SKILL-TREE.md](../docs/assistant/SKILL-TREE.md) shows it, with what each job costs to read and the
+skills that we do not have yet. `node build/assistant-skill-tree.mjs` writes that page from the skills.
 
-**A skill earns its place** when all of this holds:
+- **Could breaking the rule harm the person's books, money or privacy?** Then it belongs in the root, `SKILL.md`, which every chat reads.
+- **Do all jobs of a kind need it?** Then it belongs in their parent. A skill is a parent only when it holds something that its children share.
+- **Otherwise it belongs in the skill for that job.** A skill is `skills/<name>/SKILL.md`, never deeper, because the AI programs look no further.
+- **Is it only looked up**, such as what a file or an attribute means? Then it is a page in `format/` or `core/`. Any skill may link to it.
 
-1. Real users ask for it often.
-2. It saves much time, or prevents a mistake that we have seen.
-3. A capable agent that has only the core does the job clearly worse.
+The links between skills, which `tools/instructions.test.mjs` checks:
+
+- **Down**: a parent names its children in a table under "Which skill to open". Each skill has one parent.
+- **Up**: a skill that needs its parent has the line "Read `<parent>` first, if you have not already." after its title. An AI can open a skill
+  by its name without having seen the parent. Without this line, the skill and the root are enough. No skill names the root.
+- **Across**, to a skill elsewhere in the tree: write `the skill [name](…)`. Do it only where the same text would otherwise stand twice.
+
+## Adding a skill
+
+Add one when people ask for a kind of job, or when an AI without it does that job worse or slowly.
+
+1. Try the request with a fresh AI that has the present skills. Write down where it was wrong or slow. Often a fact in a skill that
+   is there is enough.
+2. Make `skills/<name>/SKILL.md`. The name says the job in plain words, because some programs show only names. The description uses the
+   words that people say, and says when not to use the skill if two are easily confused. Every description is always in the AI's
+   memory, so keep it short. Keep to what an AI got wrong or could not know, and end with how to tell that the job is done.
+3. A tool for only this job goes in the same folder, with tests, and imports what it shares from `../../tools/lib/`.
+4. Name it in its parent, add its sources to `sources.json`, and run `node build/assistant-skill-tree.mjs`.
+
+Name no exact color in an example, because an AI copied one into a real book.
+
+Three skills prevent a mistake that we have seen:
 
 | Skill | What it prevents or saves |
 | --- | --- |
 | `remove-empty-panes` | Text left touching the picture or the paper's edge, while all checks pass. The tools save writing some 300 lines of a pane parser. Their verdicts are suggestions: in a trial 7 of 96 were wrong, and the agent's own rehearsal found it |
 | `big-book` | Text far too small, front pages for phones in a paper book, logos lost without a word |
 | `black-and-white` | Muddy or broken pictures from the usual conversion, which no command in our first version avoided |
-
-**The first condition is assumed for all three.** John gave these requests as examples, and nobody has counted how often
-users ask for them. Check it with the first users, and take out a skill that nobody needs.
-
-Two ideas are not skills. Changing a voice in recordings has never been tried, so there is no mistake to prevent; what
-we know is in `core/pictures-and-sound.md`. Adding a page of questions turned out to need only facts about Bloom, which
-are in `format/adding-a-page.md` and `format/translation-groups.md`.
-
-## Adding a skill
-
-1. Try the request with a fresh Claude that has only the core. Write down where it was wrong or slow.
-2. Put each fact about Bloom that was missing into the core or `format/`. Try again. Often that is enough.
-3. If not, make `skills/<name>/SKILL.md`, with a `name` and a `description` that says when to use it. Keep to what an
-   agent got wrong or could not know. End with how to tell that the job is done.
-4. A tool for only this job goes in the same folder, with tests, and imports what it shares from `../../tools/lib/`.
-5. Add one line to the table in `SKILL.md`: what the person wants when it should be opened. Nothing else in the core may
-   depend on it.
 
 ## Writing for the person's Claude
 
@@ -88,12 +91,12 @@ right. These look after it:
 
 Some things that `sources.json` cannot say:
 
-- `core/looking-at-pages.md`, `format/picture-descriptions.md` and the bubbles in `format/canvas.md` also rest on other repos:
+- `core/looking-at-pages.md`, `skills/picture-descriptions/SKILL.md` and the bubbles in `skills/picture-bubbles-and-buttons/SKILL.md` also rest on other repos:
   `scrolling.ts`, `narration.ts` and `bloom-player-content.less` in bloom-player, and `getDefaultBubbleSpec` and `makeTail` in
   comicaljs, and the bubbles that `tools/pictures/bubble-pictures.mjs` draws are copies of `makeSpeechBubble` and `ArcTail`
   there. Look at them when Bloom takes a new version of either.
-- `format/appearance.md`: the names of the settings were checked, and not that each has an effect in every theme.
+- `skills/book-theme-and-colors/SKILL.md`: the names of the settings were checked, and not that each has an effect in every theme.
 - `format/data-div.md`: the opening comment of `BookData.cs` is the best description.
 - `format/html-structure.md`: the history of the format stands above `kMaintenanceLevel` in `BookStorage.cs`.
-- `format/talking-books.md`: `recordingmd5` is made from the browser's `innerText` without `|`. Of 946 recorded sentences from
+- `skills/recordings/SKILL.md`: `recordingmd5` is made from the browser's `innerText` without `|`. Of 946 recorded sentences from
   Bloom Library, 80% matched the text in the file, and we do not know whether the rest were really changed.

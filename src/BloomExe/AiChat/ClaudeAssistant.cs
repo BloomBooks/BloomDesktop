@@ -56,7 +56,12 @@ namespace Bloom.AiChat
                 "--setting-sources=",
                 "--strict-mcp-config",
                 "--tools",
-                "Bash,PowerShell,Read,Edit,Write,Glob,Grep,WebSearch,WebFetch",
+                "Bash,PowerShell,Read,Edit,Write,Glob,Grep,WebSearch,WebFetch,Skill",
+                "--plugin-dir",
+                AssistantSkills.Folder,
+                // Its own skills are for programmers, and would cost the person some 1,500 tokens in every chat.
+                "--settings",
+                "{\"disableBundledSkills\":true}",
                 // Claude Code judges for itself which actions are safe, and asks about the others.
                 "--permission-mode",
                 "auto",
@@ -65,7 +70,7 @@ namespace Bloom.AiChat
                 "--model",
                 Model,
                 "--add-dir",
-                Path.GetDirectoryName(AssistantSkills.FirstPagePath),
+                AssistantSkills.Folder,
                 workFolder,
             };
             // Some models have no levels.

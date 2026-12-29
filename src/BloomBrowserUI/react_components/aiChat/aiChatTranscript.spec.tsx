@@ -129,6 +129,38 @@ describe("makeTranscript", () => {
         expect(page.body.textContent).toContain("gone.png is not there");
     });
 
+    it("shows the choices and which one the person chose, without buttons", async () => {
+        const { page } = await save([
+            {
+                text: "Which?\n<!--choose-->\n- ![Cat](<C:/my work/cat.png>)\n- ![Dog](<C:/work/dog.png>)\n- ![Gone](<C:/work/gone.png>)",
+            },
+            { kind: "person", text: "Cat" },
+            { text: "Done." },
+            { kind: "person", text: "Dog" },
+            { text: "And?\n<!--choose-->\n- Quiz\n- Drag game" },
+            { kind: "person", text: "Neither" },
+        ]);
+        const describeAll = (selector: string) =>
+            Array.from(page.querySelectorAll(selector)).map(
+                (c) => c.querySelector("img")?.src ?? c.textContent,
+            );
+        expect(describeAll(".choices .choice")).toEqual([
+            asData("cat"),
+            asData("dog"),
+            "Gone",
+            "Quiz",
+            "Drag game",
+        ]);
+        expect(describeAll(".choices .chosen")).toEqual([asData("dog")]);
+        expect(describeAll(".person .chosen")).toEqual([
+            asData("cat"),
+            asData("dog"),
+        ]);
+        expect(describeAll(".person .words")).toEqual(["Neither"]);
+        expect(page.querySelector("button")).toBeNull();
+        expect(page.body.textContent).not.toContain("choose");
+    });
+
     it("holds a web page of the AI with its pictures, and without all that could run or load something", async () => {
         const { html, page } = await save([{ text: "C:\\work\\show.html" }]);
         const frame = page.querySelector("iframe")!;

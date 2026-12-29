@@ -1,3 +1,8 @@
+---
+name: decodable-and-leveled-readers
+description: "Work with decodable or leveled readers in Bloom: stages, levels, letters that children have learned, sight words, limits on words, and whether a book keeps to them."
+---
+
 # Decodable and leveled readers
 
 A **decodable** book uses only letters that children have learned so far, and a few words that they know by sight. A
@@ -62,7 +67,3 @@ a list of all the words of each stage, count yourself, as Bloom does:
   first and without regard to capitals, are in the stages up to there.
 
 Give the person the words with their pages. Whether another word says the same is for a speaker of the language to judge.
-
-## See also
-
-[collection-folder.md](collection-folder.md), [meta-json.md](meta-json.md), [translation-groups.md](translation-groups.md).

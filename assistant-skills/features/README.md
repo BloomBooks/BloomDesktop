@@ -27,7 +27,7 @@ Each area has an `id`, a `title`, the `sources` that its entries were read from 
 | `says` | what people say when they mean it, in their words: the wish, the complaint, the wrong name |
 | `where` | the path to click, or where the thing shows |
 | `stores` | what changes in the book or the collection: file, element, attribute, setting |
-| `see` | the page of this package that says more, with its heading: `format/styles.md#changing-the-size-of-text` |
+| `see` | the page of this package that says more, with its heading: `skills/fonts-and-styles/SKILL.md#changing-the-size-of-text` |
 | `agent` | `files`: an AI can do it by changing files. `command`: with `bloom.mjs` or a `Bloom.exe` command. `person`: only in Bloom's window. With that, the tool tells the AI to say that it cannot do this yet and how the person does it, so correct the field as soon as the AI can |
 | `how` | the tool or command for that |
 | `feature`, `tier` | the subscription feature in `FeatureRegistry.cs`, and its tier there |

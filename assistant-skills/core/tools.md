@@ -20,6 +20,7 @@ All the tools with a "before" accept that.
 | Which Bloom is installed, which is open, on what, and what can it do? | `bloom/bloom.mjs find` |
 | Where does a word or a phrase occur? All the text of one language? | `text/extract-text.mjs "<collection>" --lang snk --out text.xlsx` |
 | Which words are there, how often and where? | `text/word-list.mjs "<collection>" --lang snk --out words.xlsx` |
+| Which colors does this book have, so that a theme or a page suits it? | `pictures/picture-colors.mjs "<book>"` |
 | Which pictures are there, whose are they, and are they sharp enough on the page? | `pictures/list-pictures.mjs "<book>" --below 150` |
 | How do the pages look? | `pictures/page-pictures.mjs "<book>" --out <folder>` |
 | Where do I put a speech bubble, and does its tail point at the speaker's mouth? | `pictures/page-pictures.mjs "<book>" --out <folder> --bubbles 4` |
@@ -31,7 +32,7 @@ All the tools with a "before" accept that.
 | Save the books before and after each stage, and undo | `snapshot/snapshot.mjs take "<collection>" "<what comes next>"`. **Its `restore` writes** |
 | Make a new book from an old one | `copy-book/copy-book.mjs "<book>" --name "<new name>" --write`. **Writes** a new book |
 | Put the credit of the old picture file into the new one, or a given credit into many files | `pictures/copy-credit.mjs dog.png dog-new.png`. **Writes** the second file |
-| Have pictures redrawn, cleaned up or changed by Bloom's AI Image Editor | `bloom/bloom.mjs estimate-pictures`, `make-pictures`, then `use-pictures`: [pictures-and-sound.md](pictures-and-sound.md). **Costs money, and the last one writes** |
+| Have pictures redrawn, cleaned up or changed by Bloom's AI Image Editor | `bloom/bloom.mjs estimate-pictures`, `make-pictures`, then `use-pictures`: [redraw-pictures-with-ai](../skills/redraw-pictures-with-ai/SKILL.md). **Costs money, and the last one writes** |
 | Add a page that Bloom has ready: a game, a quiz, a video, another arrangement | `pages/add-page.mjs "<book>" "Just Video" --after 7 --write`. **Writes**. `--list` names them |
 | Change a book's words, pages, panes, styles, pictures | your own program: [writing-a-program.md](writing-a-program.md) |
 | Have Bloom lay out the pages and bring the books up to date | `bloom/bloom.mjs finish "<book>"`. **Writes** |
@@ -64,11 +65,11 @@ All the tools with a "before" accept that.
   you add `--matter`.
 - **Pictures of pages** show the files as they are now. Bloom may still give an old book another look.
 - **`bloom.mjs check`** is Bloom's own word on what would be published, and says nothing about looks. It does not say why
-  a page is left out: ["Why Bloom leaves a page out"](shared-books-and-uploading.md#why-bloom-leaves-a-page-out) has the reasons.
+  a page is left out: ["Why Bloom leaves a page out"](../skills/check-before-publishing/SKILL.md#why-bloom-leaves-a-page-out) has the reasons.
 
 ## Fonts and the browser
 
-The page tools use Microsoft Edge or Google Chrome, without a window, and Bloom's own fonts. When they print MISSING
+The page tools use Microsoft Edge or Google Chrome, without a window, and Bloom's own fonts (`fonts\` beside `Bloom.exe`, with Andika and others). When they print MISSING
 FONTS or NO FONT NAME, the text breaks into lines elsewhere than on the person's page, so "it fits" is not certain. In that case say so.
 
 ## For your own program

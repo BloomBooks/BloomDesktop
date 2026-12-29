@@ -155,7 +155,7 @@
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [BloomPUB](PublishTab.bloomPUBButton) or [Web](PublishTab.ButtonThatShowsUploadForm) > [Text Languages](PublishTab.Android.TextLanguages)",
             "stores": "bloomPUB.textLangs and bloomLibrary.textLangs in publish-settings.json",
-            "see": "core/shared-books-and-uploading.md#what-a-reader-would-get",
+            "see": "skills/check-before-publishing/SKILL.md#what-a-reader-would-get",
             "agent": "files",
             "how": "tools/bloom/bloom.mjs check shows what a reader would get"
         },
@@ -173,7 +173,7 @@
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [BloomPUB](PublishTab.bloomPUBButton) or [Web](PublishTab.ButtonThatShowsUploadForm) > [Talking Book Languages](PublishTab.Android.TalkingBookLanguages)",
             "stores": "audioLangs in publish-settings.json",
-            "see": "core/shared-books-and-uploading.md#what-a-reader-would-get",
+            "see": "skills/check-before-publishing/SKILL.md#what-a-reader-would-get",
             "agent": "files"
         },
         {
@@ -190,7 +190,7 @@
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [BloomPUB](PublishTab.bloomPUBButton) or [Web](PublishTab.ButtonThatShowsUploadForm) > [Features](PublishTab.Android.Features): [Talking Book](PublishTab.TalkingBook), [Sign Language](PublishTab.Upload.SignLanguage), [Motion Book](PublishTab.Android.MotionBookMode)",
             "stores": "bloomLibrary.audioLangs and bloomPUB.motion in publish-settings.json",
-            "see": "core/shared-books-and-uploading.md#what-a-reader-would-get",
+            "see": "skills/check-before-publishing/SKILL.md#what-a-reader-would-get",
             "agent": "files",
             "note": "Whether videos count as sign language is only for the person to tick."
         },
@@ -265,7 +265,7 @@
             ],
             "where": "The [Publish](PublishTab.Publish) tab > [ePUB](PublishTab.EpubButton) > [Accessibility](PublishTab.Epub.Accessibility) > [Include image descriptions on page](PublishTab.Epub.IncludeOnPage)",
             "stores": "epub.howToPublishImageDescriptions in publish-settings.json",
-            "see": "format/picture-descriptions.md",
+            "see": "skills/picture-descriptions/SKILL.md",
             "agent": "files",
             "feature": "ExportEPUB",
             "tier": "Pro",

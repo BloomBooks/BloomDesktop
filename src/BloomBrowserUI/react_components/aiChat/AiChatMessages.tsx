@@ -1,12 +1,17 @@
 import { css } from "@emotion/react";
 import * as React from "react";
-import { Dialog } from "@mui/material";
 import { useMountEffect } from "../../utils/useMountEffect";
 import { ClaudeAvatar, kClaudeAvatarSize } from "./ClaudeAvatar";
 import { AiChatExamples } from "./AiChatExamples";
+import { AiChatLargePicture } from "./AiChatLargePicture";
 import { AiChatMessage } from "./AiChatMessage";
 import { kChatBubble, kChatQuietText } from "./aiChatTheme";
-import { IAiChatConversation, IAiChatMessage } from "./aiChatConversation";
+import {
+    getStateOfAnswer,
+    IAiChatConversation,
+    IAiChatMessage,
+    readChoosing,
+} from "./aiChatConversation";
 
 // The room at the left for the avatar, with the gap after it.
 const kAvatarColumn = kClaudeAvatarSize + 8;
@@ -54,6 +59,7 @@ export const AiChatMessages: React.FunctionComponent<{
     // What the AI had changed before its program ended is reported after the problem, so this need not be the last message.
     const latestProblem = messages.findLast((m) => m.kind === "problem");
 
+    const choosing = readChoosing(messages);
     const isClaude = props.conversation.models.assistant === "claude";
     const waitingForPerson = messages.some((m) => m.answer === "asking");
     return (
@@ -100,43 +106,57 @@ export const AiChatMessages: React.FunctionComponent<{
                     {kGreeting}
                 </div>
                 {messages.length === 0 && <AiChatExamples />}
-                {messages.map((message, index) => (
-                    <div
-                        key={message.id}
-                        css={css`
-                            position: relative;
-                            padding-left: ${isClaude &&
-                            message.kind !== "person"
-                                ? kAvatarColumn
-                                : 0}px;
-                            display: flex;
-                            flex-direction: column;
-                            gap: 6px;
-                            // More room where the speaker changes.
-                            margin-top: ${index > 0 &&
-                            messages[index - 1].kind !== message.kind
-                                ? 8
-                                : 0}px;
-                            align-items: ${message.kind === "person"
-                                ? "flex-end"
-                                : "flex-start"};
-                        `}
-                    >
-                        {isClaude &&
-                            isFromAi(message) &&
-                            !isFromAi(messages[index - 1]) && <AvatarAtLeft />}
-                        <AiChatMessage
-                            message={message}
-                            canUndo={message === undoable}
-                            // While the AI works, it may be changing the same books.
-                            busy={status !== "idle" && status !== "off"}
-                            canStartAgain={
-                                status === "off" && message === latestProblem
-                            }
-                            enlarge={setLargePicture}
-                        />
-                    </div>
-                ))}
+                {messages.map((message, index) => {
+                    const chosen = choosing.chosen[index];
+                    return (
+                        <div
+                            key={message.id}
+                            css={css`
+                                position: relative;
+                                padding-left: ${isClaude &&
+                                message.kind !== "person"
+                                    ? kAvatarColumn
+                                    : 0}px;
+                                display: flex;
+                                flex-direction: column;
+                                gap: 6px;
+                                // More room where the speaker changes.
+                                margin-top: ${index > 0 &&
+                                messages[index - 1].kind !== message.kind
+                                    ? 8
+                                    : 0}px;
+                                align-items: ${message.kind === "person"
+                                    ? "flex-end"
+                                    : "flex-start"};
+                            `}
+                        >
+                            {isClaude &&
+                                isFromAi(message) &&
+                                !isFromAi(messages[index - 1]) && (
+                                    <AvatarAtLeft />
+                                )}
+                            <AiChatMessage
+                                message={message}
+                                canUndo={message === undoable}
+                                // While the AI works, it may be changing the same books.
+                                busy={status !== "idle" && status !== "off"}
+                                canStartAgain={
+                                    status === "off" &&
+                                    message === latestProblem
+                                }
+                                {...getStateOfAnswer(
+                                    messages,
+                                    index,
+                                    status,
+                                    choosing,
+                                )}
+                                chosenName={chosen?.name}
+                                chosenPicture={chosen?.path}
+                                enlarge={setLargePicture}
+                            />
+                        </div>
+                    );
+                })}
                 {(status === "working" ||
                     // The person has sent something before the AI's program was ready.
                     (status === "starting" &&
@@ -158,30 +178,10 @@ export const AiChatMessages: React.FunctionComponent<{
                         </div>
                     )}
             </div>
-            <Dialog
-                open={!!largePicture}
-                onClose={() => setLargePicture(undefined)}
-                maxWidth={false}
-                PaperProps={{
-                    onClick: () => setLargePicture(undefined),
-                    style: { background: "white", margin: 24 },
-                }}
-            >
-                <img
-                    src={largePicture}
-                    alt=""
-                    data-testid="ai-chat-large-picture"
-                    css={css`
-                        display: block;
-                        // Small pictures grow too, since that is why the person clicked.
-                        min-width: min(60vw, 700px);
-                        max-width: 92vw;
-                        max-height: 92vh;
-                        object-fit: contain;
-                        cursor: zoom-out;
-                    `}
-                />
-            </Dialog>
+            <AiChatLargePicture
+                url={largePicture}
+                close={() => setLargePicture(undefined)}
+            />
         </div>
     );
 };

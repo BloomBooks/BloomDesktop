@@ -43,7 +43,14 @@ namespace Bloom.AiChat
         // What the AI can report about a request. AssistantSkills.GetWordsForSidebar tells it when to use which.
         private static readonly string[] kHelpedValues = { "yes", "partly", "no", "not-a-request" };
 
-        private static readonly string[] kStartsOfLinesForBloom = { "<!--helped", "<!--name" };
+        // The last one stays in the text, since the sidebar reads it (splitIntoParts in aiChatConversation.ts). But like the
+        // others, it must not show while it arrives.
+        private static readonly string[] kStartsOfLinesForBloom =
+        {
+            "<!--helped",
+            "<!--name",
+            "<!--choose-->",
+        };
 
         // An AI may add spaces, or mark the line as code. While the line is still arriving, it has no end.
         private static readonly Regex kLineForBloom = new Regex(

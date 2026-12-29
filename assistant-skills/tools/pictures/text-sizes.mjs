@@ -15,7 +15,7 @@ const kUsage = `Says how large text is on the pages, for each named style and la
 For each style and language that shows: the size in points that a reader sees, the pages, and the number of
 words. When a stylesheet decides otherwise than the book's own rule for the style (in userModifiedStyles, what
 the Format dialog shows and changes), it says so, with the name of the stylesheet. Bloom may stop using that
-stylesheet when it updates the book, and then the size changes: see format/styles.md.
+stylesheet when it updates the book, and then the size changes: see skills/fonts-and-styles/SKILL.md.
 
   --show <tags>, --hide <tags>   turn languages on or off, such as --show fr --hide snk
   --matter                       the front and back pages too

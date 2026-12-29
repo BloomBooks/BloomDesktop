@@ -1,3 +1,8 @@
+---
+name: page-layout
+description: "Change how a page of a Bloom book is divided: picture above or beside the text, more room for one of them, split a page or take a part away, center text up and down. This is what Bloom calls Change Layout. Not for the paper or screen size (page-size), nor for blank strips in many books (remove-empty-panes)."
+---
+
 # Origami: how a page is divided into panes
 
 A page's `.marginBox` holds either one area, or a **split** into two panes. A pane can hold another split, and so on. In
@@ -96,7 +101,7 @@ show, a placeholder for a missing picture, or nothing. `readAreas` in `tools/lib
 where each pane is on the page. Older books have many panes that hold nothing, because that was once the only way to put
 space between things. With the theme `legacy-5-6` they still are the space, and at the edge of the page they can be the
 only margin that a text has. To clear them from many books, use
-[../skills/remove-empty-panes/SKILL.md](../skills/remove-empty-panes/SKILL.md).
+the skill [remove-empty-panes](../remove-empty-panes/SKILL.md).
 
 ## The space between a picture and text
 
@@ -117,8 +122,7 @@ heading stood 3 to 6 mm from the picture, against 13 to 17 before, and the gap b
 grew. `hasOwnSpace` and `pathWithout` in `tools/lib/panes.mjs` tell whether a pane has the padding, and `check-fit.mjs
 --before` reports such pages as MUCH CLOSER.
 
-After any change to panes, the pictures and speech bubbles on canvases must be laid out again. See "What only Bloom can
-do" in [canvas.md](canvas.md).
+After any change to panes, the pictures and speech bubbles on canvases must be laid out again, which only Bloom can do: `bloom.mjs finish`.
 
 ## Changing the layout
 
@@ -134,7 +138,3 @@ do" in [canvas.md](canvas.md).
 
 `origami-layout-mode` on a margin box, and any element with the classes `origami-ui` or `bloom-ui`, are parts of Bloom's
 editor that got saved. They do no harm.
-
-## See also
-
-[pages.md](pages.md), [canvas.md](canvas.md), [translation-groups.md](translation-groups.md).
