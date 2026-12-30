@@ -1081,6 +1081,8 @@ namespace Bloom.AiChat
                     saved?.Folder
                     ?? Path.Combine(WorkFolders, Guid.NewGuid().ToString("N").Substring(0, 8));
                 Directory.CreateDirectory(_workFolder);
+                if (saved == null)
+                    DeleteOldChats();
 
                 var assistant = CreateAssistant(program, this);
                 assistant.Account = account;
@@ -1095,6 +1097,8 @@ namespace Bloom.AiChat
                 }
                 _program = program;
                 SetModels(new List<AiModel>());
+                // It counts as used from now on, so another Bloom does not delete it. See AiChatCleanup.
+                SaveChat();
                 if (!HelperPrograms.AreInstalled)
                 {
                     // The person chose another AI in the settings. The sidebar opens this chat when the programs are here.
@@ -1126,7 +1130,7 @@ namespace Bloom.AiChat
 
         /// <summary>
         /// Holds the folder of each conversation, with its SavedAiChat, the pictures that the person pasted and what the AI
-        /// put there. Bloom never deletes them. Tests replace this.
+        /// put there. AiChatCleanup deletes old ones. Tests replace this.
         /// </summary>
         /// <remarks>Whatever is directly in the temp folder and begins with "bloom" goes when Bloom quits (TempFile.NamePrefix in
         /// Program.cs), so this must not be there.</remarks>
@@ -1148,6 +1152,27 @@ namespace Bloom.AiChat
             "Bloom",
             "AssistantTranscriptPages"
         );
+
+        /// <summary>Make room for the new chat, without making the person wait.</summary>
+        private void DeleteOldChats()
+        {
+            var (chats, pages) = (WorkFolders, TranscriptPageFolders);
+            DeletingOldChats = Task.Run(() =>
+            {
+                try
+                {
+                    AiChatCleanup.DeleteOld(chats, pages, id => id == ChatId, DateTime.UtcNow);
+                }
+                catch (Exception e)
+                {
+                    // Such as another Bloom that deletes the same ones. The next new chat tries again.
+                    Logger.WriteError("AI chat could not delete old chats", e);
+                }
+            });
+        }
+
+        /// <summary>When DeleteOldChats is done. Only for tests.</summary>
+        internal Task DeletingOldChats { get; private set; }
 
         private List<SavedAiChat> FindSavedChats() =>
             SavedAiChat.FindAll(
