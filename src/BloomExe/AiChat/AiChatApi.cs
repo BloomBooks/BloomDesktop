@@ -146,10 +146,14 @@ namespace Bloom.AiChat
         // The latest thing that the AI has said since we last sent it something, or null.
         private AiChatMessage _latestReply;
 
+        // The latest thing that the person said and the AI got.
+        private AiChatMessage _latestSent;
+
         // What the person said while the AI was still busy with something else.
-        // Here, text is what the AI gets, which is more than what the person typed.
-        private readonly Queue<(string text, string typed, List<string> images)> _waiting =
-            new Queue<(string text, string typed, List<string> images)>();
+        // Here, text is what the AI gets, which is more than what the person typed. The sidebar shows the message already.
+        // bookId is the book that was open in the Edit tab, or null.
+        private readonly Queue<(string text, AiChatMessage message, string bookId)> _waiting =
+            new Queue<(string text, AiChatMessage message, string bookId)>();
         private string _workFolder;
         private readonly AssistantToolJobs _assistantTools = new AssistantToolJobs();
 
@@ -228,6 +232,10 @@ namespace Bloom.AiChat
 
         // See SavedAiChat.books.
         private HashSet<string> _books = new HashSet<string>();
+
+        // Those of _books that the latest request is about. Empty if the person asked in the Collection tab and the AI neither
+        // changed nor made a book.
+        private readonly HashSet<string> _booksOfLatest = new HashSet<string>();
 
         // The chat that Bloom left by itself for this new one, because the person opened another book: { id, name, bookTitle },
         // where bookTitle is null unless that chat was about one book. Otherwise null. The sidebar offers to go back to it.
@@ -576,6 +584,9 @@ namespace Bloom.AiChat
             Register("feedback", HandleFeedback);
             // POST the id of an answer, to send the developers a problem report about it.
             Register("reportProblem", HandleReportProblem);
+            // POST {messageId, picture}: what the page in the Edit tab looks like at the end of the round that this message ended.
+            // Replies {pagePicture}, the file where it is now, or null if the person has gone to another chat since then.
+            Register("recordTranscriptPage", HandleRecordTranscriptPage);
             // POST {html}: the chat as a web page, which the sidebar has made. The person says where to save it. On the UI
             // thread because of that dialog.
             Register("saveTranscript", HandleSaveTranscript, onUiThread: true);
@@ -652,7 +663,9 @@ namespace Bloom.AiChat
         private void EndLocks()
         {
             _endsOfWork++;
-            _books.UnionWith(_bookChanges.FindBooksMade(ChatId));
+            var made = _bookChanges.FindBooksMade(ChatId);
+            _books.UnionWith(made);
+            _booksOfLatest.UnionWith(made);
             _bookLocks.WorkingChatId = null;
             _assistantTools.StopAll();
             _bookLocks.ReleaseAllOf(ChatId);
@@ -1068,6 +1081,8 @@ namespace Bloom.AiChat
                     saved?.Folder
                     ?? Path.Combine(WorkFolders, Guid.NewGuid().ToString("N").Substring(0, 8));
                 Directory.CreateDirectory(_workFolder);
+                if (saved == null)
+                    DeleteOldChats();
 
                 var assistant = CreateAssistant(program, this);
                 assistant.Account = account;
@@ -1082,6 +1097,8 @@ namespace Bloom.AiChat
                 }
                 _program = program;
                 SetModels(new List<AiModel>());
+                // It counts as used from now on, so another Bloom does not delete it. See AiChatCleanup.
+                SaveChat();
                 if (!HelperPrograms.AreInstalled)
                 {
                     // The person chose another AI in the settings. The sidebar opens this chat when the programs are here.
@@ -1113,7 +1130,7 @@ namespace Bloom.AiChat
 
         /// <summary>
         /// Holds the folder of each conversation, with its SavedAiChat, the pictures that the person pasted and what the AI
-        /// put there. Bloom never deletes them. Tests replace this.
+        /// put there. AiChatCleanup deletes old ones. Tests replace this.
         /// </summary>
         /// <remarks>Whatever is directly in the temp folder and begins with "bloom" goes when Bloom quits (TempFile.NamePrefix in
         /// Program.cs), so this must not be there.</remarks>
@@ -1123,6 +1140,45 @@ namespace Bloom.AiChat
             "Bloom",
             "AssistantChats"
         );
+
+        /// <summary>
+        /// Holds the pictures of pages that we take for a saved transcript, in a folder for each conversation. They are not in
+        /// the conversation's own folder because the AI is told to work there, and looking at them would cost the person
+        /// tokens. Tests replace this.
+        /// </summary>
+        internal static string TranscriptPageFolders = Path.Combine(
+            Path.GetTempPath(),
+            "SIL",
+            "Bloom",
+            "AssistantTranscriptPages"
+        );
+
+        /// <summary>Make room for the new chat, without making the person wait.</summary>
+        private void DeleteOldChats()
+        {
+            var (chats, pages) = (WorkFolders, TranscriptPageFolders);
+            bool IsOpen(string id)
+            {
+                lock (_lock)
+                    // The sidebar offers to go back to the previous one.
+                    return id == ChatId || id == (string)_previousChat?["id"];
+            }
+            DeletingOldChats = Task.Run(() =>
+            {
+                try
+                {
+                    AiChatCleanup.DeleteOld(chats, pages, IsOpen, DateTime.UtcNow);
+                }
+                catch (Exception e)
+                {
+                    // Such as an AI that deletes its files while we measure them. The next new chat tries again.
+                    Logger.WriteError("AI chat could not delete old chats", e);
+                }
+            });
+        }
+
+        /// <summary>When DeleteOldChats is done. Only for tests.</summary>
+        internal Task DeletingOldChats { get; private set; }
 
         private List<SavedAiChat> FindSavedChats() =>
             SavedAiChat.FindAll(
@@ -1251,6 +1307,7 @@ namespace Bloom.AiChat
                         ? $"Changing {GetBookTitle(bookId) ?? "your book"}"
                         : $"Changing {locked.Count} books"
                 );
+                _booksOfLatest.Add(bookId);
                 if (_books.Add(bookId))
                     SaveChat();
             }
@@ -1428,20 +1485,23 @@ namespace Bloom.AiChat
                     request.ReplyWithBoolean(false);
                     return;
                 }
-                var images = data["images"].Values<string>().Select(SavePastedImage).ToList();
+                var images = data["images"]
+                    .Values<string>()
+                    .Select(image => SavePicture(image, _workFolder, "pasted"))
+                    .ToList();
                 _lastUsed = DateTime.UtcNow;
-                if (_uiState.BookIdInEditTab is { } bookId)
+                var bookId = _uiState.BookIdInEditTab;
+                if (bookId != null)
                     _books.Add(bookId);
-                AddOrUpdate(
-                    new AiChatMessage
-                    {
-                        id = Guid.NewGuid().ToString(),
-                        kind = "person",
-                        text = text,
-                        images = images,
-                    }
-                );
-                _waiting.Enqueue((showing + "\n\n" + text, text, images));
+                var message = new AiChatMessage
+                {
+                    id = Guid.NewGuid().ToString(),
+                    kind = "person",
+                    text = text,
+                    images = images,
+                };
+                AddOrUpdate(message);
+                _waiting.Enqueue((showing + "\n\n" + text, message, bookId));
                 if ((bool?)data["keepUnsent"] != true)
                     SetUnsent(null);
                 if (_status == "idle")
@@ -1450,18 +1510,21 @@ namespace Bloom.AiChat
             request.ReplyWithBoolean(true);
         }
 
-        /// <summary>Save a picture that the person pasted, and return its path.</summary>
+        /// <summary>Save a picture that the sidebar sent, and return its path.</summary>
         /// <param name="dataUrl">such as data:image/png;base64,...</param>
-        private string SavePastedImage(string dataUrl)
+        /// <param name="kind">what the name of the file begins with</param>
+        private static string SavePicture(string dataUrl, string folder, string kind)
         {
             var comma = dataUrl.IndexOf(',');
             var extension = dataUrl.Substring(0, comma).Split('/', ';')[1];
-            var path = Path.Combine(_workFolder, $"pasted-{Guid.NewGuid():N}.{extension}");
+            // Windows or the person can have cleaned up the temp folder.
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, $"{kind}-{Guid.NewGuid():N}.{extension}");
             RobustFile.WriteAllBytes(path, Convert.FromBase64String(dataUrl.Substring(comma + 1)));
             return path;
         }
 
-        /// <summary>The reverse of SavePastedImage.</summary>
+        /// <summary>The reverse of SavePicture.</summary>
         private static string ReadPastedImage(string path) =>
             $"data:image/{Path.GetExtension(path).TrimStart('.')};base64,"
             + Convert.ToBase64String(RobustFile.ReadAllBytes(path));
@@ -1477,7 +1540,11 @@ namespace Bloom.AiChat
             _bookLocks.WorkingChatId = ChatId;
             _assistantTools.Allow(_workFolder, _collectionSettings.FolderPath);
             _latestReply = null;
-            _requests.Begin(DescribeRequest(next.typed, next.images.Count));
+            _latestSent = next.message;
+            _booksOfLatest.Clear();
+            if (next.bookId != null)
+                _booksOfLatest.Add(next.bookId);
+            _requests.Begin(DescribeRequest(next.message.text, next.message.images.Count));
             _how = new AiHowRecorder(
                 new AiTotals
                 {
@@ -1488,7 +1555,7 @@ namespace Bloom.AiChat
                 GetTime
             );
             AskForUsageBefore(_requests.Latest);
-            _assistant.Send(Introduce() + _noteForAi + next.text, next.images);
+            _assistant.Send(Introduce() + _noteForAi + next.text, next.message.images);
         }
 
         /// <summary>
@@ -1707,6 +1774,24 @@ namespace Bloom.AiChat
                 }
             }
             request.PostSucceeded();
+        }
+
+        /// <summary>Keep a picture of the page with the message that ended a round. See AiChatMessage.pagePicture.</summary>
+        private void HandleRecordTranscriptPage(ApiRequest request)
+        {
+            var data = JObject.Parse(request.RequiredPostJson());
+            AiChatMessage message;
+            lock (_lock)
+            {
+                message = _messages.FirstOrDefault(m => m.id == (string)data["messageId"]);
+                if (message != null)
+                {
+                    var folder = Path.Combine(TranscriptPageFolders, ChatId);
+                    message.pagePicture = SavePicture((string)data["picture"], folder, "page");
+                    AddOrUpdate(message);
+                }
+            }
+            request.ReplyWithJson(new { message?.pagePicture });
         }
 
         /// <summary>Save the chat, as the sidebar has written it down, where the person wants it, and show them the file.</summary>
@@ -2072,6 +2157,15 @@ namespace Bloom.AiChat
                         AskForUsageAfter(_requests.Latest, answer);
                     else
                         _assistant.AskForUsage();
+                    // Not what the person said during the round, which waits, or which the AI never gets if they pressed Stop.
+                    var lastOfRound = _messages.LastOrDefault(m =>
+                        m.kind != "person" || m == _latestSent
+                    );
+                    // The person can have opened another book while the AI worked.
+                    var isAboutBookInEditTab =
+                        !_booksOfLatest.Any() || _booksOfLatest.Contains(_uiState.BookIdInEditTab);
+                    if (lastOfRound != null && isAboutBookInEditTab)
+                        SendToSidebar("roundEnded", new JObject { ["messageId"] = lastOfRound.id });
                     SendNextWaiting();
                 }
             );
@@ -2237,9 +2331,9 @@ namespace Bloom.AiChat
                 new JObject
                 {
                     ["id"] = Guid.NewGuid().ToString(),
-                    ["text"] = string.Join("\n\n", _waiting.Select(w => w.typed)),
+                    ["text"] = string.Join("\n\n", _waiting.Select(w => w.message.text)),
                     ["images"] = new JArray(
-                        _waiting.SelectMany(w => w.images).Select(ReadPastedImage)
+                        _waiting.SelectMany(w => w.message.images).Select(ReadPastedImage)
                     ),
                 }
             );

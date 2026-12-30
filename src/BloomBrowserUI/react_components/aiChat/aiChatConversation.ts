@@ -108,6 +108,7 @@ export interface IAiChatMessage {
     feedback?: "offered" | "happy" | "sad";
     usedOfWeek?: string | null;
     how?: IAiHow | null;
+    pagePicture?: string | null;
     details?: string;
     answer?: "asking" | "allowed" | "refused";
 }

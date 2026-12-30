@@ -36,6 +36,7 @@ import { OpenRouterCreditInChat } from "./OpenRouterCredit";
 import { NewChatIcon } from "./NewChatIcon";
 import { aiChatTheme, kChatQuietText, kChatText } from "./aiChatTheme";
 import { setAiChatOpen, useAiChatOpen } from "./aiChatOpen";
+import { useTranscriptPageCapture } from "./transcriptPageCapture";
 
 const kAiChatSidebarWidth = 380;
 
@@ -55,6 +56,8 @@ export const AiChatSidebar: React.FunctionComponent = () => {
 
 const GrowingSidebar: React.FunctionComponent = () => {
     const isOpen = useAiChatOpen();
+    // Not in OpenSidebar, because the AI goes on with its work while the sidebar is closed.
+    useTranscriptPageCapture();
     // The sidebar is not mounted while it is closed, so that no AI starts before the person asks for
     // the chat. When it closes, it stays until it has shrunk.
     const [isMounted, setIsMounted] = React.useState(isOpen);

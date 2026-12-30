@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
     isClickedPage,
+    isPageFrameLoading,
     loadPageIntoFrame,
     pageClickWasRefused,
     pageFrameIsReadyToShow,
@@ -54,6 +55,22 @@ function clickAnotherPage(): void {
         yFraction: 0.5,
     });
 }
+
+test("the page frame is loading until the latest page says that it is ready, or the frame goes", () => {
+    clickAnotherPage();
+    const first = startPageChange();
+    const second = startPageChange();
+    pageFrameIsReadyToShow(first);
+    expect(isPageFrameLoading()).toBe(true);
+    pageFrameIsReadyToShow(second);
+    expect(isPageFrameLoading()).toBe(false);
+
+    startPageChange();
+    expect(isPageFrameLoading()).toBe(true);
+    document.body.innerHTML = "";
+    expect(isPageFrameLoading()).toBe(false);
+    takeClickedPageRecord();
+});
 
 describe("the wait cursor after a click on another page", () => {
     beforeEach(() => {

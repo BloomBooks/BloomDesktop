@@ -15,6 +15,7 @@ import {
 import { apiGet, apiGetJson, apiPost, getUiString } from "./api";
 import { editablePageFrame, waitForBloomToHavePageAsItIs } from "./bookMaking";
 import { pageListFrame } from "./pageList";
+import { getVisiblePartOfPageFrame } from "./pageView";
 import { toolboxFrame } from "./toolbox";
 import { slowed } from "../fixtures/slowMode";
 
@@ -416,6 +417,49 @@ export async function withZoom<T>(
     } finally {
         await setZoom(page, zoomWas);
     }
+}
+
+/**
+ * The zoom, in Bloom's steps of 10%, at which the page being edited leaves room inside its frame
+ * for the frame's vertical scroll bar and a gap of at least 15px on each side. When the page at its
+ * zoom is as wide as its frame or wider (the nightly's window is that narrow for an A5 page at 100%
+ * once the toolbox is open beside the side strip at the right), a person zooms out to make room
+ * for a click beside the page, and a test does the same with this. Throws, starting with `why`,
+ * when only a zoom below Bloom's smallest, or no smaller than the zoom now, would do.
+ */
+export async function getZoomWithRoomBesidePage(
+    page: Page,
+    why: string,
+): Promise<number> {
+    const zoom = await getZoom(page);
+    const frameWidth = (await getVisiblePartOfPageFrame(page)).width;
+    const pageWidth = (await getSizeOfPageBeingEdited(page)).width;
+    const fittingZoom =
+        Math.floor((zoom.zoom * (frameWidth - 50)) / pageWidth / 10) * 10;
+    if (fittingZoom < zoom.minZoom || fittingZoom >= zoom.zoom)
+        throw new Error(
+            `${why} Zooming out from ${zoom.zoom}% to ${fittingZoom}% would not make room ` +
+                `(Bloom's smallest zoom is ${zoom.minZoom}%).`,
+        );
+    return fittingZoom;
+}
+
+/**
+ * Click in the page frame outside the page being edited with `tryClick`, which clicks and returns
+ * undefined, or returns why there is no room for its click. When there is no room, zoom out as a
+ * person does (getZoomWithRoomBesidePage), try once more, and put the zoom back afterwards.
+ */
+export async function clickBesidePageZoomingOutIfNeeded(
+    page: Page,
+    tryClick: () => Promise<string | undefined>,
+): Promise<void> {
+    const noRoom = await tryClick();
+    if (!noRoom) return;
+    const fittingZoom = await getZoomWithRoomBesidePage(page, noRoom);
+    await withZoom(page, fittingZoom, async () => {
+        const stillNoRoom = await tryClick();
+        if (stillNoRoom) throw new Error(`At ${fittingZoom}%: ${stillNoRoom}`);
+    });
 }
 
 /** The width and height on screen of the page being edited, in the page frame's pixels. */

@@ -35,6 +35,8 @@ import {
 } from "../helpers/readerTools";
 import type { Locator, Page } from "@playwright/test";
 import { slowed } from "../fixtures/slowMode";
+import { clickBesidePageZoomingOutIfNeeded } from "../helpers/workspace";
+import { getVisiblePartOfPageFrame } from "../helpers/pageView";
 
 test.use({
     collectionSpec: { name: "reader-tool-keeps-caret", languages: ["en"] },
@@ -87,13 +89,34 @@ async function clickAfterCharacter(box: Locator, offset: number) {
 
 /**
  * Click the dark area to the right of the page, inside the page's frame, level with the text box:
- * somewhere that is not text, and not part of the page. (There is little room on the left, and at
- * the nightly's window size the page fills most of the frame and is scrolled, so the point is
- * worked out from what the frame is actually showing.)
+ * somewhere that is not text, and not part of the page. (There is little room on the left, and the
+ * page may be scrolled, so the point is worked out from what the frame is actually showing.)
+ *
+ * At the nightly's window size an A5 page at 100% is as wide as its frame, so there is no dark area
+ * beside it, and this zooms out for the click (clickBesidePageZoomingOutIfNeeded). The zoom is a
+ * request to Bloom, not a click, so the text keeps the focus until the click beside the page takes
+ * it.
  */
 async function clickBesideThePage(page: Page, box: Locator) {
-    const frameRect = await page.locator("iframe#page").boundingBox();
-    if (!frameRect) throw new Error("The page frame has no bounding box.");
+    await clickBesidePageZoomingOutIfNeeded(page, () =>
+        clickBesideThePageIfThereIsRoom(page, box),
+    );
+}
+
+/**
+ * Click halfway between the page's right edge and the frame's visible right edge, level with the
+ * part of the text box that is in view. Returns undefined once it has clicked, or, when that point
+ * is not beside the page, why not.
+ */
+async function clickBesideThePageIfThereIsRoom(
+    page: Page,
+    box: Locator,
+): Promise<string | undefined> {
+    await expect(
+        box,
+        "test setup: the text should have the focus until the click beside the page",
+    ).toBeFocused();
+    const frameRect = await getVisiblePartOfPageFrame(page);
     const spot = await box.evaluate((element) => {
         const document = element.ownerDocument;
         const pageRect = element
@@ -118,11 +141,10 @@ async function clickBesideThePage(page: Page, box: Locator) {
         else lands = "beside the page";
         return { x, y, lands, room: visibleRight - pageRect.right };
     });
-    expect(
-        spot.lands,
-        `test setup: where the click beside the page lands (with ${spot.room}px beside the page)`,
-    ).toBe("beside the page");
+    if (spot.lands !== "beside the page")
+        return `A click beside the page would land on ${spot.lands} (with ${spot.room}px beside the page).`;
     await page.mouse.click(frameRect.x + spot.x, frameRect.y + spot.y);
+    return undefined;
 }
 
 /**

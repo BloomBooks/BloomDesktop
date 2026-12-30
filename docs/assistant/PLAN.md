@@ -178,7 +178,10 @@ below.
   first words, so the name costs no request of its own. After a restart the tab shows the latest chat, and what the person had typed and not
   sent. To show a chat sends nothing to a model. When the person asks for something in it, the AI program that had the chat goes on with its
   own record of the conversation. If that is gone (Claude Code deletes its own after 30 days), or the AI is not on the computer anymore, an
-  AI gets the text of the chat with the request. Each chat is a folder in `%TEMP%\SIL\Bloom\AssistantChats`, and Bloom never deletes one. It
+  AI gets the text of the chat with the request. Each chat is a folder in `%TEMP%\SIL\Bloom\AssistantChats`,
+  and its pictures of pages are in `AssistantTranscriptPages` beside that. Of a chat that
+  was not used for 14 days, Bloom deletes the AI's scratch files, and if all chats take more than 100 MB, also whole chats, the oldest first
+  (`AiChatCleanup.cs`). The 14 days are for a person who must wait for the next week's tokens in the middle of something. The folder
   cannot be a folder in `%TEMP%` whose name begins with "bloom", because Bloom deletes those when it quits.
 - The settings also show how much space the snapshots use, of the open collection, of deleted ones and of all, and can delete them. The snapshots are in
   `%LOCALAPPDATA%\SIL\Bloom\snapshots`.

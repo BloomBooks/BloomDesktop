@@ -24,7 +24,7 @@ namespace Bloom.AiChat
     /// </summary>
     internal class SavedAiChat
     {
-        private const string kFileName = "chat.json";
+        internal const string kFileName = "chat.json";
 
         // An answer and the list of requests share the AiWork, which must be so again after reading.
         private static readonly JsonSerializerSettings kSettings = new JsonSerializerSettings

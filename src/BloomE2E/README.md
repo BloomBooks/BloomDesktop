@@ -161,7 +161,9 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
 - `helpers/workspace.ts` — `switchTab`, `getTabs`, `waitForActiveTab`, and the zoom control's
   `getZoom`, `setZoom`; for a test of the zoom itself, `clickZoomButton`, `turnWheelToZoom`
   (Ctrl+mouse wheel over the page) and what they change (`getZoomShownInTopBar`,
-  `expectPageDrawnAtZoom`). Note that Bloom hides the Edit and Publish tabs until a book is
+  `expectPageDrawnAtZoom`); `withZoom` for a step at another zoom, and
+  `clickBesidePageZoomingOutIfNeeded` for a click outside the page when the page fills its frame
+  (an A5 page at 100% at the nightly's window size). Note that Bloom hides the Edit and Publish tabs until a book is
   selected.
 - `helpers/formatDialog.ts` — the format gear beside the text box being edited, and the Format
   dialog it opens: `openFormatDialog`, `clickOutsideFormatDialog`, `dragFormatDialog`,
