@@ -35,6 +35,18 @@ test.use({
 test.describe.configure({ mode: "serial" });
 
 test.describe("the booklet print instructions", () => {
+    // PROBE (temporary, BL-17450)
+    test.afterEach(async ({ page }) => {
+        const probe = await page.evaluate(
+            () => (window.top as unknown as Record<string, unknown>).__pdfProbe,
+        );
+        await page.evaluate(() => {
+            delete (window.top as unknown as Record<string, unknown>)
+                .__pdfProbe;
+        });
+        expect(probe, `PROBE: ${String(probe)}`).toBeUndefined();
+    });
+
     test("stay readable above the print dialog, and close when the user leaves PDF & Print [Test Case ID 856]", async ({
         page,
         bloomApp,
