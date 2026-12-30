@@ -2190,6 +2190,24 @@ namespace BloomTests.AiChat
             });
 
         [Test]
+        public Task RoundEnded_NotWhenTheEditTabShowsTheBookOfAnotherRound() =>
+            WithSavedChats(async collection =>
+            {
+                await OpenBook("dog");
+                await Ask("Make it blue");
+                await OpenBook("cat");
+                await Ask("This one too");
+                var got = CatchWhatTheSidebarGets();
+                AnswerAs("about the dog");
+                AnswerAs("about the cat");
+                Assert.That(
+                    got.Where(g => g.eventId == "roundEnded")
+                        .Select(g => (string)g.data["messageId"]),
+                    Is.EqualTo(new[] { "about the cat" })
+                );
+            });
+
+        [Test]
         public Task RecordTranscriptPage_StaysWithItsMessageAfterRestart_AndTheAiDoesNotFindIt() =>
             WithSavedChats(async collection =>
             {

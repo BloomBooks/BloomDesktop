@@ -15,8 +15,8 @@ const kPageStaysMs = 1000;
 // In pixels. A larger page is shrunk to fit.
 const kMaxPictureSide = 1200;
 
-// How long after the end of a round we give up on its picture, for which saving a transcript waits. Drawing a page can go on
-// forever, for example when it has a video with nothing to play.
+// How long after the end of a round saving a transcript still waits for its picture. Drawing a page can go on forever, for
+// example when it has a video with nothing to play. Bloom also keeps a picture that comes later.
 const kMaxWaitMs = 10000;
 
 interface IPagePicture {

@@ -151,8 +151,9 @@ namespace Bloom.AiChat
 
         // What the person said while the AI was still busy with something else.
         // Here, text is what the AI gets, which is more than what the person typed. The sidebar shows the message already.
-        private readonly Queue<(string text, AiChatMessage message)> _waiting =
-            new Queue<(string text, AiChatMessage message)>();
+        // bookId is the book that was open in the Edit tab, or null.
+        private readonly Queue<(string text, AiChatMessage message, string bookId)> _waiting =
+            new Queue<(string text, AiChatMessage message, string bookId)>();
         private string _workFolder;
         private readonly AssistantToolJobs _assistantTools = new AssistantToolJobs();
 
@@ -231,6 +232,10 @@ namespace Bloom.AiChat
 
         // See SavedAiChat.books.
         private HashSet<string> _books = new HashSet<string>();
+
+        // Those of _books that the latest request is about. Empty if the person asked in the Collection tab and the AI neither
+        // changed nor made a book.
+        private readonly HashSet<string> _booksOfLatest = new HashSet<string>();
 
         // The chat that Bloom left by itself for this new one, because the person opened another book: { id, name, bookTitle },
         // where bookTitle is null unless that chat was about one book. Otherwise null. The sidebar offers to go back to it.
@@ -658,7 +663,9 @@ namespace Bloom.AiChat
         private void EndLocks()
         {
             _endsOfWork++;
-            _books.UnionWith(_bookChanges.FindBooksMade(ChatId));
+            var made = _bookChanges.FindBooksMade(ChatId);
+            _books.UnionWith(made);
+            _booksOfLatest.UnionWith(made);
             _bookLocks.WorkingChatId = null;
             _assistantTools.StopAll();
             _bookLocks.ReleaseAllOf(ChatId);
@@ -1269,6 +1276,7 @@ namespace Bloom.AiChat
                         ? $"Changing {GetBookTitle(bookId) ?? "your book"}"
                         : $"Changing {locked.Count} books"
                 );
+                _booksOfLatest.Add(bookId);
                 if (_books.Add(bookId))
                     SaveChat();
             }
@@ -1451,7 +1459,8 @@ namespace Bloom.AiChat
                     .Select(image => SavePicture(image, _workFolder, "pasted"))
                     .ToList();
                 _lastUsed = DateTime.UtcNow;
-                if (_uiState.BookIdInEditTab is { } bookId)
+                var bookId = _uiState.BookIdInEditTab;
+                if (bookId != null)
                     _books.Add(bookId);
                 var message = new AiChatMessage
                 {
@@ -1461,7 +1470,7 @@ namespace Bloom.AiChat
                     images = images,
                 };
                 AddOrUpdate(message);
-                _waiting.Enqueue((showing + "\n\n" + text, message));
+                _waiting.Enqueue((showing + "\n\n" + text, message, bookId));
                 if ((bool?)data["keepUnsent"] != true)
                     SetUnsent(null);
                 if (_status == "idle")
@@ -1501,6 +1510,9 @@ namespace Bloom.AiChat
             _assistantTools.Allow(_workFolder, _collectionSettings.FolderPath);
             _latestReply = null;
             _latestSent = next.message;
+            _booksOfLatest.Clear();
+            if (next.bookId != null)
+                _booksOfLatest.Add(next.bookId);
             _requests.Begin(DescribeRequest(next.message.text, next.message.images.Count));
             _how = new AiHowRecorder(
                 new AiTotals
@@ -2118,10 +2130,9 @@ namespace Bloom.AiChat
                     var lastOfRound = _messages.LastOrDefault(m =>
                         m.kind != "person" || m == _latestSent
                     );
-                    // The person can have opened another book while the AI worked. When they asked in the Collection tab, we do
-                    // not know which book it is about.
+                    // The person can have opened another book while the AI worked.
                     var isAboutBookInEditTab =
-                        !_books.Any() || _books.Contains(_uiState.BookIdInEditTab);
+                        !_booksOfLatest.Any() || _booksOfLatest.Contains(_uiState.BookIdInEditTab);
                     if (lastOfRound != null && isAboutBookInEditTab)
                         SendToSidebar("roundEnded", new JObject { ["messageId"] = lastOfRound.id });
                     SendNextWaiting();
