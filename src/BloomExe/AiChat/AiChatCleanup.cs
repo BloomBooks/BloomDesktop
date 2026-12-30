@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using SIL.IO;
 using SIL.Reporting;
 
@@ -24,6 +25,8 @@ namespace Bloom.AiChat
         /// because they had no more tokens for the week.
         /// </summary>
         internal static readonly TimeSpan TimeToKeepAll = TimeSpan.FromDays(14);
+
+        internal const string kMutexName = "BloomAiChatCleanup";
 
         private const long kMaxBytes = 100 * 1024 * 1024;
 
@@ -50,6 +53,34 @@ namespace Bloom.AiChat
             long maxBytes = kMaxBytes
         )
         {
+            // Two at once, also of two Blooms, would each count what the other deletes, and delete too much.
+            using var onlyOne = new Mutex(false, kMutexName);
+            try
+            {
+                onlyOne.WaitOne();
+            }
+            catch (AbandonedMutexException)
+            {
+                // The other Bloom ended in the middle of it. Now it is ours.
+            }
+            try
+            {
+                DeleteOldAlone(chatFolders, pageFolders, isOpen, utcNow, maxBytes);
+            }
+            finally
+            {
+                onlyOne.ReleaseMutex();
+            }
+        }
+
+        private static void DeleteOldAlone(
+            string chatFolders,
+            string pageFolders,
+            Func<string, bool> isOpen,
+            DateTime utcNow,
+            long maxBytes
+        )
+        {
             var chats = new[] { chatFolders, pageFolders }
                 .Where(Directory.Exists)
                 .SelectMany(Directory.GetDirectories)
@@ -66,11 +97,15 @@ namespace Bloom.AiChat
                 Delete(Path.Combine(chatFolders, chat.Key, kScratchFolderName));
 
             var bytes = chats.Sum(GetSize);
-            foreach (var chat in old.Where(IsOld))
+            foreach (var chat in old)
             {
                 if (bytes <= maxBytes)
                     return;
-                bytes -= GetSize(chat);
+                var size = GetSize(chat);
+                // Only now, because measuring takes time in which the person can open the chat.
+                if (!IsOld(chat))
+                    continue;
+                bytes -= size;
                 foreach (var folder in chat)
                     Delete(folder);
             }
