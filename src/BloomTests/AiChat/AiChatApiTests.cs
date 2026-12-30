@@ -2150,6 +2150,13 @@ namespace BloomTests.AiChat
             Assert.That(GetEnded(), Is.EqualTo(new[] { "a" }));
             AnswerAs("b");
             Assert.That(GetEnded(), Is.EqualTo(new[] { "a", "b" }));
+
+            await Ask("three");
+            _api.OnText(_assistant, "c", "Looking");
+            await Ask("four, which the AI never gets");
+            await Request("stop", HttpMethods.Post);
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+            Assert.That(GetEnded(), Is.EqualTo(new[] { "a", "b", "c" }));
         }
 
         [Test]

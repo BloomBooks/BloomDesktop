@@ -7,8 +7,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import WebSocketManager, {
     type IBloomWebSocketEvent,
 } from "../../utils/WebSocketManager";
-import { kWebSocketContext } from "./aiChatConversation";
-import { useTranscriptPageCapture } from "./transcriptPageCapture";
+import {
+    type IAiChatConversation,
+    kWebSocketContext,
+} from "./aiChatConversation";
+import {
+    useTranscriptPageCapture,
+    waitForPagePicture,
+} from "./transcriptPageCapture";
 
 const frameState = vi.hoisted(() => ({ isLoading: false }));
 vi.mock("../../bookEdit/js/pageFrame", () => ({
@@ -31,10 +37,13 @@ const endRound = () =>
 let root: Root;
 let frame: HTMLIFrameElement;
 const post = vi.spyOn(axios, "post");
+const get = vi.spyOn(axios, "get");
+const conversation = { name: "as the sidebar has it" } as IAiChatConversation;
 
 // As Bloom does when it loads the page.
-function showPage(color: string) {
+function showPage(color: string, id = "page1") {
     const page = frame.contentDocument!.createElement("div");
+    page.id = id;
     page.className = "bloom-page";
     page.style.cssText = `width:200px;height:160px;background:${color}`;
     frame.contentDocument!.body.replaceChildren(page);
@@ -62,6 +71,7 @@ async function expectOnePictureOfBluePage() {
 
 beforeEach(() => {
     post.mockReset().mockResolvedValue({});
+    get.mockReset().mockResolvedValue({ data: { name: "with the picture" } });
     frameState.isLoading = false;
     // Vitest runs this file in a frame, and Bloom looks for the page's frame in the parent. See getPageIFrame.
     frame = parent.document.createElement("iframe");
@@ -100,3 +110,20 @@ it.each(["the old page", "no page"])(
         await expectOnePictureOfBluePage();
     },
 );
+
+it("takes none when the person goes to another page right after the round", async () => {
+    showPage("red");
+    endRound();
+    showPage("blue", "page2");
+    await waitForPagePicture(conversation);
+    expect(post).not.toHaveBeenCalled();
+});
+
+it("lets a transcript that is saved right after the round wait for the picture", async () => {
+    showPage("blue");
+    expect(await waitForPagePicture(conversation)).toBe(conversation);
+    endRound();
+    const withPicture = await waitForPagePicture(conversation);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(withPicture.name).toBe("with the picture");
+});

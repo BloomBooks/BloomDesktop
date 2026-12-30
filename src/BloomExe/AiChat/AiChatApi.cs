@@ -146,6 +146,9 @@ namespace Bloom.AiChat
         // The latest thing that the AI has said since we last sent it something, or null.
         private AiChatMessage _latestReply;
 
+        // The latest thing that the person said and the AI got.
+        private AiChatMessage _latestSent;
+
         // What the person said while the AI was still busy with something else.
         // Here, text is what the AI gets, which is more than what the person typed. The sidebar shows the message already.
         private readonly Queue<(string text, AiChatMessage message)> _waiting =
@@ -1494,6 +1497,7 @@ namespace Bloom.AiChat
             _bookLocks.WorkingChatId = ChatId;
             _assistantTools.Allow(_workFolder, _collectionSettings.FolderPath);
             _latestReply = null;
+            _latestSent = next.message;
             _requests.Begin(DescribeRequest(next.message.text, next.message.images.Count));
             _how = new AiHowRecorder(
                 new AiTotals
@@ -2108,9 +2112,9 @@ namespace Bloom.AiChat
                         AskForUsageAfter(_requests.Latest, answer);
                     else
                         _assistant.AskForUsage();
-                    // Not what the person said during the round, which the AI has yet to get.
+                    // Not what the person said during the round, which waits, or which the AI never gets if they pressed Stop.
                     var lastOfRound = _messages.LastOrDefault(m =>
-                        _waiting.All(w => w.message != m)
+                        m.kind != "person" || m == _latestSent
                     );
                     if (lastOfRound != null)
                         SendToSidebar("roundEnded", new JObject { ["messageId"] = lastOfRound.id });
