@@ -188,6 +188,25 @@ namespace BloomTests.AiChat
             File.SetAttributes(picture, FileAttributes.Normal);
         }
 
+        /// <summary>An AI can write in the folder of all chats, too.</summary>
+        [Test]
+        public void DeleteOld_LinkBesideTheChats_DeletesNothingBehindIt()
+        {
+            MakeChat("old", 15);
+            var book = Path.Combine(_folder.Path, "Cat");
+            var file = Path.Combine(book, "work", "page.htm");
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            RobustFile.WriteAllText(file, "book");
+            MakeLink(Path.Combine(_chats, "link"), book);
+
+            // The link is old then.
+            var later = DateTime.UtcNow.AddDays(15);
+            AiChatCleanup.DeleteOld(_chats, _pages, id => false, later, 0);
+
+            Assert.That(File.Exists(file), Is.True);
+            Assert.That(Names(_chats), Is.EqualTo(new[] { "link" }));
+        }
+
         [Test]
         public void DeleteOld_LinkToItsOwnChat_DoesNotStopIt()
         {

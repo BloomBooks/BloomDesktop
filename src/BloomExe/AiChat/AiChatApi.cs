@@ -1157,8 +1157,12 @@ namespace Bloom.AiChat
         private void DeleteOldChats()
         {
             var (chats, pages) = (WorkFolders, TranscriptPageFolders);
-            // The sidebar offers to go back to the previous one.
-            bool IsOpen(string id) => id == ChatId || id == (string)_previousChat?["id"];
+            bool IsOpen(string id)
+            {
+                lock (_lock)
+                    // The sidebar offers to go back to the previous one.
+                    return id == ChatId || id == (string)_previousChat?["id"];
+            }
             DeletingOldChats = Task.Run(() =>
             {
                 try
@@ -1167,7 +1171,7 @@ namespace Bloom.AiChat
                 }
                 catch (Exception e)
                 {
-                    // Such as another Bloom that deletes the same ones. The next new chat tries again.
+                    // Such as an AI that deletes its files while we measure them. The next new chat tries again.
                     Logger.WriteError("AI chat could not delete old chats", e);
                 }
             });

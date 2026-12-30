@@ -30,7 +30,8 @@ namespace Bloom.AiChat
 
         private const long kMaxBytes = 100 * 1024 * 1024;
 
-        // An AI can make a link to a book, or to a folder that the link is in. What is behind a link is not the chat's.
+        // An AI can make a link to a book, or to a folder that the link is in. What is behind a link is not the chat's. See
+        // IsLink for the folder where we begin.
         private static readonly EnumerationOptions kAllButLinks = new EnumerationOptions
         {
             RecurseSubdirectories = true,
@@ -84,6 +85,7 @@ namespace Bloom.AiChat
             var chats = new[] { chatFolders, pageFolders }
                 .Where(Directory.Exists)
                 .SelectMany(Directory.GetDirectories)
+                .Where(folder => !IsLink(folder))
                 .GroupBy(Path.GetFileName)
                 .ToList();
             bool IsOld(IGrouping<string, string> chat) =>
@@ -96,16 +98,16 @@ namespace Bloom.AiChat
             foreach (var chat in old.Where(IsOld))
                 Delete(Path.Combine(chatFolders, chat.Key, kScratchFolderName));
 
-            var bytes = chats.Sum(GetSize);
+            var sizes = chats.ToDictionary(chat => chat.Key, GetSize);
+            var bytes = sizes.Values.Sum();
             foreach (var chat in old)
             {
                 if (bytes <= maxBytes)
                     return;
-                var size = GetSize(chat);
-                // Only now, because measuring takes time in which the person can open the chat.
+                // Again, because measuring and deleting take time in which the person can open the chat.
                 if (!IsOld(chat))
                     continue;
-                bytes -= size;
+                bytes -= sizes[chat.Key];
                 foreach (var folder in chat)
                     Delete(folder);
             }
@@ -125,13 +127,13 @@ namespace Bloom.AiChat
         private static long GetSize(IEnumerable<string> folders) =>
             folders.SelectMany(GetFiles).Sum(f => f.Length);
 
-        private static IEnumerable<FileInfo> GetFiles(string folder)
-        {
-            var info = new DirectoryInfo(folder);
-            return info.Exists && !info.Attributes.HasFlag(FileAttributes.ReparsePoint)
-                ? info.EnumerateFiles("*", kAllButLinks)
+        private static IEnumerable<FileInfo> GetFiles(string folder) =>
+            Directory.Exists(folder) && !IsLink(folder)
+                ? new DirectoryInfo(folder).EnumerateFiles("*", kAllButLinks)
                 : Enumerable.Empty<FileInfo>();
-        }
+
+        private static bool IsLink(string folder) =>
+            new DirectoryInfo(folder).Attributes.HasFlag(FileAttributes.ReparsePoint);
 
         /// <summary>
         /// Delete all that we can of a folder. RobustIO cannot do this: when it could not delete everything at first, it goes
