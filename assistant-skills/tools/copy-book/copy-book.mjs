@@ -260,7 +260,9 @@ function main([given, ...others], options) {
         done.dropped.length &&
             `   left out of meta.json, since it is about the original on bloomlibrary.org: ${done.dropped.join(", ")}`,
         ...done.notes.map((n) => `   ${n}`),
-        done.written ? "" : "Nothing was written. Add --write to do it.",
+        done.written
+            ? `When it is ready, show it to the person: node tools/bloom/bloom.mjs select "${done.to}"`
+            : "Nothing was written. Add --write to do it.",
     ];
     console.log(lines.filter(Boolean).join("\n"));
 }

@@ -61,6 +61,7 @@ const closedBloom = {
         },
     }),
     refresh: async () => assert.fail("There is nothing to refresh"),
+    select: async () => ({ result: { isSelected: false } }),
 };
 const filesOf = (folder) =>
     fs
@@ -356,9 +357,36 @@ test("it tells when Bloom did not unlock the original", async (t) => {
             }),
             finish: closedBloom.finish,
             refresh: async () => ({ exitCode: 2, lines: ["Not known"] }),
+            select: closedBloom.select,
         },
     );
     assert.equal(made.notUnlocked, "Not known");
+});
+
+test("Bloom selects the new book, which stays when Bloom cannot", async (t) => {
+    const { makeBook } = makeCollection(t);
+    const original = makeBook("Dog", kBook);
+    const selected = [];
+    const select = async ([book]) => {
+        selected.push(book);
+        return { result: { isSelected: true } };
+    };
+    const made = await turnBook(original, {}, { ...closedBloom, select });
+    assert.equal(made.isSelected, true);
+    assert.deepEqual(selected, [made.folder]);
+
+    const second = await turnBook(
+        original,
+        { name: "Dog 2" },
+        {
+            ...closedBloom,
+            select: async () => {
+                throw new ToolError("Bloom does not answer");
+            },
+        },
+    );
+    assert.equal(second.isSelected, false);
+    assert.ok(fs.existsSync(second.folder));
 });
 
 test("it refuses before it asks anything of Bloom", (t) => {

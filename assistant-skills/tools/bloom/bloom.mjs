@@ -42,6 +42,8 @@ const kUsage = `Asks Bloom about itself, and has it finish or check books and re
   node bloom.mjs refresh <book folder...>  When you have changed a book's files: have a running Bloom read
                                            it again, so that it does not save its older copy over the
                                            change. The person can then use the book again.
+  node bloom.mjs select <book folder>      When you have made a new book: show it to the person, by selecting
+                                           it in Bloom's Collection tab. In another tab it does nothing.
   node bloom.mjs check <book folder>       Have Bloom publish a temporary copy, and say which pages and
                                            languages a reader would get. Changes nothing.
 
@@ -850,6 +852,33 @@ export async function refresh(folders) {
     return { exitCode, result, lines };
 }
 
+/** What "bloom.mjs select" does. */
+export async function select(folders) {
+    const [book, ...others] = findBooks(folders);
+    if (others.length) throw new ToolError("Select one book at a time.");
+    const collection = path.dirname(book);
+    const findBloom = async () =>
+        newBloomWithCollection(await runningBlooms([collection]), collection);
+    const bloom = await findBloom();
+    if (bloom)
+        await ask(bloom.httpPort, "external/select-book", { id: bookId(book) });
+    // Bloom does not say when it ignores this, as it does while the person is in another tab.
+    const now = bloom && (await findBloom());
+    const isSelected = Boolean(
+        now?.selectedBookFolder && sameFolder(now.selectedBookFolder, book),
+    );
+    const name = path.basename(book);
+    let message = `No running Bloom has the collection of "${name}" open, so it is not selected.`;
+    if (isSelected) message = `"${name}" is selected in Bloom.`;
+    else if (bloom)
+        message = `"${name}" is not selected, because the person is not in Bloom's Collection tab. They find it there.`;
+    return {
+        exitCode: 0,
+        result: { bookFolder: book, isSelected },
+        lines: [message],
+    };
+}
+
 // ---------------------------------------------------------------------------------------------
 // check
 
@@ -1320,6 +1349,7 @@ async function main(args) {
         finish,
         lock,
         refresh,
+        select,
         check,
         "picture-tools": pictureTools,
         "estimate-pictures": estimatePictures,

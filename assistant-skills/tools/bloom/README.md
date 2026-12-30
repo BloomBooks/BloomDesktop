@@ -7,6 +7,7 @@ a reader would get. This script asks Bloom to do that, and tells you when only t
     node tools/bloom/bloom.mjs finish <book folder...>
     node tools/bloom/bloom.mjs lock <book folder...>
     node tools/bloom/bloom.mjs refresh <book folder...>
+    node tools/bloom/bloom.mjs select <book folder>
     node tools/bloom/bloom.mjs check <book folder>
     node tools/bloom/bloom.mjs picture-tools <book folder>
     node tools/bloom/bloom.mjs estimate-pictures <book folder> --tool <id> [--set <name>=<value>]...
@@ -26,6 +27,7 @@ commands that change or refresh a book exit with 2. Ask the person to close it, 
 | `finish` | After you changed panes, the page size, or the shape of a picture | Closed, or open on this collection in any tab, but not with this book open in the Edit or Publish tab |
 | `lock` | Before `snapshot.mjs take` and before you change a book's files, each time | Nothing: when no Bloom has the collection open it says so, and you go on |
 | `refresh` | Right after you change a book's files while Bloom is running | Nothing |
+| `select` | When a new book that you made is ready, so that the person sees it (`turn-book.mjs` does it itself) | Open on this collection, in the Collection tab. Otherwise it changes nothing, and says so |
 | `check` | Before you call a job done, above all if you added a page or a language | Closed or open |
 
 ## `finish`
