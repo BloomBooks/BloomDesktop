@@ -4,7 +4,8 @@
 // Bloom's front end talks to Bloom over HTTP, and a person's two quick actions are two requests
 // that race. Holding the first one until the second has gone puts them in the order the test wants,
 // against the real Bloom, with nothing in Bloom changed. holdCkEditorStartup (ckeditorStartup.ts)
-// is the same idea for one file.
+// is the same idea for one file. failPageFrameRequests goes one step further and makes a request
+// fail, as the network or the browser's cache sometimes does.
 
 import type { Page, Request, Route } from "@playwright/test";
 
@@ -129,6 +130,51 @@ export async function holdNextResponse(
         answered,
         release: async () => {
             letGo();
+            await page.context().unroute(urlPattern, handler);
+        },
+    };
+}
+
+/** What failPageFrameRequests() returns. */
+export interface IFailedRequests {
+    /** How many requests have been made to fail so far. */
+    count: () => number;
+    /** Stop failing requests. Safe to call more than once. */
+    stop: () => Promise<void>;
+}
+
+/**
+ * From now on, make the next `times` requests that the Edit tab's page frame makes to a URL that
+ * matches `urlPattern` fail, as a network error, before they reach Bloom or the browser's cache.
+ * Other frames' requests, and the page frame's later ones, go through. Call it before the action
+ * that loads the page.
+ *
+ * While a route is in place, Playwright turns the browser's cache off, so each load of the page
+ * asks for the file again, even one that an earlier page loaded.
+ */
+export async function failPageFrameRequests(
+    page: Page,
+    urlPattern: string,
+    times: number,
+): Promise<IFailedRequests> {
+    let failed = 0;
+    let stopped = false;
+    const handler = (route: Route) => {
+        if (
+            stopped ||
+            failed === times ||
+            route.request().frame().name() !== "page"
+        )
+            return route.continue();
+        failed++;
+        return route.abort("failed");
+    };
+    await page.context().route(urlPattern, handler);
+    return {
+        count: () => failed,
+        stop: async () => {
+            if (stopped) return;
+            stopped = true;
             await page.context().unroute(urlPattern, handler);
         },
     };

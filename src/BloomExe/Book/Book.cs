@@ -609,6 +609,9 @@ namespace Bloom.Book
 
         private void AddJavaScriptForEditing(HtmlDom dom)
         {
+            // First, so that it is listening before any other script can fail to load.
+            HtmlDom.AddScriptToReloadIfAScriptFailsToLoad(dom.RawDom);
+
             // BL-117, PH: With the newer xulrunner, javascript code with parenthesis in the URL is not working correctly.
 
             //dom.AddJavascriptFile("lib/ckeditor/ckeditor.js".ToLocalhost());

@@ -384,6 +384,54 @@ namespace Bloom.Book
             doc.Head.AppendChild(script);
         }
 
+        // The body of the script that AddScriptToReloadIfAScriptFailsToLoad puts in a page. It must
+        // not contain '<', '>' or '&', because the page reaches the browser through an XML writer,
+        // which would escape them inside the script.
+        private const string kReloadIfAScriptFailsToLoad =
+            @"
+(function () {
+    var key = 'bloomScriptLoadReloads:' + location.href;
+    var maxReloads = 3;
+    var aScriptFailed = false;
+    window.addEventListener('error', function (event) {
+        var element = event.target;
+        if (aScriptFailed || element.tagName !== 'SCRIPT') return;
+        aScriptFailed = true;
+        var reloads = Number(sessionStorage.getItem(key) || 0);
+        if (reloads === maxReloads) {
+            console.error('Bloom: ' + element.src + ' (or a script that it imports) failed to load again, after ' + maxReloads + ' reloads of the page, so the page will not work.');
+            return;
+        }
+        sessionStorage.setItem(key, String(reloads + 1));
+        console.warn('Bloom: ' + element.src + ' (or a script that it imports) failed to load, so the page will load again (' + (reloads + 1) + ' of ' + maxReloads + ').');
+        setTimeout(function () { location.reload(); }, 1000 * (reloads + 1));
+    }, true);
+    window.addEventListener('load', function () {
+        if (!aScriptFailed) sessionStorage.removeItem(key);
+    });
+})();
+";
+
+        /// <summary>
+        /// Put a script first in the page's head that loads the page again when one of its scripts
+        /// fails to load, up to three times, waiting a second longer before each. A module script
+        /// runs only if every module that it imports loads, so one chunk that fails to load leaves
+        /// the page with none of its code. WebView2 can fail such a load on its own: when two of
+        /// the Edit tab's frames ask for the same large chunk at once, the second can read it from
+        /// the HTTP cache while the first is still writing it there, and get
+        /// net::ERR_CACHE_READ_FAILURE (BL-17671). By the time the page loads again, the first
+        /// frame has finished, and the chunk comes whole from the cache. The count of reloads is
+        /// kept per address, and the Edit tab's address names its navigation, so each navigation
+        /// starts again from none.
+        /// </summary>
+        public static void AddScriptToReloadIfAScriptFailsToLoad(SafeXmlDocument doc)
+        {
+            var script = doc.CreateElement("script");
+            script.SetAttribute("type", "text/javascript");
+            script.InnerText = kReloadIfAScriptFailsToLoad;
+            doc.Head.PrependChild(script);
+        }
+
         public void AddOrReplaceMetaElement(string name, string content)
         {
             var meta = _dom.SelectSingleNode($"/html/head/meta[@name='{name}']") as SafeXmlElement;
