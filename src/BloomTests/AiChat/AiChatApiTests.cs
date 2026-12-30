@@ -103,6 +103,8 @@ namespace BloomTests.AiChat
         private string _featuresBefore;
         private string _workFoldersBefore;
         private TemporaryFolder _workFolders;
+        private string _pageFoldersBefore;
+        private TemporaryFolder _pageFolders;
         private string _assistantBefore;
         private AssistantPrograms _helperPrograms;
 
@@ -110,8 +112,11 @@ namespace BloomTests.AiChat
         public void Setup()
         {
             _workFoldersBefore = AiChatApi.WorkFolders;
+            _pageFoldersBefore = AiChatApi.TranscriptPageFolders;
             _workFolders = new TemporaryFolder("AiChatApiTests_WorkFolders");
             AiChatApi.WorkFolders = _workFolders.FolderPath;
+            _pageFolders = new TemporaryFolder("AiChatApiTests_PageFolders");
+            AiChatApi.TranscriptPageFolders = _pageFolders.FolderPath;
             _featuresBefore = Settings.Default.EnabledExperimentalFeatures;
             TurnOn(true);
             _assistantBefore = Settings.Default.AiChatAssistant;
@@ -200,6 +205,8 @@ namespace BloomTests.AiChat
             _webSocketServer.Dispose();
             AiChatApi.WorkFolders = _workFoldersBefore;
             _workFolders.Dispose();
+            AiChatApi.TranscriptPageFolders = _pageFoldersBefore;
+            _pageFolders.Dispose();
             Settings.Default.EnabledExperimentalFeatures = _featuresBefore;
             Settings.Default.AiChatAssistant = _assistantBefore;
             Settings.Default.Save();
@@ -2125,6 +2132,56 @@ namespace BloomTests.AiChat
             if (!cancels)
                 Assert.That(File.ReadAllText(saved), Is.EqualTo("<p>½</p>"));
         }
+
+        [Test]
+        public async Task RoundEnded_NamesItsLastMessage_NotOneThatWaits()
+        {
+            LetProgramStart();
+            var got = CatchWhatTheSidebarGets();
+            List<string> GetEnded() =>
+                got.Where(g => g.eventId == "roundEnded")
+                    .Select(g => (string)g.data["messageId"])
+                    .ToList();
+            await Ask("one");
+            _api.OnText(_assistant, "a", "Done");
+            await Ask("two");
+            Assert.That(GetEnded(), Is.Empty);
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+            Assert.That(GetEnded(), Is.EqualTo(new[] { "a" }));
+            AnswerAs("b");
+            Assert.That(GetEnded(), Is.EqualTo(new[] { "a", "b" }));
+        }
+
+        [Test]
+        public Task RecordTranscriptPage_StaysWithItsMessageAfterRestart_AndTheAiDoesNotFindIt() =>
+            WithSavedChats(async collection =>
+            {
+                await AskAndAnswer("Make a page", "Done");
+                var id = (string)(await GetMessages()).Last()["id"];
+                foreach (var messageId in new[] { id, "of another chat" })
+                    await Post(
+                        "recordTranscriptPage",
+                        new { messageId, picture = "data:image/jpeg;base64,AQI=" }
+                    );
+                Assert.That(
+                    Directory.GetFiles(
+                        AiChatApi.WorkFolders,
+                        "*.jpeg",
+                        SearchOption.AllDirectories
+                    ),
+                    Is.Empty,
+                    "the AI works in that folder"
+                );
+                await RestartBloom(collection);
+                var withPicture = (await GetMessages())
+                    .Where(m => (string)m["pagePicture"] != null)
+                    .ToList();
+                Assert.That(withPicture.Select(m => (string)m["id"]), Is.EqualTo(new[] { id }));
+                Assert.That(
+                    File.ReadAllBytes((string)withPicture[0]["pagePicture"]),
+                    Is.EqualTo(new byte[] { 1, 2 })
+                );
+            });
 
         /// <summary>Note what the sidebar gets, in place of sending it.</summary>
         private List<(string eventId, JObject data)> CatchWhatTheSidebarGets()

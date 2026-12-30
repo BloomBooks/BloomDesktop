@@ -147,9 +147,9 @@ namespace Bloom.AiChat
         private AiChatMessage _latestReply;
 
         // What the person said while the AI was still busy with something else.
-        // Here, text is what the AI gets, which is more than what the person typed.
-        private readonly Queue<(string text, string typed, List<string> images)> _waiting =
-            new Queue<(string text, string typed, List<string> images)>();
+        // Here, text is what the AI gets, which is more than what the person typed. The sidebar shows the message already.
+        private readonly Queue<(string text, AiChatMessage message)> _waiting =
+            new Queue<(string text, AiChatMessage message)>();
         private string _workFolder;
         private readonly AssistantToolJobs _assistantTools = new AssistantToolJobs();
 
@@ -576,6 +576,8 @@ namespace Bloom.AiChat
             Register("feedback", HandleFeedback);
             // POST the id of an answer, to send the developers a problem report about it.
             Register("reportProblem", HandleReportProblem);
+            // POST {messageId, picture}: what the page in the Edit tab looks like at the end of the round that this message ended.
+            Register("recordTranscriptPage", HandleRecordTranscriptPage);
             // POST {html}: the chat as a web page, which the sidebar has made. The person says where to save it. On the UI
             // thread because of that dialog.
             Register("saveTranscript", HandleSaveTranscript, onUiThread: true);
@@ -1124,6 +1126,18 @@ namespace Bloom.AiChat
             "AssistantChats"
         );
 
+        /// <summary>
+        /// Holds the pictures of pages that we take for a saved transcript, in a folder for each conversation. They are not in
+        /// the conversation's own folder because the AI is told to work there, and looking at them would cost the person
+        /// tokens. Tests replace this.
+        /// </summary>
+        internal static string TranscriptPageFolders = Path.Combine(
+            Path.GetTempPath(),
+            "SIL",
+            "Bloom",
+            "AssistantTranscriptPages"
+        );
+
         private List<SavedAiChat> FindSavedChats() =>
             SavedAiChat.FindAll(
                 WorkFolders,
@@ -1428,20 +1442,22 @@ namespace Bloom.AiChat
                     request.ReplyWithBoolean(false);
                     return;
                 }
-                var images = data["images"].Values<string>().Select(SavePastedImage).ToList();
+                var images = data["images"]
+                    .Values<string>()
+                    .Select(image => SavePicture(image, _workFolder, "pasted"))
+                    .ToList();
                 _lastUsed = DateTime.UtcNow;
                 if (_uiState.BookIdInEditTab is { } bookId)
                     _books.Add(bookId);
-                AddOrUpdate(
-                    new AiChatMessage
-                    {
-                        id = Guid.NewGuid().ToString(),
-                        kind = "person",
-                        text = text,
-                        images = images,
-                    }
-                );
-                _waiting.Enqueue((showing + "\n\n" + text, text, images));
+                var message = new AiChatMessage
+                {
+                    id = Guid.NewGuid().ToString(),
+                    kind = "person",
+                    text = text,
+                    images = images,
+                };
+                AddOrUpdate(message);
+                _waiting.Enqueue((showing + "\n\n" + text, message));
                 if ((bool?)data["keepUnsent"] != true)
                     SetUnsent(null);
                 if (_status == "idle")
@@ -1450,18 +1466,19 @@ namespace Bloom.AiChat
             request.ReplyWithBoolean(true);
         }
 
-        /// <summary>Save a picture that the person pasted, and return its path.</summary>
+        /// <summary>Save a picture that the sidebar sent, and return its path.</summary>
         /// <param name="dataUrl">such as data:image/png;base64,...</param>
-        private string SavePastedImage(string dataUrl)
+        /// <param name="kind">what the name of the file begins with</param>
+        private static string SavePicture(string dataUrl, string folder, string kind)
         {
             var comma = dataUrl.IndexOf(',');
             var extension = dataUrl.Substring(0, comma).Split('/', ';')[1];
-            var path = Path.Combine(_workFolder, $"pasted-{Guid.NewGuid():N}.{extension}");
+            var path = Path.Combine(folder, $"{kind}-{Guid.NewGuid():N}.{extension}");
             RobustFile.WriteAllBytes(path, Convert.FromBase64String(dataUrl.Substring(comma + 1)));
             return path;
         }
 
-        /// <summary>The reverse of SavePastedImage.</summary>
+        /// <summary>The reverse of SavePicture.</summary>
         private static string ReadPastedImage(string path) =>
             $"data:image/{Path.GetExtension(path).TrimStart('.')};base64,"
             + Convert.ToBase64String(RobustFile.ReadAllBytes(path));
@@ -1477,7 +1494,7 @@ namespace Bloom.AiChat
             _bookLocks.WorkingChatId = ChatId;
             _assistantTools.Allow(_workFolder, _collectionSettings.FolderPath);
             _latestReply = null;
-            _requests.Begin(DescribeRequest(next.typed, next.images.Count));
+            _requests.Begin(DescribeRequest(next.message.text, next.message.images.Count));
             _how = new AiHowRecorder(
                 new AiTotals
                 {
@@ -1488,7 +1505,7 @@ namespace Bloom.AiChat
                 GetTime
             );
             AskForUsageBefore(_requests.Latest);
-            _assistant.Send(Introduce() + _noteForAi + next.text, next.images);
+            _assistant.Send(Introduce() + _noteForAi + next.text, next.message.images);
         }
 
         /// <summary>
@@ -1704,6 +1721,25 @@ namespace Bloom.AiChat
                 finally
                 {
                     EndUndoing();
+                }
+            }
+            request.PostSucceeded();
+        }
+
+        /// <summary>Keep a picture of the page with the message that ended a round. See AiChatMessage.pagePicture.</summary>
+        private void HandleRecordTranscriptPage(ApiRequest request)
+        {
+            var data = JObject.Parse(request.RequiredPostJson());
+            lock (_lock)
+            {
+                var message = _messages.FirstOrDefault(m => m.id == (string)data["messageId"]);
+                // Null if the person has gone to another chat since the round ended.
+                if (message != null)
+                {
+                    var folder = Path.Combine(TranscriptPageFolders, ChatId);
+                    Directory.CreateDirectory(folder);
+                    message.pagePicture = SavePicture((string)data["picture"], folder, "page");
+                    AddOrUpdate(message);
                 }
             }
             request.PostSucceeded();
@@ -2072,6 +2108,12 @@ namespace Bloom.AiChat
                         AskForUsageAfter(_requests.Latest, answer);
                     else
                         _assistant.AskForUsage();
+                    // Not what the person said during the round, which the AI has yet to get.
+                    var lastOfRound = _messages.LastOrDefault(m =>
+                        _waiting.All(w => w.message != m)
+                    );
+                    if (lastOfRound != null)
+                        SendToSidebar("roundEnded", new JObject { ["messageId"] = lastOfRound.id });
                     SendNextWaiting();
                 }
             );
@@ -2237,9 +2279,9 @@ namespace Bloom.AiChat
                 new JObject
                 {
                     ["id"] = Guid.NewGuid().ToString(),
-                    ["text"] = string.Join("\n\n", _waiting.Select(w => w.typed)),
+                    ["text"] = string.Join("\n\n", _waiting.Select(w => w.message.text)),
                     ["images"] = new JArray(
-                        _waiting.SelectMany(w => w.images).Select(ReadPastedImage)
+                        _waiting.SelectMany(w => w.message.images).Select(ReadPastedImage)
                     ),
                 }
             );

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import Path from "node:path";
 import { type Locator, type Page } from "@playwright/test";
 import { expect, type IBloomApp, test } from "../fixtures/bloomTest";
+import { apiGetJson } from "../helpers/api";
 import {
     askAssistant,
     assistantMessages,
@@ -189,6 +190,18 @@ test("the AI changes the open book, and Undo puts it back", async ({
     await expect(textBox(page)).toHaveText("Written by the AI");
     ai.say("It is better now.");
     ai.endTurn();
+
+    // For a saved transcript, Bloom keeps a picture of the page at the end of the round.
+    await expect
+        .poll(async () => {
+            const { messages } = await apiGetJson<{
+                messages: { text: string; pagePicture?: string }[];
+            }>(page, "aiChat/conversation");
+            return messages
+                .filter((m) => m.pagePicture && fs.existsSync(m.pagePicture))
+                .map((m) => m.text);
+        })
+        .toEqual(["It is better now."]);
 
     await assistantUndoButton(page).click();
 

@@ -36,6 +36,7 @@ import { OpenRouterCreditInChat } from "./OpenRouterCredit";
 import { NewChatIcon } from "./NewChatIcon";
 import { aiChatTheme, kChatQuietText, kChatText } from "./aiChatTheme";
 import { setAiChatOpen, useAiChatOpen } from "./aiChatOpen";
+import { useTranscriptPageCapture } from "./transcriptPageCapture";
 
 const kAiChatSidebarWidth = 380;
 
@@ -111,6 +112,7 @@ const NotInTeamCollections: React.FunctionComponent = () => (
 
 const OpenSidebar: React.FunctionComponent = () => {
     const conversation = useAiChatConversation();
+    useTranscriptPageCapture();
     // "settingUp" from when something is missing until the person clicks Start chatting.
     const [settings, setSettings] = React.useState<
         "closed" | "open" | "settingUp"
