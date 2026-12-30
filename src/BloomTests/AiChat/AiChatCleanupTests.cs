@@ -198,6 +198,8 @@ namespace BloomTests.AiChat
             Directory.CreateDirectory(Path.GetDirectoryName(file));
             RobustFile.WriteAllText(file, "book");
             MakeLink(Path.Combine(_chats, "link"), book);
+            // Then the chat counts by these.
+            Directory.CreateDirectory(Path.Combine(_pages, "link"));
 
             // The link is old then.
             var later = DateTime.UtcNow.AddDays(15);

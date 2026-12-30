@@ -95,8 +95,10 @@ namespace Bloom.AiChat
             // So that we do not go through all files for nothing.
             if (!old.Any())
                 return;
+            // Only in the folders that we found, which are no links. The one with the pictures of pages has no scratch.
             foreach (var chat in old.Where(IsOld))
-                Delete(Path.Combine(chatFolders, chat.Key, kScratchFolderName));
+            foreach (var folder in chat)
+                Delete(Path.Combine(folder, kScratchFolderName));
 
             var sizes = chats.ToDictionary(chat => chat.Key, GetSize);
             var bytes = sizes.Values.Sum();
