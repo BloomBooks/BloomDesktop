@@ -29,7 +29,7 @@ import { readImageFileSize, type IPixelSize } from "./images";
 import { pressKey } from "./keys";
 import { realClickAt } from "./realClick";
 import { getVisiblePartOfPageFrame } from "./pageView";
-import { getSizeOfPageBeingEdited, getZoom, withZoom } from "./workspace";
+import { clickBesidePageZoomingOutIfNeeded } from "./workspace";
 import { slowed } from "../fixtures/slowMode";
 
 /** The five ways of pasting a picture, in the order the manual case numbers them. */
@@ -217,30 +217,13 @@ export async function rightClickBackgroundImage(page: Page): Promise<void> {
  * is selected.
  *
  * When the page at its zoom is as wide as its frame or wider, the page fills the frame's document
- * and there is no room beside or below it. The nightly's window is that narrow for an A5 page at
- * 100% once the toolbox is open beside the side strip at the right. A person then zooms out to make
- * room, so this does that for the click, and puts the zoom back afterwards.
+ * and there is no room beside or below it. A person then zooms out to make room, so this does that
+ * for the click (clickBesidePageZoomingOutIfNeeded).
  */
 export async function clearSelectionBesidePage(page: Page): Promise<void> {
-    const noRoom = await clickBesidePageIfThereIsRoom(page);
-    if (noRoom) {
-        const zoom = await getZoom(page);
-        const frameWidth = (await getVisiblePartOfPageFrame(page)).width;
-        const pageWidth = (await getSizeOfPageBeingEdited(page)).width;
-        // Room for the frame's vertical scroll bar and a gap of at least 15px on each side.
-        const fittingZoom =
-            Math.floor((zoom.zoom * (frameWidth - 50)) / pageWidth / 10) * 10;
-        if (fittingZoom < zoom.minZoom || fittingZoom >= zoom.zoom)
-            throw new Error(
-                `${noRoom} Zooming out from ${zoom.zoom}% to ${fittingZoom}% would not make room ` +
-                    `(Bloom's smallest zoom is ${zoom.minZoom}%).`,
-            );
-        await withZoom(page, fittingZoom, async () => {
-            const stillNoRoom = await clickBesidePageIfThereIsRoom(page);
-            if (stillNoRoom)
-                throw new Error(`At ${fittingZoom}%: ${stillNoRoom}`);
-        });
-    }
+    await clickBesidePageZoomingOutIfNeeded(page, () =>
+        clickBesidePageIfThereIsRoom(page),
+    );
     await expect(
         editablePageFrame(page).locator(
             '.bloom-canvas-element[data-bloom-active="true"]',
