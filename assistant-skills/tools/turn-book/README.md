@@ -5,7 +5,8 @@ node turn-book.mjs <book folder> [--to landscape|portrait] [--name "<new name>"]
 ```
 
 This writes without asking, because the original does not change and Undo takes the new book away. It locks the book, takes a
-snapshot, copies the book, turns it, unlocks the original, has Bloom finish the copy, runs the validator and records the work.
+snapshot, copies the book, turns it, unlocks the original, has Bloom finish the copy, runs the validator, records the work
+and selects the copy in Bloom if the person is in the Collection tab.
 Most of the time goes to Bloom, some 0.6 seconds for each page. When something fails, the copy is deleted.
 
 - **Size**: every page gets the size of the same name with the other orientation. Sizes without one are refused, as are Team

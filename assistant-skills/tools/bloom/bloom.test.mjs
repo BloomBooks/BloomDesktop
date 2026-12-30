@@ -14,6 +14,7 @@ import {
     picturesRequest,
     refusalMessage,
     runningBlooms,
+    select,
 } from "./bloom.mjs";
 
 test("the Assistant's own Bloom is asked, and others are looked for only when it does not have the collection open", async (t) => {
@@ -44,6 +45,51 @@ test("the Assistant's own Bloom is asked, and others are looked for only when it
     await new Promise((resolve) => bloom.close(resolve));
     assert.deepEqual(await portsFor([]), [undefined], "it does not answer");
 });
+
+for (const isInCollectionTab of [true, false])
+    test(`select tells whether Bloom selected the book (${isInCollectionTab ? "in" : "outside"} the Collection tab)`, async (t) => {
+        const collection = fs.mkdtempSync(
+            path.join(os.tmpdir(), "bloom-select-"),
+        );
+        const book = path.join(collection, "Dog");
+        fs.mkdirSync(book);
+        fs.writeFileSync(path.join(collection, "Pets.bloomCollection"), "");
+        fs.writeFileSync(path.join(book, "Dog.htm"), "<html></html>");
+        fs.writeFileSync(
+            path.join(book, "meta.json"),
+            JSON.stringify({ bookInstanceId: "dog-id" }),
+        );
+        let selectedBookFolder = path.join(collection, "Cat");
+        const asked = [];
+        const bloom = http.createServer(async (request, response) => {
+            if (request.url.includes("external/select-book")) {
+                let body = "";
+                for await (const part of request) body += part;
+                asked.push(JSON.parse(body).id);
+                if (isInCollectionTab) selectedBookFolder = book;
+                response.end("OK");
+                return;
+            }
+            response.end(
+                JSON.stringify({
+                    editableCollectionFolder: collection,
+                    executablePath: process.execPath,
+                    selectedBookFolder,
+                }),
+            );
+        });
+        await new Promise((resolve) => bloom.listen(0, "localhost", resolve));
+        process.env.BLOOM_ASSISTANT_HOST = `http://localhost:${bloom.address().port}`;
+        t.after(() => {
+            delete process.env.BLOOM_ASSISTANT_HOST;
+            bloom.close();
+            fs.rmSync(collection, { recursive: true, force: true });
+        });
+        const { exitCode, result } = await select([book]);
+        assert.deepEqual(asked, ["dog-id"]);
+        assert.equal(exitCode, 0);
+        assert.equal(result.isSelected, isInCollectionTab);
+    });
 
 const pictures = [
     { id: "p1:0", file: "cat.png", where: ["Front Cover", "Page 1"] },

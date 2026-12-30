@@ -4,7 +4,13 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { finish, lock, PersonMustAct, refresh } from "../bloom/bloom.mjs";
+import {
+    finish,
+    lock,
+    PersonMustAct,
+    refresh,
+    select,
+} from "../bloom/bloom.mjs";
 import { bloomFolderName, copyBook } from "../copy-book/copy-book.mjs";
 import {
     all,
@@ -274,7 +280,7 @@ function removeCopy(collection, id) {
 export async function turnBook(
     given,
     { to, name, bloom } = {},
-    bloomDoes = { lock, finish, refresh },
+    bloomDoes = { lock, finish, refresh, select },
 ) {
     const seconds = {};
     const timed = async (part, work) => {
@@ -375,6 +381,13 @@ export async function turnBook(
                 }),
             ),
         );
+        // The book is good even when Bloom cannot show it.
+        const isSelected = await timed("select", () =>
+            bloomDoes.select([folder]).then(
+                ({ result }) => result.isSelected,
+                () => false,
+            ),
+        );
         const nameOf = (index) => original.pages[index].name;
         return {
             name: path.basename(folder),
@@ -393,6 +406,7 @@ export async function turnBook(
                 page: page?.number || page?.position,
             })),
             toMention: findNextSteps(original, readBook({ folder }), turned.to),
+            isSelected,
             seconds,
             notUnlocked,
         };
@@ -442,6 +456,7 @@ async function main([given, ...others], options) {
     const lines = [
         `Made "${made.name}" (${made.to}, from ${made.from}), and Bloom has finished it.`,
         `   ${made.folder}`,
+        made.isSelected && "It is selected in Bloom now.",
         `Turned: ${plural(made.turned.length, "page")}, with the picture ${isLandscape ? "on the left and the text on the right" : "above the text"}.`,
         made.already.length &&
             `They had the right layout already: ${made.already.join(", ")}`,
