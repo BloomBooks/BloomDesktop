@@ -2242,6 +2242,29 @@ namespace BloomTests.AiChat
             });
 
         [Test]
+        public Task NewChatForAnotherBook_KeepsAllOfTheOldChatThatItOffers() =>
+            WithSavedChats(async collection =>
+            {
+                await OpenBook("cat");
+                await AskAndAnswer("Make it blue", "It is blue");
+                var id = (string)(await GetChats()).Single()["id"];
+                RestartBloomWithoutPanel(collection);
+                var folder = Path.Combine(AiChatApi.WorkFolders, id);
+                var scratch = Directory.CreateDirectory(Path.Combine(folder, "work")).FullName;
+                File.SetLastWriteTimeUtc(
+                    Path.Combine(folder, "chat.json"),
+                    DateTime.UtcNow.AddDays(-15)
+                );
+
+                await OpenBook("dog");
+                await OpenChat(null);
+                Assert.That(await GetPreviousChat(), Is.Not.Null);
+                await _api.DeletingOldChats;
+
+                Assert.That(Directory.Exists(scratch), Is.True);
+            });
+
+        [Test]
         public Task NewChat_DeletesTheScratchOfAnOldChat_ButNothingOfTheOneBefore() =>
             WithSavedChats(async collection =>
             {

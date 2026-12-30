@@ -1157,11 +1157,13 @@ namespace Bloom.AiChat
         private void DeleteOldChats()
         {
             var (chats, pages) = (WorkFolders, TranscriptPageFolders);
+            // The sidebar offers to go back to the previous one.
+            bool IsOpen(string id) => id == ChatId || id == (string)_previousChat?["id"];
             DeletingOldChats = Task.Run(() =>
             {
                 try
                 {
-                    AiChatCleanup.DeleteOld(chats, pages, id => id == ChatId, DateTime.UtcNow);
+                    AiChatCleanup.DeleteOld(chats, pages, IsOpen, DateTime.UtcNow);
                 }
                 catch (Exception e)
                 {

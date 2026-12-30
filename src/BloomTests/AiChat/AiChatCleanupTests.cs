@@ -2,6 +2,8 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Bloom.AiChat;
 using NUnit.Framework;
 using SIL.IO;
@@ -211,6 +213,30 @@ namespace BloomTests.AiChat
             );
             process.WaitForExit();
             Assert.That(Directory.Exists(link), Is.True, "setup: no link");
+        }
+
+        [Test]
+        public void DeleteOld_KeepsAnotherCleanupWaiting()
+        {
+            MakeChat("old", 15);
+            bool? couldStart = null;
+            AiChatCleanup.DeleteOld(
+                _chats,
+                _pages,
+                id =>
+                {
+                    // On another thread, as the other cleanup is, because a thread can take a mutex twice.
+                    couldStart ??= Task.Run(() =>
+                    {
+                        using var mutex = new Mutex(false, AiChatCleanup.kMutexName);
+                        return mutex.WaitOne(0);
+                    }).Result;
+                    return false;
+                },
+                kNow,
+                1000
+            );
+            Assert.That(couldStart, Is.False);
         }
 
         [Test]
