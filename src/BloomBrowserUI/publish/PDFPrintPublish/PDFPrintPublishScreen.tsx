@@ -62,8 +62,8 @@ const PdfPreview = React.forwardRef<
     { path: string; onViewerLoaded: () => void }
 >((props, ref) => {
     const stopWaitingForViewer = useRef<() => void>(() => {});
-    const probeLoads = useRef(0);
-    const probeReloadTimer = useRef<number>(0);
+    // The wait reloads an iframe whose viewer does not answer, and those loads belong to it.
+    const isWaitingForViewer = useRef(false);
     useMountEffect(() => () => stopWaitingForViewer.current());
     return (
         <iframe
@@ -79,29 +79,11 @@ const PdfPreview = React.forwardRef<
             `}
             src={props.path}
             onLoad={(e) => {
-                // PROBE (temporary, BL-17450): reload a preview whose viewer has not answered.
-                const iframe = e.currentTarget;
-                probeLoads.current++;
-                const n = probeLoads.current;
-                const start = Date.now();
-                const top = window.top as unknown as Record<string, unknown>;
-                window.clearTimeout(probeReloadTimer.current);
-                if (n === 1) {
-                    probeReloadTimer.current = window.setTimeout(() => {
-                        top.__pdfProbe = "reloaded; no answer yet";
-                        const src = iframe.src;
-                        iframe.src = src;
-                    }, 4000);
-                }
-                stopWaitingForViewer.current();
+                if (isWaitingForViewer.current) return;
+                isWaitingForViewer.current = true;
                 stopWaitingForViewer.current = whenPdfViewerHasLoaded(
-                    iframe,
-                    () => {
-                        window.clearTimeout(probeReloadTimer.current);
-                        if (n > 1)
-                            top.__pdfProbe = `reloaded; onLoaded ${Date.now() - start} ms after the reload's load event`;
-                        props.onViewerLoaded();
-                    },
+                    e.currentTarget,
+                    props.onViewerLoaded,
                 );
             }}
         />

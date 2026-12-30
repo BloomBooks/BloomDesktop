@@ -1,19 +1,52 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { kGiveUpAfter, whenPdfViewerHasLoaded } from "./pdfViewerLoaded";
+import {
+    kGiveUpAfter,
+    kReloadAfter,
+    kReloads,
+    whenPdfViewerHasLoaded,
+} from "./pdfViewerLoaded";
 
 // jsdom has no PDF viewer, so the <embed> here records what is posted to it, and the test posts
 // the viewer's answers to the page's window as the viewer would.
-function makePreview(): { iframe: HTMLIFrameElement; posted: unknown[] } {
+interface IPreview {
+    iframe: HTMLIFrameElement;
+    posted: unknown[];
+    // How many times the iframe was told to load again.
+    reloads: () => number;
+    // Finish a reload as WebView2 does: a new <embed> in the iframe, then its load event.
+    finishReload: () => void;
+}
+
+function makePreview(): IPreview {
     const iframe = document.createElement("iframe");
     document.body.appendChild(iframe);
-    const embed = iframe.contentDocument!.createElement("embed");
-    embed.setAttribute("type", "application/pdf");
     const posted: unknown[] = [];
-    (embed as unknown as { postMessage: (m: unknown) => void }).postMessage = (
-        message: unknown,
-    ) => posted.push(message);
-    iframe.contentDocument!.body.appendChild(embed);
-    return { iframe, posted };
+    const addEmbed = () => {
+        const doc = iframe.contentDocument!;
+        doc.querySelector("embed")?.remove();
+        const embed = doc.createElement("embed");
+        embed.setAttribute("type", "application/pdf");
+        (
+            embed as unknown as { postMessage: (m: unknown) => void }
+        ).postMessage = (message: unknown) => posted.push(message);
+        doc.body.appendChild(embed);
+    };
+    addEmbed();
+    let reloads = 0;
+    // jsdom does not load an iframe again when its src is set, so the test counts the settings.
+    Object.defineProperty(iframe, "src", {
+        get: () => "http://localhost:8089/bloom/book.pdf",
+        set: () => reloads++,
+    });
+    return {
+        iframe,
+        posted,
+        reloads: () => reloads,
+        finishReload: () => {
+            addEmbed();
+            iframe.dispatchEvent(new Event("load"));
+        },
+    };
 }
 
 function viewerAnswers(data: unknown) {
@@ -30,7 +63,7 @@ describe("whenPdfViewerHasLoaded", () => {
     });
 
     it("keeps posting to the viewer until it says that it has loaded the PDF, then stops", () => {
-        const { iframe, posted } = makePreview();
+        const { iframe, posted, reloads } = makePreview();
         const onLoaded = vi.fn();
         whenPdfViewerHasLoaded(iframe, onLoaded);
         vi.advanceTimersByTime(1000);
@@ -45,15 +78,16 @@ describe("whenPdfViewerHasLoaded", () => {
         viewerAnswers({ type: "documentLoaded", load_state: "success" });
         expect(onLoaded).toHaveBeenCalledTimes(1);
         const postedWhenLoaded = posted.length;
-        // Neither more posts nor the give-up fallback come after the viewer's answer.
+        // Neither more posts, nor a reload, nor the give-up fallback come after the viewer's answer.
         vi.advanceTimersByTime(kGiveUpAfter);
         expect(posted.length).toBe(postedWhenLoaded);
+        expect(reloads()).toBe(0);
         viewerAnswers({ type: "documentLoaded", load_state: "success" });
         expect(onLoaded).toHaveBeenCalledTimes(1);
     });
 
     it("does not report a PDF that the viewer failed to load", () => {
-        const { iframe, posted } = makePreview();
+        const { iframe, posted, reloads } = makePreview();
         const onLoaded = vi.fn();
         whenPdfViewerHasLoaded(iframe, onLoaded);
         viewerAnswers({ type: "documentLoaded", load_state: "failed" });
@@ -61,10 +95,11 @@ describe("whenPdfViewerHasLoaded", () => {
         vi.advanceTimersByTime(kGiveUpAfter);
         expect(onLoaded).not.toHaveBeenCalled();
         expect(posted.length).toBe(postedWhenFailed);
+        expect(reloads()).toBe(0);
     });
 
     it("stops waiting when told to, as when the preview gets another PDF", () => {
-        const { iframe, posted } = makePreview();
+        const { iframe, posted, reloads } = makePreview();
         const onLoaded = vi.fn();
         const stop = whenPdfViewerHasLoaded(iframe, onLoaded);
         stop();
@@ -73,33 +108,73 @@ describe("whenPdfViewerHasLoaded", () => {
         viewerAnswers({ type: "documentLoaded", load_state: "success" });
         expect(onLoaded).not.toHaveBeenCalled();
         expect(posted.length).toBe(postedWhenStopped);
+        expect(reloads()).toBe(0);
     });
 
-    it("reports the PDF as loaded, and stops posting, when the viewer has not answered in time", () => {
-        const { iframe, posted } = makePreview();
+    it("loads the iframe again when the viewer has not answered in time, and reports the PDF when the new viewer answers", () => {
+        const { iframe, posted, reloads, finishReload } = makePreview();
         const onLoaded = vi.fn();
         whenPdfViewerHasLoaded(iframe, onLoaded);
-        vi.advanceTimersByTime(kGiveUpAfter - 1);
+        vi.advanceTimersByTime(kReloadAfter - 1);
+        expect(reloads()).toBe(0);
+        vi.advanceTimersByTime(1);
+        expect(reloads()).toBe(1);
+
+        // Until the new viewer is there, nothing is posted, and an answer from the old viewer,
+        // which is going away, does not count.
+        const postedWhenReloaded = posted.length;
+        viewerAnswers({ type: "documentLoaded", load_state: "success" });
+        vi.advanceTimersByTime(1000);
+        expect(posted.length).toBe(postedWhenReloaded);
+        expect(onLoaded).not.toHaveBeenCalled();
+
+        finishReload();
+        vi.advanceTimersByTime(500);
+        expect(posted.length).toBeGreaterThan(postedWhenReloaded);
+        viewerAnswers({ type: "documentLoaded", load_state: "success" });
+        expect(onLoaded).toHaveBeenCalledTimes(1);
+        vi.advanceTimersByTime(kGiveUpAfter);
+        expect(reloads()).toBe(1);
+        expect(onLoaded).toHaveBeenCalledTimes(1);
+    });
+
+    it("reports the PDF as loaded, and stops, when no load's viewer has answered", () => {
+        const { iframe, posted, reloads, finishReload } = makePreview();
+        const onLoaded = vi.fn();
+        whenPdfViewerHasLoaded(iframe, onLoaded);
+        for (let reload = 1; reload <= kReloads; reload++) {
+            vi.advanceTimersByTime(kReloadAfter);
+            expect(reloads()).toBe(reload);
+            finishReload();
+        }
+        vi.advanceTimersByTime(kReloadAfter - 1);
         expect(onLoaded).not.toHaveBeenCalled();
         vi.advanceTimersByTime(1);
         expect(onLoaded).toHaveBeenCalledTimes(1);
+        expect(reloads()).toBe(kReloads);
 
         const postedWhenGivenUp = posted.length;
         vi.advanceTimersByTime(kGiveUpAfter);
         expect(posted.length).toBe(postedWhenGivenUp);
+        expect(reloads()).toBe(kReloads);
         // A late answer does not report the PDF a second time.
         viewerAnswers({ type: "documentLoaded", load_state: "success" });
         expect(onLoaded).toHaveBeenCalledTimes(1);
     });
 
-    it("reports the PDF as loaded in time when the iframe has no PDF viewer to ask", () => {
-        const iframe = document.createElement("iframe");
-        document.body.appendChild(iframe);
+    it("stops waiting when told to during a reload", () => {
+        const { iframe, posted, reloads, finishReload } = makePreview();
         const onLoaded = vi.fn();
-        whenPdfViewerHasLoaded(iframe, onLoaded);
-        vi.advanceTimersByTime(kGiveUpAfter - 1);
+        const stop = whenPdfViewerHasLoaded(iframe, onLoaded);
+        vi.advanceTimersByTime(kReloadAfter);
+        expect(reloads()).toBe(1);
+        stop();
+        finishReload();
+        const postedWhenStopped = posted.length;
+        vi.advanceTimersByTime(kGiveUpAfter);
+        viewerAnswers({ type: "documentLoaded", load_state: "success" });
         expect(onLoaded).not.toHaveBeenCalled();
-        vi.advanceTimersByTime(1);
-        expect(onLoaded).toHaveBeenCalledTimes(1);
+        expect(posted.length).toBe(postedWhenStopped);
+        expect(reloads()).toBe(1);
     });
 });
