@@ -580,6 +580,7 @@ namespace Bloom.AiChat
             // POST the id of an answer, to send the developers a problem report about it.
             Register("reportProblem", HandleReportProblem);
             // POST {messageId, picture}: what the page in the Edit tab looks like at the end of the round that this message ended.
+            // Replies {pagePicture}, the file where it is now, or null if the person has gone to another chat since then.
             Register("recordTranscriptPage", HandleRecordTranscriptPage);
             // POST {html}: the chat as a web page, which the sidebar has made. The person says where to save it. On the UI
             // thread because of that dialog.
@@ -1476,6 +1477,8 @@ namespace Bloom.AiChat
         {
             var comma = dataUrl.IndexOf(',');
             var extension = dataUrl.Substring(0, comma).Split('/', ';')[1];
+            // Windows or the person can have cleaned up the temp folder.
+            Directory.CreateDirectory(folder);
             var path = Path.Combine(folder, $"{kind}-{Guid.NewGuid():N}.{extension}");
             RobustFile.WriteAllBytes(path, Convert.FromBase64String(dataUrl.Substring(comma + 1)));
             return path;
@@ -1734,19 +1737,18 @@ namespace Bloom.AiChat
         private void HandleRecordTranscriptPage(ApiRequest request)
         {
             var data = JObject.Parse(request.RequiredPostJson());
+            AiChatMessage message;
             lock (_lock)
             {
-                var message = _messages.FirstOrDefault(m => m.id == (string)data["messageId"]);
-                // Null if the person has gone to another chat since the round ended.
+                message = _messages.FirstOrDefault(m => m.id == (string)data["messageId"]);
                 if (message != null)
                 {
                     var folder = Path.Combine(TranscriptPageFolders, ChatId);
-                    Directory.CreateDirectory(folder);
                     message.pagePicture = SavePicture((string)data["picture"], folder, "page");
                     AddOrUpdate(message);
                 }
             }
-            request.PostSucceeded();
+            request.ReplyWithJson(new { message?.pagePicture });
         }
 
         /// <summary>Save the chat, as the sidebar has written it down, where the person wants it, and show them the file.</summary>

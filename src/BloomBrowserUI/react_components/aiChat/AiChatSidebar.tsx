@@ -56,6 +56,8 @@ export const AiChatSidebar: React.FunctionComponent = () => {
 
 const GrowingSidebar: React.FunctionComponent = () => {
     const isOpen = useAiChatOpen();
+    // Not in OpenSidebar, because the AI goes on with its work while the sidebar is closed.
+    useTranscriptPageCapture();
     // The sidebar is not mounted while it is closed, so that no AI starts before the person asks for
     // the chat. When it closes, it stays until it has shrunk.
     const [isMounted, setIsMounted] = React.useState(isOpen);
@@ -112,7 +114,6 @@ const NotInTeamCollections: React.FunctionComponent = () => (
 
 const OpenSidebar: React.FunctionComponent = () => {
     const conversation = useAiChatConversation();
-    useTranscriptPageCapture();
     // "settingUp" from when something is missing until the person clicks Start chatting.
     const [settings, setSettings] = React.useState<
         "closed" | "open" | "settingUp"

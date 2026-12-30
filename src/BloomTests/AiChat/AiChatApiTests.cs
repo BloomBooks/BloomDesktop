@@ -2160,16 +2160,38 @@ namespace BloomTests.AiChat
         }
 
         [Test]
+        public Task Send_PictureAfterTheTempFolderWasCleanedUp_StillGoes() =>
+            WithSavedChats(async collection =>
+            {
+                foreach (var folder in Directory.GetDirectories(AiChatApi.WorkFolders))
+                    if (Path.GetFileName(folder) != _helperPrograms.FolderName)
+                        Directory.Delete(folder, true);
+
+                await Post(
+                    "send",
+                    new { text = "Use this", images = new[] { "data:image/png;base64,AQI=" } }
+                );
+
+                var picture = (string)(await GetMessages()).Single()["images"].Single();
+                Assert.That(File.ReadAllBytes(picture), Is.EqualTo(new byte[] { 1, 2 }));
+            });
+
+        [Test]
         public Task RecordTranscriptPage_StaysWithItsMessageAfterRestart_AndTheAiDoesNotFindIt() =>
             WithSavedChats(async collection =>
             {
                 await AskAndAnswer("Make a page", "Done");
                 var id = (string)(await GetMessages()).Last()["id"];
-                foreach (var messageId in new[] { id, "of another chat" })
-                    await Post(
-                        "recordTranscriptPage",
-                        new { messageId, picture = "data:image/jpeg;base64,AQI=" }
-                    );
+                async Task<string> Record(string messageId) =>
+                    (string)
+                        JObject.Parse(
+                            await Post(
+                                "recordTranscriptPage",
+                                new { messageId, picture = "data:image/jpeg;base64,AQI=" }
+                            )
+                        )["pagePicture"];
+                var picture = await Record(id);
+                Assert.That(await Record("of another chat"), Is.Null);
                 Assert.That(
                     Directory.GetFiles(
                         AiChatApi.WorkFolders,
@@ -2184,10 +2206,8 @@ namespace BloomTests.AiChat
                     .Where(m => (string)m["pagePicture"] != null)
                     .ToList();
                 Assert.That(withPicture.Select(m => (string)m["id"]), Is.EqualTo(new[] { id }));
-                Assert.That(
-                    File.ReadAllBytes((string)withPicture[0]["pagePicture"]),
-                    Is.EqualTo(new byte[] { 1, 2 })
-                );
+                Assert.That((string)withPicture[0]["pagePicture"], Is.EqualTo(picture));
+                Assert.That(File.ReadAllBytes(picture), Is.EqualTo(new byte[] { 1, 2 }));
             });
 
         /// <summary>Note what the sidebar gets, in place of sending it.</summary>

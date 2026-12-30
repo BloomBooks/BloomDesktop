@@ -1,8 +1,9 @@
 import { isPageFrameLoading } from "../../bookEdit/js/pageFrame";
-import { getAsync, postJsonAsync } from "../../utils/bloomApi";
+import { postJsonAsync } from "../../utils/bloomApi";
 import { getBloomPageElement } from "../../utils/shared";
 import { useSubscribeToWebSocketForObject } from "../../utils/WebSocketManager";
 import {
+    type AiChatStatus,
     type IAiChatConversation,
     kWebSocketContext,
 } from "./aiChatConversation";
@@ -14,50 +15,73 @@ const kPageStaysMs = 1000;
 // In pixels. A larger page is shrunk to fit.
 const kMaxPictureSide = 1200;
 
-// How long saving a transcript waits for a picture. Drawing a page can go on forever, for example when it has a video with
-// nothing to play.
-const kMaxWaitMs = 5000;
+// How long after the end of a round we give up on its picture, for which saving a transcript waits. Drawing a page can go on
+// forever, for example when it has a video with nothing to play.
+const kMaxWaitMs = 10000;
 
-let pendingPicture: Promise<void> | undefined;
+interface IPagePicture {
+    messageId: string;
+    pagePicture: string;
+}
+
+// Of the latest round. Undefined if there is no picture.
+let latestPicture: Promise<IPagePicture | undefined> | undefined;
+
+// How often the person has pressed Undo. After that, the page does not show what the round did.
+let undoCount = 0;
 
 // Each time that the AI finishes what the person asked for, take one picture of the page in the Edit tab, for a saved
 // transcript. The AI does not get it.
 export function useTranscriptPageCapture() {
+    useSubscribeToWebSocketForObject<{ status: AiChatStatus }>(
+        kWebSocketContext,
+        "status",
+        (data) => {
+            if (data.status === "undoing") undoCount++;
+        },
+    );
     useSubscribeToWebSocketForObject<{ messageId: string }>(
         kWebSocketContext,
         "roundEnded",
         (data) => {
-            const picture = recordPage(data.messageId)
-                .catch((error) =>
+            latestPicture = Promise.race([
+                recordPage(data.messageId).catch((error) => {
                     console.error(
                         "Could not take a picture of the page",
                         error,
-                    ),
-                )
-                .finally(() => {
-                    if (pendingPicture === picture) pendingPicture = undefined;
-                });
-            pendingPicture = picture;
+                    );
+                    return undefined;
+                }),
+                new Promise<undefined>((resolve) =>
+                    setTimeout(resolve, kMaxWaitMs),
+                ),
+            ]);
         },
     );
 }
 
 // The conversation with the picture of a round that has only just ended, for a transcript that the person saves right then.
-export async function waitForPagePicture(
+export async function addLatestPagePicture(
     conversation: IAiChatConversation,
 ): Promise<IAiChatConversation> {
-    if (!pendingPicture) return conversation;
-    await Promise.race([
-        pendingPicture,
-        new Promise((resolve) => setTimeout(resolve, kMaxWaitMs)),
-    ]);
-    return (await getAsync("aiChat/conversation")).data;
+    const picture = await latestPicture;
+    return {
+        ...conversation,
+        messages: conversation.messages.map((message) =>
+            message.id === picture?.messageId
+                ? { ...message, pagePicture: picture.pagePicture }
+                : message,
+        ),
+    };
 }
 
-async function recordPage(messageId: string) {
+async function recordPage(
+    messageId: string,
+): Promise<IPagePicture | undefined> {
+    const undoCountBefore = undoCount;
     const page = await getPageThatStays();
     // Only the Edit tab has one.
-    if (!page) return;
+    if (!page || undoCount !== undoCountBefore) return undefined;
     const { domToJpeg } = await import("modern-screenshot");
     const picture = await domToJpeg(page, {
         width: page.offsetWidth,
@@ -69,10 +93,12 @@ async function recordPage(messageId: string) {
         style: { transform: "none", margin: "0" },
         quality: 0.85,
     });
-    await postJsonAsync("aiChat/recordTranscriptPage", {
+    const response = await postJsonAsync("aiChat/recordTranscriptPage", {
         messageId,
         picture,
     });
+    const pagePicture: string | null = response!.data.pagePicture;
+    return pagePicture ? { messageId, pagePicture } : undefined;
 }
 
 // Null if there is none, or if the person goes to another page meanwhile, which has nothing to do with the round.

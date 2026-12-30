@@ -11,21 +11,19 @@ import {
     type IAiChatConversation,
     kWebSocketContext,
 } from "./aiChatConversation";
-import {
-    useTranscriptPageCapture,
-    waitForPagePicture,
-} from "./transcriptPageCapture";
+import { AiChatSidebar } from "./AiChatSidebar";
+import { addLatestPagePicture } from "./transcriptPageCapture";
 
 const frameState = vi.hoisted(() => ({ isLoading: false }));
-vi.mock("../../bookEdit/js/pageFrame", () => ({
+vi.mock("../../bookEdit/js/pageFrame", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     isPageFrameLoading: () => frameState.isLoading,
 }));
+vi.mock("../featureStatus", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    useGetFeatureStatus: () => ({ visible: true }),
+}));
 vi.stubGlobal("_SKIP_WEBSOCKET_CREATION_", true);
-
-const Recorder: React.FunctionComponent = () => {
-    useTranscriptPageCapture();
-    return null;
-};
 
 const endRound = () =>
     WebSocketManager.mockSend(kWebSocketContext, {
@@ -37,8 +35,9 @@ const endRound = () =>
 let root: Root;
 let frame: HTMLIFrameElement;
 const post = vi.spyOn(axios, "post");
-const get = vi.spyOn(axios, "get");
-const conversation = { name: "as the sidebar has it" } as IAiChatConversation;
+const conversation = {
+    messages: [{ id: "answer" }],
+} as IAiChatConversation;
 
 // As Bloom does when it loads the page.
 function showPage(color: string, id = "page1") {
@@ -70,16 +69,18 @@ async function expectOnePictureOfBluePage() {
 }
 
 beforeEach(() => {
-    post.mockReset().mockResolvedValue({});
-    get.mockReset().mockResolvedValue({ data: { name: "with the picture" } });
+    post.mockReset().mockResolvedValue({
+        data: { pagePicture: "page.jpeg" },
+    });
     frameState.isLoading = false;
     // Vitest runs this file in a frame, and Bloom looks for the page's frame in the parent. See getPageIFrame.
     frame = parent.document.createElement("iframe");
     frame.id = "page";
     frame.style.height = "50px";
     parent.document.body.appendChild(frame);
+    // The sidebar is closed. The AI goes on with its work then.
     root = createRoot(document.createElement("div"));
-    flushSync(() => root.render(React.createElement(Recorder)));
+    flushSync(() => root.render(React.createElement(AiChatSidebar)));
 });
 afterEach(() => {
     vi.useRealTimers();
@@ -115,15 +116,44 @@ it("takes none when the person goes to another page right after the round", asyn
     showPage("red");
     endRound();
     showPage("blue", "page2");
-    await waitForPagePicture(conversation);
+    await addLatestPagePicture(conversation);
+    expect(post).not.toHaveBeenCalled();
+});
+
+it("takes none when the person presses Undo right after the round", async () => {
+    showPage("red");
+    endRound();
+    WebSocketManager.mockSend(kWebSocketContext, {
+        clientContext: kWebSocketContext,
+        id: "status",
+        status: "undoing",
+    } as IBloomWebSocketEvent);
+    showPage("blue");
+    await addLatestPagePicture(conversation);
     expect(post).not.toHaveBeenCalled();
 });
 
 it("lets a transcript that is saved right after the round wait for the picture", async () => {
     showPage("blue");
-    expect(await waitForPagePicture(conversation)).toBe(conversation);
     endRound();
-    const withPicture = await waitForPagePicture(conversation);
+    const { messages } = await addLatestPagePicture(conversation);
+    expect(messages).toEqual([{ id: "answer", pagePicture: "page.jpeg" }]);
+});
+
+it("changes nothing in a transcript when Bloom has gone to another chat meanwhile", async () => {
+    showPage("blue");
+    post.mockResolvedValue({ data: { pagePicture: null } });
+    endRound();
+    expect(await addLatestPagePicture(conversation)).toEqual(conversation);
     expect(post).toHaveBeenCalledTimes(1);
-    expect(withPicture.name).toBe("with the picture");
+});
+
+it("lets a transcript wait only once for a picture that never comes", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    frameState.isLoading = true;
+    endRound();
+    await vi.advanceTimersByTimeAsync(10000);
+    // No timer runs anymore, so this ends only if it does not wait again.
+    expect(await addLatestPagePicture(conversation)).toEqual(conversation);
+    expect(post).not.toHaveBeenCalled();
 });

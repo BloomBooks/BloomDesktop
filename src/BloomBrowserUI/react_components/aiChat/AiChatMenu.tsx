@@ -4,7 +4,7 @@ import { IconButton, Menu, MenuItem } from "@mui/material";
 import { postJson } from "../../utils/bloomApi";
 import { IAiChatConversation } from "./aiChatConversation";
 import { makeTranscript } from "./aiChatTranscript";
-import { waitForPagePicture } from "./transcriptPageCapture";
+import { addLatestPagePicture } from "./transcriptPageCapture";
 
 // What the person can do with the chat that shows, and does not need often.
 export const AiChatMenu: React.FunctionComponent<{
@@ -16,7 +16,7 @@ export const AiChatMenu: React.FunctionComponent<{
         // Bloom asks the person where to save it.
         postJson("aiChat/saveTranscript", {
             html: await makeTranscript(
-                await waitForPagePicture(props.conversation),
+                await addLatestPagePicture(props.conversation),
             ),
         });
     };
