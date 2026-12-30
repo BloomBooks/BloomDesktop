@@ -67,6 +67,8 @@ export async function makeTranscript(
                     chosen[index],
                     repliesToCheckBoxes[index],
                 )}
+                {message.pagePicture &&
+                    (await showPicture(message.pagePicture, 0))}
             </div>
         )),
     );

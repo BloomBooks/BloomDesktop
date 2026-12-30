@@ -67,6 +67,8 @@ export function takeClickedPageRecord(): IClickedPageRecord | undefined {
 let onPageArrivedInFrame: (() => void) | undefined;
 // The number of the latest load of the page frame (see numberPageLoad).
 let pageLoadNumber = 0;
+// The number of the latest load whose page said that it was ready to show.
+let readyPageLoadNumber = 0;
 
 /**
  * Cover the page frame with the wait cursor, and take its clicks, from a click on another page until
@@ -180,9 +182,21 @@ export function pageFrameIsReadyToShow(loadNumber: number): void {
         // A page that has already been replaced by a newer one, or is being replaced.
         return;
     }
+    readyPageLoadNumber = loadNumber;
     takeDownPageBeingLeft();
     onPageArrivedInFrame?.();
     onPageArrivedInFrame = undefined;
+}
+
+/**
+ * True while a page is loading into the page frame and has not yet said that it is ready to show. Until then, the frame can
+ * hold the page being left, or none. False if there is no page frame, as outside of the Edit tab.
+ */
+export function isPageFrameLoading(): boolean {
+    return (
+        !!document.getElementById(kPageFrameId) &&
+        readyPageLoadNumber !== pageLoadNumber
+    );
 }
 
 /**
