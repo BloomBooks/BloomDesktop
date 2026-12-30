@@ -609,17 +609,21 @@ namespace Bloom.Book
 
         private void AddJavaScriptForEditing(HtmlDom dom)
         {
+            // The scripts that this adds. The page loads itself again if one of them fails to load.
+            var scriptsToReloadFor = new List<SafeXmlElement>();
+            void AddScript(string url) => scriptsToReloadFor.Add(dom.AddJavascriptFile(url));
+
             // BL-117, PH: With the newer xulrunner, javascript code with parenthesis in the URL is not working correctly.
 
             //dom.AddJavascriptFile("lib/ckeditor/ckeditor.js".ToLocalhost());
 
             //reviewslog: added this to get the "WebFXTabPane()" working in StyleEditor. Previously tried adding "export" to the function and then importing it
-            dom.AddJavascriptFile("lib/tabpane.js".ToLocalhost());
+            AddScript("lib/tabpane.js".ToLocalhost());
 
             //reviewslog: four lines are prompted by the qtip "too much recursion" error, which I got on certain pages. The qtip
             //code in question says it is for when jquery-ui is not found. I "solved" this by loading jquery, jquery-ui,
             //and finally qtip into the global space here
-            dom.AddJavascriptFile("jquery.min.js".ToLocalhost());
+            AddScript("jquery.min.js".ToLocalhost());
             // JohnT Vite: this file is imported by various bundles. It can't also be loaded directly:
             // import requires it to import jquery, and a script tag that doesn't declare it to be
             // a module won't allow it to contain imports, and one that does lacks the smarts to find
@@ -646,15 +650,17 @@ namespace Bloom.Book
                         window.__vite_plugin_react_preamble_installed__ = true;",
                     true
                 );
-                HtmlDom.AddScriptFile(
-                    dom.RawDom,
-                    ReactControl.GetViteDevUrl("/bookEdit/editablePage.ts"),
-                    true
+                scriptsToReloadFor.Add(
+                    HtmlDom.AddScriptFile(
+                        dom.RawDom,
+                        ReactControl.GetViteDevUrl("/bookEdit/editablePage.ts"),
+                        true
+                    )
                 );
             }
             else
             {
-                dom.AddJavascriptFile("editablePageBundle.js".ToLocalhost());
+                AddScript("editablePageBundle.js".ToLocalhost());
             }
 
             // At one point we made a point of adding this last so that other code
@@ -662,7 +668,9 @@ namespace Bloom.Book
             // to things we don't want it to. Could not get this to work after we switched our
             // bundles to be modules (hence deferred loading). Instead, I patched our
             // modified ckeditor so it NEVER auto-attaches.
-            dom.AddJavascriptFile("lib/ckeditor/ckeditor.js".ToLocalhost());
+            AddScript("lib/ckeditor/ckeditor.js".ToLocalhost());
+
+            HtmlDom.AddScriptToReloadIfAScriptFailsToLoad(dom.RawDom, scriptsToReloadFor);
         }
 
         private void UpdateMultilingualSettings(HtmlDom dom)
