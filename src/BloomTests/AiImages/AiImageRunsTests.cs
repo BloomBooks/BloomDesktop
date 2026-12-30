@@ -469,6 +469,24 @@ namespace BloomTests.AiImages
             Assert.That(got, Is.EqualTo(expected));
         }
 
+        [Test]
+        public void ReportPicturesMade_RunBrokeOff_TellsOfPicturesWithoutACost()
+        {
+            string got = null;
+            var api = new AiImagesApi(null, null, null, null, null, null)
+            {
+                PicturesMade = (chatId, model, cost) => got = $"{chatId} {model ?? "null"} {cost}",
+            };
+            var request = new AiImagesRequest { Action = "run", Chat = "chat1" };
+            var reply = new AiImagesReply { Error = "No connection" };
+            api.ReportPicturesMade(request, reply);
+            Assert.That(got, Is.Null);
+
+            reply.ResultFiles = new Dictionary<string, string> { ["r1"] = "cat.png" };
+            api.ReportPicturesMade(request, reply);
+            Assert.That(got, Is.EqualTo("chat1 null 0"));
+        }
+
         [TestCase("chat1", false)]
         [TestCase("an earlier chat", true)]
         [TestCase(null, false)]

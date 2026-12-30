@@ -43,13 +43,14 @@ namespace Bloom.AiChat
         // What the AI can report about a request. AssistantSkills.GetWordsForSidebar tells it when to use which.
         private static readonly string[] kHelpedValues = { "yes", "partly", "no", "not-a-request" };
 
-        // The last one stays in the text, since the sidebar reads it (splitIntoParts in aiChatConversation.ts). But like the
-        // others, it must not show while it arrives.
+        // The last two stay in the text, since the sidebar reads them (splitIntoParts in aiChatConversation.ts). But like the
+        // others, they must not show while they arrive.
         private static readonly string[] kStartsOfLinesForBloom =
         {
             "<!--helped",
             "<!--name",
             "<!--choose-->",
+            "<!--check-->",
         };
 
         // An AI may add spaces, or mark the line as code. While the line is still arriving, it has no end.
@@ -59,13 +60,13 @@ namespace Bloom.AiChat
         );
 
         /// <summary>
-        /// Whether what the AI says has the line for which the sidebar shows choices to click, or a box to connect a service.
-        /// See kLineBeforeChoices and kLineToConnect in aiChatConversation.ts.
+        /// Whether what the AI says has the line for which the sidebar shows choices to click, check boxes, or a button to
+        /// connect a service. See kLineBeforeList and kLineToConnect in aiChatConversation.ts.
         /// </summary>
         public static bool HasLineForAnswer(string text) =>
             Regex.IsMatch(
                 text,
-                @"<!--\s*(choose|connect\s*:\s*[\w-]+)\s*-->",
+                @"<!--\s*(choose|check|connect\s*:\s*[\w-]+)\s*-->",
                 RegexOptions.IgnoreCase
             );
 

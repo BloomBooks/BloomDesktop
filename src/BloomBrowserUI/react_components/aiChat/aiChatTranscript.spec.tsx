@@ -177,12 +177,34 @@ describe("makeTranscript", () => {
         expect(page.body.textContent).not.toContain("choose");
     });
 
-    it("says where there was a box to connect a service", async () => {
+    it("shows the check boxes and which ones the person checked", async () => {
+        const { page } = await save([
+            {
+                text: "Which?\n<!--check-->\n- **Bigger text**: It is small.\n- **Gray**: It is loud.\n- More space",
+            },
+            { kind: "person", text: "Do these: Bigger text; More space" },
+        ]);
+        expect(
+            Array.from(page.querySelectorAll(".checks li")).map((li) =>
+                li.textContent!.trim(),
+            ),
+        ).toEqual([
+            "☑Bigger text: It is small.",
+            "☐Gray: It is loud.",
+            "☑More space",
+        ]);
+        expect(page.querySelector(".person .words")!.textContent).toBe(
+            "Do these: Bigger text; More space",
+        );
+        expect(page.body.textContent).not.toContain("check-->");
+    });
+
+    it("says where there was a button to connect a service", async () => {
         const { html, page } = await save([
             { text: "It costs 12 cents.\n<!--connect:OpenRouter-->" },
         ]);
         expect(page.querySelector(".message")!.textContent).toMatch(
-            /^It costs 12 cents\.\s*\(a box to connect OpenRouter\)$/,
+            /^It costs 12 cents\.\s*\(a button to connect OpenRouter\)$/,
         );
         expect(html).not.toContain("connect:");
     });

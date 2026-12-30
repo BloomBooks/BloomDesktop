@@ -132,8 +132,8 @@ namespace Bloom.AiChat
         }
 
         /// <summary>
-        /// Whether the AI has ended with choices or with a box to connect a service, and the person has not answered yet. See
-        /// AiChatChoices.tsx and AiChatConnect.tsx.
+        /// Whether the AI has ended with choices, check boxes or a button to connect a service, and the person has not answered yet.
+        /// See AiChatChoices.tsx, AiChatCheckBoxes.tsx and AiChatConnect.tsx.
         /// </summary>
         private bool WaitsForAnswer =>
             messages.LastOrDefault(m => m.kind == "person" || m.kind == "assistant")

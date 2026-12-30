@@ -197,9 +197,18 @@ namespace BloomTests.AiChat
                 environment["BLOOM_ASSISTANT_ONLY_BLOOM"],
                 Is.EqualTo(System.Environment.ProcessPath)
             );
+            Assert.That(
+                environment["BLOOM_ASSISTANT_HOST"],
+                Is.EqualTo(Bloom.Api.BloomServer.ServerUrl)
+            );
+            Assert.That(
+                environment["BLOOM_ASSISTANT_HOST_EXE"],
+                Is.EqualTo(System.Environment.ProcessPath)
+            );
         }
 
         [TestCase("snapshot/snapshot.mjs", "list")]
+        [TestCase("turn-book/turn-book.mjs", "x")]
         [TestCase("../../other.mjs", "x")]
         [TestCase("bloom/bloom.mjs", "check", "x", "--bloom", "C:/other.exe")]
         [TestCase("bloom/bloom.mjs", "check", "x", "--bloom=C:/other.exe")]

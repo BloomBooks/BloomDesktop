@@ -392,14 +392,21 @@ namespace Bloom.AiChat
             var update = parameters["update"];
             var kind = (string)update["sessionUpdate"];
             if (kind == "tool_call")
-                TellFileOrCommand(
-                    openedFile: (string)update["kind"] == "read"
+            {
+                var openedFile =
+                    (string)update["kind"] == "read"
                         ? (string)update.SelectToken("locations[0].path")
-                        : null,
-                    command: (string)update.SelectToken("rawInput.CommandLine"),
-                    stepId: (string)update["toolCallId"],
-                    label: (string)update.SelectToken("rawInput.toolSummary")
-                );
+                        : null;
+                var command = (string)update.SelectToken("rawInput.CommandLine");
+                // Of other tools, it tells us no more than that.
+                if (openedFile != null || command != null)
+                    TellToolUse(
+                        (string)update["toolCallId"],
+                        openedFile,
+                        command,
+                        label: (string)update.SelectToken("rawInput.toolSummary")
+                    );
+            }
             else if (
                 kind == "tool_call_update"
                 && (string)update["status"] is "completed" or "failed"

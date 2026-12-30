@@ -42,6 +42,8 @@ const kUsage = `Asks Bloom about itself, and has it finish or check books and re
   node bloom.mjs refresh <book folder...>  When you have changed a book's files: have a running Bloom read
                                            it again, so that it does not save its older copy over the
                                            change. The person can then use the book again.
+  node bloom.mjs select <book folder>      When you have made a new book: show it to the person, by selecting
+                                           it in Bloom's Collection tab. In another tab it does nothing.
   node bloom.mjs check <book folder>       Have Bloom publish a temporary copy, and say which pages and
                                            languages a reader would get. Changes nothing.
 
@@ -70,7 +72,7 @@ Redrawing or cleaning pictures with Bloom's AI Image Editor, without its window:
 Exit code: 0 done, 1 something failed, 2 the person has to do something first (it says what).`;
 
 /** We can go no further until the person does what the message says. */
-class PersonMustAct extends Error {}
+export class PersonMustAct extends Error {}
 
 // ---------------------------------------------------------------------------------------------
 // What a Bloom program file can do, found out without running it.
@@ -84,6 +86,8 @@ function versionOfExe(exe) {
     const part = (offset) => bytes.readUInt16LE(at + offset);
     return `${part(10)}.${part(8)}.${part(14)}`;
 }
+
+const isRelease = (exe) => path.basename(exe).toLowerCase() === "bloom.exe";
 
 /**
  * Describe the Bloom at `exe`. We look in its code for the names of the things we would ask of it,
@@ -101,7 +105,7 @@ function describeExe(exe) {
     return {
         exe: full,
         version: versionOfExe(full),
-        isRelease: path.basename(full).toLowerCase() === "bloom.exe",
+        isRelease: isRelease(full),
         answersInstanceInfo: says("common/instanceInfo"),
         // Whether it has everything that this script asks of a Bloom.
         isNewEnough:
@@ -223,8 +227,63 @@ export function bloomsAmong({ seesOthers, processes }) {
     });
 }
 
+/** What a Bloom says about itself, in the form of an entry of searchForBlooms. */
+const describeAnswer = (info) => ({
+    collectionName: info.collectionName,
+    collectionFolder: info.editableCollectionFolder,
+    path: info.path,
+    isTeamCollection: info.isTeamCollection,
+    selectedBookFolder: info.selectedBookFolder,
+    selectedBookIsOpenInEditTab: info.selectedBookIsOpenInEditTab,
+    openPageId: info.openPageId,
+    gameMode: info.gameMode,
+    openTool: info.openTool,
+});
+
+/** The Bloom whose Assistant we work for, which has given us its address. Undefined if there is none, or it does not answer. */
+async function hostBloom() {
+    const address = process.env.BLOOM_ASSISTANT_HOST;
+    if (!address) return undefined;
+    const httpPort = Number(new URL(address).port);
+    try {
+        const info = await ask(
+            httpPort,
+            "common/instanceInfo",
+            undefined,
+            5000,
+        );
+        return {
+            processId: info.processId,
+            exe: info.executablePath,
+            version: versionOfExe(info.executablePath),
+            isRelease: isRelease(info.executablePath),
+            // We came with it.
+            isNewEnough: true,
+            httpPort,
+            ...describeAnswer(info),
+        };
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * The running Blooms that matter for these collections. That is only the one whose Assistant we work for, if it has them
+ * open: to search for others takes seconds.
+ */
+export async function runningBlooms(
+    collections = [],
+    search = searchForBlooms,
+) {
+    const host = await hostBloom();
+    return host?.collectionFolder &&
+        collections.every((c) => sameFolder(c, host.collectionFolder))
+        ? [host]
+        : search();
+}
+
 /** What is known about each running Bloom. One that is not new enough tells us less, or nothing. */
-async function runningBlooms() {
+async function searchForBlooms() {
     return Promise.all(
         bloomProcesses().map(async ({ id, path: exe, ports }) => {
             const program = describeExe(exe);
@@ -248,16 +307,7 @@ async function runningBlooms() {
                     undefined,
                     5000,
                 );
-                bloom.collectionName = info.collectionName;
-                bloom.collectionFolder = info.editableCollectionFolder;
-                bloom.path = info.path;
-                bloom.isTeamCollection = info.isTeamCollection;
-                bloom.selectedBookFolder = info.selectedBookFolder;
-                bloom.selectedBookIsOpenInEditTab =
-                    info.selectedBookIsOpenInEditTab;
-                bloom.openPageId = info.openPageId;
-                bloom.gameMode = info.gameMode;
-                bloom.openTool = info.openTool;
+                Object.assign(bloom, describeAnswer(info));
                 // Its own word counts for more than the file, which can have been updated since it started.
                 if (bloom.collectionFolder)
                     bloom.isNewEnough = Boolean(
@@ -376,6 +426,8 @@ export function chooseBloom(option, openIn) {
     const named = option ?? process.env.BLOOM_EXE;
     if (named) return describeExe(named);
     if (openIn) return openIn;
+    const host = process.env.BLOOM_ASSISTANT_HOST_EXE;
+    if (host) return describeExe(host);
     const ours = bloomWeCameWith();
     if (ours) return ours;
     const installed = installedBlooms();
@@ -437,7 +489,6 @@ async function runBloomForJson(bloom, args, onStderr) {
 // The commands. Each returns { exitCode, result, lines }.
 
 async function find() {
-    const installed = installedBlooms();
     let running = [];
     let notKnown;
     try {
@@ -446,12 +497,17 @@ async function find() {
         if (!(e instanceof PersonMustAct)) throw e;
         notKnown = e.message;
     }
-    const lines = ["Installed:"];
+    // It does not matter to the Assistant which others there are.
+    const installed = process.env.BLOOM_ASSISTANT_HOST ? [] : installedBlooms();
+    const lines = [];
     const describe = (b) =>
         `${b.version}${b.isRelease ? "" : " (test version)"}${b.isNewEnough ? "" : "  TOO OLD to work with this tool"}`;
-    for (const b of installed)
-        lines.push(`  ${describe(b)}  ${path.dirname(b.exe)}`);
-    if (!installed.length) lines.push("  none");
+    if (!process.env.BLOOM_ASSISTANT_HOST) {
+        lines.push("Installed:");
+        for (const b of installed)
+            lines.push(`  ${describe(b)}  ${path.dirname(b.exe)}`);
+        if (!installed.length) lines.push("  none");
+    }
     lines.push("Running:");
     for (const b of running) {
         lines.push(
@@ -592,7 +648,7 @@ async function finishCollection(
         for (const book of summary.books) report(finishedLines(book));
         results.push(...summary.books);
     }
-    const now = await runningBlooms();
+    const now = await runningBlooms([collection]);
     const isFinished = (r) => r.ok;
     const finished = results
         .filter(isFinished)
@@ -620,9 +676,10 @@ async function finishCollection(
 const kCheckFitNext =
     "Bloom does not say whether the text fits. Now run tools/pictures/check-fit.mjs for these books, by the folders that are named here.";
 
-async function finish(folders, options) {
+/** What "bloom.mjs finish" does. With `json` in the options it prints nothing. */
+export async function finish(folders, options) {
     const books = findBooks(folders);
-    const running = await runningBlooms();
+    const running = await runningBlooms(books.map(path.dirname));
     const report = (lines) => !options.json && console.log(lines.join("\n"));
     const results = [];
     const messages = [];
@@ -708,13 +765,15 @@ async function askWhenFree(httpPort, endpoint, body) {
     }
 }
 
-async function lock(folders) {
+/** What "bloom.mjs lock" does. */
+export async function lock(folders) {
     const lines = [];
     const result = [];
-    const running = await runningBlooms();
+    const groups = groupByCollection(findBooks(folders));
+    const running = await runningBlooms([...groups.keys()]);
     // The sidebar in Bloom gives its own AI this name of their conversation.
     const chat = process.env.BLOOM_ASSISTANT_CHAT;
-    for (const [collection, books] of groupByCollection(findBooks(folders))) {
+    for (const [collection, books] of groups) {
         const names = books.map((b) => `"${path.basename(b)}"`).join(", ");
         const bloom = newBloomWithCollection(running, collection);
         if (!bloom) {
@@ -746,12 +805,14 @@ async function lock(folders) {
     return { exitCode: 0, result, lines };
 }
 
-async function refresh(folders) {
+/** What "bloom.mjs refresh" does. */
+export async function refresh(folders) {
     const lines = [];
     const result = [];
     let exitCode = 0;
-    const running = await runningBlooms();
-    for (const book of findBooks(folders)) {
+    const books = findBooks(folders);
+    const running = await runningBlooms(books.map(path.dirname));
+    for (const book of books) {
         const bloom = newBloomWithCollection(running, path.dirname(book));
         const silent = running.filter((b) => !b.collectionFolder);
         const name = path.basename(book);
@@ -789,6 +850,33 @@ async function refresh(folders) {
         result.push({ bookFolder: book, done, message });
     }
     return { exitCode, result, lines };
+}
+
+/** What "bloom.mjs select" does. */
+export async function select(folders) {
+    const [book, ...others] = findBooks(folders);
+    if (others.length) throw new ToolError("Select one book at a time.");
+    const collection = path.dirname(book);
+    const findBloom = async () =>
+        newBloomWithCollection(await runningBlooms([collection]), collection);
+    const bloom = await findBloom();
+    if (bloom)
+        await ask(bloom.httpPort, "external/select-book", { id: bookId(book) });
+    // Bloom does not say when it ignores this, as it does while the person is in another tab.
+    const now = bloom && (await findBloom());
+    const isSelected = Boolean(
+        now?.selectedBookFolder && sameFolder(now.selectedBookFolder, book),
+    );
+    const name = path.basename(book);
+    let message = `No running Bloom has the collection of "${name}" open, so it is not selected.`;
+    if (isSelected) message = `"${name}" is selected in Bloom.`;
+    else if (bloom)
+        message = `"${name}" is not selected, because the person is not in Bloom's Collection tab. They find it there.`;
+    return {
+        exitCode: 0,
+        result: { bookFolder: book, isSelected },
+        lines: [message],
+    };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -850,7 +938,9 @@ async function check(folders, options) {
     if (others.length) throw new ToolError("Check one book at a time.");
     const collection = path.dirname(book);
     const running =
-        options.bloom || process.env.BLOOM_EXE ? [] : await runningBlooms();
+        options.bloom || process.env.BLOOM_EXE
+            ? []
+            : await runningBlooms([collection]);
     const bloom = chooseNewBloom(
         options.bloom,
         bloomWithCollection(running, collection),
@@ -948,9 +1038,9 @@ export function checkLines(book, result) {
 const kUseTheWindow =
     'Ask the person to use the AI Image Editor in its window: in the Edit tab, select a picture, open its menu, and choose "Edit with AI…".';
 
-// The panel shows a box in place of this line (AiChatConnect.tsx in Bloom's source).
+// The panel shows a button in place of this line (AiChatConnect.tsx in Bloom's source).
 const kConnectInPanel =
-    "But in Bloom's Assistant panel, say instead what connecting is for and what the pictures will cost, and end your turn with this line, which shows the person a box for the key: <!--connect:OpenRouter--> Never ask for the key in the chat.";
+    "But in Bloom's Assistant panel, say instead what connecting is for and what the pictures will cost, and end your turn with this line, which shows the person a button that leads to the settings for the key: <!--connect:OpenRouter--> Never ask for the key in the chat.";
 
 const kWhyFirst = {
     finish: "Bloom has not laid out this book's pages since they were changed.",
@@ -1049,10 +1139,10 @@ export function refusalMessage({ error, reason, resultFiles }) {
 
 /** Have Bloom answer a request about a book's pictures, in whichever way works. */
 async function askAboutPictures(request, options) {
-    const running = await runningBlooms();
+    const collection = path.dirname(request.bookFolder);
     const openIn = newBloomWithCollection(
-        running,
-        path.dirname(request.bookFolder),
+        await runningBlooms([collection]),
+        collection,
     );
     let lastProgress;
     const onProgress = (progress) => {
@@ -1259,6 +1349,7 @@ async function main(args) {
         finish,
         lock,
         refresh,
+        select,
         check,
         "picture-tools": pictureTools,
         "estimate-pictures": estimatePictures,

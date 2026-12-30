@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Bloom.Utils;
 
 namespace Bloom.AiChat
 {
@@ -37,7 +38,7 @@ namespace Bloom.AiChat
             set =>
                 _command =
                     value?.Length > kMaxLengthOfCommand
-                        ? value.Substring(0, kMaxLengthOfCommand) + "…"
+                        ? MiscUtils.TruncateSafely(value, kMaxLengthOfCommand) + "…"
                         : value;
         }
         private string _command;
@@ -55,10 +56,10 @@ namespace Bloom.AiChat
     /// <summary>One run of the AI Image Editor for the AI.</summary>
     public class AiMadePictures
     {
-        /// <summary>The name of the model that made the pictures.</summary>
+        /// <summary>The name of the model that made the pictures. Null if we do not know it.</summary>
         public string model;
 
-        /// <summary>In US dollars.</summary>
+        /// <summary>In US dollars. 0 if we do not know it.</summary>
         public double cost;
     }
 

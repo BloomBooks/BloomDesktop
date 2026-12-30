@@ -3,9 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { getBloomLocalFileUrl } from "../../utils/bloomApi";
 import { describeAnswer, describeProblem } from "./AiChatMessage";
 import {
+    IAiChatCheckBox,
     IAiChatChoice,
     IAiChatConversation,
     IAiChatMessage,
+    readChecked,
     readChoosing,
     splitIntoParts,
 } from "./aiChatConversation";
@@ -44,6 +46,8 @@ td, th { border: 1px solid #ccc; padding: .2rem .5rem; text-align: left; }
 .choice img { display: block; width: 7rem; }
 .answered .choice:not(.chosen) { opacity: .4; }
 .chosen { border-color: #1d94a4; }
+.checks { padding: 0; list-style: none; }
+.checks li { display: flex; gap: .5rem; margin: .5rem 0; }
 iframe { max-width: 100%; border: 1px solid #ccc; }
 @media print {
     body { margin: 0; max-width: none; }
@@ -54,11 +58,15 @@ iframe { max-width: 100%; border: 1px solid #ccc; }
 export async function makeTranscript(
     conversation: IAiChatConversation,
 ): Promise<string> {
-    const { chosen } = readChoosing(conversation.messages);
+    const { chosen, repliesToCheckBoxes } = readChoosing(conversation.messages);
     const messages = await Promise.all(
         conversation.messages.map(async (message, index) => (
             <div key={message.id} className={`message ${message.kind}`}>
-                {await describe(message, chosen[index])}
+                {await describe(
+                    message,
+                    chosen[index],
+                    repliesToCheckBoxes[index],
+                )}
             </div>
         )),
     );
@@ -100,6 +108,7 @@ export async function makeTranscript(
 async function describe(
     message: IAiChatMessage,
     chosen?: IAiChatChoice,
+    replyToCheckBoxes?: string,
 ): Promise<React.ReactNode> {
     switch (message.kind) {
         case "person":
@@ -124,10 +133,16 @@ async function describe(
                                 return showPicture(part.path, index);
                             if (part.kind === "choices")
                                 return showChoices(part.choices, chosen, index);
+                            if (part.kind === "checkBoxes")
+                                return showCheckBoxes(
+                                    part.items,
+                                    replyToCheckBoxes,
+                                    index,
+                                );
                             if (part.kind === "connect")
                                 return (
                                     <div key={index} className="note">
-                                        (a box to connect {part.service})
+                                        (a button to connect {part.service})
                                     </div>
                                 );
                             return showWebPage(part.path, index);
@@ -202,6 +217,26 @@ async function showChoices(
                 )),
             )}
         </div>
+    );
+}
+
+async function showCheckBoxes(
+    items: IAiChatCheckBox[],
+    reply: string | undefined,
+    key: number,
+) {
+    const checked = readChecked(items, reply);
+    return (
+        <ul key={key} className="checks">
+            {await Promise.all(
+                items.map(async (item, index) => (
+                    <li key={item.name}>
+                        {checked.includes(item.name) ? "☑" : "☐"}
+                        {await showWords(item.text, index)}
+                    </li>
+                )),
+            )}
+        </ul>
     );
 }
 

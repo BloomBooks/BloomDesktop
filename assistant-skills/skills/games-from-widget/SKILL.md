@@ -13,8 +13,7 @@ A tool does the work, and tells what it could not do. **Read no file of the acti
 
 ## 1. Look, which costs almost nothing
 
-`node <package>/tools/bloom/bloom.mjs find` gives the book and page that are open. `node <package>/skills/games-from-widget/convert-widget.mjs "<book>" --list` says what
-each widget page has.
+`node <package>/skills/games-from-widget/convert-widget.mjs "<book>" --list` says what each widget page has.
 
 | It says | What you do |
 | --- | --- |

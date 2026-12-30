@@ -128,7 +128,10 @@ export const thicknessOf = (area) =>
  * of the margin box. `path` names a pane by the way to it: "BL" is the left part of the bottom pane.
  * It is empty for a page that is not divided.
  */
-export function readAreas(page) {
+export const readAreas = (page) => findAreas(page).map(({ holder, ...area }) => area);
+
+/** As readAreas, each with the `holder` too: the pane, or the margin box, that the area fills. */
+function findAreas(page) {
     const box = marginBoxOf(page);
     const areas = [];
     const visit = (holder, path, r, isUpAndDown) => {
@@ -137,6 +140,7 @@ export function readAreas(page) {
         if (!parts) {
             areas.push({
                 path,
+                holder,
                 ...r,
                 ...(split ? { kind: "a broken split" } : describeArea(area)),
                 isUpAndDown,
@@ -214,6 +218,47 @@ function splitOf(holder) {
     const { split } = inside(holder);
     const parts = split && readSplit(split);
     return parts && { ...parts, split };
+}
+
+/**
+ * The change that divides a page anew, with the same content: { start, end, text }. The pane `first` gets one side
+ * of the page, the left one or the upper one, and the panes `others`, [{ path, size }], share the other side, one
+ * above the other in that order, by their sizes. `share` is how many percent `first` gets. A pane that is not named is
+ * left out. `page` must come from parseBook(html, true). The book then needs `layoutAgainEdit`.
+ */
+export function beside(page, { first, others, share, isUpAndDown }, html) {
+    const areas = findAreas(page);
+    const place = (n) => n.sourceCodeLocation;
+    const contentOf = (path) => {
+        const { area } = inside(areas.find((a) => a.path === path).holder);
+        const { startOffset, startTag, endTag, endOffset } = place(area);
+        // Some panes hold their picture or text without an element of their own around it.
+        return has(area, "split-pane-component-inner")
+            ? html.slice(startOffset, endOffset)
+            : inner(html.slice(startTag.endOffset, endTag.startOffset));
+    };
+    // basePage.css gives texts more space around them when each split in a pane has this element around it.
+    const inner = (content) => `<div class="split-pane-component-inner">${content}</div>`;
+    const stack = ([top, ...below]) => {
+        if (!below.length) return contentOf(top.path);
+        const height = below.reduce((sum, o) => sum + o.size, 0);
+        return inner(
+            makeSplit(contentOf(top.path), stack(below), (100 * height) / (top.size + height), true),
+        );
+    };
+    const { wrapper } = inside(marginBoxOf(page));
+    return {
+        start: place(wrapper).startOffset,
+        end: place(wrapper).endOffset,
+        text: makeSplit(contentOf(first), stack(others), 100 - share, isUpAndDown),
+    };
+}
+function makeSplit(one, two, second, isUpAndDown) {
+    const [across, first, last, side, size] = isUpAndDown
+        ? ["horizontal", "top", "bottom", "bottom", "height"]
+        : ["vertical", "left", "right", "right", "width"];
+    const percent = `${Number(second.toFixed(4))}%`;
+    return `<div class="split-pane ${across}-percent"><div class="split-pane-component position-${first}" style="${side}: ${percent};">${one}</div><div class="split-pane-divider ${across}-divider" style="${side}: ${percent};"></div><div class="split-pane-component position-${last}" style="${size}: ${percent};">${two}</div></div>`;
 }
 
 /** The way to a pane once other panes are gone: a letter falls away where the pane beside it goes. */

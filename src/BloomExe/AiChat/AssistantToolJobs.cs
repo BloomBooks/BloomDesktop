@@ -20,12 +20,18 @@ namespace Bloom.AiChat
     /// Undo are. So we give them our address, and those tools hand themselves over to us (see sandbox.mjs).
     ///
     /// What we run is not shut in, so we only run tools of our own, for the sidebar's AI until it is
-    /// stopped. Node lets them write only in the folder of the chat and in one of their own. The one for snapshots
-    /// may also write in the collection and where its copies are.
+    /// stopped. Node lets them write only in the folder of the chat and in one of their own. Those that save
+    /// snapshots may also write in the collection and where the copies are.
     /// </summary>
     public class AssistantToolJobs : IDisposable
     {
-        private static readonly string[] kTools =
+        // Above kTools, which needs it: static fields get their values in the order of the file.
+        private static readonly string[] kToolsThatSaveSnapshots =
+        {
+            "snapshot/snapshot.mjs",
+            "turn-book/turn-book.mjs",
+        };
+        private static readonly string[] kTools = new[]
         {
             "bloom/bloom.mjs",
             "pictures/check-fit.mjs",
@@ -37,9 +43,9 @@ namespace Bloom.AiChat
             "pictures/play-page.mjs",
             "pictures/text-sizes.mjs",
             "pictures/try-themes.mjs",
-            kSnapshotTool,
-        };
-        private const string kSnapshotTool = "snapshot/snapshot.mjs";
+        }
+            .Concat(kToolsThatSaveSnapshots)
+            .ToArray();
 
         private class Job
         {
@@ -132,10 +138,10 @@ namespace Bloom.AiChat
             {
                 if (_workFolder == null || Path.GetFileName(_workFolder) != chatId)
                     return "The person has stopped you. Do nothing more until they ask for something again.";
-                if (tool == kSnapshotTool && _collectionFolder == null)
+                if (kToolsThatSaveSnapshots.Contains(tool) && _collectionFolder == null)
                     return "There is no open collection to keep copies of";
                 // Node lets a tool write in a folder only if it is there when the tool starts.
-                if (tool == kSnapshotTool)
+                if (kToolsThatSaveSnapshots.Contains(tool))
                     Directory.CreateDirectory(SnapshotTool.StoresFolder);
                 jobId = Guid.NewGuid().ToString("N");
                 var temporaryFolder = Path.Combine(
@@ -179,7 +185,7 @@ namespace Bloom.AiChat
         {
             var start = SnapshotTool.GetStartInfo(tool, arguments);
             var mayWriteIn = new List<string> { workFolder, temporaryFolder };
-            if (tool == kSnapshotTool)
+            if (kToolsThatSaveSnapshots.Contains(tool))
             {
                 mayWriteIn.Add(collectionFolder);
                 mayWriteIn.Add(SnapshotTool.StoresFolder);
@@ -203,6 +209,8 @@ namespace Bloom.AiChat
             start.Environment["BLOOM_ASSISTANT_CHAT"] = Path.GetFileName(workFolder);
             start.Environment["BLOOM_ASSISTANT_OUTPUT"] = workFolder;
             start.Environment["BLOOM_ASSISTANT_ONLY_BLOOM"] = Environment.ProcessPath;
+            start.Environment["BLOOM_ASSISTANT_HOST"] = BloomServer.ServerUrl;
+            start.Environment["BLOOM_ASSISTANT_HOST_EXE"] = Environment.ProcessPath;
             // Or it would hand itself over again.
             start.Environment.Remove("BLOOM_ASSISTANT_BLOOM");
             return start;

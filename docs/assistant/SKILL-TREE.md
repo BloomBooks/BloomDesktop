@@ -18,37 +18,37 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 
 | Skill | On the way | Tokens | May send the AI on to |
 | --- | --- | --- | --- |
-| remove-empty-panes | root, many-books | 7,363 | page-layout |
-| black-and-white | root, many-books | 7,112 | redraw-pictures-with-ai, page-size |
-| big-book | root, many-books | 6,775 | page-size, fonts-and-styles, redraw-pictures-with-ai |
-| page-size | root, many-books | 6,548 | page-layout, front-and-back-matter, fonts-and-styles |
-| games-from-widget | root, games | 5,999 |  |
-| games-colors | root, games | 5,942 |  |
-| games-scripted | root, games | 5,770 | games-quiz, games-drag, games-colors |
-| many-books | root | 5,759 |  |
-| games-drag | root, games | 5,707 |  |
-| pictures | root | 5,700 | picture-bubbles-and-buttons, redraw-pictures-with-ai |
-| games-quiz | root, games | 5,377 | games-modernize |
-| games-modernize | root, games | 5,358 |  |
-| add-or-remove-pages | root | 5,257 | page-layout, check-before-publishing |
-| upload-to-bloom-library | root, check-before-publishing | 5,182 |  |
-| recordings | root | 5,174 |  |
-| text-and-languages | root | 5,173 | recordings |
-| picture-bubbles-and-buttons | root | 5,133 | pictures |
-| page-layout | root | 5,043 | remove-empty-panes |
-| fonts-and-styles | root | 5,007 | games-colors, make-text-fit |
-| book-theme-and-colors | root | 4,881 | page-layout |
-| games-widget | root, games | 4,852 | games-from-widget |
-| check-before-publishing | root | 4,624 |  |
-| games | root | 4,570 | add-or-remove-pages |
-| front-and-back-matter | root | 4,520 | book-theme-and-colors, fonts-and-styles, pictures |
-| redraw-pictures-with-ai | root | 4,443 |  |
-| decodable-and-leveled-readers | root | 4,192 |  |
-| picture-descriptions | root | 3,865 |  |
-| tables | root | 3,856 | pictures |
-| team-collections | root | 3,853 |  |
-| make-text-fit | root | 3,722 | add-or-remove-pages |
-| get-books-from-bloom-library | root | 3,623 |  |
+| remove-empty-panes | root, many-books | 7,345 | page-layout |
+| black-and-white | root, many-books | 7,095 | redraw-pictures-with-ai, page-size |
+| big-book | root, many-books | 6,758 | page-size, fonts-and-styles, redraw-pictures-with-ai |
+| games-from-widget | root, games | 5,987 |  |
+| games-colors | root, games | 5,951 |  |
+| games-scripted | root, games | 5,778 | games-quiz, games-drag, games-colors |
+| many-books | root | 5,742 |  |
+| games-drag | root, games | 5,715 |  |
+| pictures | root | 5,708 | picture-bubbles-and-buttons, redraw-pictures-with-ai |
+| games-quiz | root, games | 5,386 | games-modernize |
+| games-modernize | root, games | 5,367 |  |
+| add-or-remove-pages | root | 5,266 | page-layout, check-before-publishing |
+| upload-to-bloom-library | root, check-before-publishing | 5,191 |  |
+| recordings | root | 5,182 |  |
+| text-and-languages | root | 5,181 | recordings |
+| picture-bubbles-and-buttons | root | 5,142 | pictures |
+| page-layout | root | 5,052 | remove-empty-panes |
+| fonts-and-styles | root | 5,016 | games-colors, make-text-fit |
+| book-theme-and-colors | root | 4,895 | page-layout |
+| games-widget | root, games | 4,861 | games-from-widget |
+| check-before-publishing | root | 4,633 |  |
+| games | root | 4,579 | add-or-remove-pages |
+| front-and-back-matter | root | 4,529 | book-theme-and-colors, fonts-and-styles, pictures |
+| redraw-pictures-with-ai | root | 4,459 |  |
+| decodable-and-leveled-readers | root | 4,200 |  |
+| page-size | root | 3,989 | many-books, page-layout, front-and-back-matter, fonts-and-styles |
+| picture-descriptions | root | 3,873 |  |
+| tables | root | 3,865 | pictures |
+| team-collections | root | 3,862 |  |
+| make-text-fit | root | 3,730 | add-or-remove-pages |
+| get-books-from-bloom-library | root | 3,632 |  |
 
 ## Skills that we do not have yet
 

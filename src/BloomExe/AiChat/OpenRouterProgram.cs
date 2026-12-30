@@ -79,11 +79,7 @@ namespace Bloom.AiChat
         /// <summary>
         /// The person's key, or null. It is the one that the AI Image Editor uses too.
         /// </summary>
-        internal static string Key
-        {
-            get => ServiceKeyStore.Get(ServiceKeyStore.kOpenRouterName);
-            set => ServiceKeyStore.Set(ServiceKeyStore.kOpenRouterName, value);
-        }
+        internal static string Key => ServiceKeyStore.Get(ServiceKeyStore.kOpenRouterName);
 
         // One of our own, so that the person's sign-in and settings for Codex stay as they are, and have no effect here.
         private static string Folder =>
@@ -109,38 +105,24 @@ namespace Bloom.AiChat
         )
         {
             var key = Key;
-            return key == null ? null : MakeAccount(await OpenRouterClient.GetCredit(key));
-        }
-
-        private static AiAccount MakeAccount(OpenRouterCredit credit) =>
-            new AiAccount { id = "", credit = credit };
-
-        /// <summary>What Describe returns for a key of which we know this already.</summary>
-        internal AiAssistantInfo DescribeWith(OpenRouterCredit credit)
-        {
-            var info = DescribeWithoutAccounts();
-            info.accounts.Add(MakeAccount(credit));
-            return info;
+            return key == null
+                ? null
+                : new AiAccount { id = "", credit = await OpenRouterClient.GetCredit(key) };
         }
 
         /// <summary>
-        /// Keep the key that the person entered, if OpenRouter accepts it. Returns what it says about it.
+        /// The person has entered a key in the settings of the collection. Returns whether it is good for anything.
         /// </summary>
-        public static async Task<OpenRouterCredit> UseKey(string key)
-        {
-            var credit = await OpenRouterClient.GetCredit(key);
-            if (credit.problem == null)
-                Key = key;
-            return credit;
-        }
-
-        /// <summary>The person enters a key on the card instead. See UseKey.</summary>
-        public override Task<bool> SignIn(
+        public override async Task<bool> SignIn(
             string exePath,
             string folder,
             Action<string> openInBrowser,
             CancellationToken cancel
-        ) => throw new NotSupportedException("OpenRouter needs a key");
+        )
+        {
+            var credit = await OpenRouterClient.GetCredit(Key);
+            return credit.problem == null && !credit.IsUsedUp;
+        }
 
         /// <inheritdoc />
         public override bool HasConversation(string folder, string sessionId) =>

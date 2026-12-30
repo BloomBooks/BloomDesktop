@@ -273,6 +273,10 @@ namespace Bloom.AiChat
             start.Environment["BLOOM_ASSISTANT_SNAPSHOTS"] = SnapshotTool.StoresFolder;
             // Tells Bloom, when the tools in assistant-skills ask it to lock a book, that it can stop this AI.
             start.Environment["BLOOM_ASSISTANT_CHAT"] = Path.GetFileName(_workFolder);
+            // The tools ask us, and do not have to find out which Bloom is running.
+            start.Environment["BLOOM_ASSISTANT_HOST"] = BloomServer.ServerUrl;
+            // For a book in no open collection, such as a copy on which the AI tries something, they run this program.
+            start.Environment["BLOOM_ASSISTANT_HOST_EXE"] = Environment.ProcessPath;
             AdjustEnvironment(start.Environment);
             Process process;
             lock (_startLock)
@@ -408,48 +412,50 @@ namespace Bloom.AiChat
         public abstract void AnswerPermission(string permissionId, bool allow);
 
         /// <summary>
-        /// Tell the listener that the AI begins to open a file or to run a command, from a program that tells us no more
-        /// than that. Does nothing if both are null.
+        /// Tell the listener that the AI begins to use a tool. Does nothing if we can say nothing about it: if everything
+        /// but stepId is null.
         /// </summary>
         /// <param name="stepId">see IAiAssistantListener.OnStep</param>
-        /// <param name="label">what the AI itself says about it, or null</param>
-        protected void TellFileOrCommand(
+        /// <param name="openedFile">the file that the AI opens, or null</param>
+        /// <param name="command">the command that the AI runs, or null</param>
+        /// <param name="skill">the name of the skill that the AI reads, or null</param>
+        /// <param name="label">what the AI itself says about it, or what to say about any other tool, or null</param>
+        /// <param name="input">what any other tool gets, such as the address of a web page, or null</param>
+        protected void TellToolUse(
+            string stepId,
             string openedFile,
             string command,
-            string stepId,
-            string label = null
+            string skill = null,
+            string label = null,
+            string input = null
         )
         {
-            if (openedFile == null && command == null)
-                return;
-            var step = new AiStep
+            var subjects = AiActivity.GetSubjects(openedFile, command, skill);
+            if (label == null)
             {
-                command = command ?? openedFile,
-                skills = AiActivity.GetSubjects(openedFile, command, null),
-                pictureProgram = command == null ? null : AiPictureProgram.Find(command),
-            };
-            if (label != null)
-                step.label = label;
-            else if (step.skills.Any())
-                step.label = $"Read about {step.skills[0]}";
-            else if (command != null)
-                step.label = "Run a command";
-            else
-                step.label =
-                    (AiActivity.IsPicture(openedFile) ? "Look at " : "Read ")
-                    + Path.GetFileName(openedFile);
-            TellActivity(AiActivity.Describe(openedFile, command), step, stepId);
-        }
-
-        /// <summary>Tell the listener what the AI begins to do now.</summary>
-        /// <param name="words">from AiActivity.Describe</param>
-        /// <param name="step">more about it, from a program that tells it. If this and words are both null, the listener
-        /// hears nothing.</param>
-        /// <param name="stepId">see IAiAssistantListener.OnStep</param>
-        protected void TellActivity(string words, AiStep step = null, string stepId = null)
-        {
-            if (step != null || words != null)
-                Listener.OnStep(this, stepId, step ?? new AiStep { label = words });
+                if (subjects.Any())
+                    label = $"Read about {subjects[0]}";
+                else if (command != null)
+                    label = "Run a command";
+                else if (openedFile != null)
+                    label =
+                        (AiActivity.IsPicture(openedFile) ? "Look at " : "Read ")
+                        + Path.GetFileName(openedFile);
+                else
+                    return;
+            }
+            Listener.OnStep(
+                this,
+                stepId,
+                new AiStep
+                {
+                    label = label,
+                    command = command ?? openedFile ?? input,
+                    skills = subjects,
+                    pictureProgram = command == null ? null : AiPictureProgram.Find(command),
+                }
+            );
+            var words = AiActivity.Describe(openedFile, command, skill);
             if (words != null)
                 Listener.OnActivity(this, words);
         }

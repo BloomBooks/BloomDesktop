@@ -84,17 +84,20 @@ namespace Bloom.ExternalPrograms
         /// <summary>Tell PicturesMade about a reply, if some pictures were made for the AI of a conversation.</summary>
         internal void ReportPicturesMade(AiImagesRequest request, AiImagesReply reply)
         {
-            if (
-                request.Action == "run"
-                && request.Chat != null
-                && reply.Editor is JObject editor
-                && editor["results"]?.Any() == true
-            )
-                PicturesMade?.Invoke(
-                    request.Chat,
-                    (string)editor["model"]["name"],
-                    (double)editor["spentUsd"]
-                );
+            if (request.Action != "run" || request.Chat == null)
+                return;
+            if (reply.Editor is JObject editor)
+            {
+                if (editor["results"]?.Any() == true)
+                    PicturesMade?.Invoke(
+                        request.Chat,
+                        (string)editor["model"]["name"],
+                        (double)editor["spentUsd"]
+                    );
+            }
+            // The run broke off after some pictures, and nobody told us what they cost.
+            else if (reply.ResultFiles?.Any() == true)
+                PicturesMade?.Invoke(request.Chat, null, 0);
         }
 
         /// <summary>Stop making pictures for the AI of this conversation, which the person has stopped.</summary>

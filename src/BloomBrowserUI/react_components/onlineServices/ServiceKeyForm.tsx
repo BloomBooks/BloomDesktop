@@ -8,7 +8,7 @@ import { useL10n } from "../l10nHooks";
 /** What a service said about a key: ServiceKeyCheck in C#. */
 export interface IServiceKeyCheck {
     problem: "wrongKey" | "unreachable" | null;
-    // What is left to use, if the service tells: the {0} of IOnlineService.creditLeft.
+    // What is left to use, if the service tells: the {0} of its text CreditLeft.
     amountLeft: string | null;
 }
 
@@ -17,21 +17,21 @@ export interface IOnlineService {
     id: string;
     name: string;
     logo: string;
-    // The texts are in English. Their ids in the XLF are made from the service's id.
-    purpose: string;
-    creditLeft: string;
-    steps: { text: string; url: string }[];
+    // The page for each step to get a key. The texts are in the XLF: see OnlineService in C#.
+    stepUrls: string[];
     isConnected: boolean;
 }
 
+// In place of the English of a service's texts, which stands only in the XLF.
+export const kEnglishIsInXlf = "";
+
 const Step: React.FunctionComponent<{
-    english: string;
     l10nKey: string;
     url: string;
     onOpened: () => void;
 }> = (props) => {
     const { beforeLink, linkText, afterLink } = splitAtLinkText(
-        useL10n(props.english, props.l10nKey),
+        useL10n(kEnglishIsInXlf, props.l10nKey),
     );
     return (
         <li>
@@ -53,17 +53,14 @@ const Step: React.FunctionComponent<{
 };
 
 /**
- * Tells how to get a key for a service, and asks for it. If the service accepts the key, Bloom keeps it. It takes its
- * colors from what is around it, so that it can be anywhere in Bloom.
+ * Tells how to get a key for a service, and asks for it. If the service accepts the key, Bloom keeps it.
  */
 export const ServiceKeyForm: React.FunctionComponent<{
     service: IOnlineService;
-    // The person did not ask for the form, and may be typing elsewhere. So it does not take the focus, or scroll to itself.
-    openedByItself?: boolean;
     onConnected: (check: IServiceKeyCheck) => void;
     onCancel: () => void;
 }> = (props) => {
-    const { id, name, steps } = props.service;
+    const { id, name, stepUrls } = props.service;
     const [key, setKey] = React.useState("");
     const [isChecking, setIsChecking] = React.useState(false);
     const [problem, setProblem] =
@@ -101,10 +98,9 @@ export const ServiceKeyForm: React.FunctionComponent<{
     // This effect scrolls the page, which React cannot do by rendering: the form can open below the part that shows, and
     // so can a message that appears under the box.
     const formRef = React.useRef<HTMLDivElement>(null);
-    const mayScroll = !props.openedByItself || !!problem;
     React.useEffect(() => {
-        if (mayScroll) formRef.current!.scrollIntoView({ block: "nearest" });
-    }, [mayScroll, problem]);
+        formRef.current!.scrollIntoView({ block: "nearest" });
+    }, [problem]);
 
     const keyBoxRef = React.useRef<HTMLInputElement>(null);
     const canConnect = !isChecking && !!key.trim();
@@ -116,8 +112,6 @@ export const ServiceKeyForm: React.FunctionComponent<{
             service: id,
             key,
         });
-        // The person has gone elsewhere, perhaps to another chat, whose AI did not ask for this.
-        if (!formRef.current) return;
         setIsChecking(false);
         if (!result) return;
         const check = result.data as IServiceKeyCheck;
@@ -127,7 +121,14 @@ export const ServiceKeyForm: React.FunctionComponent<{
 
     return (
         // Not a <form>, because there can be one around it.
-        <div ref={formRef} data-testid={`service-key-form-${id}`}>
+        <div
+            ref={formRef}
+            data-testid={`service-key-form-${id}`}
+            css={css`
+                // So that there is some space below it when we have scrolled to it.
+                scroll-margin-bottom: 20px;
+            `}
+        >
             <ol
                 css={css`
                     margin: 0 0 12px;
@@ -139,13 +140,12 @@ export const ServiceKeyForm: React.FunctionComponent<{
                     }
                 `}
             >
-                {steps.map((step, index) => (
+                {stepUrls.map((url, index) => (
                     <Step
                         key={index}
-                        english={step.text}
                         l10nKey={`OnlineServices.${id}.Step${index + 1}`}
-                        url={step.url}
-                        // So that the key goes in there when the person comes back and pastes it, and not into a message to the AI.
+                        url={url}
+                        // So that the person can paste the key as soon as they come back.
                         onOpened={() => keyBoxRef.current!.focus()}
                     />
                 ))}
@@ -165,7 +165,7 @@ export const ServiceKeyForm: React.FunctionComponent<{
                         flex: 1 1 260px;
                     `}
                     inputRef={keyBoxRef}
-                    autoFocus={!props.openedByItself}
+                    autoFocus
                     size="small"
                     type="password"
                     autoComplete="off"
