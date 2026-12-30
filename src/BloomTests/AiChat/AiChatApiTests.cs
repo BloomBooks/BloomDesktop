@@ -2223,6 +2223,52 @@ namespace BloomTests.AiChat
                 Assert.That(File.ReadAllBytes(picture), Is.EqualTo(new byte[] { 1, 2 }));
             });
 
+        [Test]
+        public Task NewChat_DeletesTheScratchOfAnOldChat_ButNothingOfTheOneBefore() =>
+            WithSavedChats(async collection =>
+            {
+                string MakeScratch(string chatFolder) =>
+                    Directory.CreateDirectory(Path.Combine(chatFolder, "work")).FullName;
+                await AskAndAnswer("Make a page", "Done");
+                var before = Path.Combine(
+                    AiChatApi.WorkFolders,
+                    (string)(await GetChats()).Single()["id"]
+                );
+                var scratchBefore = MakeScratch(before);
+                var old = Path.Combine(AiChatApi.WorkFolders, "old");
+                var scratchOfOld = MakeScratch(old);
+                File.Copy(Path.Combine(before, "chat.json"), Path.Combine(old, "chat.json"));
+                File.SetLastWriteTimeUtc(
+                    Path.Combine(old, "chat.json"),
+                    DateTime.UtcNow.AddDays(-15)
+                );
+
+                _api.StartConversation();
+                await _api.DeletingOldChats;
+
+                Assert.That(Directory.Exists(scratchOfOld), Is.False);
+                Assert.That(Directory.Exists(old), Is.True, "there is room for it");
+                Assert.That(Directory.Exists(scratchBefore), Is.True);
+            });
+
+        [Test]
+        public Task OpenOldChat_MarksItAsUsedAtOnce_SoThatAnotherBloomDoesNotDeleteIt() =>
+            WithSavedChats(async collection =>
+            {
+                await AskAndAnswer("Make a page", "Done");
+                var id = (string)(await GetChats()).Single()["id"];
+                var file = Path.Combine(AiChatApi.WorkFolders, id, "chat.json");
+                _api.StartConversation();
+                await _api.DeletingOldChats;
+                var longAgo = DateTime.UtcNow.AddDays(-15);
+                File.SetLastWriteTimeUtc(file, longAgo);
+
+                // The AI's program has not started yet.
+                await Post("openChat", new { id });
+
+                Assert.That(File.GetLastWriteTimeUtc(file), Is.GreaterThan(longAgo.AddDays(14)));
+            });
+
         /// <summary>Note what the sidebar gets, in place of sending it.</summary>
         private List<(string eventId, JObject data)> CatchWhatTheSidebarGets()
         {
