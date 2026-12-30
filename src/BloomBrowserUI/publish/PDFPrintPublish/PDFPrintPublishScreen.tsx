@@ -61,10 +61,10 @@ const PdfPreview = React.forwardRef<
     HTMLIFrameElement,
     { path: string; onViewerLoaded: () => void }
 >((props, ref) => {
-    const stopWaitingForViewer = useRef<() => void>(() => {});
-    // The wait reloads an iframe whose viewer does not answer, and those loads belong to it.
-    const isWaitingForViewer = useRef(false);
-    useMountEffect(() => () => stopWaitingForViewer.current());
+    // Set by the iframe's first load. The wait reloads an iframe whose viewer does not answer,
+    // and those later loads belong to it.
+    const stopWaitingForViewer = useRef<(() => void) | undefined>(undefined);
+    useMountEffect(() => () => stopWaitingForViewer.current?.());
     return (
         <iframe
             ref={ref}
@@ -79,8 +79,7 @@ const PdfPreview = React.forwardRef<
             `}
             src={props.path}
             onLoad={(e) => {
-                if (isWaitingForViewer.current) return;
-                isWaitingForViewer.current = true;
+                if (stopWaitingForViewer.current) return;
                 stopWaitingForViewer.current = whenPdfViewerHasLoaded(
                     e.currentTarget,
                     props.onViewerLoaded,

@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-    kGiveUpAfter,
-    kReloadAfter,
-    kReloads,
-    whenPdfViewerHasLoaded,
-} from "./pdfViewerLoaded";
+import { kReloadAfter, whenPdfViewerHasLoaded } from "./pdfViewerLoaded";
+
+// Longer than the whole wait, over both its loads.
+const kGiveUpAfter = kReloadAfter * 2;
 
 // jsdom has no PDF viewer, so the <embed> here records what is posted to it, and the test posts
 // the viewer's answers to the page's window as the viewer would.
@@ -142,21 +140,19 @@ describe("whenPdfViewerHasLoaded", () => {
         const { iframe, posted, reloads, finishReload } = makePreview();
         const onLoaded = vi.fn();
         whenPdfViewerHasLoaded(iframe, onLoaded);
-        for (let reload = 1; reload <= kReloads; reload++) {
-            vi.advanceTimersByTime(kReloadAfter);
-            expect(reloads()).toBe(reload);
-            finishReload();
-        }
+        vi.advanceTimersByTime(kReloadAfter);
+        expect(reloads()).toBe(1);
+        finishReload();
         vi.advanceTimersByTime(kReloadAfter - 1);
         expect(onLoaded).not.toHaveBeenCalled();
         vi.advanceTimersByTime(1);
         expect(onLoaded).toHaveBeenCalledTimes(1);
-        expect(reloads()).toBe(kReloads);
+        expect(reloads()).toBe(1);
 
         const postedWhenGivenUp = posted.length;
         vi.advanceTimersByTime(kGiveUpAfter);
         expect(posted.length).toBe(postedWhenGivenUp);
-        expect(reloads()).toBe(kReloads);
+        expect(reloads()).toBe(1);
         // A late answer does not report the PDF a second time.
         viewerAnswers({ type: "documentLoaded", load_state: "success" });
         expect(onLoaded).toHaveBeenCalledTimes(1);

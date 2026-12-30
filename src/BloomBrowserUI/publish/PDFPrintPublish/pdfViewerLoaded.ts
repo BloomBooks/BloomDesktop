@@ -11,41 +11,40 @@
 // Now and then the viewer never reads the PDF at all: it stays at "0 of 0" and never answers,
 // though as a rule it answers in under a second. On GitHub's runners that happened about once in
 // 90 previews, and loading the iframe again gave a viewer that answered at once. So when the viewer
-// has not answered after kReloadAfter, we load the iframe again, up to kReloads times.
+// has not answered after kReloadAfter, we load the iframe again, once. A reload starts the viewer
+// over, so kReloadAfter is long enough for a big PDF that the viewer is still reading: a viewer
+// that answers within it is never reloaded.
 //
 // Should a WebView2 update stop the viewer answering, Print must not stay off for good, so when the
-// last load's viewer has not answered either, we stop waiting and report the PDF as loaded anyway:
+// reloaded viewer has not answered either, we stop waiting and report the PDF as loaded anyway:
 // Print then works as it did before this wait, with the old race only for a click in the viewer's
 // first seconds.
 
 const kPostInterval = 100; // milliseconds
-export const kReloadAfter = 4000; // milliseconds
-export const kReloads = 2;
-// How long the viewer has, over all its loads, before we report the PDF as loaded anyway.
-export const kGiveUpAfter = kReloadAfter * (kReloads + 1);
+export const kReloadAfter = 10000; // milliseconds
 
 /**
  * Call `onLoaded` once the PDF viewer in `iframe`, which has just fired its load event, has loaded
- * its PDF. A viewer that has not answered after kReloadAfter gets its iframe loaded again, up to
- * kReloads times, and after the last load, `onLoaded` is called anyway. Returns a function that
- * stops waiting; call it when the iframe gets another PDF, or goes away.
+ * its PDF. A viewer that has not answered after kReloadAfter gets its iframe loaded again, once,
+ * and when the reloaded viewer has not answered after kReloadAfter either, `onLoaded` is called
+ * anyway. Returns a function that stops waiting; call it when the iframe gets another PDF, or goes
+ * away.
  *
- * The iframe fires its load event again for each reload, and those loads belong to this wait: the
- * caller must not start another wait for them.
+ * The iframe fires its load event again for the reload, and that load belongs to this wait: the
+ * caller must not start another wait for it.
  */
 export function whenPdfViewerHasLoaded(
     iframe: HTMLIFrameElement,
     onLoaded: () => void,
 ): () => void {
-    let reloadsLeft = kReloads;
+    // While "reloading", from the reload until the iframe's next load event, an answer would come
+    // from the viewer that is going away.
+    let load: "first" | "reloading" | "reloaded" = "first";
     let postTimer = 0;
     let reloadTimer = 0;
-    // From a reload until the iframe's next load event, an answer would come from the viewer that
-    // is going away.
-    let reloading = false;
 
     const askViewer = () => {
-        reloading = false;
+        if (load === "reloading") load = "reloaded";
         const embed = iframe.contentDocument?.querySelector("embed");
         // The <embed> of a PDF has a postMessage() that sends to the viewer; its type does not
         // say so.
@@ -62,21 +61,21 @@ export function whenPdfViewerHasLoaded(
         window.clearTimeout(reloadTimer);
     };
     const onNoAnswer = () => {
-        stopAsking();
-        if (reloadsLeft === 0) {
+        if (load === "reloaded") {
             stop();
             onLoaded();
             return;
         }
-        reloadsLeft--;
-        reloading = true;
+        stopAsking();
+        load = "reloading";
         iframe.addEventListener("load", askViewer, { once: true });
         // Setting src to the URL that it has loads the iframe again.
         const src = iframe.src;
         iframe.src = src;
     };
     const onMessage = (event: MessageEvent) => {
-        if (event.data?.type !== "documentLoaded" || reloading) return;
+        if (event.data?.type !== "documentLoaded" || load === "reloading")
+            return;
         stop();
         if (event.data.load_state === "success") onLoaded();
     };

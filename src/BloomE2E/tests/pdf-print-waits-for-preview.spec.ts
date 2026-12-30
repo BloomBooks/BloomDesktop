@@ -137,16 +137,25 @@ async function expectPrintToWaitFor(
  * From now on, keep from the page every answer that the preview's first PDF viewer gives, so that
  * to Bloom the viewer seems never to load the PDF, as WebView2's viewer now and then does not (it
  * stays at "0 of 0"). Answers from the viewer of any later load of the iframe go through. Returns
- * how many answers it kept back, which shows that the viewer did answer and the test kept it from
- * Bloom.
+ * a function that reads how many answers it kept back, which shows that the viewer did answer and
+ * the test kept it from Bloom, when the first answer that it let through came, and when Print
+ * turned on (performance.now()).
  */
 async function silenceFirstPdfViewer(
     page: Page,
-): Promise<() => Promise<number>> {
+): Promise<() => Promise<ISilencedViewer>> {
     await page.evaluate(() => {
-        const state = { loads: 0, kept: 0 };
-        (window as unknown as { e2eSilenced: typeof state }).e2eSilenced =
+        const state: ISilencedViewer = { loads: 0, kept: 0 };
+        (window as unknown as { e2eSilenced: ISilencedViewer }).e2eSilenced =
             state;
+        const button = document.querySelector<HTMLButtonElement>(
+            '[data-testid="PublishTab.PrintButton"]',
+        );
+        if (!button) throw new Error("There is no Print button.");
+        new MutationObserver(() => {
+            if (!button.disabled && state.printOnAt === undefined)
+                state.printOnAt = performance.now();
+        }).observe(button, { attributes: true });
         // The load event does not bubble, but a listener for its capture phase on the document
         // sees each load of the preview's iframe.
         document.addEventListener(
@@ -165,10 +174,11 @@ async function silenceFirstPdfViewer(
         window.addEventListener(
             "message",
             (event) => {
-                if (event.data?.type === "documentLoaded" && state.loads <= 1) {
+                if (event.data?.type !== "documentLoaded") return;
+                if (state.loads <= 1) {
                     state.kept++;
                     event.stopImmediatePropagation();
-                }
+                } else state.answerLetThroughAt ??= performance.now();
             },
             true,
         );
@@ -176,9 +186,18 @@ async function silenceFirstPdfViewer(
     return () =>
         page.evaluate(
             () =>
-                (window as unknown as { e2eSilenced: { kept: number } })
-                    .e2eSilenced.kept,
+                (window as unknown as { e2eSilenced: ISilencedViewer })
+                    .e2eSilenced,
         );
+}
+
+interface ISilencedViewer {
+    // Load events of the preview's iframe.
+    loads: number;
+    // Answers of the first viewer that were kept from Bloom.
+    kept: number;
+    answerLetThroughAt?: number;
+    printOnAt?: number;
 }
 
 test("When the preview's PDF viewer never says that it has loaded the PDF, Bloom loads the preview again, and Print then opens the print dialog", async ({
@@ -192,7 +211,7 @@ test("When the preview's PDF viewer never says that it has loaded the PDF, Bloom
         state: "visible",
         timeout: slowed(30000),
     });
-    const answersKept = await silenceFirstPdfViewer(page);
+    const readSilenced = await silenceFirstPdfViewer(page);
     const pdfRequests: string[] = [];
     page.on("request", (request) => {
         if (/\.pdf($|\?)/.test(request.url())) pdfRequests.push(request.url());
@@ -211,7 +230,7 @@ test("When the preview's PDF viewer never says that it has loaded the PDF, Bloom
         "The preview loaded another PDF, not the same one again.",
     ).toBe(pdfRequests[0]);
     expect(
-        await answersKept(),
+        (await readSilenced()).kept,
         "The first PDF viewer never answered, so this test kept nothing from Bloom and checks nothing.",
     ).toBeGreaterThan(0);
 
@@ -219,6 +238,19 @@ test("When the preview's PDF viewer never says that it has loaded the PDF, Bloom
         printButton(page),
         "Print never turned on after the preview was loaded again.",
     ).toBeEnabled({ timeout: slowed(30000) });
+    // Bloom also turns Print on, with no answer, some seconds after the reload, so check that it was
+    // the reloaded viewer's answer that turned it on.
+    const silenced = await readSilenced();
+    expect(
+        silenced.answerLetThroughAt,
+        "The reloaded PDF viewer's answer had not reached the page when Print turned on.",
+    ).toBeDefined();
+    const printOnAfterAnswer =
+        silenced.printOnAt! - silenced.answerLetThroughAt!;
+    expect(
+        printOnAfterAnswer >= 0 && printOnAfterAnswer < 3000,
+        `Print did not turn on when the reloaded PDF viewer said that it had loaded the PDF (it turned on ${printOnAfterAnswer} ms after the answer).`,
+    ).toBe(true);
     await clickPrint(page, bloomApp.bloomPid);
     await cancelPrintDialog(bloomApp.bloomPid);
 });
