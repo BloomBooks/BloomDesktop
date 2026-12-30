@@ -708,7 +708,8 @@ function drawPage(
                 script &&
                 (judgesNothing(from)
                     ? "theme judges-nothing"
-                    : "theme allowTriesPerTask"),
+                    : "theme allowTriesPerTask") +
+                    (describesRounds(from) ? " rounds" : ""),
             ...marksOf(page.places, size),
             // Next moves when it is the next thing to press. The player knows when.
             "data-game-buttons-attention": offersNext(
@@ -732,6 +733,12 @@ function scriptOf(page, files) {
 const judgesNothing = (script) =>
     !!script &&
     /judgesAnswers\s*:\s*false/.test(fs.readFileSync(script, "utf8"));
+
+/** Whether a script says what its rounds hold, so that the Game Tool can offer "Edit Rounds". */
+const describesRounds = (script) =>
+    /export\s+(function|const)\s+describeRounds\b/.test(
+        fs.readFileSync(script, "utf8"),
+    );
 
 /** What to call an item of a plan. */
 const nameOf = (item) =>

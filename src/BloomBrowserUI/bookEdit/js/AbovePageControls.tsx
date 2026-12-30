@@ -9,6 +9,7 @@ import {
 import { CustomPageLayoutMenu } from "../toolbox/canvas/customPageLayoutMenu";
 import {
     DragActivityTabControl,
+    EditAndPlayTabs,
     kIdForDragActivityTabControl,
 } from "../toolbox/games/DragActivityTabControl";
 import { makeListeners } from "../../utils/listeners";
@@ -18,6 +19,12 @@ import {
     getEditablePageBundleExports,
     getToolboxBundleExports,
 } from "./workspaceFrames";
+import {
+    playBookFromPage,
+    stopPlayingBook,
+    useIsPlayingBook,
+} from "./bookPlayer";
+import { playTabIndex } from "../toolbox/games/GameInfo";
 import type { IPageFrameExports } from "../editablePage";
 import { getCanvasElementManager } from "../toolbox/canvas/canvasElementPageBridge";
 import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
@@ -59,6 +66,11 @@ export interface IAbovePageControlsState {
     // has been laid out, and the controls are hidden until then. The page sets both together.
     pageLeftGap?: number;
     pageRightGap?: number;
+    // Where the page is in its frame, up and down, for the player that covers it (bookPlayer.tsx).
+    pageTop?: number;
+    pageHeight?: number;
+    // Play shows the page in bloom-player, with the rest of the book (bookPlayer.tsx).
+    playsWithRestOfBook?: boolean;
 }
 
 const defaultState: IAbovePageControlsState = {
@@ -178,13 +190,25 @@ function runPageCommand(command: (page: IPageFrameExports) => unknown): void {
 
 // The game tabs ask the Game tool, in the toolbox, to show the page in another state of the game.
 function chooseGameTab(tab: number): void {
+    if (tab === playTabIndex && currentState.playsWithRestOfBook) {
+        playInPlayer();
+        return;
+    }
+    stopPlayingBook();
     runPageCommand(() => {
         getToolboxBundleExports()?.setActiveDragActivityTab(tab);
         getCanvasElementManager()?.setActiveElement(undefined);
     });
 }
 
-function useAbovePageControlsState(): IAbovePageControlsState {
+function playInPlayer(): void {
+    runPageCommand(() => {
+        getCanvasElementManager()?.setActiveElement(undefined);
+        playBookFromPage(currentState.pageId!);
+    });
+}
+
+export function useAbovePageControlsState(): IAbovePageControlsState {
     return React.useSyncExternalStore(
         stateListeners.listen,
         () => currentState,
@@ -264,6 +288,7 @@ const AbovePageControlsContent: React.FunctionComponent<{
     state: IAbovePageControlsState;
 }> = (props) => {
     const state = props.state;
+    const isPlayingBook = useIsPlayingBook();
     return (
         <>
             {state.templatePageLabel !== undefined && (
@@ -280,7 +305,9 @@ const AbovePageControlsContent: React.FunctionComponent<{
                     `}
                 >
                     <DragActivityTabControl
-                        activeTab={state.activeGameTab}
+                        activeTab={
+                            isPlayingBook ? playTabIndex : state.activeGameTab
+                        }
                         isPlayDisabled={state.imageDescriptionsShowing}
                         onTabChosen={chooseGameTab}
                     />
@@ -306,6 +333,7 @@ const AbovePageControlsContent: React.FunctionComponent<{
                     `}
                 >
                     {state.showChangeLayoutModeToggle &&
+                        !isPlayingBook &&
                         !state.imageDescriptionsShowing && (
                             // The class lets tests find the switch; BloomSwitch puts a class it is given
                             // on two of its elements.
@@ -345,6 +373,18 @@ const AbovePageControlsContent: React.FunctionComponent<{
                                     page.chooseCoverLayout(selection, keep),
                                 )
                             }
+                        />
+                    )}
+                    {/* Last, so that they stay in their place when Play hides the others. */}
+                    {state.playsWithRestOfBook && (
+                        <EditAndPlayTabs
+                            isPlaying={isPlayingBook}
+                            isPlayDisabled={
+                                state.imageDescriptionsShowing ||
+                                state.isChangeLayoutMode
+                            }
+                            onEdit={stopPlayingBook}
+                            onPlay={playInPlayer}
                         />
                     )}
                 </div>

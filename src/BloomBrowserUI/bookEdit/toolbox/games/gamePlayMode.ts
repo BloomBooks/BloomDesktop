@@ -92,6 +92,8 @@ function askForGameWords(): void {
         .then((words) => (gameWords.drawerForward = words));
 }
 
+declare function GetSettings(): { languageForNewTextBoxes: string }; // C# injects this in the page's frame
+
 // What Bloom does in its own way for a page that a script plays.
 function makeGameScriptHost(endPlay: () => void): GameScriptHost {
     return {
@@ -114,6 +116,7 @@ function makeGameScriptHost(endPlay: () => void): GameScriptHost {
             ),
         // The Play tab turns no pages.
         goToContentsPage: endPlay,
+        getLanguage: () => GetSettings().languageForNewTextBoxes,
     };
 }
 

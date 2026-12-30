@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { bookHtmlPath } from "./bookHtml";
 import { editablePageFrame } from "./bookMaking";
 import { canvasElement, type PaletteItem } from "./canvasElements";
-import { dragGamePaletteItemOntoPage } from "./games";
+import { clickGameTab, dragGamePaletteItemOntoPage } from "./games";
 import { chooseImageFile } from "./images";
 import { slowed } from "../fixtures/slowMode";
 
@@ -110,6 +110,25 @@ export async function giveGamePageAScript(
             },
             { fileName, tasks },
         );
+}
+
+/**
+ * Have the Game tool, in its Start tab, offer what `uses` names on the scripted page being edited, such
+ * as "rounds". Whoever writes the script writes this in the book's file; Bloom does not save it from the
+ * page, so it lasts until the page is left.
+ */
+export async function offerInGameTool(page: Page, uses: string): Promise<void> {
+    await editablePageFrame(page)
+        .locator(".bloom-page")
+        .first()
+        .evaluate(
+            (pageElement, value) =>
+                pageElement.setAttribute("data-game-script-uses", value),
+            uses,
+        );
+    // The tool reads the page again when its tab changes.
+    await clickGameTab(page, "Correct");
+    await clickGameTab(page, "Start");
 }
 
 /**

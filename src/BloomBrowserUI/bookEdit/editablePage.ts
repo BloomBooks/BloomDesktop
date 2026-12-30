@@ -212,6 +212,7 @@ export interface IPageFrameExports {
 
     SayHello(): void;
     showGamePromptDialog: (onlyIfEmpty: boolean) => void;
+    showEditRoundsDialog: () => Promise<void>;
     // The bar of controls above the page calls these (see AbovePageControls.tsx).
     getPageId(): string;
     setChangeLayoutMode(on: boolean): void;
@@ -261,6 +262,7 @@ import {
     removeRequestPageContentDelay,
 } from "./js/pageContentDelays";
 import { showGamePromptDialog } from "./toolbox/games/GameTool";
+import { showEditRoundsDialog } from "./toolbox/games/EditRoundsDialog";
 import { setChangeLayoutMode } from "./js/origami";
 import { chooseCoverLayout } from "./toolbox/canvas/customXmatterPage";
 import { setTemplatePageLabel } from "./js/bloomEditing";
@@ -637,6 +639,7 @@ interface EditablePageBundleApi {
     isLongPressAttachedTo: typeof isLongPressAttachedTo;
     SayHello: typeof SayHello;
     showGamePromptDialog: typeof showGamePromptDialog;
+    showEditRoundsDialog: typeof showEditRoundsDialog;
     getPageId: typeof getPageId;
     setChangeLayoutMode: typeof setChangeLayoutMode;
     chooseCoverLayout: typeof chooseCoverLayout;
@@ -733,6 +736,7 @@ window.editablePageBundle = {
     isSnapshotStreamIdle,
     isLongPressAttachedTo,
     SayHello,
+    showEditRoundsDialog,
     showGamePromptDialog,
     getPageId,
     setChangeLayoutMode,

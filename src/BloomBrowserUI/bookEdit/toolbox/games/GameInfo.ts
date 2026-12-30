@@ -73,6 +73,15 @@ export function isCanvasGamePage(page: HTMLElement): boolean {
     return page.getAttribute("data-tool-id") === "game" && isInCanvasGame(page);
 }
 
+// True for a page that Play shows in bloom-player, because it may lead to other pages: a game with a script, or
+// a page with a button or link to a page of this book, such as a menu.
+export function playsWithRestOfBook(page: HTMLElement): boolean {
+    return (
+        page.hasAttribute("data-game-script") ||
+        !!page.querySelector('[data-href^="#"], .bloom-editable a[href^="#"]')
+    );
+}
+
 // True if the element is on a canvas game page (see isCanvasGameActivityType).
 export function isInCanvasGame(element: HTMLElement): boolean {
     const page = element.closest(".bloom-page");

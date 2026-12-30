@@ -138,6 +138,11 @@ namespace Bloom.web.controllers
                 false
             );
             apiHandler.RegisterEndpointHandler("editView/jumpToPage", HandleJumpToPage, true);
+            apiHandler.RegisterEndpointHandler(
+                "editView/saveAndGetBookUrl",
+                HandleSaveAndGetBookUrl,
+                true
+            );
             // The game page calls this when it loads and when the person changes its mode (Start, Correct, Wrong or
             // Play), which only the page knows. The Assistant's AI gets it with the person's next message.
             apiHandler.RegisterEndpointHandler(
@@ -411,6 +416,20 @@ namespace Bloom.web.controllers
                 request.PostSucceeded();
             else
                 request.Failed($"The edit tab could not show page {pageId}.");
+        }
+
+        /// <summary>
+        /// Before the Edit tab plays the book (bookPlayer.tsx): saves the page being edited, whose id is
+        /// posted, so that the book's file has what the author just did, and replies with the address of
+        /// that file. Saving loads the page again.
+        /// </summary>
+        private void HandleSaveAndGetBookUrl(ApiRequest request)
+        {
+            var pageId = request.RequiredPostString();
+            if (View.Model.JumpToPage(pageId))
+                request.ReplyWithText(request.CurrentBook.GetPathHtmlFile().ToLocalhost());
+            else
+                request.Failed($"The edit tab could not save page {pageId}.");
         }
 
         /// <summary>

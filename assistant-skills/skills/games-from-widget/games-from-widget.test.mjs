@@ -34,6 +34,7 @@ import {
 import { toLab } from "../../tools/lib/colors.mjs";
 import { contrastRatio } from "../../tools/lib/theme-contrast.mjs";
 import { planH5p, readH5p } from "./read-h5p.mjs";
+import { findSameRules, tellDifferences } from "./read-rules.mjs";
 import {
     describeSlide,
     planSlide,
@@ -393,6 +394,66 @@ test("a slide of the author's own rules has no page, and its rules are told in w
     );
     assert.match(rules, /add "5": variable Total/);
     assert.match(rules, /show "Coin", if Total is "10"/);
+});
+
+/** A sum with a key to press, as a slide with rules of its own. `more` are other actions of the key. */
+function sumSlide(
+    t,
+    first,
+    second,
+    { answer = first * second, more = [] } = {},
+) {
+    const slide = [
+        text("Sum", [100, 280, 370, 140], `${first} x ${second} =`),
+        text(`Key ${nextId}`, [870, 370, 110, 90], "1", {
+            ...onClick(
+                [33, [4, "Answer", String(answer), 0]],
+                [
+                    33,
+                    [0, `Score${second}`, "1", 0],
+                    [[0, 0, 3, ["Typed", "Answer", 1]]],
+                ],
+                ...more,
+            ),
+        }),
+    ];
+    return { name: `${first} x ${second}`, rules: plan(t, slide).rules };
+}
+
+test("slides that differ only in their values are rounds of one game, with a table of what differs", (t) => {
+    const slides = [
+        sumSlide(t, 2, 5),
+        sumSlide(t, 3, 5),
+        sumSlide(t, 3, 6, { answer: 19 }),
+    ];
+    const groups = findSameRules(slides);
+    assert.equal(groups.length, 1);
+    assert.deepEqual(
+        groups[0].differences.map((d) => d.values),
+        [
+            ['"2 x 5 ="', '"3 x 5 ="', '"3 x 6 ="'],
+            ['"10"', '"15"', '"19"'],
+            ["Score5", "Score5", "Score6"],
+        ],
+        "the name of the key, another one on each slide, is no difference",
+    );
+    assert.deepEqual(groups[0].moved, []);
+    assert.match(
+        tellDifferences(groups[0]),
+        /^3 x 6\t"3 x 6 ="\t"19"\tScore6$/m,
+    );
+});
+
+test("a slide that does something more is not a round of the others", (t) => {
+    const slides = [
+        sumSlide(t, 2, 5),
+        sumSlide(t, 3, 5, { more: [[7, []]] }),
+        sumSlide(t, 4, 5),
+    ];
+    assert.deepEqual(
+        findSameRules(slides).map((g) => g.slides.map((s) => s.name)),
+        [["2 x 5", "4 x 5"], ["3 x 5"]],
+    );
 });
 
 /** The game of Market Game: a button chooses the next word by a counter, and the box of the word shows a thing. */
@@ -1402,6 +1463,33 @@ function buildOne(t, page, pictures = {}) {
     return all(parseBook(read()), (n) => has(n, "bloom-page"))[1];
 }
 const kSun = { "Sun.png": fakePng(10, 10) };
+test("a script that describes its rounds gets the button to edit them, and another does not", (t) => {
+    const usesOf = (more) =>
+        attr(
+            buildOne(
+                t,
+                {
+                    kind: "script",
+                    script: "sums.js",
+                    tasks: [{ values: { first: 2 } }],
+                    items: [{ text: "Hello", box: [0, 0, 300, 60] }],
+                },
+                {
+                    "sums.js":
+                        'export function declareWhatGameNeeds() { return { expectTaskValues: { first: "number" }, canPlayWithCheckButton: true, canPlayWithoutCheckButton: false }; }\n' +
+                        "export function startGame() { return {}; }\n" +
+                        more,
+                },
+            ),
+            "data-game-script-uses",
+        );
+    assert.equal(
+        usesOf("export function describeRounds() { return {}; }"),
+        "theme allowTriesPerTask rounds",
+    );
+    assert.equal(usesOf(""), "theme allowTriesPerTask");
+});
+
 const startOf = (page) => all(page, (n) => has(n, "bloom-canvas-button"))[0];
 test("a start button is Bloom's own, in the colors of the theme, and its words can be translated", (t) => {
     const item = { image: "Sun.png", role: "play", box: [1100, 600, 100, 100] };

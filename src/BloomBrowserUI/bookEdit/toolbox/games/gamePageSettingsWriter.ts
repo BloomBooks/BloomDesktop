@@ -18,9 +18,18 @@ export type WritableGamePageSettings = Omit<
     // Whether the page has a Check button. Without it, each tap on a choice, or each piece dropped in a place, says at
     // once whether it is right. A bloom-player that does not know this setting shows the Check button.
     showCheckButton: boolean;
+    // The two that a scripted game's rounds have (EditRoundsDialog.tsx). bloom-player reads them with the rounds.
+    shuffleTasks: boolean;
+    // Undefined: every round is played.
+    stopAfterTasks: number | undefined;
 };
 
-const kDefaultSettings = { ...kDefaultGamePageSettings, showCheckButton: true };
+const kDefaultSettings = {
+    ...kDefaultGamePageSettings,
+    showCheckButton: true,
+    shuffleTasks: false,
+    stopAfterTasks: undefined,
+};
 
 // The page's settings for the controls. A page whose settings bloom-player cannot read shows the
 // defaults, and the first change drops what made them unreadable (setGamePageSetting).
@@ -35,9 +44,12 @@ export function readWritableGamePageSettings(
         settings = { ...kDefaultSettings };
     }
     const { pageSetsAnySetting: _, ...writable } = settings;
+    const named = readSettingsObject(page);
     return {
         ...writable,
-        showCheckButton: readSettingsObject(page).showCheckButton !== false,
+        showCheckButton: named.showCheckButton !== false,
+        shuffleTasks: named.shuffleTasks === true,
+        stopAfterTasks: named.stopAfterTasks as number | undefined,
     };
 }
 

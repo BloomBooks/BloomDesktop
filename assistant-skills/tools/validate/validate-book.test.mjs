@@ -1113,6 +1113,26 @@ describe("canvases", () => {
         moduleFiles,
     );
     breaks(
+        "rounds, some skipped, that are drawn at random",
+        [],
+        configured(
+            script +
+                ` data-game-script-uses="rounds" data-game-tasks='[{"values":{"goal":2}},{"values":{"goal":3},"skip":true}]' data-game-settings='{"showCheckButton":false,"shuffleTasks":true,"stopAfterTasks":1}'`,
+        ),
+        moduleFiles,
+    );
+    breaks(
+        "every round skipped",
+        ["game/configuration"],
+        configured(script + ` data-game-tasks='[{"skip":true}]'`),
+        moduleFiles,
+    );
+    breaks(
+        "no rounds to play",
+        ["game/configuration"],
+        configured(`data-game-settings='{"stopAfterTasks":0}'`),
+    );
+    breaks(
         "misspelled game setting",
         ["game/configuration"],
         configured(`data-game-settings='{"showCheckButon":false}'`),

@@ -23,7 +23,7 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 | big-book | root, many-books | 6,758 | page-size, fonts-and-styles, redraw-pictures-with-ai |
 | games-from-widget | root, games | 5,987 |  |
 | games-colors | root, games | 5,951 |  |
-| games-scripted | root, games | 5,778 | games-quiz, games-drag, games-colors |
+| games-scripted | root, games | 5,801 | games-quiz, games-drag, games-colors |
 | many-books | root | 5,742 |  |
 | games-drag | root, games | 5,715 |  |
 | pictures | root | 5,708 | picture-bubbles-and-buttons, redraw-pictures-with-ai |

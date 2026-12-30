@@ -14,5 +14,5 @@
 
 **Stop** when no difference is left that you can remove, or after three rounds. One that is still there after two rounds stays: tell it.
 
-**What will not be the same either, and is no fault**: Bloom's buttons in place of the program's; one message for a wrong answer, also after the last try; questions that the old one draws at random are all there, in a fixed order;
+**What will not be the same either, and is no fault**: Bloom's buttons in place of the program's; one message for a wrong answer, also after the last try; questions that the old one draws at random are all there, in a fixed order, unless they are rounds of a script;
 no report page at the end, but a score above the page when the old one had one; no animation; things to put in order start in a row below empty places; pictures in a strip that scrolls can be dragged out as well as tapped; Bloom's fonts when it lacks the old one.

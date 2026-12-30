@@ -6,7 +6,8 @@ import { kDraggableIdAttribute } from "../canvas/canvasElementDraggables";
 // only what cannot break the script, and what the page says that its script uses.
 
 // Names, separated by spaces, of what the Game tool can offer on this page because the script uses it:
-// "theme", and the names of settings in data-game-settings, such as "allowTriesPerTask".
+// "theme", "rounds" for the dialog that edits the page's rounds, and the names of settings in
+// data-game-settings, such as "allowTriesPerTask".
 export const kGameScriptUsesAttribute = "data-game-script-uses";
 
 // The part that an object plays in the game, by which the script finds it.

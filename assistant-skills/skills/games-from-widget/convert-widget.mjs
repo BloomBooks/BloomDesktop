@@ -25,7 +25,7 @@ import {
 } from "../../tools/lib/command.mjs";
 import { buildPages } from "./build-pages.mjs";
 import { planH5p, readH5p } from "./read-h5p.mjs";
-import { groupBy } from "./read-rules.mjs";
+import { findSameRules, groupBy, tellDifferences } from "./read-rules.mjs";
 import {
     describeSlide,
     hasOwnRules,
@@ -213,7 +213,7 @@ function list(folder, isJson) {
         const pool = show?.slides.find((s) => s.pool && s.drawn < s.poolSize);
         if (pool)
             console.log(
-                `   the reader sees ${pool.drawn} of ${pool.poolSize} questions, drawn at random. The new pages have them all`,
+                `   the reader sees ${pool.drawn} of ${pool.poolSize} questions, drawn at random. New pages without a script have them all. A script with rounds can draw them too`,
             );
         if (show?.showsScore) console.log("   it shows a score");
     }
@@ -225,6 +225,7 @@ function planPresenter(show, file, work, isInOrder, withCards) {
     const requests = requestsFor(show, isInOrder);
     const problems = [];
     const pages = [];
+    const ownRules = [];
     if (requests.length) {
         const wanted = path.join(work, "requests.json");
         fs.writeFileSync(wanted, JSON.stringify(requests));
@@ -259,16 +260,23 @@ function planPresenter(show, file, work, isInOrder, withCards) {
             if (planned.rules) {
                 const file = path.join(work, `rules-${slide.id}.txt`);
                 fs.writeFileSync(file, planned.rules);
-                problems.push([
-                    slide.name,
-                    `HAS NO NEW PAGE, because it has rules that this tool does not know. They are in ${file}: see active-presenter.md`,
-                ]);
+                ownRules.push({ ...slide, file, rules: planned.rules });
                 continue;
             }
             if (pages.some((p) => p.name === planned.page.name))
                 planned.page.name += ` (${slide.id})`;
             pages.push(planned.page);
         }
+    }
+    for (const group of findSameRules(ownRules)) {
+        const [{ id, file }] = group.slides;
+        let text = `HAS NO NEW PAGE, because it has rules that this tool does not know. They are in ${file}: see active-presenter.md`;
+        if (group.slides.length > 1) {
+            const table = path.join(work, `same-rules-${id}.txt`);
+            fs.writeFileSync(table, tellDifferences(group));
+            text = `HAVE NO NEW PAGE, because they have rules that this tool does not know. These ${group.slides.length} slides PLAY BY THE SAME RULES, which are in ${file}. What differs is in ${table}: see "Slides that are rounds of one game" in active-presenter.md`;
+        }
+        for (const slide of group.slides) problems.push([slide.name, text]);
     }
     for (const slide of show.slides) {
         if (requests.some((r) => r.slide === slide.id)) continue;

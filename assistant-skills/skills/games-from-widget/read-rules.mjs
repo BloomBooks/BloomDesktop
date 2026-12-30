@@ -123,6 +123,103 @@ export function tellSlide(slide, all, fileOf) {
     return lines.join("\n");
 }
 
+/** What a slide does without its literal values, and those values: { shape, values: [{ where, value }], places }. */
+function takeOutValues(text) {
+    const lines = text.split("\n").slice(1);
+    // An object counts by its position, because a copy of a slide can give it another name.
+    const objects = new Map();
+    for (const line of lines) {
+        const name = /^- "([^"]*)"/.exec(line)?.[1];
+        if (name !== undefined && !objects.has(name))
+            objects.set(name, objects.size);
+    }
+    const values = [];
+    const places = [];
+    let where = "the slide";
+    const shape = lines.map((line) => {
+        const name = /^- "([^"]*)"/.exec(line)?.[1];
+        if (name !== undefined) where = `"${name}"`;
+        return (
+            line
+                .replace(
+                    / at (-?\d+), (-?\d+), (-?\d+), (-?\d+)/,
+                    (_, ...at) => {
+                        places.push({ where, at: at.slice(0, 4).map(Number) });
+                        return "";
+                    },
+                )
+                // Numbers of slides and of the author's scripts are other ones in every copy.
+                .replace(/f\[\d+\]|go to slide \d+/g, "#")
+                .replace(
+                    /"([^"]*)"|\bvariable [^\s,:]+|\bres_[\w.]+/g,
+                    (found, quoted) => {
+                        if (
+                            objects.has(quoted) &&
+                            !/^ +(set to|add|append|subtract|multiply by|divide by) "/.test(
+                                line,
+                            )
+                        )
+                            return `object ${objects.get(quoted)}`;
+                        values.push({
+                            where,
+                            value: found.replace(/^variable /, ""),
+                        });
+                        return "*";
+                    },
+                )
+        );
+    });
+    return { shape: shape.join("\n"), values, places };
+}
+
+/**
+ * Slides that play by the same rules, and what differs between them. `slides` is [{ name, rules }], with the text of tellSlide. Returns
+ * [{ slides, differences: [{ where, values }], moved }], a group for each kind of slide, where `values` has one for each slide and `moved`
+ * names the objects that do not stand in one place.
+ */
+export function findSameRules(slides) {
+    const taken = slides.map((slide) => ({
+        slide,
+        ...takeOutValues(slide.rules),
+    }));
+    return [...groupBy(taken, (t) => t.shape).values()].map((group) => {
+        const [first] = group;
+        const differences = first.values
+            .map(({ where }, i) => ({
+                where,
+                values: group.map((t) => t.values[i].value),
+            }))
+            .filter(({ values }) => new Set(values).size > 1);
+        const seen = groupBy(differences, (d) => JSON.stringify(d.values));
+        const moved = first.places
+            .filter(({ at }, i) =>
+                group.some((t) =>
+                    t.places[i].at.some((n, j) => Math.abs(n - at[j]) > 8),
+                ),
+            )
+            .map(({ where }) => where);
+        return {
+            slides: group.map((t) => t.slide),
+            differences: [...seen.values()].map(([one]) => one),
+            moved: [...new Set(moved)],
+        };
+    });
+}
+
+/** What differs between the slides of a group, as a table with tabs. */
+export function tellDifferences({ slides, differences, moved }) {
+    return [
+        "These slides play by the same rules. Each line is one slide, and each column something that differs.",
+        "Scripts of the author, f[...] in the rules, are not compared.",
+        ...(moved.length ? [`Not in one place: ${moved.join(", ")}`] : []),
+        "",
+        ["slide", ...differences.map((d) => d.where)].join("\t"),
+        ...slides.map((slide, i) =>
+            [slide.name, ...differences.map((d) => d.values[i])].join("\t"),
+        ),
+    ].join("\n");
+}
+
 /**
  * Whether a slide is the game in which a word shows, and the reader taps its picture: { variable, words: [{ name, sound, sceneId }], play, choices,
  * right, wrong }, where `words` are in the order of play. The author made it with a variable that holds the word.

@@ -38,6 +38,7 @@ import {
     giveGamePageAScript,
     kFillTheBowlScript,
     kFindMouseABedScript,
+    offerInGameTool,
     readSavedPageForComparison,
     waitForScriptToStart,
 } from "../helpers/scriptedGames";
@@ -228,6 +229,73 @@ test("A script with no Check button: each drop is judged at once, and Try Again 
         page,
         { outcome: "right", buttons: ["Next", "Play again"] },
         "Dropping the piece on the right place should be judged right with no Check",
+    );
+});
+
+test("Edit Rounds: the rounds that the author changes and unchecks are saved, and Play plays what is left", async ({
+    page,
+}) => {
+    const book = await makeBookWithGamePage(page, "Custom Game");
+    await addPictureForScript(
+        page,
+        BOWL,
+        { xFraction: 0.3, yFraction: 0.35 },
+        { "data-game-role": "bowl" },
+    );
+    await addPictureForScript(
+        page,
+        BEAN,
+        { xFraction: 0.45, yFraction: 0.7 },
+        { "data-game-role": "bean" },
+    );
+    await giveGamePageAScript(page, book.bookFolder, kFillTheBowlScript, [
+        { count: 5 },
+        { count: 6 },
+    ]);
+    await goToPage(page, book.otherPageId);
+    await goToGamePage(page, book.gamePageId);
+
+    await offerInGameTool(page, "rounds");
+    await page.frameLocator("#toolbox").getByTestId("edit-rounds").click();
+    const rounds = page.getByTestId("round");
+    await expect(rounds).toHaveCount(2, { timeout: slowed(15000) });
+    await expect(
+        page.getByRole("columnheader", { name: "How many" }),
+        "The script's own name for the value should head its column",
+    ).toBeVisible();
+    await rounds.nth(0).getByRole("spinbutton").fill("1");
+    await rounds.nth(1).getByRole("checkbox").uncheck();
+    await page.getByTestId("dialog-ok").click();
+    await expect(rounds).toHaveCount(0);
+
+    await goToPage(page, book.otherPageId);
+    const saved = await readSavedPageForComparison(
+        page,
+        book.bookFolder,
+        book.gamePageId,
+    );
+    expect(saved[0]).toContain(
+        `data-game-tasks=${JSON.stringify([
+            { values: { count: 1 } },
+            { values: { count: 6 }, skip: true },
+        ])}`,
+    );
+
+    await goToGamePage(page, book.gamePageId);
+    await clickGameTab(page, "Play");
+    await waitForScriptToStart(page, '[data-game-playing="true"]');
+    await dragInPlay(
+        page,
+        elementWithGameRole(page, "bean").nth(0),
+        elementWithGameRole(page, "bowl"),
+        { xFraction: 0.5, yFraction: 0.32 },
+    );
+    await expectBeansInBowl(page, 1);
+    await pressGameButton(page, "Check");
+    await expectGameState(
+        page,
+        { outcome: "right", buttons: ["Next", "Play again"] },
+        "One bean should be right, and finish the page, because the other round is unchecked",
     );
 });
 

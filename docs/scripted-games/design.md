@@ -186,8 +186,17 @@ type TaskRow = {
     values?: Record<string, number | number[] | boolean | string | string[]>;
     // Replaces the page's allowTriesPerTask for this row. [Decided by John]
     allowTries?: number;
+    // The row stays in the author's table, unchecked, and is not played. [Decided by John]
+    skip?: boolean;
 };
 ```
+
+The author edits the rows with "Edit Rounds..." in the Game tool, on a page whose
+`data-game-script-uses` has `rounds` (`EditRoundsDialog.tsx`). On the screen a row is a **round**, a word
+that fits every game, where "question" does not fit filling a bowl or paying an amount. The script's
+optional export `describeRounds()` gives the headings of the columns, the limits of the numbers and the
+choices (`RoundsDescription` in `gameRounds.ts`). A value for the whole page, such as
+the notes in a pocket, is no part of a row and has no place in this dialog. [Agreed in outline]
 
 2.3. **Naming an element of the page.** [Proposal] An element that a value or the script must
 name (the right option, a label in a sequence) carries `data-game-element-id="<id>"`, unique on its
@@ -412,7 +421,9 @@ interface GameScriptModule {
 type TaskValues = Record<string, number | number[] | boolean | string | string[]>;
 
 // "elementIds" is a list of data-game-element-id values. [First round]
-type ValueKind = "number" | "numbers" | "boolean" | "elementId" | "elementIds" | "thingValue";
+// "choice" is one of the choices that describeRounds offers (§2.2), and "choices" is a list of them.
+type ValueKind =
+    | "number" | "numbers" | "boolean" | "elementId" | "elementIds" | "choice" | "choices" | "thingValue";
 
 type WhatGameNeeds = {
     // The columns of the page's table of tasks: each value's name and kind. {} for a script

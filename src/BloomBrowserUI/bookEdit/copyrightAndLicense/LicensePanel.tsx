@@ -180,14 +180,10 @@ export const LicensePanel: React.FunctionComponent<{
                     }
                 }
 
-                // Size the radio and checkbox glyphs up to 18px, nudged down 1px to sit on
-                // the first line of label text.
+                // Size the radio and checkbox glyphs up to 18px.
                 .MuiRadio-root .MuiSvgIcon-root,
                 .MuiCheckbox-root .MuiSvgIcon-root {
                     font-size: 18px;
-                }
-                .MuiCheckbox-root {
-                    margin-top: 1px;
                 }
                 // MUI pads the radio glyph by 9px on every side, which made each radio row
                 // much taller than its label. Trim the top and bottom margins by the same

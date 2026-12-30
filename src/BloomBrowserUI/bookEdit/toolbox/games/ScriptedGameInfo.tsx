@@ -7,7 +7,11 @@ import { useGetFeatureStatus } from "../../../react_components/featureStatus";
 import { Div } from "../../../react_components/l10nComponents";
 import { ToolSettingsGroup } from "../ToolSettings";
 import { kBloomLightBlue } from "../../../utils/colorUtils";
-import { getWorkspaceBundleExports } from "../../js/workspaceFrames";
+import {
+    getEditablePageBundleExports,
+    getWorkspaceBundleExports,
+} from "../../js/workspaceFrames";
+import { getWhatGameScriptUses } from "./scriptedGames";
 
 // "code_blocks" from Google's Material Symbols (Apache license), which @mui/icons-material does not have.
 const CodeBlocksIcon: React.FunctionComponent<{ className?: string }> = (
@@ -23,8 +27,10 @@ const CodeBlocksIcon: React.FunctionComponent<{ className?: string }> = (
 );
 
 // What the Game tool says on the page of a scripted game (see scriptedGames.ts): why the usual options
-// are not there, and who can change the game.
-export const ScriptedGameInfo: React.FunctionComponent = () => {
+// are not there, and who can change the game. A game whose script says so has a button to edit its rounds.
+export const ScriptedGameInfo: React.FunctionComponent<{
+    page: HTMLElement;
+}> = (props) => {
     const assistantIsAvailable = useGetFeatureStatus("AiAssistant")?.visible;
     return (
         <ToolSettingsGroup
@@ -48,6 +54,27 @@ export const ScriptedGameInfo: React.FunctionComponent = () => {
                 This game has its own rules. You can change its words,
                 recordings and pictures, rearrange it, and add your own objects.
             </Div>
+            {getWhatGameScriptUses(props.page).includes("rounds") && (
+                <div className="tool-setting">
+                    <BloomButton
+                        css={css`
+                            // The toolbox colors every span.
+                            && span {
+                                color: white;
+                            }
+                        `}
+                        l10nKey="EditTab.Toolbox.GameTool.EditRoundsButton"
+                        enabled={true}
+                        hasText={true}
+                        data-testid="edit-rounds"
+                        onClick={() =>
+                            getEditablePageBundleExports()!.showEditRoundsDialog()
+                        }
+                    >
+                        Edit Rounds...
+                    </BloomButton>
+                </div>
+            )}
             {assistantIsAvailable && (
                 <div className="tool-setting">
                     <Div

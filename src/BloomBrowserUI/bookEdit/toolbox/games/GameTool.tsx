@@ -1373,7 +1373,7 @@ const DragActivityControls: React.FunctionComponent<{
             {props.activeTab === startTabIndex && (
                 <ToolSettings>
                     {isScripted ? (
-                        <ScriptedGameInfo />
+                        <ScriptedGameInfo page={page!} />
                     ) : (
                         <GameIntroText
                             gameType={getGameType(activityType, page)}

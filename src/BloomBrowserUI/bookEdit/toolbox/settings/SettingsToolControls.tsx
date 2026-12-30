@@ -59,7 +59,6 @@ const ToolboxCheckbox: FunctionComponent<{
                     border-radius: 0;
                     padding-right: 0;
                     margin-right: 5px;
-                    margin-top: 1px;
                 `}
                 size="small"
                 label={labelInfo.englishLabel}

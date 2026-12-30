@@ -63,7 +63,7 @@ Keep counters and the like inside `startGame`, which runs again on replay. Liste
 - **A script that moves its own pieces** declares `doesOwnDragging: true`. Leave out `data-draggable-id` on that page.
 - **Several rounds on one layout**: `data-game-tasks='[{"values":{"goal":2}},{"values":{"goal":4},"allowTries":2}]'` on the page, and
   `expectTaskValues: {goal: "number"}`. `startGame(page, host, task)` then gets the values of the round: `task.goal`. When the rounds need other
-  words or pictures, separate pages are simpler.
+  words or pictures, separate pages are simpler. **Let the person edit the rounds**, in every game that has them: [rounds.md](rounds.md).
 
 ## Check it
 

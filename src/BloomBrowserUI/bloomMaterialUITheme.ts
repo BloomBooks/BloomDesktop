@@ -243,20 +243,13 @@ export const toolboxTheme = createTheme({
                             // to have consistent font sizes...
                             fontSize: `${kToolboxFontSize}px`,
                             // This is a hack to fix the label alignment of radio buttons
-                            // in toolbox. I spent too much time trying to fix these and
-                            // the checkbox labels in a more principled way before giving up.
+                            // in toolbox. I spent too much time trying to fix these
+                            // in a more principled way before giving up.
                             paddingTop: "1px",
                         },
                 },
                 root: {
                     alignItems: "flex-start",
-                    ".bloom-checkbox-label": {
-                        // This is a hack to fix the label alignment of checkboxes
-                        // in toolbox. I spent too much time trying to fix these and
-                        // the radio labels in a more principled way (and without breaking
-                        // other usages) before giving up.
-                        paddingTop: "2px",
-                    },
                 },
             },
         },

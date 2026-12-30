@@ -118,8 +118,8 @@ in front. Start from Drag Images to Targets with no pieces, which has a title ba
 
 ## What the page holds for its script
 
-- `data-game-tasks` on the page div: a JSON array with one row per task, `{"values": {...}, "allowTries": n}`.
-  `allowTries` is optional and replaces the page's `allowTriesPerTask`. With no attribute, the page has one
+- `data-game-tasks` on the page div: a JSON array with one row per task, `{"values": {...}, "allowTries": n, "skip": true}`.
+  `allowTries` is optional and replaces the page's `allowTriesPerTask`. A row with `skip` is not played. With no attribute, the page has one
   task with no values.
 - `data-game-role="<name>"` on each element that the script must find. The script never finds an element by its
   position, class or words. The Game tool has no control for it.
@@ -132,7 +132,7 @@ in front. Start from Drag Images to Targets with no pieces, which has a title ba
 
 | Field | Meaning |
 |---|---|
-| `expectTaskValues` | Each value that every row must give, with its kind: `number`, `numbers`, `boolean`, `elementId`, `elementIds` or `thingValue`. `{}` for none. |
+| `expectTaskValues` | Each value that every row must give, with its kind: `number`, `numbers`, `boolean`, `elementId`, `elementIds`, `choice`, `choices` or `thingValue`. `{}` for none. |
 | `canPlayWithCheckButton`, `canPlayWithoutCheckButton` | Which of the two ways of answering the script can play. A page that does not name `showCheckButton` has Check when the first of these is true. |
 | `judgesAnswers` | `false` for a page with no right or wrong answer. It shows no buttons and no result screens. |
 | `doesOwnDragging` | `true` when the script moves its own pieces. |
@@ -141,6 +141,9 @@ Bloom does not start the script, and shows the reason on the page, when a row la
 the wrong kind, when the page's `showCheckButton` is one that the script cannot play, when
 `doesOwnDragging` is true and an element has `data-draggable-id`, or when the settings or tasks cannot be
 read.
+
+`describeRounds()` is optional. With it, and `rounds` in `data-game-script-uses`, the Game tool has "Edit Rounds...", in which the author edits the table of tasks. What it returns is in the Assistant's skill
+`assistant-skills/skills/games-scripted/rounds.md`.
 
 `startGame(page, host, task)` runs at the start of every task, where `task` is the row's values. It returns an
 object with any of these functions:

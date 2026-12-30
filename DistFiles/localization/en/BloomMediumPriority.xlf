@@ -854,6 +854,66 @@
         <note>ID: EditTab.Toolbox.GameTool.AskTheAssistant</note>
         <note>Button that opens the Assistant, which is Bloom's AI helper.</note>
       </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRoundsButton" translate="no">
+        <source xml:lang="en">Edit Rounds...</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRoundsButton</note>
+        <note>Button in the Game Tool. It opens a table of the rounds of a game. A round is one turn of the game, such as one sum to solve.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds" translate="no">
+        <source xml:lang="en">Edit Rounds</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds</note>
+        <note>Title of the dialog with a table of the rounds of a game. A round is one turn of the game, such as one sum to solve.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.PlayRound" translate="no">
+        <source xml:lang="en">Play this round</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.PlayRound</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Tooltip of the check box of one round. A round that is not checked stays in the table, but is not played.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.MoveRound" translate="no">
+        <source xml:lang="en">Drag to change the order</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.MoveRound</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Tooltip of the handle by which a round is dragged up or down.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.DeleteRound" translate="no">
+        <source xml:lang="en">Delete this round</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.DeleteRound</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Tooltip of a button.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.AddRound" translate="no">
+        <source xml:lang="en">Add Round</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.AddRound</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Button that adds a round to the table.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.RemoveLast" translate="no">
+        <source xml:lang="en">Remove the last one</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.RemoveLast</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Tooltip of a button that makes a list of values one shorter, such as the moves of a robot.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.AddAnother" translate="no">
+        <source xml:lang="en">Add another</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.AddAnother</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Tooltip of a button that makes a list of values one longer, such as the moves of a robot.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.Shuffle" translate="no">
+        <source xml:lang="en">Shuffle the rounds</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.Shuffle</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Check box. The rounds are then played in a random order.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.RoundsPerGame" translate="no">
+        <source xml:lang="en">Rounds per game</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.RoundsPerGame</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Label of a field with a number: how many of the rounds that are checked the reader gets each time the game is played.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.AllRounds" translate="no">
+        <source xml:lang="en">All checked</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.AllRounds</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Shown in the field "Rounds per game" while it is empty: the reader gets all of the rounds that are checked.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.NoneChecked" translate="no">
+        <source xml:lang="en">Check at least one round to play.</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.NoneChecked</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Shown when no round is checked.</note>
+      </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.NeededByGame" translate="no">
         <source xml:lang="en">The game needs this</source>
         <note>ID: EditTab.Toolbox.GameTool.NeededByGame</note>

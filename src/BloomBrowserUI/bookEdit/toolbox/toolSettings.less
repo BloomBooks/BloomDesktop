@@ -152,6 +152,12 @@
     }
     .bloom-checkbox {
         gap: @label-to-control;
+        // The rules below put the label beside the box, because the row must be no higher than the box.
+        // BloomCheckbox's own way needs a full line of text.
+        align-items: flex-start;
+    }
+    .bloom-checkbox-box::before {
+        display: none;
     }
     .MuiCheckbox-root,
     .MuiRadio-root {

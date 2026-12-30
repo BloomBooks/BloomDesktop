@@ -168,6 +168,8 @@ import {
 } from "./js/AbovePageControls";
 export { showTemplatePageLabel, updateAbovePageControls };
 
+import { stopPlayingBookUnlessFrom, useIsPlayingBook } from "./js/bookPlayer";
+
 import "../lib/errorHandler";
 import { showBookSettingsDialog } from "./bookAndPageSettings/BookAndPageSettingsDialog";
 export { showBookSettingsDialog };
@@ -233,6 +235,7 @@ function getPageIdOfSource(source: string): string | undefined {
  * these again as it loads, if it needs to.
  */
 export function prepareForPageLoad(source: string): void {
+    stopPlayingBookUnlessFrom(getPageIdOfSource(source));
     resetAbovePageControls(getPageIdOfSource(source));
     setEditingDisabled(false);
 }
@@ -347,7 +350,7 @@ export function useCanToggleToolbox(): boolean {
 // While editing is disabled, the toolbox and the editing controls in the top bar are disabled and
 // dimmed. Today the one reason is a game page in its Play tab, where the user is trying out how the
 // game will behave when published, not editing it: GameTool's setActiveDragActivityTab sets this,
-// and leaving the page clears it.
+// and leaving the page clears it. Editing is disabled too while bloom-player covers the page (bookPlayer.tsx).
 let editingDisabled = false;
 const editingDisabledListeners = new Set<() => void>();
 
@@ -362,13 +365,15 @@ export function setEditingDisabled(disabled: boolean): void {
 // True while editing is disabled (see setEditingDisabled), for the components that disable their
 // editing controls then.
 export function useEditingDisabled(): boolean {
-    return React.useSyncExternalStore(
+    const isPlayingBook = useIsPlayingBook();
+    const isDisabledByPage = React.useSyncExternalStore(
         (listener) => {
             editingDisabledListeners.add(listener);
             return () => editingDisabledListeners.delete(listener);
         },
         () => editingDisabled,
     );
+    return isPlayingBook || isDisabledByPage;
 }
 
 // Props for an element whose whole content is disabled while editing is: `inert` makes everything

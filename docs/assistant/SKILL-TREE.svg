@@ -53,7 +53,7 @@
 <g class="skill"><rect x="310" y="172" width="250" height="24" rx="4"/><text x="320" y="189">picture-descriptions</text><text x="550" y="189" text-anchor="end">682</text></g>
 <g class="skill"><rect x="620" y="204" width="250" height="24" rx="4"/><text x="630" y="221">↑ games-quiz</text><text x="860" y="221" text-anchor="end">807</text></g><text class="across" x="880" y="221">→ games-modernize</text>
 <g class="skill"><rect x="620" y="236" width="250" height="24" rx="4"/><text x="630" y="253">↑ games-drag</text><text x="860" y="253" text-anchor="end">1,137</text></g>
-<g class="skill"><rect x="620" y="268" width="250" height="24" rx="4"/><text x="630" y="285">↑ games-scripted</text><text x="860" y="285" text-anchor="end">1,200</text></g><text class="across" x="880" y="285">→ games-quiz, games-drag, games-colors</text>
+<g class="skill"><rect x="620" y="268" width="250" height="24" rx="4"/><text x="630" y="285">↑ games-scripted</text><text x="860" y="285" text-anchor="end">1,222</text></g><text class="across" x="880" y="285">→ games-quiz, games-drag, games-colors</text>
 <g class="skill"><rect x="620" y="300" width="250" height="24" rx="4"/><text x="630" y="317">games-colors</text><text x="860" y="317" text-anchor="end">1,372</text></g>
 <g class="skill"><rect x="620" y="332" width="250" height="24" rx="4"/><text x="630" y="349">games-modernize</text><text x="860" y="349" text-anchor="end">788</text></g>
 <g class="skill"><rect x="620" y="364" width="250" height="24" rx="4"/><text x="630" y="381">games-from-widget</text><text x="860" y="381" text-anchor="end">1,408</text></g>

@@ -17,9 +17,12 @@ const stringSettings = [
     "goToPageWhenFinished",
     "playRecordingAtTaskStart",
 ];
-// What the Game tool can show on a scripted page: the Theme menu, and the settings in GamePageAdvancedSettings.tsx.
+const countSettings = ["allowTriesPerTask", "stopAfterTasks"];
+// What the Game tool can show on a scripted page: the Theme menu, the button to edit its rounds, and the settings in GamePageAdvancedSettings.tsx.
 const whatScriptCanUse = new Set([
     "theme",
+    // The button "Edit Rounds".
+    "rounds",
     "allowTriesPerTask",
     "shuffleOptions",
     "tryAgainKeepsPlayersWork",
@@ -36,7 +39,7 @@ const positiveInteger = (value) => Number.isInteger(value) && value >= 1;
 const knownSettings = new Set([
     ...booleanSettings,
     ...stringSettings,
-    "allowTriesPerTask",
+    ...countSettings,
 ]);
 
 /** Task values are numbers, words, booleans, or lists of numbers or element ids. */
@@ -84,11 +87,9 @@ export function checkGameConfiguration(page, pageIds, add) {
                     (typeof settings[key] !== "string" || !settings[key].length)
                 )
                     say(`${key} must be a non-empty string.`);
-            if (
-                "allowTriesPerTask" in settings &&
-                !positiveInteger(settings.allowTriesPerTask)
-            )
-                say("allowTriesPerTask must be a positive whole number.");
+            for (const key of countSettings)
+                if (key in settings && !positiveInteger(settings[key]))
+                    say(`${key} must be a positive whole number.`);
             if (
                 settings.goToPageWhenFinished &&
                 !pageIds.has(settings.goToPageWhenFinished)
@@ -111,12 +112,16 @@ export function checkGameConfiguration(page, pageIds, add) {
         say("data-game-tasks needs an array with at least one task.");
         return;
     }
+    if (rows.every((row) => row?.skip === true))
+        say("Every task has skip, so the page has nothing to play.");
     rows.forEach((row, index) => {
         const label = `Task ${index + 1}`;
         if (!isObject(row)) say(`${label} must be an object.`);
         else {
             if ("allowTries" in row && !positiveInteger(row.allowTries))
                 say(`${label}: allowTries must be a positive whole number.`);
+            if ("skip" in row && typeof row.skip !== "boolean")
+                say(`${label}: skip must be true or false.`);
             if ("values" in row && !isObject(row.values))
                 say(`${label}: values must be an object of named values.`);
             else if (row.values) {
