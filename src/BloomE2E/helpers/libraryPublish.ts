@@ -8,7 +8,12 @@
 // is fetched after the screen mounts and re-fetched whenever the copyright is saved.
 
 import { expect, type Locator, type Page } from "@playwright/test";
-import { apiGetJson, apiPost, getUiString } from "./api";
+import {
+    apiGetJson,
+    apiPost,
+    getUiString,
+    waitForApiCheckboxToLoad,
+} from "./api";
 import { selectPublishDestination } from "./publish";
 import { slowed } from "../fixtures/slowMode";
 
@@ -745,7 +750,7 @@ export async function setMarkAsDraft(
         "Do not show this book to the public yet. I will share its URL with reviewers for feedback.",
     );
     const box = page.getByRole("checkbox", { name: label });
-    await box.waitFor({ state: "visible", timeout: slowed(30000) });
+    await waitForApiCheckboxToLoad(page, box, "publish/markAsDraft", "Draft");
     await box.setChecked(draft);
     await expect
         .poll(() => apiGetJson<boolean>(page, "publish/markAsDraft"), {
