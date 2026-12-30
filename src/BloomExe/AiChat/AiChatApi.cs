@@ -2118,7 +2118,11 @@ namespace Bloom.AiChat
                     var lastOfRound = _messages.LastOrDefault(m =>
                         m.kind != "person" || m == _latestSent
                     );
-                    if (lastOfRound != null)
+                    // The person can have opened another book while the AI worked. When they asked in the Collection tab, we do
+                    // not know which book it is about.
+                    var isAboutBookInEditTab =
+                        !_books.Any() || _books.Contains(_uiState.BookIdInEditTab);
+                    if (lastOfRound != null && isAboutBookInEditTab)
                         SendToSidebar("roundEnded", new JObject { ["messageId"] = lastOfRound.id });
                     SendNextWaiting();
                 }

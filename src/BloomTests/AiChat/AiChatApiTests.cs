@@ -2176,6 +2176,19 @@ namespace BloomTests.AiChat
                 Assert.That(File.ReadAllBytes(picture), Is.EqualTo(new byte[] { 1, 2 }));
             });
 
+        [TestCase("cat", 1)]
+        [TestCase("dog", 0)]
+        public Task RoundEnded_OnlyWhenTheEditTabShowsABookOfTheChat(string shown, int expected) =>
+            WithSavedChats(async collection =>
+            {
+                await OpenBook("cat");
+                await Ask("Make it blue");
+                var got = CatchWhatTheSidebarGets();
+                await OpenBook(shown);
+                AnswerAs("a");
+                Assert.That(got.Count(g => g.eventId == "roundEnded"), Is.EqualTo(expected));
+            });
+
         [Test]
         public Task RecordTranscriptPage_StaysWithItsMessageAfterRestart_AndTheAiDoesNotFindIt() =>
             WithSavedChats(async collection =>
