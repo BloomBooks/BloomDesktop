@@ -311,10 +311,13 @@ namespace BloomTests.AiChat
         {
             var codex = new CodexForTest { Folder = _folder.FolderPath };
             // It notes that its script started, and then does not end by itself, not even when nothing can write to it.
+            // Like Codex's sandbox command, it reads nothing: CanHideFiles leaves it the test run's own input, which may
+            // hold lines (the nightly's does).
             var marker = _folder.Combine("started.txt");
-            codex.Exe = MakeProgram(
-                $@"((await import(""node:fs"")).writeFileSync({JsonConvert.SerializeObject(marker)}, """"),
-                    setInterval(() => {{}}, 1000))"
+            codex.Exe = MakeProgramFromScript(
+                _folder,
+                $@"(await import(""node:fs"")).writeFileSync({JsonConvert.SerializeObject(marker)}, """");
+setInterval(() => {{}}, 1000);"
             );
             codex.TimeToTryHiding = TimeSpan.FromSeconds(1);
             var timer = Stopwatch.StartNew();
@@ -327,10 +330,10 @@ namespace BloomTests.AiChat
             Assert.That(canHide, Is.False, "it did not end");
 
             codex.TimeToTryHiding = TimeSpan.FromMinutes(2);
-            MakeProgram("process.exit(7)");
+            MakeProgramFromScript(_folder, "process.exit(7);");
             Assert.That(codex.CanHideFiles(""), Is.True);
 
-            MakeProgram("process.exit(1)");
+            MakeProgramFromScript(_folder, "process.exit(1);");
             Assert.That(codex.CanHideFiles(""), Is.True, "it is not asked again");
         }
 
@@ -398,18 +401,24 @@ namespace BloomTests.AiChat
         private string MakeProgram(string reply) => MakeProgram(_folder, reply);
 
         /// <inheritdoc cref="MakeProgram(string)"/>
-        internal static string MakeProgram(TemporaryFolder folder, string reply)
-        {
-            var script = folder.Combine("program.mjs");
-            File.WriteAllText(
-                script,
+        internal static string MakeProgram(TemporaryFolder folder, string reply) =>
+            MakeProgramFromScript(
+                folder,
                 $@"import readline from ""node:readline"";
 const write = (m) => console.log(JSON.stringify(m));
 const reply = {reply};
 readline.createInterface({{ input: process.stdin }}).on(""line"", (line) => reply(JSON.parse(line)));"
             );
+
+        /// <summary>
+        /// Make a stand-in for an AI program that runs the JavaScript module <paramref name="script"/>, and return its path.
+        /// </summary>
+        private static string MakeProgramFromScript(TemporaryFolder folder, string script)
+        {
+            var scriptPath = folder.Combine("program.mjs");
+            File.WriteAllText(scriptPath, script);
             var exe = folder.Combine("program.cmd");
-            File.WriteAllText(exe, $"@\"{AssistantSkills.NodePath ?? "node"}\" \"{script}\"");
+            File.WriteAllText(exe, $"@\"{AssistantSkills.NodePath ?? "node"}\" \"{scriptPath}\"");
             return exe;
         }
 
