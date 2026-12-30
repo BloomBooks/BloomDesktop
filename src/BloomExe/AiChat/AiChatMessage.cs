@@ -39,6 +39,12 @@ namespace Bloom.AiChat
         /// </summary>
         public AiHow how;
 
+        /// <summary>
+        /// For the last message of a round: the file of a picture of the page that the Edit tab showed then, for a saved
+        /// transcript. Null if it showed none.
+        /// </summary>
+        public string pagePicture;
+
         /// <summary>For kind "permission": what exactly it would do, such as a command.</summary>
         public string details;
 

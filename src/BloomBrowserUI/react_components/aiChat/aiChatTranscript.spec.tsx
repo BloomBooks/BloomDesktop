@@ -84,6 +84,18 @@ afterEach(() => {
 });
 
 describe("makeTranscript", () => {
+    it("shows the page at the end of a round after the message that ended it", async () => {
+        const { page } = await save([
+            { kind: "person", text: "Draw" },
+            { text: "Done", pagePicture: "/work/dog.png" },
+        ]);
+        const messages = page.querySelectorAll(".message");
+        expect(messages[0].querySelector("img")).toBeNull();
+        expect(messages[1].lastElementChild!.querySelector("img")!.src).toBe(
+            asData("dog"),
+        );
+    });
+
     it("holds everything that was said, in order, and which AI it was", async () => {
         const { page } = await save([
             { kind: "person", text: "Make it <b>blue</b>" },

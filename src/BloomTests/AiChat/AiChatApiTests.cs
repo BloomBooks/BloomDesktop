@@ -103,6 +103,8 @@ namespace BloomTests.AiChat
         private string _featuresBefore;
         private string _workFoldersBefore;
         private TemporaryFolder _workFolders;
+        private string _pageFoldersBefore;
+        private TemporaryFolder _pageFolders;
         private string _assistantBefore;
         private AssistantPrograms _helperPrograms;
 
@@ -110,8 +112,11 @@ namespace BloomTests.AiChat
         public void Setup()
         {
             _workFoldersBefore = AiChatApi.WorkFolders;
+            _pageFoldersBefore = AiChatApi.TranscriptPageFolders;
             _workFolders = new TemporaryFolder("AiChatApiTests_WorkFolders");
             AiChatApi.WorkFolders = _workFolders.FolderPath;
+            _pageFolders = new TemporaryFolder("AiChatApiTests_PageFolders");
+            AiChatApi.TranscriptPageFolders = _pageFolders.FolderPath;
             _featuresBefore = Settings.Default.EnabledExperimentalFeatures;
             TurnOn(true);
             _assistantBefore = Settings.Default.AiChatAssistant;
@@ -200,6 +205,8 @@ namespace BloomTests.AiChat
             _webSocketServer.Dispose();
             AiChatApi.WorkFolders = _workFoldersBefore;
             _workFolders.Dispose();
+            AiChatApi.TranscriptPageFolders = _pageFoldersBefore;
+            _pageFolders.Dispose();
             Settings.Default.EnabledExperimentalFeatures = _featuresBefore;
             Settings.Default.AiChatAssistant = _assistantBefore;
             Settings.Default.Save();
@@ -2125,6 +2132,183 @@ namespace BloomTests.AiChat
             if (!cancels)
                 Assert.That(File.ReadAllText(saved), Is.EqualTo("<p>½</p>"));
         }
+
+        [Test]
+        public async Task RoundEnded_NamesItsLastMessage_NotOneThatWaits()
+        {
+            LetProgramStart();
+            var got = CatchWhatTheSidebarGets();
+            List<string> GetEnded() =>
+                got.Where(g => g.eventId == "roundEnded")
+                    .Select(g => (string)g.data["messageId"])
+                    .ToList();
+            await Ask("one");
+            _api.OnText(_assistant, "a", "Done");
+            await Ask("two");
+            Assert.That(GetEnded(), Is.Empty);
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+            Assert.That(GetEnded(), Is.EqualTo(new[] { "a" }));
+            AnswerAs("b");
+            Assert.That(GetEnded(), Is.EqualTo(new[] { "a", "b" }));
+
+            await Ask("three");
+            _api.OnText(_assistant, "c", "Looking");
+            await Ask("four, which the AI never gets");
+            await Request("stop", HttpMethods.Post);
+            _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+            Assert.That(GetEnded(), Is.EqualTo(new[] { "a", "b", "c" }));
+        }
+
+        [Test]
+        public Task Send_PictureAfterTheTempFolderWasCleanedUp_StillGoes() =>
+            WithSavedChats(async collection =>
+            {
+                foreach (var folder in Directory.GetDirectories(AiChatApi.WorkFolders))
+                    if (Path.GetFileName(folder) != _helperPrograms.FolderName)
+                        Directory.Delete(folder, true);
+
+                await Post(
+                    "send",
+                    new { text = "Use this", images = new[] { "data:image/png;base64,AQI=" } }
+                );
+
+                var picture = (string)(await GetMessages()).Single()["images"].Single();
+                Assert.That(File.ReadAllBytes(picture), Is.EqualTo(new byte[] { 1, 2 }));
+            });
+
+        [TestCase("cat", 1)]
+        [TestCase("dog", 0)]
+        public Task RoundEnded_OnlyWhenTheEditTabShowsABookOfTheChat(string shown, int expected) =>
+            WithSavedChats(async collection =>
+            {
+                await OpenBook("cat");
+                await Ask("Make it blue");
+                var got = CatchWhatTheSidebarGets();
+                await OpenBook(shown);
+                AnswerAs("a");
+                Assert.That(got.Count(g => g.eventId == "roundEnded"), Is.EqualTo(expected));
+            });
+
+        [Test]
+        public Task RoundEnded_NotWhenTheEditTabShowsTheBookOfAnotherRound() =>
+            WithSavedChats(async collection =>
+            {
+                await OpenBook("dog");
+                await Ask("Make it blue");
+                await OpenBook("cat");
+                await Ask("This one too");
+                var got = CatchWhatTheSidebarGets();
+                AnswerAs("about the dog");
+                AnswerAs("about the cat");
+                Assert.That(
+                    got.Where(g => g.eventId == "roundEnded")
+                        .Select(g => (string)g.data["messageId"]),
+                    Is.EqualTo(new[] { "about the cat" })
+                );
+            });
+
+        [Test]
+        public Task RecordTranscriptPage_StaysWithItsMessageAfterRestart_AndTheAiDoesNotFindIt() =>
+            WithSavedChats(async collection =>
+            {
+                await AskAndAnswer("Make a page", "Done");
+                var id = (string)(await GetMessages()).Last()["id"];
+                async Task<string> Record(string messageId) =>
+                    (string)
+                        JObject.Parse(
+                            await Post(
+                                "recordTranscriptPage",
+                                new { messageId, picture = "data:image/jpeg;base64,AQI=" }
+                            )
+                        )["pagePicture"];
+                var picture = await Record(id);
+                Assert.That(await Record("of another chat"), Is.Null);
+                Assert.That(
+                    Directory.GetFiles(
+                        AiChatApi.WorkFolders,
+                        "*.jpeg",
+                        SearchOption.AllDirectories
+                    ),
+                    Is.Empty,
+                    "the AI works in that folder"
+                );
+                await RestartBloom(collection);
+                var withPicture = (await GetMessages())
+                    .Where(m => (string)m["pagePicture"] != null)
+                    .ToList();
+                Assert.That(withPicture.Select(m => (string)m["id"]), Is.EqualTo(new[] { id }));
+                Assert.That((string)withPicture[0]["pagePicture"], Is.EqualTo(picture));
+                Assert.That(File.ReadAllBytes(picture), Is.EqualTo(new byte[] { 1, 2 }));
+            });
+
+        [Test]
+        public Task NewChatForAnotherBook_KeepsAllOfTheOldChatThatItOffers() =>
+            WithSavedChats(async collection =>
+            {
+                await OpenBook("cat");
+                await AskAndAnswer("Make it blue", "It is blue");
+                var id = (string)(await GetChats()).Single()["id"];
+                RestartBloomWithoutPanel(collection);
+                var folder = Path.Combine(AiChatApi.WorkFolders, id);
+                var scratch = Directory.CreateDirectory(Path.Combine(folder, "work")).FullName;
+                File.SetLastWriteTimeUtc(
+                    Path.Combine(folder, "chat.json"),
+                    DateTime.UtcNow.AddDays(-15)
+                );
+
+                await OpenBook("dog");
+                await OpenChat(null);
+                Assert.That(await GetPreviousChat(), Is.Not.Null);
+                await _api.DeletingOldChats;
+
+                Assert.That(Directory.Exists(scratch), Is.True);
+            });
+
+        [Test]
+        public Task NewChat_DeletesTheScratchOfAnOldChat_ButNothingOfTheOneBefore() =>
+            WithSavedChats(async collection =>
+            {
+                string MakeScratch(string chatFolder) =>
+                    Directory.CreateDirectory(Path.Combine(chatFolder, "work")).FullName;
+                await AskAndAnswer("Make a page", "Done");
+                var before = Path.Combine(
+                    AiChatApi.WorkFolders,
+                    (string)(await GetChats()).Single()["id"]
+                );
+                var scratchBefore = MakeScratch(before);
+                var old = Path.Combine(AiChatApi.WorkFolders, "old");
+                var scratchOfOld = MakeScratch(old);
+                File.Copy(Path.Combine(before, "chat.json"), Path.Combine(old, "chat.json"));
+                File.SetLastWriteTimeUtc(
+                    Path.Combine(old, "chat.json"),
+                    DateTime.UtcNow.AddDays(-15)
+                );
+
+                _api.StartConversation();
+                await _api.DeletingOldChats;
+
+                Assert.That(Directory.Exists(scratchOfOld), Is.False);
+                Assert.That(Directory.Exists(old), Is.True, "there is room for it");
+                Assert.That(Directory.Exists(scratchBefore), Is.True);
+            });
+
+        [Test]
+        public Task OpenOldChat_MarksItAsUsedAtOnce_SoThatAnotherBloomDoesNotDeleteIt() =>
+            WithSavedChats(async collection =>
+            {
+                await AskAndAnswer("Make a page", "Done");
+                var id = (string)(await GetChats()).Single()["id"];
+                var file = Path.Combine(AiChatApi.WorkFolders, id, "chat.json");
+                _api.StartConversation();
+                await _api.DeletingOldChats;
+                var longAgo = DateTime.UtcNow.AddDays(-15);
+                File.SetLastWriteTimeUtc(file, longAgo);
+
+                // The AI's program has not started yet.
+                await Post("openChat", new { id });
+
+                Assert.That(File.GetLastWriteTimeUtc(file), Is.GreaterThan(longAgo.AddDays(14)));
+            });
 
         /// <summary>Note what the sidebar gets, in place of sending it.</summary>
         private List<(string eventId, JObject data)> CatchWhatTheSidebarGets()
