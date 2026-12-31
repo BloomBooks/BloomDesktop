@@ -31,14 +31,7 @@ import {
 } from "../../utils/bloomApi";
 import { PageThumbnail } from "./PageThumbnail";
 import { getGridPlace, getIndexAtGridPlace } from "./pageGridPlaces";
-import {
-    GamesOfBook,
-    getGamesOfBook,
-    getPagesOfBook,
-    listenForGames,
-    loadGamesOfBook,
-} from "../toolbox/games/gamesOfBook";
-import { useMountEffect } from "../../utils/useMountEffect";
+import { useGamePagesOutline } from "./gamePagesOutline";
 import { postPageClicked } from "./postPageClicked";
 import LazyLoad, { forceCheck } from "react-lazyload";
 import { useL10n } from "../../react_components/l10nHooks";
@@ -469,23 +462,6 @@ const PageList: React.FunctionComponent<{ initialPageLayout: string }> = (
     props,
 ) => {
     const [realPageList, setRealPageList] = useState<IPage[]>([]);
-    // The pages of a game have an outline around them while one of them is the page being edited.
-    const [gameOfPages, setGameOfPages] = useState<Record<string, string>>({});
-    const [games, setGames] = useState<GamesOfBook>({});
-    useMountEffect(() =>
-        listenForGames(() => {
-            setGames(getGamesOfBook());
-            setGameOfPages(
-                Object.fromEntries(
-                    getPagesOfBook().map((page) => [page.id, page.game]),
-                ),
-            );
-        }),
-    );
-    // Other pages can be in other games, which nobody tells us.
-    useEffect(() => {
-        if (realPageList.length) void loadGamesOfBook();
-    }, [realPageList]);
     const [pageLayout, setPageLayout] = useState(props.initialPageLayout);
     // Whether the book reads from right to left, so that its spreads do too.
     const [isRightToLeft, setIsRightToLeft] = useState(false);
@@ -898,33 +874,11 @@ const PageList: React.FunctionComponent<{ initialPageLayout: string }> = (
         },
         ...realPageList,
     ];
-    const selectedGame = gameOfPages[selectedPageId ?? ""] || undefined;
-    const isInSelectedGame = (index: number) =>
-        !!selectedGame && gameOfPages[pageList[index]?.key] === selectedGame;
-    const firstOfGame = pageList.findIndex((_, index) =>
-        isInSelectedGame(index),
+    const gamePagesOutline = useGamePagesOutline(
+        realPageList,
+        selectedPageId,
+        isRightToLeft,
     );
-    // One outline goes around all the pages, so each has the edges and round corners where no neighbor is in the game.
-    const getGameClasses = (index: number) => {
-        if (!isInSelectedGame(index)) return "";
-        const isLeft = getGridPlace(index, isRightToLeft).x === 0;
-        const beside = isInSelectedGame(index % 2 ? index - 1 : index + 1);
-        const above = isInSelectedGame(index - 2);
-        const below = isInSelectedGame(index + 2);
-        const left = !isLeft && beside;
-        const right = isLeft && beside;
-        return (
-            (isLeft ? " inGame inLeftColumn" : " inGame") +
-            (above ? "" : " topEdge") +
-            (below ? "" : " bottomEdge") +
-            (left ? "" : " leftEdge") +
-            (right ? "" : " rightEdge") +
-            (above || left ? "" : " roundTopLeft") +
-            (above || right ? "" : " roundTopRight") +
-            (below || left ? "" : " roundBottomLeft") +
-            (below || right ? "" : " roundBottomRight")
-        );
-    };
     const pages = pageList.map((pageContent, index) => {
         return (
             <div
@@ -937,13 +891,9 @@ const PageList: React.FunctionComponent<{ initialPageLayout: string }> = (
                     (selectedPageId === pageContent.key
                         ? " gridSelected"
                         : "") +
-                    getGameClasses(index)
+                    gamePagesOutline.getGameClasses(index)
                 }
-                data-game-name={
-                    index === firstOfGame
-                        ? games[selectedGame!]?.name
-                        : undefined
-                }
+                data-game-name={gamePagesOutline.getGameName(index)}
                 css={css`
                     .lazyload-wrapper {
                         height: 100%;
