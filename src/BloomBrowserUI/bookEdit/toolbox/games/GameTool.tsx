@@ -68,6 +68,7 @@ import { SoundSelect } from "./SoundSelect";
 import GameIntroText, { Instructions } from "./GameIntroText";
 import {
     correctTabIndex,
+    gameTabNames,
     getGameType,
     isDragGamePage,
     isPageBloomGame,
@@ -1992,6 +1993,13 @@ export function setActiveDragActivityTab(tab: number) {
     tryGetWorkspaceBundleExports()?.setEditingDisabled(
         effectiveTab === playTabIndex,
     );
+
+    if (isDragActivityPage && tryGetWorkspaceBundleExports()) {
+        postString(
+            `editView/gameMode?pageId=${page.id}`,
+            gameTabNames[effectiveTab],
+        );
+    }
 
     updateTabClass(effectiveTab);
     tryGetWorkspaceBundleExports()?.updateAbovePageControls({

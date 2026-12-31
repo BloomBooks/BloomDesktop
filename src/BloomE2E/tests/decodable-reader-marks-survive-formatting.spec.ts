@@ -25,6 +25,7 @@ import {
     chooseSelectionTextColor,
     toggleSelectionFormatting,
 } from "../helpers/selectionToolbar";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "decodable-marks-formatting", languages: ["en"] },
@@ -113,7 +114,7 @@ async function expectAllSelected(box: Locator, message: string) {
                         ? "all of it"
                         : `"${selected}" of "${all}"`;
                 }),
-            { timeout: 15000, message },
+            { timeout: slowed(15000), message },
         )
         .toBe("all of it");
 }

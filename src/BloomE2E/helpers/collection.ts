@@ -2,9 +2,10 @@
 //
 // Selecting a book is setup for nearly every test rather than the thing under test, so these take
 // the fast, reliable path through Bloom's API (see the UI-vs-API policy in README.md). A test whose
-// subject IS the collection grid clicks the book tile instead, with helpers/realClick.ts, because
-// the tiles ignore a synthetic click.
+// subject IS the collection grid clicks the book tile instead, with clickBookTile, which presses the
+// mouse for real, because the tiles ignore a synthetic click.
 
+import { randomUUID } from "node:crypto";
 import * as fs from "fs";
 import * as Path from "path";
 import {
@@ -19,6 +20,8 @@ import {
     type ICollectionSpec,
 } from "../fixtures/launchBloom";
 import { apiGet, apiGetJson, apiPost, getUiString } from "./api";
+import { copyFolder } from "./folders";
+import { sameRect } from "./geometry";
 import { FIRST_IMAGE } from "./images";
 import { realClick } from "./realClick";
 import { slowed } from "../fixtures/slowMode";
@@ -187,7 +190,11 @@ export function bookTileLabel(page: Page, bookId: string): Locator {
  */
 export async function clickBookTile(page: Page, bookId: string): Promise<void> {
     const tile = (await scrollToBookTile(page, bookId)).locator(".bookButton");
-    await realClick(tile);
+    // Playwright's click, not realClick: a tile can move between the moment its box is measured
+    // and the press, because Bloom puts a book that it has just made at the end of the list and
+    // moves it to its sorted place when it next sends the list. Playwright's click checks that the
+    // press reaches this tile, and measures again when another element would get it.
+    await tile.click({ timeout: slowed(15000) });
     await expect
         .poll(() => getSelectedBookId(page), {
             timeout: slowed(30000),
@@ -292,7 +299,11 @@ export interface IBookMenuEntry {
     needsSubscription: boolean;
 }
 
-/** What the selected book's menu offers: its own entries, and those of its More submenu. */
+/**
+ * What the selected book's menu offers: its own entries, and those of its More submenu. `more` is
+ * empty for a menu that has no More entry, which is the menu of a book outside the editable
+ * collection.
+ */
 export interface IBookMenu {
     entries: IBookMenuEntry[];
     more: IBookMenuEntry[];
@@ -300,8 +311,8 @@ export interface IBookMenu {
 
 /**
  * Read what the selected book's menu offers when opened with `openWith`, on the Collections tab,
- * which must be showing: every entry of the menu and of its More submenu, in the order shown. Opens
- * the menu and closes it again.
+ * which must be showing: every entry of the menu and of its More submenu, when it has one, in the
+ * order shown. Opens the menu and closes it again.
  */
 export async function readSelectedBookMenu(
     page: Page,
@@ -309,6 +320,10 @@ export async function readSelectedBookMenu(
 ): Promise<IBookMenu> {
     await openSelectedBookMenu(page, openWith);
     const entries = await readShowingBookMenuEntries(page);
+    if (!entries.some((e) => e.testId === "CollectionTab.ContextMenu.More")) {
+        await closeBookMenu(page);
+        return { entries, more: [] };
+    }
     await realClick(
         page.locator(
             `${kShowingBookMenuEntries}[data-testid="CollectionTab.ContextMenu.More"]`,
@@ -499,17 +514,36 @@ export async function openCollectionMenu(page: Page): Promise<void> {
     const name = (
         await apiGet(page, "collections/getCurrentEditableCollectionName")
     ).body;
-    // The name heading holds the triangle, the one button in it.
-    await realClick(
-        page
-            .locator("h1")
-            .filter({ has: page.getByText(name, { exact: true }) })
-            .getByRole("button"),
-    );
-    await page
-        .locator(kShowingBookMenuEntries)
-        .first()
-        .waitFor({ state: "visible", timeout: slowed(15000) });
+    // The name heading holds the triangle, the one button in it. The open menu hides the rest of
+    // the page from the accessibility tree (aria-hidden), so find the triangle by its tag, which
+    // still finds it to measure after a click that opened the menu.
+    const triangle = page
+        .locator("h1")
+        .filter({ has: page.getByText(name, { exact: true }) })
+        .locator("button");
+    const firstEntry = page.locator(kShowingBookMenuEntries).first();
+    // The Collections tab may still be laying itself out: when Bloom Library answers, the count of
+    // its books grows in above the collection's name and moves the triangle down 34 px over 0.6 s
+    // (BooksOnBlorgProgressBar). A press that starts on the triangle and is released after it moved
+    // is no click, and opens nothing (BL-17676). So when the triangle moved while it was clicked
+    // and the menu did not open, click it again where it is now.
+    const kMaxClicks = 5;
+    for (let click = 1; ; click++) {
+        const before = await triangle.boundingBox({ timeout: slowed(15000) });
+        await realClick(triangle);
+        const after = await triangle.boundingBox({ timeout: slowed(15000) });
+        const moved =
+            before && after ? !sameRect(before, after) : before !== after;
+        if (click === kMaxClicks || !moved) break;
+        const opened = await firstEntry
+            .waitFor({ state: "visible", timeout: slowed(3000) })
+            .then(
+                () => true,
+                () => false,
+            );
+        if (opened) return;
+    }
+    await firstEntry.waitFor({ state: "visible", timeout: slowed(15000) });
 }
 
 /**
@@ -863,6 +897,36 @@ export function setBookId(bookFolder: string, newId: string): void {
         htmPath,
         fs.readFileSync(htmPath, "utf8").split(oldId).join(newId),
     );
+}
+
+/**
+ * Copy the book in `bookFolder` into the same collection under the title `newTitle`: a folder of
+ * that name, its HTML file renamed to match, every mention of `oldTitle` in the HTML file and in
+ * meta.json changed to `newTitle`, and a new bookInstanceId, so that Bloom takes the copy for a
+ * different book. For a test that needs a collection of many books without making each one in
+ * Bloom. Bloom must not be running. Returns the copy's folder.
+ */
+export function copyBookWithNewTitle(
+    bookFolder: string,
+    oldTitle: string,
+    newTitle: string,
+): string {
+    const copy = Path.join(Path.dirname(bookFolder), newTitle);
+    copyFolder(bookFolder, copy);
+    const oldHtmPath = Path.join(copy, `${Path.basename(bookFolder)}.htm`);
+    const html = fs.readFileSync(oldHtmPath, "utf8");
+    fs.rmSync(oldHtmPath);
+    fs.writeFileSync(
+        Path.join(copy, `${newTitle}.htm`),
+        html.split(oldTitle).join(newTitle),
+    );
+    const metaPath = Path.join(copy, "meta.json");
+    fs.writeFileSync(
+        metaPath,
+        fs.readFileSync(metaPath, "utf8").split(oldTitle).join(newTitle),
+    );
+    setBookId(copy, randomUUID());
+    return copy;
 }
 
 /**

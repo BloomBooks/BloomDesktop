@@ -9,20 +9,16 @@ namespace BloomTests.web
 {
     /// <summary>
     /// What BloomWebSocketServer.SendBundle does with a socket that its page has begun to close:
-    /// whether it reports a NonFatalProblem or only logs the send that it skipped.
+    /// it only logs the send that it skipped, and reports no NonFatalProblem.
     /// </summary>
     [TestFixture]
     public class BloomWebSocketServerTests
     {
-        private const string kNotAvailable = "web socket is not available when trying to send";
-
-        private bool _originalRunningE2eTests;
         private BloomWebSocketServer _server;
 
         [SetUp]
         public void Setup()
         {
-            _originalRunningE2eTests = Program.RunningE2eTests;
             NonFatalProblem.LastNonFatalProblemReported = null;
             _server = new BloomWebSocketServer();
         }
@@ -31,8 +27,6 @@ namespace BloomTests.web
         public void TearDown()
         {
             _server.Dispose();
-            BloomWebSocketServer.IsDeveloperBuildForUnitTests = null;
-            Program.RunningE2eTests = _originalRunningE2eTests;
             NonFatalProblem.LastNonFatalProblemReported = null;
         }
 
@@ -52,25 +46,19 @@ namespace BloomTests.web
         }
 
         /// <summary>
-        /// Only a developer's Bloom outside e2e runs reports the socket; every other Bloom only logs it.
+        /// No Bloom reports the socket, not even a developer's; it only goes to the log.
         /// </summary>
         [Test]
-        public void SendBundle_ToClosingSocket_ReportsOnlyForDeveloperBuildOutsideE2e(
-            [Values] bool isDeveloperBuild,
-            [Values] bool runningE2eTests,
-            [Values] bool failsOnlyWhenSending
-        )
+        public void SendBundle_ToClosingSocket_ReportsNoProblem([Values] bool failsOnlyWhenSending)
         {
-            BloomWebSocketServer.IsDeveloperBuildForUnitTests = isDeveloperBuild;
-            Program.RunningE2eTests = runningE2eTests;
-            _server.AddConnectionForUnitTests(MakeClosingSocket(failsOnlyWhenSending));
+            var socket = MakeClosingSocket(failsOnlyWhenSending);
+            _server.AddConnectionForUnitTests(socket);
 
             _server.SendString("book", "label-someBook", "Title Missing");
 
-            Assert.That(
-                NonFatalProblem.LastNonFatalProblemReported,
-                isDeveloperBuild && !runningE2eTests ? Does.StartWith(kNotAvailable) : Is.Null
-            );
+            // The send reached the socket's check, so a report would have been made here if any were.
+            Mock.Get(socket).Verify(s => s.IsAvailable, Times.AtLeastOnce());
+            Assert.That(NonFatalProblem.LastNonFatalProblemReported, Is.Null);
         }
     }
 }

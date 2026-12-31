@@ -8,7 +8,8 @@
 // loss of the internet. BLOOM_E2E_UPDATES_AS_RELEASE lets the update code run in a developer
 // build. Bloom reads both only under --e2e, at startup, so the test restarts Bloom with them.
 //
-// The case's other step stays manual: setting the operating system's culture to es-MX.
+// check-updates-offline.installed.ts tests the whole case in an installed Bloom, with Windows'
+// culture set to es-MX and the internet out of its reach.
 
 import { expect, test } from "../fixtures/bloomTest";
 import { slowed } from "../fixtures/slowMode";

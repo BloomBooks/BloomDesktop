@@ -9,6 +9,7 @@
 import { Bubble } from "comicaljs";
 import {
     kCanvasElementClass,
+    kComicalAlternateClass,
     kComicalGeneratedClass,
 } from "../../toolbox/canvas/canvasElementConstants";
 
@@ -95,7 +96,7 @@ export const adjustCanvasElementsForCurrentLanguage = (
     );
 
     const altSvg = Array.from(
-        container.getElementsByClassName("comical-alternate"),
+        container.getElementsByClassName(kComicalAlternateClass),
     ).find((svg) => svg.getAttribute("data-lang") === canvasElementLang);
     if (altSvg) {
         container.removeChild(altSvg);
@@ -108,7 +109,7 @@ export const adjustCanvasElementsForCurrentLanguage = (
         const currentSvgLang = currentSvg.getAttribute("data-lang");
         if (currentSvgLang && currentSvgLang !== canvasElementLang) {
             currentSvg.classList.remove(kComicalGeneratedClass);
-            currentSvg.classList.add("comical-alternate");
+            currentSvg.classList.add(kComicalAlternateClass);
             (currentSvg as HTMLElement).style.display = "none";
         }
     }

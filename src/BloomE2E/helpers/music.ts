@@ -568,10 +568,12 @@ export function filesHeardFromTheStart(
  * Check that the music `file` played all the way through a page's narration: `audio` as
  * startNotingAudio noted it in the frame that plays the music, and `narrationStart` and
  * `narrationEnd` the times (as it notes them) of the first recording's start and the last one's
- * end. The music should have begun to sound by half a second after the first recording started,
+ * end. The music should have begun to sound by `tolerance` ms (half a second unless given) after the
+ * first recording started,
  * not have paused or ended before the last recording ended, and have got as far into the song as
  * the narration lasted, so that a player stuck loading does not pass: by when it stopped, or, when
- * it went on playing, by when the last recording ended (startNotingAudio's "progress" event).
+ * it went on playing, by when the last recording ended (startNotingAudio's "progress" event),
+ * less the same `tolerance`.
  */
 export function expectMusicThroughNarration(
     audio: IAudioEvent[],
@@ -579,8 +581,8 @@ export function expectMusicThroughNarration(
     narrationStart: number,
     narrationEnd: number,
     what: string,
+    tolerance = 500,
 ): void {
-    const tolerance = 500;
     const music = audio.filter((e) => e.file === file);
     const sounding = music.find((e) => e.event === "playing");
     const stopped = music.find(

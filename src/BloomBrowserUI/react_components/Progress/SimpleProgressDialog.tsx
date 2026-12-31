@@ -44,7 +44,7 @@ import { useMountEffect } from "../../utils/useMountEffect";
 // by this name (BookProcessor.kUpdateBookProgressDialogId); keep the two in step.
 export const kUpdateBookProgressDialogId = "updateBook";
 
-// Names the instance that shows BloomBridge's process-book runs (ExternalApi), and the websocket
+// Names the instance that shows BloomBridge's process-book runs (ProcessBookApi), and the websocket
 // context it listens on. It has a context of its own so that a BloomBridge run and an Update Book
 // the user started never touch each other's dialog.
 export const kBloomBridgeProgressDialogId = "bloomBridge";

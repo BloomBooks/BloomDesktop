@@ -42,11 +42,7 @@ import {
     restartWithCollectionSettings,
 } from "../helpers/collectionSettings";
 import { addTableInChangeLayout } from "../helpers/origami";
-import {
-    getPublishingBlockedNoticeText,
-    isPublishingBlockedNoticeShowing,
-    openPublishTab,
-} from "../helpers/publish";
+import { openPublishTab, publishingBlockedNotice } from "../helpers/publish";
 import {
     chooseBorderScope,
     clickTableMenuControl,
@@ -640,15 +636,20 @@ test.describe("a table's own UI, in the user's UI language", () => {
             },
         );
         await step("Check the notice names the feature", async () => {
-            expect(
-                await isPublishingBlockedNoticeShowing(page),
+            await expect(
+                publishingBlockedNotice(page),
                 "The Publish tab should say this book uses a feature the subscription does " +
                     "not include.",
-            ).toBe(true);
-            expect(
-                await getPublishingBlockedNoticeText(page),
+            ).toBeVisible();
+            // The notice shows its English wording, with its {0} and {1} not yet filled in,
+            // until Bloom's localization answers its lookups (useL10n2), so this waits for the
+            // localized text to arrive.
+            await expect(
+                publishingBlockedNotice(page),
                 "The notice should name the Table feature in the UI language.",
-            ).toContain(strings["Feature.Table"]);
+            ).toContainText(strings["Feature.Table"], {
+                timeout: slowed(15000),
+            });
         });
     });
 });

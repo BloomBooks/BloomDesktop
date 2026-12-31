@@ -18,6 +18,7 @@ import {
 } from "../helpers/readerSetup";
 import { toolboxFrame } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 const kToolFontSize = 26;
 
@@ -136,7 +137,7 @@ async function readToolPanelLetterSize(page: Page): Promise<number> {
     await expect(
         letter,
         "The Decodable Reader tool shows no letters of the stage.",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     return fontSizeOf(letter);
 }
 

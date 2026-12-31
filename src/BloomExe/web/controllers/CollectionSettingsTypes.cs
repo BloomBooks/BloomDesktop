@@ -260,6 +260,12 @@ namespace Bloom.web.controllers
 
         [RequiresRestart]
         public bool IsRightToLeft;
+
+        /// <summary>
+        /// Goes into defaultLangStyles.css, which Bloom writes only when it loads a book, so the
+        /// book open for editing would keep the old spacing without a restart (BL-17575).
+        /// </summary>
+        [RequiresRestart]
         public decimal LineHeight;
         public bool BreaksLinesOnlyAtSpaces;
         public int BaseUIFontSizeInPoints;
@@ -497,6 +503,15 @@ namespace Bloom.web.controllers
         {
             get => ExperimentalFeatures.IsFeatureEnabled(ExperimentalFeatures.kTables);
             set => ExperimentalFeatures.SetValue(ExperimentalFeatures.kTables, value);
+        }
+
+        // AiChatApi and the window ask for this only when the collection opens.
+        [JsonProperty(ExperimentalFeatures.kAssistant)]
+        [RequiresRestart]
+        public bool Assistant
+        {
+            get => ExperimentalFeatures.IsFeatureEnabled(ExperimentalFeatures.kAssistant);
+            set => ExperimentalFeatures.SetValue(ExperimentalFeatures.kAssistant, value);
         }
     }
 

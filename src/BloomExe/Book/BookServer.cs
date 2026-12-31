@@ -81,7 +81,7 @@ namespace Bloom.Book
                 // survive past where it gets checked in, so hook up the proper SaveContext.
                 var sc =
                     _tcManager?.CurrentCollectionEvenIfDisconnected
-                    ?? new AlwaysEditSaveContext() as ISaveContext;
+                    ?? ExternalPrograms.EditableCollectionSaveContext.Singleton as ISaveContext;
                 var newBookInfo = new BookInfo(pathToFolderOfNewBook, true, sc); // _bookInfos.Find(b => b.FolderPath == pathToFolderOfNewBook);
                 if (newBookInfo is ErrorBookInfo)
                 {

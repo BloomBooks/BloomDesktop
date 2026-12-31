@@ -200,7 +200,8 @@ namespace Bloom.CollectionTab
                     book.CollectionSettings,
                     book
                 );
-                if (saveNeeded)
+                // While an AI is changing the book's files, our copy of meta.json and the like is older than they are.
+                if (saveNeeded && book.IsSaveable)
                     book.BookInfo.Save(); // if we don't save here, the old title stays in the meta.json file.
             }
             _model.UpdateThumbnailAsync(book);

@@ -10,8 +10,8 @@
 // is what decides whether Bloom runs the update (BookProcessor.NeedsPageLayoutUpdate).
 
 import * as fs from "node:fs";
-import { expect, type Page } from "@playwright/test";
-import { apiGet } from "./api";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { apiGet, getUiString } from "./api";
 import { bookHtmlPath, readMetaInHtml } from "./bookHtml";
 import { holdNextRequest, type IHeldRequest } from "./heldRequest";
 import { slowed } from "../fixtures/slowMode";
@@ -71,6 +71,39 @@ export function makeBookLookOlder(bookFolder: string): void {
             `The book in ${bookFolder} records no pageLayoutUpdateLevel to remove.`,
         );
     fs.writeFileSync(path, changed, "utf8");
+}
+
+/**
+ * Make the page layout update fail on one page of the saved book. Only while Bloom is stopped (see
+ * bloomApp.restart), since a running Bloom would write the book over this.
+ *
+ * The update loads each page in an off-screen browser and waits for the page to set
+ * window.__bloomEditablePageReady (BookProcessor.ProcessOnePage), giving up after a minute
+ * (kReadyTimeoutMs). A script in the page that makes that flag ignore every assignment keeps it
+ * false, so the update fails on that page. The live Edit tab never reads the flag, but saving the
+ * page from the Edit tab may drop the script, so keep the page out of the Edit tab afterwards.
+ * Pick a content page: Bloom makes the front and back matter afresh when it opens a book.
+ */
+export function makePageLayoutUpdateFailOnPage(
+    bookFolder: string,
+    pageId: string,
+): void {
+    const path = bookHtmlPath(bookFolder);
+    const html = fs.readFileSync(path, "utf8");
+    const pageDiv = Array.from(html.matchAll(/<div\b[^>]*>/g)).find(
+        (m) =>
+            /\bclass="[^"]*\bbloom-page\b/.test(m[0]) &&
+            m[0].includes(`id="${pageId}"`),
+    );
+    if (!pageDiv || pageDiv.index === undefined)
+        throw new Error(
+            `test setup: the book in ${bookFolder} has no page ${pageId} to make fail.`,
+        );
+    const script =
+        "<script>Object.defineProperty(window, '__bloomEditablePageReady', " +
+        "{ get: function () { return false; }, set: function () {} });</script>";
+    const at = pageDiv.index + pageDiv[0].length;
+    fs.writeFileSync(path, html.slice(0, at) + script + html.slice(at), "utf8");
 }
 
 /**
@@ -222,4 +255,89 @@ export async function holdRequestForPageLayoutUpdate(
         page,
         "**/bloom/api/editView/updatePageLayoutIfNeeded*",
     );
+}
+
+/** The Update Book progress box, while it is on the page. */
+export function updateBookProgressBox(page: Page): Locator {
+    return page
+        .locator('[role="dialog"]')
+        .filter({ hasText: kUpdateBookTitle });
+}
+
+/** What the Update Book progress box shows once the update has ended with a problem. */
+export interface IUpdateBookProblemShown {
+    /** The computed background color of the box's title bar. */
+    titleBackground: string;
+    /** Each problem the box lists, with its computed text color. */
+    problems: { text: string; color: string }[];
+    /** The labels of the buttons at the bottom of the box. */
+    buttons: string[];
+}
+
+/**
+ * Wait until the Update Book progress box has ended with a problem, which is when it shows its
+ * buttons (SimpleProgressDialog shows none while the job runs, and the box closes by itself when a
+ * job ends without one), and return what it shows.
+ */
+export async function waitForUpdateBookProblem(
+    page: Page,
+): Promise<IUpdateBookProblemShown> {
+    const box = updateBookProgressBox(page);
+    await expect(
+        box.getByRole("button").filter({ hasText: /\S/ }).first(),
+        "The Update Book progress box never ended with a problem and its buttons.",
+    ).toBeVisible({ timeout: kPageLayoutUpdateTimeout });
+    return box.evaluate((dialog) => {
+        const title = dialog.querySelector("#draggable-dialog-title");
+        const middle = dialog.querySelector("#draggable-dialog-middle");
+        // The problems follow the progress bar's row, each a div of its own.
+        const problems = Array.from(middle?.children ?? [])
+            .slice(1)
+            .map((el) => ({
+                text: (el.textContent ?? "").trim(),
+                color: getComputedStyle(el).color,
+            }));
+        const buttons = Array.from(dialog.querySelectorAll("button"))
+            .filter((b) => !b.closest("#draggable-dialog-title"))
+            .map((b) => (b.textContent ?? "").trim());
+        return {
+            titleBackground: title
+                ? getComputedStyle(title).backgroundColor
+                : "",
+            problems,
+            buttons,
+        };
+    });
+}
+
+/**
+ * The labels that the Update Book progress box gives its Report and Close buttons, in Bloom's UI
+ * language, as the box shows them in buttons: some of them in capitals.
+ */
+export async function getUpdateBookButtonLabels(
+    page: Page,
+): Promise<{ report: string; close: string }> {
+    return {
+        report: (
+            await getUiString(page, "Common.Report", "Report")
+        ).toLocaleUpperCase(),
+        close: (
+            await getUiString(page, "Common.Close", "Close")
+        ).toLocaleUpperCase(),
+    };
+}
+
+/** Press the Close button of the Update Book progress box. */
+export async function closeUpdateBookProgressBox(page: Page): Promise<void> {
+    const { close } = await getUpdateBookButtonLabels(page);
+    // Not the title bar's close icon: the button at the bottom with this label.
+    await updateBookProgressBox(page)
+        .locator("button:not(#draggable-dialog-title button)")
+        .filter({
+            hasText: new RegExp(
+                `^\\s*${close.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`,
+                "i",
+            ),
+        })
+        .click();
 }

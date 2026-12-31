@@ -12,8 +12,8 @@
 // says that checking is turned off. Bloom reads it only under --e2e, at startup, so the test
 // restarts Bloom with it.
 //
-// The case's other step stays manual: setting the operating system's culture to es-MX. Turning a
-// real network connection off and on, against the real update server, stays with testers too.
+// check-updates-reconnect.installed.ts tests the whole case in an installed Bloom, with Windows'
+// culture set to es-MX and the internet taken out of its reach and then given back.
 
 import { expect, test } from "../fixtures/bloomTest";
 import { slowed } from "../fixtures/slowMode";

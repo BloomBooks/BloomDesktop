@@ -15,7 +15,7 @@
 import { execFileSync } from "node:child_process";
 import { constants as zlibConstants, inflateSync } from "node:zlib";
 import { expect, type Browser, type Page } from "@playwright/test";
-import { apiGet } from "./api";
+import { apiGet, waitForApiCheckboxToLoad } from "./api";
 import type { IPixelSize } from "./images";
 import type { IPicturePoint, IRgba } from "./paintedPixels";
 import { selectPublishDestination } from "./publish";
@@ -38,8 +38,15 @@ const kPrintInstructionsBundle = "printInstructionsBundle";
  * It must be the first mode chosen since the screen opened: the Print button stays enabled for the
  * PDF that is showing until Bloom has made the next one, so after a second choice it would not say
  * whether the new PDF is ready.
+ *
+ * `timeoutMs` is how long Bloom may take to make the PDF; a long picture book needs more than the
+ * default.
  */
-export async function choosePdfMode(page: Page, mode: PdfMode): Promise<void> {
+export async function choosePdfMode(
+    page: Page,
+    mode: PdfMode,
+    timeoutMs = slowed(120000),
+): Promise<void> {
     await selectPublishDestination(page, "PDF & Print");
     const printButton = page.getByRole("button", { name: "Print..." });
     await printButton.waitFor({ state: "visible", timeout: slowed(30000) });
@@ -52,9 +59,7 @@ export async function choosePdfMode(page: Page, mode: PdfMode): Promise<void> {
         await expect(
             printButton,
             `Print was never enabled for the ${mode} PDF.`,
-        ).toBeEnabled({
-            timeout: slowed(120000),
-        });
+        ).toBeEnabled({ timeout: timeoutMs });
     } catch (error) {
         throw new Error(
             `${(error as Error).message}\n\nThe PDF preview: ${await describePdfPreview(page)}`,
@@ -150,14 +155,12 @@ export async function setExcludePrintBleed(
         checkbox,
         'Bloom does not offer "Exclude print bleed around page edges", which it does only for a book that uses full bleed.',
     ).toBeEnabled({ timeout: slowed(30000) });
-    // The box shows as unticked until the screen has heard from Bloom what the book has, so wait
-    // for it to show that before deciding whether it needs a click.
-    const excludedNow =
-        (await apiGet(page, "publish/pdf/excludePrintBleed")).body === "true";
-    await expect(
+    const excludedNow = await waitForApiCheckboxToLoad(
+        page,
         checkbox,
-        'The "Exclude print bleed around page edges" box never showed what Bloom has for the book.',
-    ).toBeChecked({ checked: excludedNow, timeout: slowed(30000) });
+        "publish/pdf/excludePrintBleed",
+        "Exclude print bleed around page edges",
+    );
     if (excludedNow !== exclude) await checkbox.click();
     await expect(checkbox).toBeChecked({ checked: exclude });
     await expect

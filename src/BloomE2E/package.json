@@ -13,7 +13,7 @@
     "scripts": {
         "test": "playwright test",
         "typecheck": "tsc --noEmit && node scripts/checkTimeouts.mjs && node scripts/checkCpSync.mjs",
-        "test:scripts": "node --test scripts/checkTimeouts.test.mjs scripts/checkCpSync.test.mjs"
+        "test:scripts": "node --test scripts/checkTimeouts.test.mjs scripts/checkCpSync.test.mjs scripts/typecheckStaged.test.mjs scripts/retriedTests.test.mjs scripts/nightlyReport.test.mjs"
     },
     "devDependencies": {
         "@playwright/test": "1.60.0",

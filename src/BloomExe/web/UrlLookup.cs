@@ -147,7 +147,9 @@ namespace Bloom.web
                     // If it really is necessary, you can remove this message. It's just designed to make someone think
                     // if adding a call that might slow things down and send the query twice. If that happens, consider
                     // adding some locking to make sure the actual server query only gets sent once.
-                    Debug.Fail(
+                    // A command-line run has no UI to slow down.
+                    Debug.Assert(
+                        Program.RunningInConsoleMode,
                         "If at all possible, you should provide an appropriate acceptFinalUrl param when looking up a url during startup."
                     );
                     // We need the true value now. Get it.

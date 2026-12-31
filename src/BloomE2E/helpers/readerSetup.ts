@@ -161,7 +161,7 @@ export async function expandDecodableReaderTool(page: Page): Promise<void> {
     // Saving the reader settings makes Bloom rebuild the edit view, so a caller that starts
     // straight after a save -- the next test in a file, most often -- can arrive while the Edit
     // tab is briefly not showing at all. Waiting for the editing state machine first turns that
-    // into a pause instead of "there is no toolbox toggle in this document". Cheap when the tab
+    // into a pause instead of "there is no toolbox in this document". Cheap when the tab
     // is already up.
     await waitForEditablePage(page);
     // Wait on the switch, not on the Set Up button: the panel renders the button only once the
@@ -1037,7 +1037,7 @@ export async function selectLevelInList(
     await expect(
         row,
         `Clicking level ${levelIndex + 1} in the level list did not select it.`,
-    ).toHaveClass(/\bselected\b/, { timeout: 30000 });
+    ).toHaveClass(/\bselected\b/, { timeout: slowed(30000) });
 }
 
 /**

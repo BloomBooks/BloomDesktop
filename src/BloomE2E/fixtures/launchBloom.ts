@@ -156,6 +156,18 @@ export interface IRelaunchChanges {
      * installed (aceByDaisyEnvironment).
      */
     environment?: Record<string, string>;
+    /**
+     * True to start the restarted Bloom WITHOUT --e2e, as a person starts Bloom, and false to give
+     * it --e2e again. Bloom then behaves as it does for a person wherever --e2e changes what it
+     * does, such as remembering the folder that a file chooser opened in (FileIOApi), but it has
+     * no e2e/ endpoints, a helper that asks one fails, and its dialogs take the foreground: use it
+     * only where launchWithDontDisturb() is false. Such a Bloom also takes its front end from a
+     * Vite dev server on port 5173 when one answers there, so the restart fails when one does and
+     * BLOOM_E2E_VITE_PORT names none. It gets none of the run's experimental features, which
+     * Bloom takes on its command line only with --e2e. A test that restarts this way restarts with false before it
+     * ends, since the next test of its worker gets the same Bloom.
+     */
+    withoutE2e?: boolean;
 }
 
 /**
@@ -476,7 +488,7 @@ let freshnessChecked = false;
  * the React controls and the editable page from the working tree (but not bookPreviewBundle.js; see
  * README.md, "Testing a front-end change"). Checked once per worker process.
  */
-function assertBuildIsNotStale(exe: string): void {
+export function assertBuildIsNotStale(exe: string): void {
     if (freshnessChecked) return;
     freshnessChecked = true;
     const complaints: string[] = [];
@@ -1287,6 +1299,17 @@ function makeNonFatalProblemCollector(
     };
 }
 
+/**
+ * The error that a launch fails with when its first-run step (startBloomOn's target { firstRun })
+ * failed with `error`: that error, with what Bloom said appended, so that the test's own message
+ * and assertion details stay first.
+ */
+function firstRunFailure(error: unknown, bloomOutput: string): Error {
+    const failure = error instanceof Error ? error : new Error(String(error));
+    failure.message += `\n${bloomOutput}`;
+    return failure;
+}
+
 /** Type guard for the pid lists below, which hold `number | undefined`. */
 function isPid(pid: number | undefined): pid is number {
     return typeof pid === "number";
@@ -1309,6 +1332,12 @@ function isPid(pid: number | undefined): pid is number {
  * started on it WITHOUT --e2e, under which it would quit in place of telling the user, and this
  * waits as it does with target undefined (see IChooserLaunchOptions.startOnUnloadableCollection).
  *
+ * With target { firstRun }, Bloom is started with no collection named and WITHOUT --e2e, as a person
+ * starts a newly installed Bloom, and this waits as it does with target undefined. Meanwhile it
+ * runs firstRun with the process id of the Bloom it started, for whatever that Bloom shows before
+ * the Choose Collection dialog (see IChooserLaunchOptions.firstRun); the launch fails when firstRun
+ * does.
+ *
  * With target { bookOrder, collectionParent }, Bloom is started on a bloom:// book order, as
  * Bloom Library's download buttons start it, and this waits until the Bloom keeping its settings in
  * userSettingsDir is serving a collection directly inside collectionParent: the one that the
@@ -1330,6 +1359,7 @@ async function startBloomOn(
         | undefined
         | { joinFile: string }
         | { unloadableCollection: string }
+        | { firstRun: (bloomPid: number) => Promise<void> }
         | { bookOrder: string; collectionParent: string }
         | { readingOrder: string; collectionDir: string },
     userSettingsDir: string,
@@ -1342,6 +1372,7 @@ async function startBloomOn(
     environment?: Record<string, string>,
     tempDir?: string,
     displayScaling?: number,
+    withoutE2e?: boolean,
 ): Promise<IRunningBloom> {
     const readingOrder =
         typeof target === "object" && "readingOrder" in target
@@ -1356,6 +1387,10 @@ async function startBloomOn(
     const unloadableCollection =
         typeof target === "object" && "unloadableCollection" in target
             ? target.unloadableCollection
+            : undefined;
+    const firstRun =
+        typeof target === "object" && "firstRun" in target
+            ? target.firstRun
             : undefined;
     const bookOrder =
         typeof target === "object" && "bookOrder" in target
@@ -1391,6 +1426,10 @@ async function startBloomOn(
     // --e2e: skip the DEBUG "attach debugger now" prompt and suppress modal error dialogs.
     // --automation: let this instance run alongside a Bloom the developer already has open, and
     // let BLOOM_AUTOMATION_MONITOR say where its windows go (see environmentForBloom).
+    // Whether this Bloom gets --e2e: not on an unloadable collection or a first run, where --e2e
+    // would hide the notice or the license that such a test is about, nor in a restart that asks
+    // to leave it out (IRelaunchChanges.withoutE2e).
+    const withE2e = !(unloadableCollection || firstRun || withoutE2e);
     const args = [
         ...(collectionDir && !readingOrder
             ? [findCollectionFile(collectionDir)]
@@ -1398,7 +1437,8 @@ async function startBloomOn(
         ...(readingOrder ? [readingOrder.readingOrder] : []),
         ...(joinFile ? [joinFile] : []),
         ...(bookOrder ? [bookOrder.bookOrder] : []),
-        ...(unloadableCollection ? [unloadableCollection] : ["--e2e"]),
+        ...(unloadableCollection ? [unloadableCollection] : []),
+        ...(withE2e ? ["--e2e"] : []),
         "--automation",
     ];
     // --dont-disturb: keep the foreground and the keyboard away from the developer (point 5).
@@ -1415,8 +1455,10 @@ async function startBloomOn(
     // the job that runs those tests collects every log.
     if (!installed) args.push("--log-name", logName);
     // --experimental-features: turn these on for the whole run (see
-    // ILaunchBloomOptions.experimentalFeatures).
-    if (experimentalFeatures?.length)
+    // ILaunchBloomOptions.experimentalFeatures). Bloom accepts it only beside --e2e, and refuses
+    // to start otherwise, in a message box that waits for a click; so a Bloom started without
+    // --e2e runs with the experimental features of its user settings.
+    if (experimentalFeatures?.length && withE2e)
         args.push("--experimental-features", experimentalFeatures.join(","));
     // BLOOM_E2E_FAKE_CAMERA: a camera and microphone made up by Chromium, which Bloom reads only
     // under --e2e (ILaunchBloomOptions.fakeCamera). Always set, so a value left in the shell
@@ -1514,6 +1556,21 @@ async function startBloomOn(
     })().catch((error) => {
         downloadBoxError = error;
     });
+    // What a first run shows before the Choose Collection dialog waits for the caller, whose
+    // failure the wait below throws, as it does the download box's.
+    let firstRunError: unknown;
+    let firstRunFailed = false;
+    const runningFirstRun = (async () => {
+        if (!firstRun) return;
+        if (bloomProcess.pid === undefined)
+            throw new Error(
+                "Bloom.exe could not be started, so it has no process id.",
+            );
+        await firstRun(bloomProcess.pid);
+    })().catch((error) => {
+        firstRunError = error;
+        firstRunFailed = true;
+    });
     // When the process we spawned exits, that is USUALLY a startup crash, but Bloom can also
     // hand off to another instance of itself (which is why the serving pid can differ from the
     // spawned pid). So an exit starts a short grace window in which discovery keeps looking
@@ -1559,6 +1616,8 @@ async function startBloomOn(
                     `Could not close Bloom's "Download complete" box: ${downloadBoxError}\n` +
                         formatOutput(),
                 );
+            if (firstRunFailed)
+                throw firstRunFailure(firstRunError, formatOutput());
             found = await findStartedBloom();
             if (found) break;
             if (exitStatus) {
@@ -1603,6 +1662,10 @@ async function startBloomOn(
                     formatOutput(),
             );
         }
+        // A first run's caller is done with what came before the dialog by now, or fails here.
+        await runningFirstRun;
+        if (firstRunFailed)
+            throw firstRunFailure(firstRunError, formatOutput());
     } catch (error) {
         // Kill the Bloom we started before letting go of the lock, so that another suite's start
         // never overlaps the end of this failed one. killProcessTree waits for the kill. A Bloom
@@ -2038,6 +2101,8 @@ export async function launchBloom(
     let proxy: string | undefined;
     let path: string | undefined;
     let environment = options.environment;
+    // Whether the Bloom running now was started without --e2e (IRelaunchChanges.withoutE2e).
+    let withoutE2e = false;
 
     // The Bloom running right now. restart() replaces it, so everything that kills or reports on
     // Bloom reads this variable rather than capturing the first launch.
@@ -2096,6 +2161,9 @@ export async function launchBloom(
             if (changes?.path !== undefined) path = changes.path;
             if (changes?.environment !== undefined)
                 environment = changes.environment;
+            if (changes?.withoutE2e !== undefined)
+                withoutE2e = changes.withoutE2e;
+            if (withoutE2e) await failIfBloomWouldFindADevServer();
             running = await startBloomOn(
                 collectionDir,
                 userSettingsDir,
@@ -2108,6 +2176,7 @@ export async function launchBloom(
                 environment,
                 tempDir,
                 options.displayScaling,
+                withoutE2e,
             );
             launched.httpPort = running.httpPort;
             launched.cdpPort = running.cdpPort;
@@ -2143,6 +2212,7 @@ export async function launchBloom(
                 environment,
                 tempDir,
                 options.displayScaling,
+                withoutE2e,
             );
             launched.httpPort = running.httpPort;
             launched.cdpPort = running.cdpPort;
@@ -2181,6 +2251,11 @@ export interface ILaunchedChooserBloom {
      * which is what sends Bloom to the chooser: there is no most-recently-used collection to reopen.
      */
     userSettingsDir: string;
+    /**
+     * This Bloom's own temp folder (its TEMP and TMP), when IChooserLaunchOptions.privateTempFolder
+     * asked for one; otherwise undefined, and Bloom uses the test runner's. stop() deletes it.
+     */
+    tempDir: string | undefined;
     /** The log files of this Bloom, as for ILaunchedBloom. */
     logPaths: () => string[];
     /** Kill the process tree, wait for the port to go dark, and delete the temp folder. */
@@ -2200,6 +2275,55 @@ export interface IChooserLaunchOptions {
      * launchWithDontDisturb() is false.
      */
     startOnUnloadableCollection?: string;
+    /**
+     * Start Bloom as a person starts a newly installed one: with no collection, with user settings
+     * in which nobody has accepted the license yet, and without --e2e, which would accept it for
+     * them. Such a Bloom shows its license dialog, a WinForms window, before anything else, and
+     * goes on to the Choose Collection dialog only once someone accepts it. This function is called,
+     * with the process id of the Bloom started, while the launch waits for that dialog: it reads the
+     * license dialog and presses its Accept button (helpers/licenseDialog.ts). The launch fails when
+     * it does.
+     *
+     * Like startOnUnloadableCollection, this Bloom has no e2e/ endpoints, and its dialogs take the
+     * foreground, so use it only where launchWithDontDisturb() is false.
+     */
+    firstRun?: (bloomPid: number) => Promise<void>;
+    /**
+     * The person this Bloom is registered to, written into the Registration.json of its new
+     * user-settings folder before it starts, as ILaunchJoinOptions.registeredAs does. Without it,
+     * nobody is registered.
+     */
+    registeredAs?: ITestUser;
+    /**
+     * The web proxy that this Bloom sends its own internet traffic through, as for
+     * IRelaunchChanges.proxy. A test that must keep Bloom offline points it at a proxy that it runs
+     * itself and that refuses everything (helpers/refusingProxy.ts).
+     */
+    proxy?: string;
+    /**
+     * Give this Bloom a temp folder of its own (ILaunchedChooserBloom.tempDir), so that a test can
+     * find what Bloom leaves there, such as the zip of a problem report that it could not send.
+     */
+    privateTempFolder?: boolean;
+}
+
+/**
+ * Write a Registration.json in `userSettingsDir` that registers `user` with Bloom. The fields are
+ * the ones that Bloom's Registration.cs reads. A LaunchCount above -1 and every field filled in keep
+ * Bloom from asking again, or from looking for an older registration.
+ */
+function writeRegistration(userSettingsDir: string, user: ITestUser): void {
+    fs.writeFileSync(
+        registrationFileOf(userSettingsDir),
+        JSON.stringify({
+            Email: user.email,
+            FirstName: user.firstName,
+            Surname: user.surname,
+            Organization: "SIL",
+            HowUsing: "Testing",
+            LaunchCount: 1,
+        }),
+    );
 }
 
 /**
@@ -2221,16 +2345,22 @@ export async function launchBloomIntoChooser(
         fs.mkdtempSync(Path.join(os.tmpdir(), "bloom-e2e-chooser-")),
     );
     const userSettingsDir = Path.join(tempRoot, "user-settings");
-    const logs = launchLogs(tempRoot, undefined);
+    const tempDir = options.privateTempFolder
+        ? Path.join(tempRoot, "temp")
+        : undefined;
+    const logs = launchLogs(tempRoot, tempDir);
     let collectionToOpen: string;
     try {
         collectionToOpen = findCollectionFile(
             writeNewCollection(tempRoot, spec),
         );
         fs.mkdirSync(userSettingsDir);
+        if (tempDir) fs.mkdirSync(tempDir);
         // Without --e2e, a Bloom with new settings stops first at its license dialog.
         if (options.startOnUnloadableCollection)
             writeSettingsWithLicenseAccepted(userSettingsDir);
+        if (options.registeredAs)
+            writeRegistration(userSettingsDir, options.registeredAs);
     } catch (error) {
         fs.rmSync(tempRoot, { recursive: true, force: true });
         throw error;
@@ -2245,16 +2375,24 @@ export async function launchBloomIntoChooser(
     };
     process.once("exit", cleanUpOnExit);
 
+    let target: Parameters<typeof startBloomOn>[0];
+    if (options.startOnUnloadableCollection)
+        target = { unloadableCollection: options.startOnUnloadableCollection };
+    else if (options.firstRun) target = { firstRun: options.firstRun };
     try {
-        if (options.startOnUnloadableCollection)
+        if (options.startOnUnloadableCollection || options.firstRun)
             await failIfBloomWouldFindADevServer();
         running = await startBloomOn(
-            options.startOnUnloadableCollection
-                ? { unloadableCollection: options.startOnUnloadableCollection }
-                : undefined,
+            target,
             userSettingsDir,
             logs.name,
             LAUNCH_DEADLINE_MS,
+            undefined,
+            undefined,
+            options.proxy,
+            undefined,
+            undefined,
+            tempDir,
         );
     } catch (error) {
         process.removeListener("exit", cleanUpOnExit);
@@ -2269,6 +2407,7 @@ export async function launchBloomIntoChooser(
         bloomPid: running.servingPid,
         collectionToOpen,
         userSettingsDir,
+        tempDir,
         logPaths: logs.paths,
         stop: async () => {
             await killAndWaitForBloomToExit(running!);
@@ -2401,19 +2540,7 @@ export async function launchBloomOnJoinFile(
     fs.mkdirSync(tempDir);
     if (options.asIfAnotherBloomRuns) writeTakenSingleInstanceToken(tempDir);
     if (options.registeredAs)
-        // The fields that Bloom's Registration.cs reads. A LaunchCount above -1 and every field
-        // filled in keep Bloom from asking again, or from looking for an older registration.
-        fs.writeFileSync(
-            registrationFileOf(userSettingsDir),
-            JSON.stringify({
-                Email: options.registeredAs.email,
-                FirstName: options.registeredAs.firstName,
-                Surname: options.registeredAs.surname,
-                Organization: "SIL",
-                HowUsing: "Testing",
-                LaunchCount: 1,
-            }),
-        );
+        writeRegistration(userSettingsDir, options.registeredAs);
 
     let running: IRunningBloom | undefined;
     // Tear down even if the run is aborted before the test's own teardown runs.

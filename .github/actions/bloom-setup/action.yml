@@ -119,6 +119,13 @@ runs:
           shell: bash
           run: node build/get-testing-inputs.mjs
 
+        # The Assistant's panel shows no chat without these (src/BloomE2E/tests/assistant.spec.ts).
+        - name: Get Node and Git for the Assistant
+          # As for the testing inputs, only the suites that drive Bloom need them.
+          if: ${{ inputs.testing-inputs == 'true' }}
+          shell: bash
+          run: node build/get-assistant-programs.mjs
+
         # The font chooser test (src/BloomE2E/tests/font-chooser.spec.ts) needs one installed
         # font of each verdict Bloom gives, and a clean windows-latest runner has only
         # Microsoft fonts: nothing Bloom calls "unknown", and nothing non-Microsoft it calls

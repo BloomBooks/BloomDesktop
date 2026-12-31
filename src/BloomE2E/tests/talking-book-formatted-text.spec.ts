@@ -41,6 +41,7 @@ import {
 } from "../helpers/talkingBook";
 import { toolboxFrame } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -247,7 +248,7 @@ async function waitForPlays(
                     plays = await getPlays(page);
                     return plays.ended;
                 },
-                { timeout: 60000 },
+                { timeout: slowed(60000) },
             )
             .toBeGreaterThanOrEqual(count);
     } catch {
@@ -309,7 +310,10 @@ async function expectHighlighted(
     why: string,
 ): Promise<void> {
     await expect
-        .poll(() => getHighlightedText(page), { timeout: 30000, message: why })
+        .poll(() => getHighlightedText(page), {
+            timeout: slowed(30000),
+            message: why,
+        })
         .toBe(text);
 }
 
@@ -428,7 +432,7 @@ test("heavily formatted text with segment markers records and plays segment by s
     page,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const made = await step(
         "Make pages of text with sentences, segment markers, bold words and colored words",
@@ -473,7 +477,7 @@ test("heavily formatted text with segment markers records and plays segment by s
                             return segments.map((s) => normalize(s.text));
                         },
                         {
-                            timeout: 30000,
+                            timeout: slowed(30000),
                             message: `The Talking Book tool should split page ${i + 1}'s formatted text at its sentence ends and its segment markers.`,
                         },
                     )

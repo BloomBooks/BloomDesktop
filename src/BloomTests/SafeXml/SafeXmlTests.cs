@@ -71,48 +71,83 @@ namespace BloomTests.SafeXml
             // then, so they overlap whenever they start.) A collision then normally comes
             // within milliseconds; the ten-second limit is only there so that an XmlDocument that
             // really were thread-safe would fail the test rather than hang it.
+            //
+            // A collision can also leave the document's list of children with no end, trapping a
+            // thread inside one XmlDocument call, where .NET cannot abort it. So the threads are
+            // background threads, and one that has not come back soon after being told to stop
+            // counts as proof, as an exception does. It is lowered to the lowest priority, so that it
+            // slows the tests that run after this one as little as it can.
             var doc = new XmlDocument();
             doc.LoadXml("<root i=\"0\"><child>0</child></root>");
-            using (var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+            // Completes with the first exception, or with null when ten seconds pass without one.
+            // It is never disposed, because a stuck thread may still come back and complete it.
+            var stop = new TaskCompletionSource<Exception>();
+            Thread Hammer(Action<int> step)
             {
-                Task Hammer(Action<int> step) =>
-                    Task.Run(() =>
-                    {
-                        try
-                        {
-                            for (var i = 1; !stop.IsCancellationRequested; ++i)
-                                step(i);
-                        }
-                        catch
-                        {
-                            stop.Cancel(); // one collision is enough; let the others finish
-                            throw;
-                        }
-                    });
-
-                var tasks = new[]
+                var thread = new Thread(() =>
                 {
-                    Hammer(i =>
+                    try
                     {
-                        doc.FirstChild.InnerXml = $"<child>{i}</child>";
-                        (doc.FirstChild as XmlElement).SetAttribute("i", i.ToString());
-                    }),
-                    Hammer(i =>
+                        for (var i = 1; !stop.Task.IsCompleted; ++i)
+                            step(i);
+                    }
+                    catch (Exception e)
                     {
-                        doc.FirstChild.InnerXml = $"<child>{-i}</child>";
-                        (doc.FirstChild as XmlElement).SetAttribute("i", (-i).ToString());
-                    }),
-                    Hammer(i =>
-                    {
-                        var inner = doc.FirstChild.InnerXml;
-                        var attr = (doc.FirstChild as XmlElement).GetAttribute("i");
-                    }),
+                        stop.TrySetResult(e); // one collision is enough; let the others finish
+                    }
+                })
+                {
+                    IsBackground = true,
                 };
-                Assert.Throws<AggregateException>(
-                    () => Task.WaitAll(tasks),
-                    "Ten seconds of concurrent use of one XmlDocument produced no error; it seems to be thread-safe after all."
-                );
+                thread.Start();
+                return thread;
             }
+
+            var threads = new[]
+            {
+                Hammer(i =>
+                {
+                    doc.FirstChild.InnerXml = $"<child>{i}</child>";
+                    (doc.FirstChild as XmlElement).SetAttribute("i", i.ToString());
+                }),
+                Hammer(i =>
+                {
+                    doc.FirstChild.InnerXml = $"<child>{-i}</child>";
+                    (doc.FirstChild as XmlElement).SetAttribute("i", (-i).ToString());
+                }),
+                Hammer(i =>
+                {
+                    var inner = doc.FirstChild.InnerXml;
+                    var attr = (doc.FirstChild as XmlElement).GetAttribute("i");
+                }),
+            };
+
+            if (!stop.Task.Wait(TimeSpan.FromSeconds(10)))
+                stop.TrySetResult(null);
+            var stuck = 0;
+            foreach (var thread in threads)
+            {
+                if (thread.Join(TimeSpan.FromSeconds(2)))
+                    continue;
+                ++stuck;
+                try
+                {
+                    thread.Priority = ThreadPriority.Lowest;
+                }
+                catch (ThreadStateException)
+                {
+                    // it came back after all, just now
+                }
+            }
+
+            var error = stop.Task.Result;
+            TestContext.WriteLine(
+                $"Threw: {error?.GetType().Name ?? "nothing"}; threads stuck inside a call: {stuck}"
+            );
+            Assert.That(
+                error != null || stuck > 0,
+                "Ten seconds of concurrent use of one XmlDocument produced no error; it seems to be thread-safe after all."
+            );
         }
 
         [Test]

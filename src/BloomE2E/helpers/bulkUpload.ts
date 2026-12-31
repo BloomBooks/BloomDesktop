@@ -40,6 +40,8 @@ export interface IBulkUploadBookResult {
 
 /** What one bulk upload did, read from its results file. */
 export interface IBulkUploadResult {
+    /** True for a dry run, when the rest says what would have happened. */
+    dryRun: boolean;
     /** Books uploaded for the first time. */
     newBooks: number;
     /** Books that had changed and were re-uploaded. */
@@ -62,6 +64,13 @@ function logPath(collectionDir: string): string {
 /** The path of the bulk-upload results file in a collection folder. */
 function resultsPath(collectionDir: string): string {
     return Path.join(collectionDir, BULK_UPLOAD_RESULTS);
+}
+
+/** What the results file says, for a run of the upload command that has already finished. */
+export function readBulkUploadResults(
+    collectionDir: string,
+): Omit<IBulkUploadResult, "log"> {
+    return JSON.parse(fs.readFileSync(resultsPath(collectionDir), "utf8"));
 }
 
 /**

@@ -199,8 +199,18 @@ namespace Bloom.web.controllers
         /// Returns true if the collection folder is a team collection, indicated by
         /// the presence of a TeamCollectionLink.txt file.
         /// </summary>
-        private static bool IsTeamCollectionFolder(string collectionFolderPath) =>
+        internal static bool IsTeamCollectionFolder(string collectionFolderPath) =>
             RobustFile.Exists(TeamCollectionManager.GetTcLinkPathFromLcPath(collectionFolderPath));
+
+        /// <summary>
+        /// Whether the collection that has this book's folder in it is a team collection.
+        /// </summary>
+        internal static bool IsBookInTeamCollection(string bookFolderPath) =>
+            IsTeamCollectionFolder(
+                Path.GetDirectoryName(
+                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(bookFolderPath))
+                )
+            );
 
         /// <summary>
         /// Counts the books in a TC collection folder that are checked out to the current user.

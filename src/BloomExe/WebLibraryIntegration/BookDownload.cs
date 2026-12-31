@@ -333,7 +333,14 @@ namespace Bloom.WebLibraryIntegration
         /// Note: if you copy the url from part of the link to a file in the folder from AWS,
         /// you typically need to change %40 to @ in the uploader's email.
         /// </summary>
-        internal string HandleDownloadWithoutProgress(string url, string destRoot)
+        /// <param name="databaseIdForEdit">If not null, make a new collection in destRoot for the book, as
+        /// "Download for editing" on the website does. This is the id of the book in the address of its page.</param>
+        /// <returns>the folder of the book</returns>
+        internal string HandleDownloadWithoutProgress(
+            string url,
+            string destRoot,
+            string databaseIdForEdit = null
+        )
         {
             const string BloomS3UrlPrefix = "https://s3.amazonaws.com/";
 
@@ -348,7 +355,11 @@ namespace Bloom.WebLibraryIntegration
             var bucket = bookOrder.Substring(0, index);
             var folder = bookOrder.Substring(index + 1);
 
-            return DownloadBook(bucket, folder, destRoot);
+            if (databaseIdForEdit == null)
+                return DownloadBook(bucket, folder, destRoot);
+            LastBookDownloadedPath = DownloadBook(bucket, folder, destRoot, forEdit: true);
+            WriteDownloadForEditFile(databaseIdForEdit);
+            return LastBookDownloadedPath;
         }
 
         /// <summary>
@@ -366,33 +377,38 @@ namespace Bloom.WebLibraryIntegration
                 DownloadFromOrderUrl(_bookOrderUrl, destination, link.Title, link.ForEdit);
                 if (link.ForEdit && link.DatabaseId != null && LastBookDownloadedPath != null)
                 {
-                    // Write a collection-level json file that we will read again when we reupload the book
-                    // so we know exactly which book this collection was made for.
-                    var pathToForEditDataFile = Path.Combine(
-                        Path.GetDirectoryName(LastBookDownloadedPath), // collection folder
-                        BloomLibraryPublishModel.kNameOfFileAboutABlorgBookWeHaveDownloadedForEditing
-                    );
-                    var id = BookMetaData.FromFolder(LastBookDownloadedPath).Id;
-                    var editData = new ExpandoObject() as IDictionary<string, object>;
-                    // When we look for a 'matching' book to re-upload, it has to match on all three of these.
-                    editData["databaseId"] = link.DatabaseId;
-                    editData["instanceId"] = id;
-                    editData["bookFolder"] = LastBookDownloadedPath.Replace("\\", "/");
-                    var collection = new CollectionSettings(
-                        PathToCollectionCreatedForLastDownload,
-                        true
-                    );
-                    editData["subscriptionCode"] = collection.Subscription.Code; // probably we're getting redacted code, that's fine.
-                    RobustFile.WriteAllText(
-                        pathToForEditDataFile,
-                        Newtonsoft.Json.JsonConvert.SerializeObject(editData)
-                    );
+                    WriteDownloadForEditFile(link.DatabaseId);
                 }
             }
             else
             {
                 // There is no other kind anymore. We used to handle a .BloomBookOrder file.
             }
+        }
+
+        /// <summary>
+        /// Record which book on Bloom Library the collection of the last download was made for.
+        /// </summary>
+        private void WriteDownloadForEditFile(string databaseId)
+        {
+            // Write a collection-level json file that we will read again when we reupload the book
+            // so we know exactly which book this collection was made for.
+            var pathToForEditDataFile = Path.Combine(
+                Path.GetDirectoryName(LastBookDownloadedPath), // collection folder
+                BloomLibraryPublishModel.kNameOfFileAboutABlorgBookWeHaveDownloadedForEditing
+            );
+            var id = BookMetaData.FromFolder(LastBookDownloadedPath).Id;
+            var editData = new ExpandoObject() as IDictionary<string, object>;
+            // When we look for a 'matching' book to re-upload, it has to match on all three of these.
+            editData["databaseId"] = databaseId;
+            editData["instanceId"] = id;
+            editData["bookFolder"] = LastBookDownloadedPath.Replace("\\", "/");
+            var collection = new CollectionSettings(PathToCollectionCreatedForLastDownload, true);
+            editData["subscriptionCode"] = collection.Subscription.Code; // probably we're getting redacted code, that's fine.
+            RobustFile.WriteAllText(
+                pathToForEditDataFile,
+                Newtonsoft.Json.JsonConvert.SerializeObject(editData)
+            );
         }
 
         private static bool IsUrlOrder(string argument)

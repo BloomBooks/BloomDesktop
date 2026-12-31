@@ -12,8 +12,11 @@
 // to production at all. The test deletes what it uploads, and any of its books a crashed earlier run
 // left, in an afterAll — see helpers/bloomLibraryServer.ts.
 //
-// What is NOT covered here, and stays on a manual portion of the card: confirming each uploaded
-// book on the website against the screenshot on its front cover, which is a human visual check.
+// After the first upload it also opens each book on the sandbox website, as test case 814 (the
+// card's manual portion) has a person do on Blorg: the page shows the book's title, its own cover,
+// its language and its features. What stays manual
+// there: comparing each page with the screenshot on the cover of the Testing Materials book of the
+// same name, which is a human visual check of books that this test does not upload.
 //
 // The account's password comes from BLOOM_E2E_TESTER_EMAIL_BLORG_PASSWORD (see
 // helpers/bloomLibraryAccount.ts): without it the test skips locally and fails on CI.
@@ -56,9 +59,14 @@ import {
     findBooksUploadedBy,
     folderNameOfUploadedBook,
     getBookshelvesOfUploadedBook,
+    getFeaturesOfUploadedBook,
     getXmatterPackOfUploadedBook,
     type IBloomLibraryLogin,
 } from "../helpers/bloomLibraryServer";
+import {
+    expectBookPageOnSandboxWebsite,
+    withSandboxWebsite,
+} from "../helpers/bloomLibraryWebsite";
 import {
     uploadCollection,
     uploadCollectionExpectingBookshelfWarning,
@@ -193,6 +201,46 @@ async function expectBooksOnServer(
     }
 }
 
+/**
+ * Check the four books on the sandbox website, dev.bloomlibrary.org, as test case 814 has a person
+ * check them on Blorg after the first upload: each book's page shows its title, its own cover, its
+ * language and its features.
+ *
+ * The bookshelf is not checked on the website. The website shows a bookshelf only as a collection
+ * that Bloom Library's content defines, which the test bookshelves are not, and its search box
+ * finds books by their text: "bookshelf:test-bookshelf-1" listed only books with the word
+ * "bookshelf" in their titles, and not others that carry that bookshelf. expectBooksOnServer checks
+ * each book's bookshelf from what the upload sent.
+ *
+ * Only the first upload is checked here. The website reads the books' records, and after a
+ * re-upload the sandbox's harvester can write a record back with the previous upload's folder
+ * (BL-16921; see expectBooksOnServer), so the later uploads are checked from S3 alone.
+ */
+async function expectBooksOnWebsite(
+    account: IBloomLibraryLogin,
+): Promise<void> {
+    const records = await findBooksUploadedBy(account, BOOK_TITLE_PREFIX);
+    expect(
+        records.map((record) => record.title).sort(),
+        "dev.bloomlibrary.org should have a record for each of the four uploaded books.",
+    ).toEqual([...BOOK_TITLES].sort());
+    // Sanity check: these plain books have none of the features that the website marks, so
+    // the page must show every feature as absent.
+    for (const record of records)
+        expect(
+            await getFeaturesOfUploadedBook(record.baseUrl),
+            `"${record.title}" was made with no talking book, image description, motion, sign language or activity.`,
+        ).toEqual([]);
+    await withSandboxWebsite(async (site) => {
+        for (const record of records)
+            await expectBookPageOnSandboxWebsite(site, record, {
+                title: record.title,
+                languages: ["en"],
+                featureLinks: [],
+            });
+    });
+}
+
 test.describe("bulk uploading a collection to dev.bloomlibrary.org", () => {
     test.afterAll(async () => {
         // Delete this test's books from the sandbox, whether this run uploaded them or a crashed
@@ -200,7 +248,7 @@ test.describe("bulk uploading a collection to dev.bloomlibrary.org", () => {
         if (login) await deleteBooksUploadedBy(login, BOOK_TITLE_PREFIX);
     });
 
-    test("bulk upload: refused without a bookshelf, then new / skipped / updated / moved to another bookshelf [Test Case ID 211]", async ({
+    test("bulk upload: refused without a bookshelf, then new / skipped / updated / moved to another bookshelf, and shown on the website [Test Case ID 211] [Test Case ID 814]", async ({
         page,
         bloomApp,
     }) => {
@@ -253,6 +301,8 @@ test.describe("bulk uploading a collection to dev.bloomlibrary.org", () => {
             FIRST_BOOKSHELF,
             FIRST_XMATTER_PACK,
         );
+        // And the website shows each one as a person checking the upload would look for it.
+        await expectBooksOnWebsite(login!);
 
         // ---- Upload again with nothing changed: four skipped ------------------------------------
         const secondUpload = await uploadCollection(

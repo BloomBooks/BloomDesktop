@@ -71,7 +71,7 @@ async function deleteBook(
         page,
         "CollectionTab.BookMenu.DeleteBook",
     );
-    await confirmRecycleBox(bloomApp.bloomPid, 30000);
+    await confirmRecycleBox(bloomApp.bloomPid, slowed(30000));
     await expect
         .poll(() => listEditableBookIds(page), {
             timeout: slowed(30000),

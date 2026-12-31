@@ -112,14 +112,45 @@ export async function makeBookFromTemplateWithItsButton(
     templateTitle: string,
 ): Promise<string> {
     await selectSourceBook(page, "Templates", templateTitle);
+    return clickMakeBookUsingThisSource(page, templateTitle);
+}
+
+/**
+ * Make a new book from the book at `bookFolder` in the source collection whose id is
+ * `collectionId` (one that a Bloom Pack installed, for example) the way a person does: select it
+ * in Sources For New Books and click the book pane's MAKE A BOOK USING THIS SOURCE button. It takes
+ * the collection's id rather than its name because an installed collection has the name of the
+ * collection that it was made from, which can be the editable one. Returns the new book's folder;
+ * Bloom lands in the Edit tab, showing the new book's cover.
+ */
+export async function makeBookFromSourceBookWithItsButton(
+    page: Page,
+    collectionId: string,
+    bookFolder: string,
+): Promise<string> {
+    await switchTab(page, "collection");
+    await waitForCollectionReady(page);
+    await selectBookOfSourceCollection(page, collectionId, bookFolder);
+    return clickMakeBookUsingThisSource(page, Path.basename(bookFolder));
+}
+
+/**
+ * Click the book pane's MAKE A BOOK USING THIS SOURCE button (found by its test id, not its words)
+ * for the source book that is selected, and wait for the new book. `sourceName` only names the
+ * source in the failure message. Returns the new book's folder.
+ */
+async function clickMakeBookUsingThisSource(
+    page: Page,
+    sourceName: string,
+): Promise<string> {
     // Only the book pane's button: the book menu has an entry with the same test id.
     const button = page.locator(
         'button[data-testid="CollectionTab.MakeBookUsingThisTemplate"]',
     );
-    return makeBookFromSelectedBook(page, templateTitle, async () => {
+    return makeBookFromSelectedBook(page, sourceName, async () => {
         await expect(
             button,
-            `The book pane offers no enabled "Make a book using this source" button for "${templateTitle}".`,
+            `The book pane offers no enabled "Make a book using this source" button for "${sourceName}".`,
         ).toBeEnabled({ timeout: slowed(30000) });
         // The click starts a request that ends with Bloom reloading the shell document into the
         // Edit tab, so wait only for the click itself; makeBookFromSelectedBook waits for the book.
@@ -144,9 +175,18 @@ export async function selectSourceBook(
         sourceCollectionName,
         bookTitle,
     );
+    await selectBookOfSourceCollection(page, collectionId, book.folderPath);
+}
+
+/** Select the book at `bookFolder` of the source collection whose id is `collectionId`. */
+async function selectBookOfSourceCollection(
+    page: Page,
+    collectionId: string,
+    bookFolder: string,
+): Promise<void> {
     await apiPost(
         page,
-        `collections/selected-book?path=${encodeURIComponent(book.folderPath)}` +
+        `collections/selected-book?path=${encodeURIComponent(bookFolder)}` +
             `&collection-id=${encodeURIComponent(collectionId)}`,
     );
 }

@@ -340,7 +340,7 @@ namespace Bloom.Publish.Video
         /// gathered during a recording says "no request in flight" for however many minutes it ran, and a
         /// crash in the middle of one would produce a card that never mentions the video.
         /// </summary>
-        private const string RecordingActivity = "recording a video";
+        internal const string RecordingActivity = "recording a video";
 
         public void StartFfmpegForVideoCapture()
         {
@@ -426,6 +426,10 @@ namespace Bloom.Publish.Video
                 //+ $"-i title=\"desktop\" " // identifies the window for gdigrab
 
                 + videoArgs
+                // A constant kFrameRate frames a second, whatever gdigrab manages: ffmpeg repeats a
+                // frame where gdigrab missed one. Otherwise ffmpeg encodes at a rate guessed from
+                // the first frames grabbed, which on a busy computer can be well below kFrameRate.
+                + $"-fps_mode cfr -r {kFrameRate} "
                 + "\""
                 + _videoOnlyPath
                 + "\""; // the intermediate output file for the recording.

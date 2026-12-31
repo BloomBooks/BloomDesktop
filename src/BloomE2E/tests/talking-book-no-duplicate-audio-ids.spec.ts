@@ -60,6 +60,7 @@ import {
     waitForSentencesMarked,
 } from "../helpers/talkingBook";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "no-duplicate-audio-ids", languages: ["en"] },
@@ -88,7 +89,10 @@ async function waitForNewPage(
                 added = pages.find((p) => !before.some((b) => b.id === p.id));
                 return pages.length;
             },
-            { timeout: 60000, message: `${action} did not add a page.` },
+            {
+                timeout: slowed(60000),
+                message: `${action} did not add a page.`,
+            },
         )
         .toBe(before.length + 1);
     return added!;
@@ -114,7 +118,7 @@ function idsByPage(pages: IPageContents[]): Map<string, string[]> {
 test("copying narrated pages and text leaves no duplicate audio ids [Test Case ID 508]", async ({
     bloomApp,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const page = bloomApp.page;
 
     // Recording by whole text box (here, Import Recording) is a Pro-tier feature; see
@@ -202,7 +206,7 @@ test("copying narrated pages and text leaves no duplicate audio ids [Test Case I
             async () =>
                 (await getNarrationSentences(page)).map((s) => s.text.trim()),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The pasted sentences never showed as recordable sentences in the box recorded by sentence.",
             },
@@ -215,7 +219,7 @@ test("copying narrated pages and text leaves no duplicate audio ids [Test Case I
     await expect(
         await clickInGroup(page, kTextGroup, "en"),
         "The paste never reached the box recorded as a whole.",
-    ).toContainText("One. Two.", { timeout: 30000 });
+    ).toContainText("One. Two.", { timeout: slowed(30000) });
 
     // "Leave the book": leaving the Edit tab saves it. Its file now holds what every copy did.
     await switchTab(page, "collection");
@@ -283,7 +287,7 @@ test("copying narrated pages and text leaves no duplicate audio ids [Test Case I
                         .map((id) => `${id} (${what})`),
                 ),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "These copies of narrated text have no recording under their own id.",
             },

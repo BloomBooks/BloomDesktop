@@ -8,7 +8,9 @@
 // without the mouse.
 
 import { execFile } from "node:child_process";
+import type { Page } from "@playwright/test";
 import { slowed } from "../fixtures/slowMode";
+import { getUiStrings } from "./uiLanguage";
 import { listTopLevelWindows } from "./windowStacking";
 
 /** A top-level window's frame, as the window manager has it. */
@@ -93,17 +95,34 @@ function runPowerShell(
 }
 
 /**
+ * The two titles that Bloom gives the recording window, in Bloom's UI language: "Recording in
+ * Progress...", and "Recording in Progress. Showing sideways..." for a book that it records turned
+ * on its side. Bloom turns a book on its side when the video would not fit on the screen the right
+ * way up, as a portrait book does on a landscape screen too short for it (such as the CI runner's
+ * 1024x768), so which title a recording gets depends on the monitor that it runs on.
+ */
+export async function getRecordingWindowTitles(page: Page): Promise<string[]> {
+    return Object.values(
+        await getUiStrings(page, {
+            "PublishTab.RecordVideo.RecordingInProgress":
+                "Recording in Progress...",
+            "PublishTab.RecordVideo.RecordingInProgressSideways":
+                "Recording in Progress. Showing sideways in order to fit on your screen.",
+        }),
+    );
+}
+
+/**
  * The handle of the recording window of the Bloom process `pid` while it shows, or 0 when it does
- * not. Bloom titles the window "Recording in Progress..." (or, for a book that it records
- * sideways, "Recording in Progress. Showing sideways..."), which `title` must be in Bloom's UI
- * language.
+ * not. The window is the one titled any one of `titles`, which must be in Bloom's UI language,
+ * such as getRecordingWindowTitles gives.
  */
 export async function findRecordingWindow(
     pid: number,
-    title: string,
+    titles: readonly string[],
 ): Promise<number> {
     const showing = (await listTopLevelWindows(pid)).filter(
-        (w) => w.visible && w.title === title,
+        (w) => w.visible && titles.includes(w.title),
     );
     return showing.length > 0 ? showing[0].hwnd : 0;
 }

@@ -12,8 +12,10 @@
  * TCP_CONNECT_ATTEMPT ending with os_error 10055, WSAENOBUFS ("no buffer space available"), which
  * Chromium reports as ERR_CONNECTION_FAILED and does not retry. netstat showed 765 TIME_WAIT
  * connections, far fewer than the ephemeral ports Windows has, so why the runner ran out of buffers
- * at that moment is not known. 2,988 local runs never showed it. gotoDevServer.ts gets a test over
- * one such refused connect per navigation.
+ * at that moment is not known. 2,988 local runs never showed it. In the 2026-12-22 nightly (run
+ * 50965202168) Chromium reported the same shortage on a navigation as net::ERR_NO_BUFFER_SPACE,
+ * with 595 TIME_WAIT connections. gotoDevServer.ts gets a test over one such refused connect per
+ * navigation, whichever of the two errors Chromium reports.
  *
  * What every occurrence leaves, whether or not the test got over it:
  *

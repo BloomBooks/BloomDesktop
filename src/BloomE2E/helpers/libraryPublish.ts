@@ -8,7 +8,12 @@
 // is fetched after the screen mounts and re-fetched whenever the copyright is saved.
 
 import { expect, type Locator, type Page } from "@playwright/test";
-import { apiGetJson, apiPost, getUiString } from "./api";
+import {
+    apiGetJson,
+    apiPost,
+    getUiString,
+    waitForApiCheckboxToLoad,
+} from "./api";
 import { selectPublishDestination } from "./publish";
 import { slowed } from "../fixtures/slowMode";
 
@@ -727,4 +732,30 @@ export async function cancelUploadCollisionDialog(page: Page): Promise<void> {
                 'Publish: Web did not offer Upload Book again after the "same book?" dialog was cancelled.',
         })
         .toBe("enabled");
+}
+
+/**
+ * Tick or untick the Web screen's Visibility check box, "Do not show this book to the public yet"
+ * (PublishVisibilityGroup.tsx), the way a person clicks it, and wait until Bloom has the book's
+ * Draft setting as asked (publish/markAsDraft). The next upload sends that setting to Bloom
+ * Library. Publish: Web must be showing.
+ */
+export async function setMarkAsDraft(
+    page: Page,
+    draft: boolean,
+): Promise<void> {
+    const label = await getUiString(
+        page,
+        "PublishTab.Upload.Draft",
+        "Do not show this book to the public yet. I will share its URL with reviewers for feedback.",
+    );
+    const box = page.getByRole("checkbox", { name: label });
+    await waitForApiCheckboxToLoad(page, box, "publish/markAsDraft", "Draft");
+    await box.setChecked(draft);
+    await expect
+        .poll(() => apiGetJson<boolean>(page, "publish/markAsDraft"), {
+            timeout: slowed(15000),
+            message: `Bloom never took the book's Draft setting as ${draft}.`,
+        })
+        .toBe(draft);
 }

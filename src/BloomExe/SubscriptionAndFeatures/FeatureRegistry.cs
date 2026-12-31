@@ -26,10 +26,12 @@ namespace Bloom.SubscriptionAndFeatures
         ExportAudioVideo,
         PrintShopReady,
         BulkUpload,
+        CommandLineBookUpload, // one book; uploading collections from the command line is BulkUpload
         BulkBloomPub,
         Bookshelf,
         AppBuilder,
         AiImageEditing,
+        AiAssistant, // talking with one's own AI in the sidebar
         Table,
     }
 
@@ -202,8 +204,22 @@ namespace Bloom.SubscriptionAndFeatures
             },
             new FeatureInfo
             {
+                Feature = FeatureName.CommandLineBookUpload,
+                SubscriptionTier = SubscriptionTier.Pro,
+            },
+            new FeatureInfo
+            {
                 Feature = FeatureName.AiImageEditing,
                 SubscriptionTier = SubscriptionTier.Pro,
+            },
+            new FeatureInfo
+            {
+                Feature = FeatureName.AiAssistant,
+                SubscriptionTier = SubscriptionTier.Pro,
+                ExperimentalFeatureToken = Bloom.ExperimentalFeatures.kAssistant,
+                // The AI can change every book in the collection, so a selected Playground book must
+                // not unlock it.
+                UnlockedByPlayground = false,
             },
             new FeatureInfo
             {

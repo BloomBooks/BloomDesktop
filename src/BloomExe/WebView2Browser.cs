@@ -98,17 +98,17 @@ namespace Bloom
         private bool _contactsOnlyBloomServer;
 
         /// <summary>
-        /// Create a browser, with its own new environment, for OffScreenBrowser. The pages it shows send
-        /// requests only to Bloom's own server, so it skips the proxy (see InitWebView). As with the
-        /// default constructor, initialization is kicked off unawaited; callers wait on
+        /// Create a browser, with its own new environment, for OffScreenBrowser. Normally the pages it
+        /// shows send requests only to Bloom's own server, so it skips the proxy (see InitWebView).
+        /// As with the default constructor, initialization is kicked off unawaited; callers wait on
         /// <see cref="IsReadyToNavigate"/> before navigating.
         /// </summary>
-        internal static WebView2Browser CreateForOffScreenUse()
+        internal static WebView2Browser CreateForOffScreenUse(bool contactsOnlyBloomServer)
         {
             // As in CreateWithInjectedEnvironment, the do-nothing constructor lets us set the fields
             // before InitWebView runs.
             var browser = new WebView2Browser("dummy");
-            browser._contactsOnlyBloomServer = true;
+            browser._contactsOnlyBloomServer = contactsOnlyBloomServer;
             browser.InitializeComponent();
             _ = browser.InitWebView();
             return browser;
@@ -235,6 +235,7 @@ namespace Bloom
                     // hard exit
                     Environment.Exit(1);
                 }
+                Api.PagePass.GiveTo(_webview.CoreWebView2);
                 try
                 {
                     Logger.WriteEvent(
@@ -448,6 +449,16 @@ namespace Bloom
         private static bool UseFakeCameraForE2eTests =>
             Program.RunningE2eTests
             && Environment.GetEnvironmentVariable("BLOOM_E2E_FAKE_CAMERA") == "1";
+
+        /// <summary>
+        /// True in an e2e run, so that its narration and music do not come out of the speakers of
+        /// whoever is at the machine, unless they ask to hear it with BLOOM_E2E_MUTE_AUDIO=0.
+        /// Audio and video still play, and report their progress, as they do with the sound on.
+        /// Never true for a user, who does not run Bloom with --e2e.
+        /// </summary>
+        internal static bool MuteAudioForE2eTests =>
+            Program.RunningE2eTests
+            && Environment.GetEnvironmentVariable("BLOOM_E2E_MUTE_AUDIO") != "0";
 
         /// <summary>
         /// The Chromium switch that makes an e2e run's browsers draw at the display scaling its test
@@ -718,6 +729,8 @@ namespace Bloom
                 additionalBrowserArgs +=
                     " --use-fake-device-for-media-stream --use-fake-ui-for-media-stream";
             }
+            if (MuteAudioForE2eTests)
+                additionalBrowserArgs += " --mute-audio";
             var deviceScaleFactorSwitch = DeviceScaleFactorSwitchForE2eTests;
             if (deviceScaleFactorSwitch != null)
                 additionalBrowserArgs += " " + deviceScaleFactorSwitch;

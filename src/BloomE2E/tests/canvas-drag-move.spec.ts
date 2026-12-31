@@ -1,15 +1,14 @@
 // Moving a canvas element on a Canvas page by dragging it.
 //
-// Every kind of element the Canvas tool's palette offers, other than the navigation buttons, moves
-// with the pointer, at any zoom. Where it lands is on a 10-pixel grid unless Ctrl is held, when it
-// lands exactly where the pointer took it. While an element is held, a red line shows where one of
-// its edges lines up with another element's.
+// Every kind of element the Canvas tool's palette offers moves with the pointer, at any zoom. Where
+// it lands is on a 10-pixel grid unless Ctrl is held, when it lands exactly where the pointer took
+// it. While an element is held, a red line shows where one of its edges lines up with another
+// element's.
 //
 // Places are read in the page's own pixels, the unit Bloom moves and snaps in; drags are made in
 // screen pixels, which at a zoom other than 100% are not the same.
 //
-// Automates "Drag Canvas Elements" (Test Case ID 302), except for the navigation buttons; see
-// kNotMoved.
+// Automates "Drag Canvas Elements" (Test Case ID 302).
 
 import { type Locator, type Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
@@ -50,9 +49,8 @@ const kGrid = 10;
 
 /**
  * The palette items that the test expects the Canvas tool to offer at the Pro tier, at the least.
- * The test moves every item the palette offers, other than those in kNotMoved; this list only
- * guards against a palette that offers fewer than it should, which would leave the test checking
- * less than it says.
+ * The test moves every item the palette offers; this list only guards against a palette that
+ * offers fewer than it should, which would leave the test checking less than it says.
  */
 const kExpectedItems: PaletteItem[] = [
     "speech",
@@ -61,14 +59,6 @@ const kExpectedItems: PaletteItem[] = [
     "none",
     "caption",
     "book-link-grid",
-];
-
-/**
- * The palette items that this test does not move. A navigation button moves further than the
- * pointer by its padding (BL-17199), so it cannot pass here until that is fixed; then this list
- * goes, and these items belong in kExpectedItems.
- */
-const kNotMoved: PaletteItem[] = [
     "navigation-image-button",
     "navigation-label-button",
     "navigation-image-with-label-button",
@@ -202,7 +192,7 @@ async function boxOf(element: Locator, what: string) {
     return box;
 }
 
-test("Every kind of canvas element but the navigation buttons moves by dragging at any zoom, on the grid unless Ctrl is held, with red alignment lines [Test Case ID 302]", async ({
+test("Every kind of canvas element moves by dragging at any zoom, on the grid unless Ctrl is held, with red alignment lines [Test Case ID 302]", async ({
     page,
     step,
 }) => {
@@ -231,7 +221,7 @@ test("Every kind of canvas element but the navigation buttons moves by dragging 
                         `The Canvas tool's palette should offer "${item}".`,
                     ).toContain(item);
                 for (const item of offered) {
-                    if (item === "speech" || kNotMoved.includes(item)) continue;
+                    if (item === "speech") continue;
                     await addPageWith(item);
                 }
             },

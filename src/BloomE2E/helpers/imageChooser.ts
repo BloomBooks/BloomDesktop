@@ -186,3 +186,168 @@ export async function readChooserPictureDetails(
             : ((await line.locator("span").nth(1).textContent()) ?? "").trim();
     return { dimensions, previewWidth, previewHeight };
 }
+
+/**
+ * The text of the line labeled `label` ("Copyright", "Illustrator/Photographer", "License") in the
+ * details that the open Image Chooser `chooser` shows of the picture it offers, or "" when it shows
+ * no such line.
+ */
+export async function readChooserDetailLine(
+    chooser: Locator,
+    label: string,
+): Promise<string> {
+    const line = chooser.getByText(label, { exact: true }).locator("xpath=..");
+    if ((await line.count()) === 0) return "";
+    return ((await line.locator("span").nth(1).textContent()) ?? "").trim();
+}
+
+/**
+ * In the open Image Chooser `chooser`, click the source named `name` in its list of sources, under
+ * "Collections on this Computer" or "Online Sources", and wait until it is the one selected.
+ */
+export async function chooseImageChooserSource(
+    chooser: Locator,
+    name: string,
+): Promise<void> {
+    const source = chooser
+        .locator(".MuiListItemButton-root")
+        .filter({ hasText: new RegExp(`^${escapeRegExp(name)}$`) });
+    await expect(
+        source,
+        `The Image Chooser does not list the source "${name}".`,
+    ).toHaveCount(1, { timeout: slowed(30000) });
+    await source.click();
+    await expect(
+        source,
+        `The Image Chooser did not select the source "${name}" when it was clicked.`,
+    ).toHaveClass(/Mui-selected/, { timeout: slowed(15000) });
+}
+
+/**
+ * In the open Image Chooser `chooser`, whose selected source is a collection on this computer,
+ * pick `languageName` (such as "French") in its search-language menu. `page` is Bloom's shell.
+ */
+export async function chooseImageChooserSearchLanguage(
+    page: Page,
+    chooser: Locator,
+    languageName: string,
+): Promise<void> {
+    await chooser.getByRole("combobox").click();
+    // MUI shows the menu's options in a popup at the end of the dialog's document, not inside the
+    // dialog, so both documents that may hold the dialog are searched, as waitForImageChooser does.
+    const candidates = [editablePageFrame(page), page].map((frame) =>
+        frame.getByRole("option", { name: languageName, exact: true }),
+    );
+    let option: Locator | undefined;
+    await expect
+        .poll(
+            async () => {
+                for (const candidate of candidates) {
+                    if (await candidate.isVisible().catch(() => false)) {
+                        option = candidate;
+                        return true;
+                    }
+                }
+                return false;
+            },
+            {
+                timeout: slowed(15000),
+                message: `The Image Chooser's search-language menu offers no "${languageName}".`,
+            },
+        )
+        .toBe(true);
+    await option!.click();
+    await expect(
+        chooser.getByRole("combobox"),
+        `The Image Chooser's search-language menu did not change to ${languageName}.`,
+    ).toHaveText(languageName, { timeout: slowed(15000) });
+}
+
+/**
+ * In the open Image Chooser `chooser`, search the selected source for `term` the way a person
+ * does, by typing it in the Search box and pressing Enter.
+ */
+export async function searchImageChooser(
+    chooser: Locator,
+    term: string,
+): Promise<void> {
+    const box = chooser.getByRole("textbox", { name: "Search" });
+    await box.fill(term);
+    await box.press("Enter");
+}
+
+/**
+ * The pictures that the open Image Chooser `chooser` shows as the results of a search of a
+ * collection on this computer, each as the file name that Bloom serves it from, such as
+ * "Animals/dog.png". Waits until it shows `expectedCount` of them.
+ */
+export async function readCollectionSearchResults(
+    chooser: Locator,
+    expectedCount: number,
+): Promise<string[]> {
+    const thumbnails = chooser.locator('img[src*="collection-image?"]');
+    await expect(
+        thumbnails,
+        `The Image Chooser should show ${expectedCount} picture(s) from the collection.`,
+    ).toHaveCount(expectedCount, { timeout: slowed(30000) });
+    const sources = await thumbnails.evaluateAll((images) =>
+        images.map((img) => img.getAttribute("src") ?? ""),
+    );
+    return sources.map(
+        (src) =>
+            new URLSearchParams(src.slice(src.indexOf("?") + 1)).get("file") ??
+            src,
+    );
+}
+
+/**
+ * In the open Image Chooser `chooser`, click the search result showing the collection's picture
+ * `file` ("Animals/dog.png", as readCollectionSearchResults gives it), and wait until the chooser
+ * offers it.
+ */
+export async function selectCollectionSearchResult(
+    chooser: Locator,
+    file: string,
+): Promise<void> {
+    await chooser
+        .locator(
+            `img[src*="collection-image?"][src*="file=${encodeURIComponent(file)}"]`,
+        )
+        .click();
+    await expect(
+        chooser.getByRole("button", { name: kUseThisImageLabel }),
+        `After a click on ${file}, the Image Chooser never enabled "${kUseThisImageLabel}".`,
+    ).toBeEnabled({ timeout: slowed(30000) });
+}
+
+/** In the open Image Chooser `chooser`, click "Use this image", and wait until it has closed. */
+export async function useImageInImageChooser(chooser: Locator): Promise<void> {
+    await chooser.getByRole("button", { name: kUseThisImageLabel }).click();
+    await expect(
+        chooser,
+        `The Image Chooser stayed open after "${kUseThisImageLabel}". It stays open when Bloom ` +
+            `could not add the picture, and shows a message saying so.`,
+    ).toHaveCount(0, { timeout: slowed(30000) });
+}
+
+/**
+ * The "Pixabay API Key" field that the open Image Chooser `chooser` shows under "More" in its
+ * description of Pixabay, which must be the selected source. Opens "More" when it is shut.
+ */
+export async function pixabayApiKeyField(chooser: Locator): Promise<Locator> {
+    const field = chooser.getByRole("textbox", { name: "Pixabay API Key" });
+    if (!(await field.isVisible())) {
+        await chooser
+            .getByRole("button", { name: "More", exact: true })
+            .click();
+    }
+    await expect(
+        field,
+        'The Image Chooser shows no "Pixabay API Key" field under "More" for Pixabay.',
+    ).toBeVisible({ timeout: slowed(15000) });
+    return field;
+}
+
+function escapeRegExp(text: string): string {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

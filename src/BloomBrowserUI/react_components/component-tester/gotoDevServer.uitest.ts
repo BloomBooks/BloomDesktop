@@ -1,6 +1,7 @@
 import { expect, test as base } from "./playwrightTest";
 import type { BrowserContext, Page } from "@playwright/test";
 import { setTestComponent } from "./setTestComponent";
+import { isRefusedConnect } from "./gotoDevServer";
 
 // These tests refuse requests with route.abort("connectionfailed"), which fails them with the
 // net::ERR_CONNECTION_FAILED that the nightly's runner gave a refused connect. Each test uses a
@@ -101,5 +102,25 @@ test.describe("gotoDevServer", () => {
             "net::ERR_CONNECTION_REFUSED",
         );
         expect(matched()).toBe(1);
+    });
+});
+
+// route.abort cannot fail a request with net::ERR_NO_BUFFER_SPACE, so this checks the matcher
+// directly.
+test.describe("isRefusedConnect", () => {
+    test("counts the errors that the nightly's runner gave a refused connect", () => {
+        expect(isRefusedConnect("net::ERR_CONNECTION_FAILED")).toBe(true);
+        expect(
+            isRefusedConnect(
+                "page.goto: net::ERR_NO_BUFFER_SPACE at http://127.0.0.1:5183/",
+            ),
+        ).toBe(true);
+    });
+
+    test("does not count other errors", () => {
+        expect(isRefusedConnect("net::ERR_CONNECTION_REFUSED")).toBe(false);
+        expect(isRefusedConnect("net::ERR_FAILED")).toBe(false);
+        expect(isRefusedConnect("net::ERR_ABORTED")).toBe(false);
+        expect(isRefusedConnect(undefined)).toBe(false);
     });
 });

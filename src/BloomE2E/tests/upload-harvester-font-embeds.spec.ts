@@ -322,7 +322,7 @@ async function expectReaderDrawsTextInBookFont(
         await expect(async () => {
             if (!(await text.isVisible()))
                 await player.locator(".swiper-button-next").click();
-            await expect(text).toBeVisible({ timeout: 1000 });
+            await expect(text).toBeVisible({ timeout: slowed(1000) });
         }, `${readUrl} should come to a page that shows "${PAGE_TEXT}".`).toPass(
             { timeout: slowed(60000) },
         );

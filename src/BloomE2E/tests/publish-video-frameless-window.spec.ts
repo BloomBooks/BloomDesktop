@@ -182,7 +182,7 @@ test("a video recorded at the monitor's own size records in a frameless window t
                         async () =>
                             (hwnd = await findRecordingWindow(
                                 bloomApp.bloomPid,
-                                recordingTitle,
+                                [recordingTitle],
                             )),
                         {
                             timeout: slowed(60000),
@@ -213,10 +213,9 @@ test("a video recorded at the monitor's own size records in a frameless window t
                 await expect
                     .poll(
                         () =>
-                            findRecordingWindow(
-                                bloomApp.bloomPid,
+                            findRecordingWindow(bloomApp.bloomPid, [
                                 recordingTitle,
-                            ),
+                            ]),
                         {
                             timeout: slowed(15000),
                             message:

@@ -22,6 +22,17 @@ namespace Bloom.Api
         public bool HandleOnUIThread = true;
         public bool RequiresSync = true; // set false if handler does its own thread-handling.
         public bool DoMeasure = false;
+
+        /// <summary>
+        /// True if what is posted must not get into a problem report, such as a person's keys.
+        /// </summary>
+        public bool PostIsPrivate = false;
+
+        /// <summary>
+        /// True if nobody but the pages that Bloom shows may use it. Without this, any program on this computer can, and so
+        /// can the commands that an AI runs. See PagePass.
+        /// </summary>
+        public bool OnlyForBloomsPages = false;
         public string MeasurementLabel;
         public Func<string> FunctionToGetLabel;
 
@@ -126,11 +137,6 @@ namespace Bloom.Api
         /// if it did not say.
         /// </summary>
         public string Referer => _requestInfo.Referer;
-
-        /// <summary>
-        /// The value of the named request header, or null if the request did not carry it.
-        /// </summary>
-        public string GetHeader(string name) => _requestInfo.GetHeader(name);
 
         /// <summary>
         /// This is safe to use with axios.Post. See BL-4901. There, not returning any text at all
@@ -439,33 +445,40 @@ namespace Bloom.Api
 
             if (handlerException != null)
             {
-                // Add whatever extra information we can from the request to the exception.
-                var rawUrl = request._requestInfo.RawUrl;
-                handlerException.Data.Add("Raw Url", rawUrl);
-                handlerException.Data.Add(
-                    "HTTP Method",
-                    request._requestInfo.HttpMethod.ToString()
-                );
-                if (request.HttpMethod == HttpMethods.Post)
-                {
-                    var contentType =
-                        request.RequestContentType?.ToLowerInvariant() ?? string.Empty;
-                    if (contentType.Contains("application/json"))
-                    {
-                        var postJson = request.GetPostJsonOrNull();
-                        if (!string.IsNullOrEmpty(postJson))
-                            handlerException.Data.Add("Post JSON", postJson);
-                    }
-                    else
-                    {
-                        var postString = request.GetPostStringOrNull();
-                        if (!string.IsNullOrEmpty(postString))
-                            handlerException.Data.Add("Post String", postString);
-                    }
-                }
+                AddDetails(handlerException, endpointRegistration, request);
                 ExceptionDispatchInfo.Capture(handlerException).Throw();
             }
             return true;
+        }
+
+        /// <summary>
+        /// Add to an exception what we know about the request that caused it, for a problem report.
+        /// </summary>
+        internal static void AddDetails(
+            Exception exception,
+            BaseEndpointRegistration endpointRegistration,
+            ApiRequest request
+        )
+        {
+            var rawUrl = request._requestInfo.RawUrl;
+            exception.Data.Add("Raw Url", rawUrl);
+            exception.Data.Add("HTTP Method", request._requestInfo.HttpMethod.ToString());
+            if (request.HttpMethod == HttpMethods.Post && !endpointRegistration.PostIsPrivate)
+            {
+                var contentType = request.RequestContentType?.ToLowerInvariant() ?? string.Empty;
+                if (contentType.Contains("application/json"))
+                {
+                    var postJson = request.GetPostJsonOrNull();
+                    if (!string.IsNullOrEmpty(postJson))
+                        exception.Data.Add("Post JSON", postJson);
+                }
+                else
+                {
+                    var postString = request.GetPostStringOrNull();
+                    if (!string.IsNullOrEmpty(postString))
+                        exception.Data.Add("Post String", postString);
+                }
+            }
         }
 
         public string RequestContentType => _requestInfo.RequestContentType;

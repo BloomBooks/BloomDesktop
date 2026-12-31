@@ -328,6 +328,61 @@ if ($dialogs.Count) {
     );
 }
 
+// FindOpen, shared by the helpers of the Open dialog: the dialog of the Bloom with process id
+// $bloomPid that has a "File name:" box and Open and Cancel buttons, as a table of the dialog and
+// those controls (`edit`, its ValuePattern as `value`, `open` and `cancel`), or $null.
+const kFindOpen = `
+# The "File name:" box is id 1148 in the Open dialog that Windows shows now and 1001 in the older
+# one; either way only the Edit inside the ComboBox takes a value. 1 is Open and 2 is Cancel.
+function FindOpen {
+  foreach ($d in (FindDialogs)) {
+    $inside = @(WindowsInside $d)
+    $edit = ControlWithId $inside '1148' $CT::Edit
+    if (-not $edit) { $edit = ControlWithId $inside '1001' $CT::Edit }
+    $buttons = @(WindowsInside $d -Direct)
+    $open = ControlWithId $buttons '1'
+    $cancel = ControlWithId $buttons '2'
+    if ($edit -and $open -and $cancel) { return @{ dialog = $d; edit = $edit; value = $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); open = $open; cancel = $cancel } }
+  }
+  return $null
+}
+`;
+
+/**
+ * Wait up to `timeoutMs` for an Open dialog of the Bloom with process id `bloomPid`, as
+ * tryFileInOpenDialog does, and return the text of each toolbar inside it, leaving the dialog open.
+ * One of them is the address bar, whose text is a label in the UI's language and then the folder
+ * that the dialog shows: its full path, such as "Address: C:\Users\Pat\Recordings", or the name of
+ * a special folder, such as "Address: Documents". So a caller tells whether the dialog opened in a
+ * folder of its own by how a text ends, whatever the language.
+ */
+export async function readOpenDialogToolbars(
+    bloomPid: number,
+    timeoutMs: number,
+): Promise<string[]> {
+    const output = await runUiaScript(
+        `
+${kFindOpen}
+do {
+  $found = FindOpen
+  if ($found) {
+    $texts = @(WindowsInside $found.dialog | Where-Object { $_.Current.ClassName -eq 'ToolbarWindow32' -and $_.Current.Name } | ForEach-Object { $_.Current.Name })
+    ConvertTo-Json -Compress -InputObject $texts
+    exit 0
+  }
+${kPauseBetweenScans}
+} while ((Get-Date) -lt $deadline)
+'none'`,
+        { BLOOM_E2E_PID: String(bloomPid) },
+        timeoutMs,
+    );
+    if (output === "none")
+        throw new Error(
+            `Bloom (process ${bloomPid}) showed no Open dialog with a "File name:" box within ${timeoutMs} ms.`,
+        );
+    return JSON.parse(output) as string[];
+}
+
 /** What became of a file typed into an Open dialog by tryFileInOpenDialog. */
 export interface IOpenDialogAnswer {
     /**
@@ -362,20 +417,7 @@ export async function tryFileInOpenDialog(
         );
     const output = await runUiaScript(
         `
-# The "File name:" box is id 1148 in the Open dialog that Windows shows now and 1001 in the older
-# one; either way only the Edit inside the ComboBox takes a value. 1 is Open and 2 is Cancel.
-function FindOpen {
-  foreach ($d in (FindDialogs)) {
-    $inside = @(WindowsInside $d)
-    $edit = ControlWithId $inside '1148' $CT::Edit
-    if (-not $edit) { $edit = ControlWithId $inside '1001' $CT::Edit }
-    $buttons = @(WindowsInside $d -Direct)
-    $open = ControlWithId $buttons '1'
-    $cancel = ControlWithId $buttons '2'
-    if ($edit -and $open -and $cancel) { return @{ dialog = $d; edit = $edit; value = $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); open = $open; cancel = $cancel } }
-  }
-  return $null
-}
+${kFindOpen}
 ${kSetName}
 do {
   $found = FindOpen

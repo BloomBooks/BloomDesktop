@@ -600,7 +600,7 @@ export function thumbnailUrlBloomLibraryShows(book: IBookOnServer): string {
  * slashes of a record's baseUrl as "%2f", and getLatestUploadBaseUrl as "%2F"; either will do.
  * Undefined for a baseUrl with no folder above the book's.
  */
-function harvesterFolderOfUpload(baseUrl: string): string | undefined {
+export function harvesterFolderOfUpload(baseUrl: string): string | undefined {
     const folder = /%2f$/i.test(baseUrl)
         ? baseUrl.substring(0, baseUrl.length - 3)
         : baseUrl;

@@ -27,7 +27,7 @@ available, else detached to `output/bloom-launcher.log`). It starts Bloom with `
 none of Bloom's windows takes the foreground or the keyboard from the person at the machine (a
 Bloom already running keeps whatever it was started with). Never launch `./go.sh` tied to your own
 shell except when debugging the launcher itself, and never run an already-built `Bloom.exe`
-directly (it is stale).
+directly (it is stale), except for a command-line verb such as `upload` right after a build.
 
 A cold first build outlasts `--wait-ready`'s default patience: the wait can give up while
 `--status` still says `state:"building"`, and that is not a failure. Pass `--timeout-ms 600000`,
@@ -62,6 +62,8 @@ inside the iframe named `page`. Drive the UI by clicking and typing; use Bloom's
 scripted batch setup, from inside the page (`reference.md`, "Driving Bloom HTTP APIs over CDP").
 To build an Android app on Publish > Apps (Build stays disabled until Customize's required
 settings are filled in), follow `reference.md`, "Building an app (Publish > Apps)".
+To upload a book to Bloom Library, use the team skill `upload-bloom-book` (`Bloom.exe upload`),
+which needs no window.
 `driveCollectionSettings.mjs` has helpers for driving the Collection Settings dialog (its pages,
 More pages, lists, checkboxes, the language chooser, OK/Restart), the Edit tab's page list and the
 reader tools; its header shows how to import them.

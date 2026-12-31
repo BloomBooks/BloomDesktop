@@ -6,7 +6,22 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { apiGetJson } from "./api";
-import type { IBookInfo, ICollectionInfo } from "./collection";
+import {
+    bookOrderForUpload,
+    findBooksOnDevServer,
+    folderNameOfUploadedBook,
+    getLatestUploadBaseUrl,
+} from "./bloomLibraryServer";
+import {
+    waitForCollectionReady,
+    type IBookInfo,
+    type ICollectionInfo,
+} from "./collection";
+import type { IBloomApp } from "../fixtures/bloomTest";
+import {
+    prepareDownloadsWhileBloomRuns,
+    type IReadingDownload,
+} from "../fixtures/launchBloom";
 import { slowed } from "../fixtures/slowMode";
 
 /** What Bloom names the collection that reading downloads go into (BookCollection). */
@@ -21,27 +36,41 @@ export interface IDownloadProfile {
      * (BookDownload.DownloadFolder). Bloom makes it when it starts.
      */
     downloadFolder: string;
+    /**
+     * The folder that holds the installed collections of a Bloom that uses the profile, which a
+     * Bloom Pack is unpacked into (ProjectContext.GetInstalledCollectionsDirectory).
+     */
+    installedCollectionsFolder: string;
 }
 
 /** Make an empty user profile in `profileFolder`, which need not be there yet. */
 export function makeDownloadProfile(profileFolder: string): IDownloadProfile {
+    // os.tmpdir() can give an 8.3 short path (C:\Users\RUNNER~1\... on GitHub's runners), unlike
+    // a real USERPROFILE. Bloom lists a collection's books by their long path, so under a short
+    // USERPROFILE it cannot find the book that it just downloaded.
+    fs.mkdirSync(profileFolder, { recursive: true });
+    const profile = fs.realpathSync.native(profileFolder);
     // Windows names the app data folders of a profile only when they are there: .NET's
     // Environment.GetFolderPath gives "" for one that is not, and Bloom would then keep its
     // per-user data in a relative folder.
-    const localAppData = Path.join(profileFolder, "AppData", "Local");
+    const localAppData = Path.join(profile, "AppData", "Local");
     fs.mkdirSync(localAppData, { recursive: true });
-    fs.mkdirSync(Path.join(profileFolder, "AppData", "Roaming"), {
+    fs.mkdirSync(Path.join(profile, "AppData", "Roaming"), {
         recursive: true,
     });
+    const installedCollectionsFolder = Path.join(
+        localAppData,
+        "SIL",
+        "Bloom",
+        "Collections",
+    );
     return {
-        environment: { USERPROFILE: profileFolder },
+        environment: { USERPROFILE: profile },
         downloadFolder: Path.join(
-            localAppData,
-            "SIL",
-            "Bloom",
-            "Collections",
+            installedCollectionsFolder,
             kDownloadedBooksCollection,
         ),
+        installedCollectionsFolder,
     };
 }
 
@@ -123,4 +152,75 @@ export async function watchForDownloads(
         },
         stop: () => socket.close(),
     };
+}
+
+/** The open Bloom of withBloomOpenForDownloads, and how to download books while it is open. */
+export interface IBloomOpenForDownloads {
+    page: Page;
+    watch: IDownloadWatch;
+    /**
+     * Download the sandbox book with this book instance id, check that the download succeeded, and
+     * return the book's folder in the "Books from BloomLibrary.org" collection.
+     */
+    downloadBook: (bookId: string) => Promise<string>;
+    /** Start a download of whatever `bookOrder` names, and say what it did. */
+    download: (bookOrder: string) => Promise<IReadingDownload>;
+}
+
+/**
+ * Restart the fixture's Bloom with its per-user data in a folder of the test's, so that it has an
+ * empty collection of downloaded books of its own, and run `body` while it is open. The downloads
+ * that `body` starts run in Blooms of their own, as Bloom Library's "Download into Bloom" button
+ * starts them, and put their books in that collection.
+ */
+export async function withBloomOpenForDownloads(
+    bloomApp: IBloomApp,
+    body: (bloom: IBloomOpenForDownloads) => Promise<void>,
+): Promise<void> {
+    // Beside the collection, in the temp folder that the fixture deletes once Bloom has exited.
+    const { environment, downloadFolder } = makeDownloadProfile(
+        fs.mkdtempSync(
+            Path.join(Path.dirname(bloomApp.collectionDir), "profile-"),
+        ),
+    );
+    const page = await bloomApp.restart(undefined, { environment });
+    // As it starts, Bloom restores the book that was selected when it last closed, which may be
+    // one that an earlier test in the collection made. Until then the selection is empty, so a
+    // body that reads the selection first would see it change under it.
+    await waitForCollectionReady(page);
+    expect(
+        fs.existsSync(downloadFolder),
+        `Sanity check: Bloom should have made ${downloadFolder} as it started.`,
+    ).toBe(true);
+    const downloads = prepareDownloadsWhileBloomRuns(bloomApp, environment);
+    const watch = await watchForDownloads(bloomApp.httpPort, downloadFolder);
+    try {
+        await body({
+            page,
+            watch,
+            download: downloads.download,
+            downloadBook: async (bookId) => {
+                const [book] = await findBooksOnDevServer([bookId]);
+                expect(
+                    book?.bookInstanceId,
+                    "The sandbox should still hold the book that the test downloads.",
+                ).toBe(bookId);
+                const baseUrl = await getLatestUploadBaseUrl(book);
+                const download = await downloads.download(
+                    bookOrderForUpload(baseUrl, book.title),
+                );
+                expect(
+                    download.completeMessage,
+                    `The download should have succeeded. Its problems: ${download.problems.join("; ")}`,
+                ).toBeDefined();
+                return Path.join(
+                    downloadFolder,
+                    folderNameOfUploadedBook(baseUrl),
+                );
+            },
+        });
+    } finally {
+        watch.stop();
+        await downloads.dispose();
+    }
 }

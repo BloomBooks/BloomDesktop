@@ -13,13 +13,17 @@ import { expect, type Page } from "@playwright/test";
 import { execFile, execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as Path from "node:path";
-import { apiPost, getUiString } from "./api";
+import { apiPost, getUiString, type BloomAddress } from "./api";
 import { slowed } from "../fixtures/slowMode";
 import { kUiaWindowsByHandle } from "./uiaWindowsByHandle";
 
-/** The Bloom whose wizard a helper drives: its page (for Bloom's API) and its process id. */
+/**
+ * The Bloom whose wizard a helper drives: its process id, and one of its pages, or its port, for
+ * Bloom's API. A port will do for every helper but startNewCollectionFromChooser, which clicks in
+ * the page.
+ */
 export interface IWizardBloom {
-    page: Page;
+    page: BloomAddress;
     bloomPid: number;
 }
 
@@ -90,7 +94,7 @@ function runWizardScript(
 
 /** The wizard's Next and Cancel buttons' text in Bloom's UI language. */
 async function getButtonNames(
-    page: Page,
+    page: BloomAddress,
 ): Promise<{ next: string; cancel: string }> {
     return {
         // The wizard's own key (NewCollectionWizard.SetLocalizedStrings), not the
@@ -100,8 +104,11 @@ async function getButtonNames(
     };
 }
 
-/** `text` with each run of white space, line breaks included, made one space. */
-function oneLine(text: string): string {
+/**
+ * `text` with each run of white space, line breaks included, made one space, as the wizard's texts
+ * are reported (readNewCollectionWizard, readNewCollectionWizardTexts).
+ */
+export function oneLine(text: string): string {
     return text.replace(/\s+/g, " ").trim();
 }
 
@@ -153,6 +160,78 @@ if ($button) { $nextEnabled = $button.Current.IsEnabled }
     return { ...state, nameCheck: state.nameCheck && oneLine(state.nameCheck) };
 }
 
+/** Every text that the New Collection wizard shows, as UI Automation reads it. */
+export interface INewCollectionWizardTexts {
+    /** The wizard window's title. */
+    title: string;
+    /**
+     * The text of each visible control in the wizard (page titles, labels, check boxes, buttons,
+     * the contents of text boxes), with each run of white space made one space, as oneLine does.
+     * A button's "&" mnemonic marker is left out, as UI Automation leaves it out.
+     */
+    texts: string[];
+}
+
+/**
+ * Read every text that the open New Collection wizard shows on its current page: its title and
+ * the text of each of its visible controls. Fails when the wizard is not open. The wizard keeps
+ * the controls of the pages that are not showing hidden, so they are left out.
+ */
+export async function readNewCollectionWizardTexts(
+    bloom: IWizardBloom,
+): Promise<INewCollectionWizardTexts> {
+    const output = await runWizardScript(
+        bloom.bloomPid,
+        `
+$wizard = FindWizard
+if (-not $wizard) { throw 'The New Collection wizard is not open.' }
+$texts = @()
+foreach ($control in @(WindowsInside $wizard)) {
+  $text = ValueOf $control
+  if ($text) { $texts += $text }
+}
+@{ title = $wizard.Current.Name; texts = @($texts) } | ConvertTo-Json -Compress
+`,
+    );
+    const read = JSON.parse(output) as INewCollectionWizardTexts;
+    // ConvertTo-Json writes a one-element array as a bare string.
+    return {
+        title: read.title,
+        texts: ([] as string[]).concat(read.texts ?? []).map(oneLine),
+    };
+}
+
+/**
+ * Press Next on the open New Collection wizard once Next is enabled there, and return when the
+ * page that was showing has given way to another, whose title is not `leavingTitle`, the title of
+ * the page that Next is pressed on (from readNewCollectionWizardTexts).
+ */
+export async function pressNewCollectionNext(
+    bloom: IWizardBloom,
+    leavingTitle: string,
+): Promise<void> {
+    const { next } = await getButtonNames(bloom.page);
+    await expect
+        .poll(async () => await isButtonEnabled(bloom, next), {
+            message: `Next should be enabled on the wizard's page "${leavingTitle}"`,
+            timeout: slowed(30000),
+        })
+        .toBe(true);
+    await pressButton(bloom, next);
+    await expect
+        .poll(
+            async () =>
+                (await readNewCollectionWizardTexts(bloom)).texts.includes(
+                    oneLine(leavingTitle),
+                ),
+            {
+                message: `the wizard should leave its page "${leavingTitle}" after Next`,
+                timeout: slowed(30000),
+            },
+        )
+        .toBe(false);
+}
+
 /**
  * Press the wizard button whose text is `buttonName`. Fails when the wizard is not open, it has no
  * such button, or the button is disabled.
@@ -177,7 +256,7 @@ $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).In
  * return when the New Collection wizard is open.
  */
 export async function startNewCollectionFromChooser(
-    bloom: IWizardBloom,
+    bloom: IWizardBloom & { page: Page },
 ): Promise<void> {
     const createButton = await getUiString(
         bloom.page,
@@ -196,12 +275,15 @@ export async function startNewCollectionFromChooser(
 /**
  * Give the open New Collection wizard `languageTag`, named `languageName`, as its language, as
  * choosing it on the wizard's language page does: through newCollection/selectLanguage, the call
- * that page's language chooser makes. It enables Next on the language page.
+ * that page's language chooser makes. `isRtl` is the right-to-left setting that the chooser
+ * works out from the script chosen (languageData.ts getLanguageData). It enables Next on the
+ * language page.
  */
 export async function chooseNewCollectionLanguage(
     bloom: IWizardBloom,
     languageTag: string,
     languageName: string,
+    isRtl = false,
 ): Promise<void> {
     await apiPost(
         bloom.page,
@@ -210,7 +292,7 @@ export async function chooseNewCollectionLanguage(
             LanguageTag: languageTag,
             DesiredName: languageName,
             DefaultName: languageName,
-            IsRtl: false,
+            IsRtl: isRtl,
             Country: "",
         }),
         "application/json",
@@ -224,17 +306,18 @@ export async function chooseNewCollectionLanguage(
  * wizard must then be on it; a Bloom that has opened a collection before starts the wizard on its
  * language page (NewCollectionWizard.CreateNewCollection), and `startsOnWelcomePage` must then be
  * false. The pages after the language page are its font and its location, each left as the wizard
- * proposes.
+ * proposes. `isRtl` is passed on to chooseNewCollectionLanguage.
  */
 export async function goToNewCollectionNamePage(
     bloom: IWizardBloom,
     languageTag: string,
     languageName: string,
     startsOnWelcomePage = true,
+    isRtl = false,
 ): Promise<void> {
     const { next } = await getButtonNames(bloom.page);
     if (startsOnWelcomePage) await pressButton(bloom, next);
-    await chooseNewCollectionLanguage(bloom, languageTag, languageName);
+    await chooseNewCollectionLanguage(bloom, languageTag, languageName, isRtl);
     // Language, font, location. Each Next is handled in turn on Bloom's UI thread, and Next is
     // enabled on each of those pages once the language is chosen.
     for (let page = 1; page <= 3; page++) {
