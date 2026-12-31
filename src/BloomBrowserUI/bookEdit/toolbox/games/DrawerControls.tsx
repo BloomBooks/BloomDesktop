@@ -256,7 +256,7 @@ const GetAttentionSetting: React.FunctionComponent<{
 }> = (props) => (
     <WayToGetAttentionSetting
         testId="drawer-setting-getAttention"
-        label="Get attention"
+        label="Invite to tap or drag"
         l10nKey={kIds + "GetAttention"}
         value={props.element.getAttribute(kGetAttentionAttribute)}
         isOffered={(way) => !way.isAboutDragging || canBeDragged(props.element)}

@@ -715,39 +715,39 @@
         <note>The heading in the Game Tool above what can be set for the video that is selected on the page.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention" translate="no">
-        <source xml:lang="en">Get attention</source>
+        <source xml:lang="en">Invite to tap or drag</source>
         <note>ID: EditTab.Toolbox.DragActivity.GetAttention</note>
         <note>A setting of a picture, sound, text or video on a game page, in the Game Tool: how it invites the reader to tap or drag it while the page is played. It is a list of choices, such as a pulse or a hand.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention.None" translate="no">
         <source xml:lang="en">None</source>
         <note>ID: EditTab.Toolbox.DragActivity.GetAttention.None</note>
-        <note>A choice of the setting "Get attention" in the Game Tool. The thing does nothing to get attention.</note>
+        <note>A choice of the setting "Invite to tap or drag" in the Game Tool. The thing does nothing to get attention.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention.gentle-pulse" translate="no">
         <source xml:lang="en">Gentle pulse</source>
         <note>ID: EditTab.Toolbox.DragActivity.GetAttention.gentle-pulse</note>
-        <note>A choice of the setting "Get attention" in the Game Tool. The thing slowly grows and shrinks a little.</note>
+        <note>A choice of the setting "Invite to tap or drag" in the Game Tool. The thing slowly grows and shrinks a little.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention.strong-pulse" translate="no">
         <source xml:lang="en">Strong pulse</source>
         <note>ID: EditTab.Toolbox.DragActivity.GetAttention.strong-pulse</note>
-        <note>A choice of the setting "Get attention" in the Game Tool. The thing beats like a heart.</note>
+        <note>A choice of the setting "Invite to tap or drag" in the Game Tool. The thing beats like a heart.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention.wiggle" translate="no">
         <source xml:lang="en">Wiggle</source>
         <note>ID: EditTab.Toolbox.DragActivity.GetAttention.wiggle</note>
-        <note>A choice of the setting "Get attention" in the Game Tool. The thing shakes shortly every few seconds.</note>
+        <note>A choice of the setting "Invite to tap or drag" in the Game Tool. The thing shakes shortly every few seconds.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention.tapping-hand" translate="no">
         <source xml:lang="en">Tapping hand</source>
         <note>ID: EditTab.Toolbox.DragActivity.GetAttention.tapping-hand</note>
-        <note>A choice of the setting "Get attention" in the Game Tool. A hand comes and taps the thing.</note>
+        <note>A choice of the setting "Invite to tap or drag" in the Game Tool. A hand comes and taps the thing.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention.dragging-hand" translate="no">
         <source xml:lang="en">Dragging hand</source>
         <note>ID: EditTab.Toolbox.DragActivity.GetAttention.dragging-hand</note>
-        <note>A choice of the setting "Get attention" in the Game Tool. A hand moves a pale copy of the thing a little, to show that it can be dragged.</note>
+        <note>A choice of the setting "Invite to tap or drag" in the Game Tool. A hand moves a pale copy of the thing a little, to show that it can be dragged.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.GameButtons.SamePlace" translate="no">
         <source xml:lang="en">Same place as on the other tabs</source>
@@ -775,7 +775,7 @@
         <note>The name of the Show Answer button of a game page. That button has only a picture. The name shows in a list, after "Game buttons:".</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.NextGetsAttention" translate="no">
-        <source xml:lang="en">Next gets attention</source>
+        <source xml:lang="en">Animate the 'Next' Button</source>
         <note>ID: EditTab.Toolbox.DragActivity.NextGetsAttention</note>
         <note>A setting of a game page, in the Game Tool: how its Next button invites the reader to press it once the page is finished. The choices are None, Gentle pulse, Strong pulse and Wiggle.</note>
       </trans-unit>

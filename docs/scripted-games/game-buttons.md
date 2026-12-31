@@ -55,7 +55,7 @@ The page's settings decide (`data-game-settings`), not this. A page whose script
 ## Next asks for attention
 
 `data-next-button-animation` on the `bloom-page` makes Next move when it is the next thing to press: `gentle-pulse`, `strong-pulse` or `wiggle`, as for `data-get-attention` ([get-attention.md](get-attention.md)). Without it, nothing moves.
-The author's way is "Next gets attention" in the Game Tool, on a page that offers Next.
+The author's way is "Animate the 'Next' Button" in the Game Tool, on a page that offers Next.
 
 - It starts when the page is finished (a right answer, Show Answer, the last try, or `finishPage()` of a script) and everything that then plays has ended: a sound, narration, a video. Music that repeats does not count. A sound that a script plays
   with an `Audio` that is not in the page can't be seen, so such a script calls `finishPage()` after it.

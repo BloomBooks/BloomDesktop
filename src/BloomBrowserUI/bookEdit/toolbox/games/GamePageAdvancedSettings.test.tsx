@@ -121,7 +121,7 @@ describe("the Advanced controls", () => {
         expect(settingsOf(page)).toBeUndefined();
     });
 
-    test("Next gets attention writes the way that is chosen, and None removes it", () => {
+    test("the animation of Next is the one that is chosen, and None removes it", () => {
         const page = makePage({ allowTriesPerTask: 2 });
         const c = renderOpen(page);
         const choose = (value: string) => {
@@ -151,7 +151,7 @@ describe("the Advanced controls", () => {
         expect(page.hasAttribute("data-next-button-animation")).toBe(false);
     });
 
-    test("Next gets attention shows only while the page offers Next", () => {
+    test("the animation of Next shows only while the page offers Next", () => {
         const c = renderOpen(makePage());
         const isShown = () =>
             !!c.querySelector('[data-testid="game-setting-buttonsAttention"]');

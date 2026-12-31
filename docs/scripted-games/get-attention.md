@@ -1,6 +1,6 @@
-# "Get attention" on a game page
+# "Invite to tap or drag" on a game page
 
-Something on a game page can invite the reader to tap or drag it. The author's way is the dropdown "Get attention" in the Game Tool, while the thing is selected. It is only how the thing looks. What a tap or a drag does is up to the page or its
+Something on a game page can invite the reader to tap or drag it. The author's way is the dropdown "Invite to tap or drag" in the Game Tool, while the thing is selected. It is only how the thing looks. What a tap or a drag does is up to the page or its
 script.
 
 ```html

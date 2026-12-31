@@ -347,7 +347,7 @@
         },
         {
             "id": "game-attention",
-            "name": "Get attention: a picture, text, video or sound button on a game page that pulses or wiggles, or a hand that shows how to tap or drag it",
+            "name": "Invite to tap or drag: a picture, text, video or sound button on a game page that pulses or wiggles, or a hand that shows how to tap or drag it",
             "says": [
                 "make the play button pulse",
                 "animate the start button",
@@ -357,7 +357,7 @@
                 "make a picture wiggle",
                 "a hand that shows how to drag"
             ],
-            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > select the thing on the page > choose under [Get attention](EditTab.Toolbox.DragActivity.GetAttention). It shows only in play",
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > select the thing on the page > choose under [Invite to tap or drag](EditTab.Toolbox.DragActivity.GetAttention). It shows only in play",
             "stores": "data-get-attention on the element",
             "see": "skills/games/SKILL.md",
             "agent": "files",

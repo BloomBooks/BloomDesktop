@@ -301,7 +301,7 @@ const SettingsOfPage: React.FunctionComponent<{
                     getButtonsOf(props.page, "correct").includes("next") && (
                         <WayToGetAttentionSetting
                             testId="game-setting-buttonsAttention"
-                            label="Next gets attention"
+                            label="Animate the 'Next' Button"
                             l10nKey="EditTab.Toolbox.DragActivity.NextGetsAttention"
                             value={attention}
                             // A hand would cover the button.
