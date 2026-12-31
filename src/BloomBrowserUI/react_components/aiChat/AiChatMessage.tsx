@@ -16,7 +16,7 @@ import { AiChatChoices, PictureOrName } from "./AiChatChoices";
 import { AiChatConnect } from "./AiChatConnect";
 import { AiChatCorrect, AiChatReturn } from "./AiChatCorrect";
 import { IAiChatMessage, openChat, splitIntoParts } from "./aiChatConversation";
-import { AiChatWords } from "./AiChatWords";
+import { AiChatPlainWords, AiChatWords } from "./AiChatWords";
 
 export function describeAnswer(answer: IAiChatMessage["answer"]): string {
     return answer === "allowed" ? "You allowed this" : "You did not allow this";
@@ -85,7 +85,7 @@ export const AiChatMessage = React.memo<{
                                         />
                                     </div>
                                 ) : (
-                                    message.text
+                                    <AiChatPlainWords text={message.text} />
                                 )}
                             </div>
                         </Bubble>
@@ -210,7 +210,7 @@ export const AiChatMessage = React.memo<{
                         font-size: 12px;
                     `}
                 >
-                    {message.text}
+                    <AiChatPlainWords text={message.text} />
                 </div>
             );
         case "problem":
@@ -225,7 +225,7 @@ export const AiChatMessage = React.memo<{
                         overflow-wrap: anywhere;
                     `}
                 >
-                    {describeProblem(message)}
+                    <AiChatPlainWords text={describeProblem(message)} />
                     {props.canStartAgain && (
                         <div>
                             <Button size="small" onClick={() => openChat()}>
@@ -548,7 +548,9 @@ const Permission: React.FunctionComponent<{ message: IAiChatMessage }> = (
             >
                 May I do this?
             </div>
-            <div>{props.message.text}</div>
+            <div>
+                <AiChatPlainWords text={props.message.text} />
+            </div>
             {props.message.details && (
                 <details
                     css={css`

@@ -463,6 +463,34 @@ describe("AiChatMessages", () => {
         });
     });
 
+    it("makes links of addresses that an AI writes as code, and of those in other messages", () => {
+        const post = vi
+            .spyOn(bloomApi, "postString")
+            .mockImplementation(() => undefined as never);
+        const page = showMessages([
+            message("a", "person", {
+                text: "Fix https://example.com/a, not file:///C:/work/a.exe.",
+            }),
+            message("b", "note", { text: "See www.example.com" }),
+            message("c", "problem", { text: "Look at https://example.com/c." }),
+            message("d", "assistant", {
+                text: "It is `https://example.com/d?x=1&y=2`, not `a.exe`.",
+            }),
+        ]);
+        const links = Array.from(page.querySelectorAll("a"));
+        expect(links.map((a) => a.getAttribute("href"))).toEqual([
+            "https://example.com/a",
+            "http://www.example.com",
+            "https://example.com/c",
+            "https://example.com/d?x=1&y=2",
+        ]);
+        expect(page.textContent).toContain(
+            "Fix https://example.com/a, not file:///C:/work/a.exe.",
+        );
+        act(() => links[0].click());
+        expect(post.mock.calls).toEqual([["link", "https://example.com/a"]]);
+    });
+
     it("makes links only of web pages and email addresses in what an AI says", () => {
         const post = vi
             .spyOn(bloomApi, "postString")

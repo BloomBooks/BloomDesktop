@@ -90,7 +90,11 @@ export const AiChatMessages: React.FunctionComponent<{
                 min-height: 0;
                 overflow-y: auto;
                 scrollbar-width: thin;
-                user-select: text;
+                // Bloom turns this off for each element (bloomUI.less), so the elements inside need it too.
+                &,
+                & *:not(button, button *) {
+                    user-select: text;
+                }
             `}
         >
             <div
