@@ -236,6 +236,73 @@ function cssFillOf(o) {
     return `rgba(${rgb.join(", ")}, ${Math.round((alpha / 255) * 100) / 100})`;
 }
 
+const cssOf = (argb) => {
+    const [alpha, ...rgb] = [24, 16, 8, 0].map(
+        (shift) => (argb >>> shift) & 255,
+    );
+    return alpha === 255
+        ? toHex(`rgb(${rgb})`)
+        : `rgba(${rgb.join(", ")}, ${Math.round((alpha / 255) * 100) / 100})`;
+};
+
+/**
+ * The colors of a gradient that runs from top to bottom, at even distances as Bloom has them, or undefined for one in another direction.
+ * Its last numbers are its angle, how far it is moved in percent of the width, and its length in percent.
+ */
+function gradientOf([, , stops, angle, moved, length], [, , width, height]) {
+    if (angle !== 90 || length !== 100) return undefined;
+    const sorted = stops.toSorted((a, b) => a[0] - b[0]);
+    const colorAt = (part) => {
+        const at = 100 * part - (moved * width) / height;
+        const next = sorted.findIndex(([stop]) => stop >= at);
+        if (next <= 0) return sorted.at(next)[1];
+        const [[from, a], [to, b]] = [sorted[next - 1], sorted[next]];
+        const share = (at - from) / (to - from);
+        return [24, 16, 8, 0].reduce((sum, shift) => {
+            const [x, y] = [a, b].map((c) => (c >>> shift) & 255);
+            return sum + Math.round(x + (y - x) * share) * 2 ** shift;
+        }, 0);
+    };
+    const isEven = stops.length === 2 && !moved;
+    const colors = (isEven ? [0, 1] : [0, 0.25, 0.5, 0.75, 1]).map((part) =>
+        cssOf(colorAt(part)),
+    );
+    return new Set(colors).size === 1 ? colors[0] : colors;
+}
+
+/**
+ * How a plain box looks: { fill, line, lineWidth, corner }, in what Bloom can give a text. `fill` is a color, or a list of them from top
+ * to bottom. Undefined for another shape, a turned one, and one with a picture, a shadow or a dashed line.
+ */
+function plainBoxOf(o, box) {
+    const {
+        f: fill,
+        l: line,
+        a: outline,
+        s: shadow,
+        r: turn,
+        o: opacity,
+    } = o.s?.[0] ?? {};
+    if (!isBox(o) || shadow || turn || (opacity ?? 255) < 255) return undefined;
+    const made = {};
+    if (fill?.[0] === 1) made.fill = fillOf(o) && cssOf(fill[1]);
+    else if (fill?.[0] === 2) {
+        made.fill = gradientOf(fill, box);
+        if (!made.fill) return undefined;
+    } else if (fill?.[0]) return undefined;
+    if (lineOf(o)) {
+        const isSolid = (line[2] & 15) === 1;
+        if (!isSolid) return undefined;
+        Object.assign(made, { line: lineOf(o), lineWidth: line[0] });
+    }
+    if (!made.fill && !made.line) return undefined;
+    // The numbers of the corners are thousandths of half the shorter side.
+    const round = (outline?.[0] === 1 && outline[1]?.[0]) || 0;
+    made.corner =
+        Math.round((round / 1000) * 5 * Math.min(box[2], box[3])) / 10;
+    return made;
+}
+
 /** Whether a shape is a box, with or without round corners. Others are circles, arrows, stars and what an author drew. */
 const isBox = (o) => {
     const outline = o.s?.[0]?.a?.[0] ?? 0;
@@ -245,6 +312,7 @@ const isBox = (o) => {
 const isRound = (o) => (o.s?.[0]?.a?.[1]?.[0] ?? 0) > 450;
 /** The mark of a thing that does not show until something shows it. */
 const kIsHidden = 0x40000;
+const isHidden = (o) => Boolean((o.f ?? 0) & kIsHidden);
 
 /** Where an object of a pop-up stands. Its numbers count from its group, in pixels or thousandths of a percent. */
 function placeInDialog(o, parents) {
@@ -411,7 +479,10 @@ export function requestsFor({ slides }, isInOrder) {
     return slides
         .filter((s) => s.question?.type || isWorthAPage(s) || hasOwnRules(s))
         .map((s) => {
-            const roles = sortObjects(s);
+            const { roles, textBoxes } = sortWithBoxes(s);
+            const carried = new Set(
+                [...textBoxes.values()].map(({ shape }) => shape),
+            );
             // Letters in a row need no places behind them.
             const isRow =
                 isInOrder &&
@@ -426,10 +497,12 @@ export function requestsFor({ slides }, isInOrder) {
                 slide: s.id,
                 hide: [
                     ...[...roles.entries()].flatMap(([i, r]) =>
-                        drawn.includes(r) ? [] : [i],
+                        drawn.includes(r) && !textBoxes.has(i) ? [] : [i],
                     ),
                     ...behindSlide(s).flatMap(({ isButton }, i) =>
-                        isButton ? [roles.length + i] : [],
+                        isButton || carried.has(roles.length + i)
+                            ? [roles.length + i]
+                            : [],
                     ),
                 ],
                 blank: [...roles.entries()].flatMap(([i, r]) =>
@@ -594,6 +667,142 @@ function sortObjects(slide) {
         return isTurned || isCovered || isWholeSlide(boxes[i]) ? "drawn" : role;
     });
 }
+
+/** The part of a box, from top to bottom, that its words take where each line of them has room. A box without words stays. */
+function heightOfWords(o, [x, y, width, height]) {
+    const read = o.k === kPicture ? undefined : readWords(o);
+    if (!read) return [x, y, width, height];
+    const high = Math.min(height, read.lines.length * read.look.size * 1.2);
+    const free = height - high;
+    const above = { top: 0, bottom: free }[o.s[0].t[2]] ?? free / 2;
+    return [x, y + above, width, high];
+}
+
+/** A box that is smaller than this in either direction is a badge, and a larger part of the slide than this is a panel. */
+const kLeastTextBox = 40;
+const kMostOfSlide = 0.3;
+
+/**
+ * Everything on a slide with what stands behind it and other slides too, from the back to the front, each { o, role, box, place, isInWindow }.
+ * `place` is the one in the browser's list, which has the slide's own things first. A window that opens over the slide is not on the new page.
+ */
+function thingsOf(slide, roles) {
+    const behind = flatten(slide.slide.b?.ct);
+    const parentOf = new Map(
+        [...behind, ...slide.objects].map(({ o, parent }) => [o, parent]),
+    );
+    const roleBehind = (o, isButton) => {
+        if (o.k === kGroup) return "group";
+        if (isButton) return "button";
+        return o.k === kPicture || readWords(o) ? "drawn" : "shape";
+    };
+    const thing = (o, role, place) => {
+        const parents = parentsOf(o, parentOf);
+        return {
+            o,
+            role,
+            place,
+            box: placeInDialog(o, parents),
+            isInWindow: parents.some(isHidden),
+        };
+    };
+    return [
+        ...behindSlide(slide).map(({ o, isButton }, i) =>
+            thing(o, roleBehind(o, isButton), roles.length + i),
+        ),
+        ...slide.objects.map(({ o }, i) => thing(o, roles[i], i)),
+    ];
+}
+
+/**
+ * The plain shapes that are nothing but the box of one text: a Map from the place of the words to { shape, look }, the place of the shape,
+ * which is the same one where the words are in it, and how it looks. Both places are those in the browser's list. On the new page such words
+ * carry their box themselves, so that it grows with a translation. A shape that has more to do stays in the picture behind the page.
+ */
+function findTextBoxes(slide, roles) {
+    const isGame = isTapGame(slide);
+    // A script that somebody writes for the author's own rules has to know of every shape.
+    if (hasOwnRules(slide) && !isGame) return new Map();
+    const things = thingsOf(slide, roles);
+    // What an action shows, hides or recolors is not always there as the file has it.
+    const changing = new Set(
+        [slide.slide, ...things.map(({ o }) => o)].flatMap((o) =>
+            actionsOf(o).flatMap((action) => [
+                showsOrHides(action)?.id,
+                ...(action[0] === 28 ? [action[1]?.[0]] : []),
+            ]),
+        ),
+    );
+    const isSteady = (x) =>
+        !isHidden(x.o) && !x.isInWindow && !changing.has(x.o.i);
+    const isFilled = (o) => fillOf(o) || lineOf(o);
+    const hasFitSize = ({ o, box }) => {
+        const [, , width, height] = box;
+        return (
+            Math.min(width, height) >= kLeastTextBox &&
+            area(box) < kMostOfSlide * 1280 * 720 &&
+            overlap(box, [0, 0, 1280, 720]) > 0.98 * area(box) &&
+            !(isRound(o) && width < 1.5 * height)
+        );
+    };
+    /** Whether a thing leaves this shape to its words. */
+    const isApart = (x, i, shape, at) => {
+        if (x.isInWindow || ["group", "sound", "button"].includes(x.role))
+            return true;
+        const other = isFilled(x.o) ? x.box : heightOfWords(x.o, x.box);
+        const both = overlap(other, shape.box);
+        // A shape that is a little larger all around is the other half of a drawn box.
+        if (i < at && ["shape", "drawn", "picture"].includes(x.role))
+            return (
+                both < 0.9 * area(shape.box) ||
+                area(x.box) > 2 * area(shape.box)
+            );
+        return both <= 0.05 * Math.min(area(shape.box), area(other));
+    };
+    const found = new Map();
+    for (const [i, words] of things.entries()) {
+        // Nobody translates a number, nor a letter.
+        if (
+            words.role !== "words" ||
+            !/\p{L}{2}/u.test(readWords(words.o).words)
+        )
+            continue;
+        // In that game a script changes the word, and the box stays.
+        if (isGame ? isHidden(words.o) || words.isInWindow : !isSteady(words))
+            continue;
+        const at = isFilled(words.o)
+            ? i
+            : things.findLastIndex(
+                  (x, j) =>
+                      j < i &&
+                      x.role === "shape" &&
+                      isFilled(x.o) &&
+                      isIn(middle(words.box), x.box) &&
+                      overlap(words.box, x.box) > 0.75 * area(words.box),
+              );
+        const shape = things[at];
+        if (!shape || !isSteady(shape) || !hasFitSize(shape)) continue;
+        if (at !== i && actionsOf(shape.o).length) continue;
+        const look = plainBoxOf(shape.o, shape.box);
+        if (
+            look &&
+            things.every(
+                (x, j) => j === i || j === at || isApart(x, j, shape, at),
+            )
+        )
+            found.set(words.place, { shape: shape.place, look });
+    }
+    return found;
+}
+
+/** The roles of the objects, in which a shape that is the box of one text is a "box", and those boxes: see findTextBoxes. */
+function sortWithBoxes(slide) {
+    const roles = sortObjects(slide);
+    const textBoxes = findTextBoxes(slide, roles);
+    for (const [words, { shape }] of textBoxes)
+        if (shape !== words && shape < roles.length) roles[shape] = "box";
+    return { roles, textBoxes };
+}
 function parentsOf(o, parentOf) {
     const parents = [];
     for (let p = parentOf.get(o); p; p = parentOf.get(p)) parents.unshift(p);
@@ -720,7 +929,7 @@ export function planSlide(show, slide, measured, picturesFolder) {
     const say = (text) => problems.push(text);
     const fileOf = finder(show.folder);
     const { question, objects } = slide;
-    const roles = sortObjects(slide);
+    const { roles, textBoxes } = sortWithBoxes(slide);
     const places = measured.objects;
     // What stands behind every slide comes after the slide's own things.
     if (
@@ -755,6 +964,8 @@ export function planSlide(show, slide, measured, picturesFolder) {
         label: places[i]?.label,
         i,
     }));
+    for (const [i, { shape, look }] of textBoxes)
+        all[i].textBox = { box: places[shape].box, ...look };
     if (hasOwnRules(slide)) {
         const game = findTapGame(all);
         if (!game) return { problems, rules: tellSlide(slide, all, fileOf) };
@@ -953,6 +1164,7 @@ export function planSlide(show, slide, measured, picturesFolder) {
                 box: boxOfWords(x),
                 lines: linesOf(x),
                 ...(linesOf(x) === 1 && { wordsWidth: x.wordsBox[2] }),
+                ...ownBoxOf(x),
                 sound: fileOf(soundOf(o, kOnClick)),
                 // On a page to look at, it speaks only when it is tapped.
                 ...(!group &&
@@ -1033,6 +1245,14 @@ const lookOfWords = (x) => ({
         lineHeight: x.wordsBox[3] / linesOf(x) / x.words.look.size,
     }),
 });
+
+/** For words that carry their own box, how that looks, and where in it they stand. */
+const ownBoxOf = ({ textBox, wordsBox }) =>
+    textBox && {
+        ...textBox,
+        isBox: true,
+        ...(wordsBox?.[3] && { wordsBox }),
+    };
 
 /** The box for words: as wide as the object, and as high as the words, where the words stand. */
 function boxOfWords(x) {
@@ -1138,6 +1358,7 @@ function chooseBackground({ slide }, all, fileOf, measured, folder) {
     const drawn = all.filter(
         (x) =>
             ["shape", "words", "drawn", "place"].includes(x.role) &&
+            !x.textBox &&
             x.shows &&
             isDrawn(x),
     );
@@ -1150,7 +1371,8 @@ function chooseBackground({ slide }, all, fileOf, measured, folder) {
     const fill = slide.b?.f;
     const own =
         [slide.b?.im].flat()[0] ?? (fill?.[0] === 3 && [fill[1]].flat()[0]);
-    if (!drawn.length && !hasMore) {
+    // A photograph also has the slide's own white, which is not that of the page. A picture without a ground of its own shows the difference.
+    if (!drawn.length && !hasMore && !all.some((x) => x.textBox)) {
         if (own && fileOf(own)) return fileOf(own);
         const { color } = fillOf({ s: [{ f: fill }] }) ?? {};
         if (!fill || (fill[0] === 1 && (!color || color === "#ffffff")))
@@ -1360,6 +1582,7 @@ function planTapGame(show, slide, game, all, fileOf, measured, folder) {
             lines: 1,
             role: "word-box",
             isMiddle: true,
+            ...ownBoxOf(wordBox),
         },
     ];
     game.words.forEach((w, i) => {
@@ -1660,6 +1883,7 @@ function planSequence({ page, all, fileOf, behind }) {
         all.find(
             (x) =>
                 x.role === "words" &&
+                !x.textBox &&
                 x.words.words.length < 4 &&
                 Math.abs(middle(x.box)[0] - middle(slot)[0]) < slot[2] / 2 &&
                 x.box[1] > middle(slot)[1],
@@ -1704,7 +1928,8 @@ function planSequence({ page, all, fileOf, behind }) {
 }
 
 /** Where the words of a thing stand, or the thing itself. */
-const tightBox = (x) => (x.wordsBox?.[3] ? x.wordsBox : x.box);
+const tightBox = (x) =>
+    x.textBox?.box ?? (x.wordsBox?.[3] ? x.wordsBox : x.box);
 
 /** What stands on a slide so that nothing else may stand there. A large shape is a ground for other things. */
 const blockersOf = (all) =>
@@ -1712,7 +1937,7 @@ const blockersOf = (all) =>
         (x) =>
             x.shows &&
             !isWholeSlide(x.box) &&
-            (["words", "picture", "drawn", "button"].includes(x.role) ||
+            (["words", "picture", "drawn", "button", "box"].includes(x.role) ||
                 (x.role === "shape" &&
                     area(x.box) < 0.15 * 1280 * 720 &&
                     (fillOf(x.o) || lineOf(x.o)))),

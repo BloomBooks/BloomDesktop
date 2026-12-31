@@ -271,6 +271,146 @@ function sizeOf(bytes) {
     }
 }
 
+/** The size of letters in points, for a size in the numbers of the plan. */
+const pointsOf = (size, scale) =>
+    Math.max(6, Math.round(size * scale * 0.75 * 2) / 2);
+
+/**
+ * Whether a text carries its box as Bloom's Canvas Tool stores one, in `data-bubble`. Bloom draws all of these in one picture of the page. So
+ * a text that a script may move or hide, or that shows only after an answer, has its color in its style instead.
+ */
+const isTextBox = (item) =>
+    Boolean(item.text && (item.fill || item.line)) &&
+    !item.piece &&
+    !item.shows &&
+    !item.goTo &&
+    item.answer === undefined &&
+    (item.isBox ?? !item.role);
+
+/** Bloom makes no text lower than this, and its style sheet no box lower than the other, unless the box says so. */
+const kLeastHeight = 27;
+const kUsualLeastHeight = 30;
+/** Bloom makes a text as high as its words and their spacing need and this much more, and leaves a box that is less than 4 higher as it is. */
+const kBloomAdds = 4;
+/** Bloom draws the color of a text so far around it. */
+const kBloomEdge = 3;
+
+/**
+ * The place of a text that carries its box, for the `drawn` box that a reader sees, and the room around its words as [top, right, bottom,
+ * left], all in Bloom's pixels. With this room Bloom's own height for these words is that of the original, and more words make it higher.
+ * `edge` is how far around the text its color reaches, `inBox` where the words stand on the page of the original, and `wide` what the
+ * longest line needs.
+ */
+function placeInTextBox(drawn, { edge, align, high, wide, inBox }) {
+    const box = {
+        left: drawn.left + edge,
+        top: drawn.top + edge,
+        width: drawn.width - 2 * edge,
+        height: drawn.height - 2 * edge,
+    };
+    const height = Math.max(box.height, kLeastHeight, high + kBloomAdds);
+    const top = box.top - (height - box.height) / 2;
+    const free = Math.max(0, Math.floor(height - high - kBloomAdds - 2));
+    const lower = inBox
+        ? inBox.top + inBox.height / 2 - (box.top + box.height / 2)
+        : 0;
+    const above = Math.round(
+        Math.min(
+            free,
+            Math.max(0, free / 2 + (Math.abs(lower) < 2 ? 0 : lower)),
+        ),
+    );
+    const beside = Math.max(0, Math.floor(box.width - wide));
+    // Centered words that are not in the middle of their box stay where they are.
+    const aside = inBox
+        ? 2 * (inBox.left + inBox.width / 2 - (box.left + box.width / 2))
+        : 0;
+    const more = Math.abs(aside) < 4 ? 0 : Math.min(beside, Math.abs(aside));
+    const usual = Math.min(5, (beside - more) / 2);
+    let left = Math.round(usual + (aside > 0 ? more : 0));
+    let right = Math.round(usual + (aside < 0 ? more : 0));
+    if (align !== "center" && inBox) {
+        const atRight = align === "right";
+        const from = atRight
+            ? box.left + box.width - inBox.left - inBox.width
+            : inBox.left - box.left;
+        const near = Math.round(Math.min(beside, Math.max(0, from)));
+        const far = Math.min(near, beside - near);
+        [left, right] = atRight ? [far, near] : [near, far];
+    }
+    return {
+        box: {
+            ...box,
+            top,
+            height,
+            ...(height < kUsualLeastHeight && { "min-height": height }),
+        },
+        padding: [above, right, free - above, left],
+    };
+}
+
+/**
+ * A text that carries its box, for the `drawn` box that a reader sees: { box, padding, look, radius }. `words` has how many lines there are,
+ * the height of a letter in pixels and how long the longest line is in letters, and `lineWidth` is that of the line around it. `from` turns
+ * a box of the plan into one of the page.
+ */
+function layOutTextBox(
+    item,
+    drawn,
+    { lines, letter, longest },
+    lineWidth,
+    from,
+) {
+    const look = { size: 32, ...item.look };
+    const scale = letter / look.size;
+    const edge = item.fill ? kBloomEdge : 0;
+    const isOneLine = item.lines === 1;
+    // In another font, words are seldom so much wider than they were. If they are, Bloom makes the box higher.
+    const widest = 1.05 * (item.wordsBox?.[2] ?? Infinity) * scale;
+    const wanted = Math.min(longest * letter, widest) + 4;
+    const room = drawn.width - 2 * edge;
+    if (isOneLine && wanted > room) look.size *= Math.max(0.6, room / wanted);
+    const inBox = item.wordsBox && from(item.wordsBox);
+    const { box, padding } = placeInTextBox(drawn, {
+        edge,
+        align: look.align,
+        high: (lines * lineHeightOf(item) * pointsOf(look.size, scale)) / 0.75,
+        // Words break into the same lines only where they have as much room as there.
+        wide: isOneLine ? wanted : 1.06 * (inBox?.width ?? 0),
+        inBox,
+    });
+    const inside = item.lineWidth ? item.lineWidth / 2 : 0;
+    const radius = round(Math.max(0, (item.corner ?? 0) - inside) * scale);
+    box["border-radius"] = Math.max(0, radius - edge);
+    if (item.line)
+        box["box-shadow"] = `${item.line} 0px 0px 0px ${lineWidth + edge}px`;
+    return { box, padding, look, radius };
+}
+
+/** The boxes that texts carry, as Bloom draws them when it opens the page, so that they also show before that. */
+function drawTextBoxes(boxes, { width, height }, lang, id) {
+    if (!boxes.length) return [];
+    const edge = kBloomEdge;
+    const drawn = boxes.map(({ box, fill, corner }, i) => {
+        const colors = [fill].flat();
+        const name = `textbox-${id}-${i + 1}`;
+        const stops = colors
+            .map(
+                (color, j) =>
+                    `<stop offset="${round(j / (colors.length - 1))}" stop-color="${color}"></stop>`,
+            )
+            .join("");
+        const gradient =
+            colors.length > 1
+                ? `<defs><linearGradient id="${name}" x1="0" y1="0" x2="0" y2="1">${stops}</linearGradient></defs>`
+                : "";
+        return `${gradient}<rect x="${round(box.left - edge)}" y="${round(box.top - edge)}" width="${round(box.width + 2 * edge)}" height="${round(box.height + 2 * edge)}" rx="${corner}" ry="${corner}" fill="${gradient ? `url(#${name})` : colors[0]}"></rect>`;
+    });
+    return [
+        `<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="${round(width)}" height="${round(height)}" viewBox="0,0,${round(width)},${round(height)}" class="comical-generated" data-lang="${lang}">${drawn.join("")}</svg>`,
+    ];
+}
+
 /** The styles that the plan's words need, each once, and shared with those that an earlier build put in the book. */
 class Styles {
     constructor(css, lang) {
@@ -286,8 +426,8 @@ class Styles {
     normal(rules) {
         return rules.replace(/\s+/g, " ").trim();
     }
-    nameFor(look = {}, scale, lineHeight = 1.3) {
-        const size = Math.max(6, Math.round(look.size * scale * 0.75 * 2) / 2);
+    nameFor(look = {}, scale, lineHeight = 1.3, padding = undefined) {
+        const size = pointsOf(look.size, scale);
         const rules = [
             `font-size: ${size}pt !important;`,
             look.color && `color: ${look.color} !important;`,
@@ -297,6 +437,8 @@ class Styles {
             `line-height: ${lineHeight} !important;`,
             this.fonts.has(look.font) &&
                 `font-family: "${look.font}" !important;`,
+            padding &&
+                `padding: ${padding.map((n) => `${n}px`).join(" ")} !important;`,
         ]
             .filter(Boolean)
             .join(" ");
@@ -346,15 +488,21 @@ function drawPage(
                     `${name}: ${typeof n === "number" ? `${round(n)}px` : n};`,
             )
             .join(" ");
-    const element = (box, names, inner, marks = {}) =>
+    const element = (box, names, inner, marks = {}, bubble = {}) =>
         `<div class="${["bloom-canvas-element", ...names].filter(Boolean).join(" ")}" style="${css(box)}"${Object.entries(
             marks,
         )
             .filter(([, value]) => value !== undefined && value !== "")
             .map(([name, value]) => ` ${name}="${escapeHtml(value)}"`)
-            .join(
-                "",
-            )} data-bubble="{\`version\`:\`1.0\`,\`style\`:\`none\`,\`tails\`:[],\`level\`:${level++},\`backgroundColors\`:[\`transparent\`],\`shadowOffset\`:0}">${inner}</div>`;
+            .join("")} data-bubble="${JSON.stringify({
+            version: "1.0",
+            style: "none",
+            tails: [],
+            level: level++,
+            backgroundColors: ["transparent"],
+            shadowOffset: 0,
+            ...bubble,
+        }).replaceAll('"', "`")}">${inner}</div>`;
     const image = (item, style = "") => {
         const { name, credit } = files.picture(item.image, item);
         return `<div tabindex="0" class="bloom-imageContainer bloom-leadingElement"><img src="${encodeURIComponent(name)}" alt=""${page.background ? ' class="bloom-opaque"' : ""}${style && ` style="${style}"`} data-copyright="${escapeHtml(credit.copyright ?? "")}" data-creator="${escapeHtml(credit.artist ?? "")}" data-license="${escapeHtml(credit.license ? (licenseName(credit.license) ?? credit.license) : "")}"></img></div>`;
@@ -380,6 +528,7 @@ function drawPage(
                 { size: 32, ...item.look, color: colorOf(item) },
                 scale,
                 lineHeightOf(item),
+                item.padding,
             );
         let recording = "";
         let names = "";
@@ -428,6 +577,7 @@ function drawPage(
     );
     const isShown = { right: "drag-item-correct", wrong: "drag-item-wrong" };
     const pieces = new Map();
+    const textBoxes = [];
     // Behind, the pictures; then the words; the places; and in front what the reader moves.
     const order = (item) => {
         if (item.drawer) return 0;
@@ -549,6 +699,7 @@ function drawPage(
             if (item.sound) marks["data-sound"] = files.sound(item.sound).name;
             if (item.text) names.push("draggable-text", "bloom-noAutoHeight");
         }
+        const lineWidth = Math.max(1, round((item.lineWidth ?? 0) * scale));
         if (item.puzzle)
             names.push(`game-piece-${item.puzzle}`, "game-piece-wood");
         else {
@@ -557,9 +708,18 @@ function drawPage(
                 item.text &&
                 item.piece &&
                 item.fill === theme["--game-draggable-bg-color"];
-            if (item.fill && !isOfTheme) box["background-color"] = item.fill;
+            if (item.fill && !isOfTheme && !isTextBox(item))
+                box["background-color"] = item.fill;
             // Bloom does not draw a border.
-            if (item.line) box["box-shadow"] = `${item.line} 0px 0px 0px 1px`;
+            if (item.line && !isTextBox(item))
+                box["box-shadow"] = `${item.line} 0px 0px 0px ${lineWidth}px`;
+            // A line with a width stands half inside of the box, as in the original.
+            if (item.lineWidth) {
+                box.left += lineWidth / 2;
+                box.top += lineWidth / 2;
+                box.width -= lineWidth;
+                box.height -= lineWidth;
+            }
         }
         if (item.text) {
             // Bloom starts words at the top of their box. A letter is about half as wide as it is high.
@@ -594,6 +754,38 @@ function drawPage(
             // Bloom's font can be wider than the original's, and a line that breaks would be cut off or push the others down.
             const edge = item.piece ? 14 : 8;
             const isOneLine = item.lines === 1 || (item.piece && lines === 1);
+            if (isTextBox(item)) {
+                const { radius, ...made } = layOutTextBox(
+                    item,
+                    box,
+                    { lines, letter, longest },
+                    lineWidth,
+                    toPage,
+                );
+                if (item.fill)
+                    textBoxes.push({
+                        box: made.box,
+                        fill: item.fill,
+                        corner: radius,
+                    });
+                parts.push(
+                    element(
+                        made.box,
+                        names,
+                        words({ ...item, ...made }),
+                        marks,
+                        // Every other style of Bloom's has a black edge.
+                        item.fill && {
+                            backgroundColors: [item.fill].flat(),
+                            ...(radius && {
+                                cornerRadiusX: radius,
+                                cornerRadiusY: radius,
+                            }),
+                        },
+                    ),
+                );
+                continue;
+            }
             if (isOneLine && longest * letter + edge > box.width) {
                 if (!item.piece) {
                     const middle = box.left + box.width / 2;
@@ -695,7 +887,9 @@ function drawPage(
     const script =
         from && files.place("", path.basename(from), fs.readFileSync(from));
     return {
-        canvas: parts.join("\n"),
+        canvas: [...drawTextBoxes(textBoxes, size, lang, id), ...parts].join(
+            "\n",
+        ),
         marks: {
             "data-game-settings":
                 page.kind !== "page" && Object.keys(settings).length

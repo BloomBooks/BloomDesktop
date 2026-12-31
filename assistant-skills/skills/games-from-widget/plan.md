@@ -39,7 +39,8 @@
 Any item can have these:
 
 - `text`: words, or a list of lines. In a line, `["What comes ", { "text": "next", "color": "#ff0000" }, "?"]` marks some of them. `look`: `size` in the pixels of `from`, `color`, `bold`, `italic`, `align`, `font`.
-- `fill`, the color of its box; `line`, that of a thin edge; `sound`: words are spoken when the page opens, and a picture or a piece when it is touched.
+- `fill`, the color of its box, and `line`, that of its edge. On words, which stand in the middle of their `box`, `fill` can be a list of colors from top to bottom, and `lineWidth` and `corner` (the radius) go with them. **Give a plain box behind one text to the words in this way, and leave it out of `background`**: it then grows with a translation, and the person can change its color.
+- `sound`: words are spoken when the page opens, and a picture or a piece when it is touched.
 - `shows: "right"` or `"wrong"`: only after such an answer. Without `results` in the page, Bloom's smiling and sad faces show.
 - `crop: [left, top, width, height]` of an image, in parts of 1; `video` in place of `image`.
 - `"card": true` on an image shows it as Bloom's card, in the colors of the theme, also outside of a drawer; `false` keeps it plain in a drawer.

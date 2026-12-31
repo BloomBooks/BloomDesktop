@@ -44,7 +44,7 @@ export function drawScene(page, [width, height], { gm, find, ground }) {
     const size = [kWidth, Math.round(height * scale)];
     const draw = ([x, y, w, h], item) => {
         const at = [x, y, w, h].map((n) => Math.round(n * scale));
-        const fill = item.rectangle ?? item.fill;
+        const fill = item.rectangle ?? [item.fill].flat()[0];
         const args = isHex(fill)
             ? [
                   "-fill",

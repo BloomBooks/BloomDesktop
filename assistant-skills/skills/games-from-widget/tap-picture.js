@@ -95,6 +95,35 @@ export function startGame(page, host, task) {
         }
     };
 
+    // A word that needs more room than the box has makes it higher. The page has a drawing of the box, which stays as high as it was,
+    // so the text box itself gets the color of the drawing.
+    const giveWordRoom = () => {
+        const text = wordBox.querySelector(".bloom-visibility-code-on");
+        if (!text) return;
+        const css = getComputedStyle(text);
+        const needed = Array.from(text.children).reduce(
+            (h, p) => h + p.offsetHeight,
+            parseFloat(css.paddingTop) + parseFloat(css.paddingBottom),
+        );
+        if (needed <= wordBox.clientHeight) return;
+        const bubble = wordBox.getAttribute("data-bubble") || "{}";
+        const colors =
+            JSON.parse(bubble.replace(/`/g, '"')).backgroundColors || [];
+        wordBox.style.background =
+            colors.length > 1
+                ? "linear-gradient(" + colors.join(", ") + ")"
+                : colors[0] || "";
+        // Bloom draws the color 3 pixels around the text, inside of the line.
+        const line = wordBox.style.boxShadow;
+        if (line && colors.length)
+            wordBox.style.boxShadow =
+                "0 0 0 3px " + colors[colors.length - 1] + ", " + line;
+        const most = wordBox.parentElement.clientHeight;
+        const top = Math.min(wordBox.offsetTop, most - needed);
+        wordBox.style.top = Math.max(0, top) + "px";
+        wordBox.style.height = needed + "px";
+    };
+
     // The word slides into its box from the left.
     let isWordShown = false;
     const speakWord = () => host.playRecordingOf(byRole("word-" + task.word));
@@ -106,6 +135,7 @@ export function startGame(page, host, task) {
             const paragraph = e.querySelector("p") || e;
             paragraph.textContent = word;
         });
+        giveWordRoom();
         wordBox.setAttribute("data-tap-word", "comes");
         wordBox.getBoundingClientRect(); // so that the browser sees the place that the word comes from
         wordBox.setAttribute("data-tap-word", "here");

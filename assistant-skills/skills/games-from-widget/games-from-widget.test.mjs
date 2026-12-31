@@ -2157,3 +2157,346 @@ test("a picture in the four colors of a printer stays as it is, because Bloom's 
     assert.equal(isForPrinter(jpeg), true);
     assert.equal(isForPrinter(draw("RGB")), false);
 });
+
+// ---- Texts that carry their box ----
+
+const kBlue = { f: [1, 0xff2980bd], l: [2, 0xff206697, 321], a: [1, [200]] };
+const label = (says, box = [100, 40, 500, 80], state = kBlue, more = {}) =>
+    thing(0, says, box, more, { ...words(says), ...state });
+const shape = (box = [100, 40, 500, 80], state = {}, more = {}) =>
+    thing(0, "Box", box, more, { ...kBlue, ...state });
+/** The texts of a slide that carry their box, and which of its objects are in the picture behind the page. */
+function boxesOf(t, cc, more) {
+    const all = [question(6, []), submit(), ...cc];
+    const planned = plan(t, all, more);
+    const [request] = requestsFor(readSlides(widgetOf(t, [slide("S", all)])));
+    return {
+        carried: only(planned, (i) => i.isBox),
+        isInPicture: (o) => !request.hide.includes(all.indexOf(o)),
+    };
+}
+
+test("a plain box with words in it, or behind one text, goes with the words and is not in the picture behind the page", (t) => {
+    const own = label("Put them in order");
+    const behind = shape([100, 200, 500, 80]);
+    const over = text("Over", [120, 210, 400, 60], "Press the button");
+    const { carried, isInPicture } = boxesOf(t, [own, behind, over]);
+    assert.deepEqual(
+        carried.map((i) => [i.text[0], i.box]),
+        [
+            ["Put them in order", [100, 40, 500, 80]],
+            ["Press the button", [100, 200, 500, 80]],
+        ],
+    );
+    for (const { fill, line, lineWidth, corner } of carried)
+        assert.deepEqual(
+            [fill, line, lineWidth, corner],
+            ["#2980bd", "#206697", 2, 8],
+        );
+    assert.equal(isInPicture(own), false);
+    assert.equal(isInPicture(behind), false);
+});
+
+test("a box that stands behind several slides goes with the one text that is on it, and stays under two", (t) => {
+    const at = [100, 40, 900, 80];
+    const isHidden = (cc) => {
+        const parts = [question(6, []), submit(), ...cc];
+        const one = slide("S", parts, { b: { ct: [shape(at)] } });
+        const [request] = requestsFor(readSlides(widgetOf(t, [one])));
+        return request.hide.includes(parts.length);
+    };
+    const [first, second] = [120, 520].map((x) =>
+        text("Over", [x, 50, 380, 60], "Press the button"),
+    );
+    assert.equal(isHidden([first]), true);
+    assert.equal(isHidden([first, second]), false);
+});
+
+test("a shape that is more than the box of one text stays in the picture behind the page", (t) => {
+    const at = [100, 40, 500, 80];
+    const says = text("Over", [120, 50, 400, 60], "Press the button");
+    const picture = thing(2, "Hand", [560, 60, 90, 90], {}, { im: [20, 0] });
+    const cases = {
+        "two texts on it": [
+            shape([100, 40, 500, 200]),
+            says,
+            text("More", [120, 150, 400, 60], "And then this one"),
+        ],
+        "a picture that lies on it": [shape(at), says, picture],
+        "a larger half of the same drawn box under it": [
+            shape(at),
+            says,
+            { ...shape([92, 32, 516, 96]), isFirst: true },
+        ],
+        "a panel": [shape([100, 40, 1000, 500]), says],
+        "a shape with a shadow": [
+            shape(at, { s: [5, 45, 5, 2147483648] }),
+            says,
+        ],
+        "a dashed line": [shape(at, { l: [4, 0xff206697, 324] }), says],
+        "a speech bubble": [shape(at, { a: [3, [1286, 745]] }), says],
+        "a turned shape": [shape(at, { r: 20 }), says],
+        "a picture in the shape": [shape(at, { f: [3, 20, 0, 1] }), says],
+        "a gradient from left to right": [
+            shape(at, {
+                f: [
+                    2,
+                    0,
+                    [
+                        [0, 0xffff0000],
+                        [100, 0xff00ff00],
+                    ],
+                    0,
+                    0,
+                    100,
+                ],
+            }),
+            says,
+        ],
+        "a badge with a number": [
+            shape(at),
+            text("Over", [120, 50, 400, 60], "12"),
+        ],
+        "a shape that something can be done with": [
+            shape(at, {}, onClick([26, [10, 1]])),
+            says,
+        ],
+    };
+    for (const [name, parts] of Object.entries(cases)) {
+        const [box] = parts;
+        const inOrder = parts.toSorted(
+            (a, b) => Number(!a.isFirst) - Number(!b.isFirst),
+        );
+        const { carried, isInPicture } = boxesOf(t, inOrder);
+        assert.deepEqual(carried, [], name);
+        assert.ok(isInPicture(box), name);
+    }
+});
+
+test("a box that an action hides stays in the picture, and so does one on a slide with the author's own rules", (t) => {
+    const own = label("Put them in order");
+    const button = thing(
+        2,
+        "Button",
+        [900, 400, 90, 90],
+        onClick([16, [own.i, 0, [402, 0, 1]]]),
+        { im: [20, 0] },
+    );
+    assert.deepEqual(boxesOf(t, [own, button]).carried, []);
+    const ruled = text(
+        "Counter",
+        [900, 500, 90, 90],
+        "Go on",
+        onClick([33, [4, "Turn", 1, 0], [[0, 0, 3, ["1", "Turn", 0]]]]),
+    );
+    const all = [own, ruled];
+    const [request] = requestsFor(readSlides(widgetOf(t, [slide("S", all)])));
+    assert.ok(!request.hide.includes(0));
+});
+
+test("a gradient from top to bottom keeps its colors at even distances, and one that lies outside of the box is one color", (t) => {
+    const fillOf = (stops, moved) =>
+        boxesOf(t, [
+            label("Put them in order", undefined, {
+                f: [2, 0, stops, 90, moved, 100],
+            }),
+        ]).carried[0].fill;
+    const [red, blue] = [0xffff0000, 0xff0000ff];
+    assert.deepEqual(
+        fillOf(
+            [
+                [0, red],
+                [100, blue],
+            ],
+            0,
+        ),
+        ["#ff0000", "#0000ff"],
+    );
+    assert.deepEqual(
+        fillOf(
+            [
+                [0, red],
+                [50, red],
+                [100, blue],
+            ],
+            0,
+        ),
+        ["#ff0000", "#ff0000", "#ff0000", "#800080", "#0000ff"],
+    );
+    assert.equal(
+        fillOf(
+            [
+                [0, red],
+                [100, blue],
+            ],
+            40,
+        ),
+        "#ff0000",
+    );
+});
+
+test("in the game of tapping the picture of a word, the box behind the word goes with it", (t) => {
+    const behind = shape([400, 50, 400, 80]);
+    const parts = tapGame(210);
+    const { page } = plan(t, [...parts.slice(0, -1), behind, parts.at(-1)]);
+    const wordBox = page.items.find((i) => i.role === "word-box");
+    assert.equal(wordBox.isBox, true);
+    assert.equal(wordBox.fill, "#2980bd");
+    assert.ok(page.items.filter((i) => i !== wordBox).every((i) => !i.isBox));
+});
+
+const styleOf = (node, name) =>
+    Number(
+        new RegExp(`(?:^|\\s)${name}: ([\\d.]+)`).exec(
+            attr(node, "style"),
+        )?.[1],
+    );
+const bubbleOf = (node) =>
+    JSON.parse(attr(node, "data-bubble").replaceAll("`", '"'));
+const textOf = (page, says) =>
+    all(
+        page,
+        (n) =>
+            has(n, "bloom-canvas-element") &&
+            rawText(n).includes(says) &&
+            !has(n, "bloom-backgroundImage"),
+    )[0];
+
+test("a text carries its box where the Canvas Tool keeps it, unless a script or an answer shows it", (t) => {
+    const box = { fill: "#2980bd", line: "#206697", lineWidth: 2, corner: 20 };
+    const page = buildOne(
+        t,
+        {
+            kind: "script",
+            script: "sums.js",
+            items: [
+                { text: "Plain", box: [100, 40, 500, 120], ...box },
+                {
+                    text: "Moved",
+                    box: [100, 240, 500, 120],
+                    role: "sum",
+                    ...box,
+                },
+                {
+                    text: "Later",
+                    box: [100, 440, 500, 120],
+                    shows: "right",
+                    ...box,
+                },
+            ],
+        },
+        {
+            "sums.js":
+                "export function declareWhatGameNeeds() { return { judgesAnswers: false }; }\nexport function startGame() { return {}; }",
+        },
+    );
+    const [plain, moved, later] = ["Plain", "Moved", "Later"].map((says) =>
+        textOf(page, says),
+    );
+    const spec = bubbleOf(plain);
+    assert.deepEqual(spec.backgroundColors, ["#2980bd"]);
+    assert.ok(spec.cornerRadiusX > 0);
+    assert.equal(spec.cornerRadiusX, spec.cornerRadiusY);
+    assert.ok(!attr(plain, "style").includes("background"));
+    for (const node of [moved, later]) {
+        assert.deepEqual(bubbleOf(node).backgroundColors, ["transparent"]);
+        assert.ok(attr(node, "style").includes("background-color: #2980bd"));
+    }
+    // Before Bloom opens the page, its drawing of the boxes is there already, around the same text.
+    const drawn = all(page, (n) => n.tagName === "rect");
+    assert.equal(drawn.length, 1);
+    const [x, width] = ["x", "width"].map((n) => Number(attr(drawn[0], n)));
+    const [left, wide] = [styleOf(plain, "left"), styleOf(plain, "width")];
+    assert.ok(x < left && x + width > left + wide);
+    assert.ok(Math.abs(x + width / 2 - (left + wide / 2)) < 0.2);
+});
+
+test("with the words of the original, Bloom leaves the box of a text as high as it was", (t) => {
+    const { work, run, read } = setUp(t, "<html></html>");
+    const file = path.join(work, "plan.json");
+    const items = [
+        { text: "First", box: [100, 40, 500, 120], lines: 1 },
+        { text: ["Second", "and more"], box: [100, 200, 500, 200] },
+    ].map((i) => ({ ...i, fill: "#2980bd", look: { size: 32 } }));
+    const pages = [{ name: "one", kind: "page", items }];
+    fs.writeFileSync(file, JSON.stringify({ from: [1280, 720], pages }));
+    const { code, err } = run("--page", "1", "--plan", file, "--write");
+    assert.ok([0, 3].includes(code), err);
+    const html = read();
+    for (const [says, lines] of [
+        ["First", 1],
+        ["Second", 2],
+    ]) {
+        const box = textOf(parseBook(html), says);
+        const [words] = all(box, (n) => has(n, "bloom-editable"));
+        const [name] = /GameText\d+-style/.exec(attr(words, "class"));
+        const [, rules] = new RegExp(`\\.${name} \\{([^}]*)\\}`).exec(html);
+        const numbers = (what) =>
+            new RegExp(`${what}: ([^!]*)`)
+                .exec(rules)[1]
+                .split(" ")
+                .map(parseFloat);
+        const [above, , below] = numbers("padding");
+        const letters =
+            (numbers("font-size")[0] * numbers("line-height")[0]) / 0.75;
+        // Bloom adds 4 to what the words and the room around them need, and does not make a box lower by less than 4.
+        const wished = lines * letters + above + below + 4;
+        const height = styleOf(box, "height");
+        assert.ok(
+            wished <= height && wished > height - 4,
+            `${says} is ${height} high, and Bloom makes it ${wished}`,
+        );
+    }
+});
+
+test("in the game of tapping pictures, a word that needs more room makes its box higher, in the color of the box", async (t) => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "bloom-tap-"));
+    t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+    fs.copyFileSync(
+        fileURLToPath(new URL("./tap-picture.js", import.meta.url)),
+        path.join(folder, "tap-picture.js"),
+    );
+    fs.writeFileSync(
+        path.join(folder, "index.html"),
+        `<div class="bloom-page" style="position:relative;width:600px;height:400px">
+            <div data-game-role="word-box" data-bubble="{\`backgroundColors\`:[\`#76d0ed\`]}" style="position:absolute;left:50px;top:20px;width:200px;height:40px">
+                <div class="bloom-visibility-code-on bloom-editable" style="font-size:20px"><p style="margin:0">Start</p></div>
+            </div>
+            <div data-game-role="word-1"></div><div data-game-role="play">play</div>
+        </div>
+        <script type="module">
+        import { startGame } from "./tap-picture.js";
+        const page = document.querySelector(".bloom-page");
+        const box = page.querySelector('[data-game-role="word-box"]');
+        const asMade = box.getAttribute("style");
+        const own = { keepAcrossTasks: () => ({}), readTextOf: () => window.word };
+        const host = new Proxy(own, { get: (own, name) => own[name] || (() => "") });
+        window.show = (word) => {
+            window.word = word;
+            box.setAttribute("style", asMade);
+            const game = startGame(page, host, { word: 1 });
+            page.querySelector('[data-game-role="play"]').click();
+            game.stopGame();
+            const words = box.querySelector("p").offsetHeight;
+            return { words, box: box.offsetHeight, color: getComputedStyle(box).backgroundColor };
+        };
+        </script>`,
+    );
+    await withBrowser(async (browser) => {
+        const stage = await openWidget(
+            browser,
+            path.join(folder, "index.html"),
+        );
+        const show = (word) => stage.tab.run((w) => window.show(w), word);
+        const short = await show("Mango");
+        assert.ok(short.words < 40);
+        assert.equal(short.box, 40);
+        const long = await show(
+            "the fruit of the mango tree that is ripe ".repeat(3),
+        );
+        assert.ok(long.words > 40);
+        assert.ok(long.box >= long.words);
+        assert.equal(long.color, "rgb(118, 208, 237)");
+        await stage.close();
+    }, kPlayOptions);
+});
