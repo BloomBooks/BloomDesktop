@@ -152,6 +152,8 @@ for (const { name, before, after, again, opensPage, exitCode } of [
         assert.equal(done.exitCode, exitCode);
         assert.equal(done.result.email, exitCode ? "" : kEmail);
         assert.equal(done.result.destination, "production");
+        // With --again, it would take the new login for the old one.
+        if (exitCode) assert.match(done.lines[0], /without --again/);
     });
 
 test("sign-in asks for a newer Bloom when this one does not say which site it uses", async (t) => {

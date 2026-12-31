@@ -925,7 +925,7 @@ export async function signIn(_, options, timeToWait = 100000, pause = 1000) {
         lines: [
             email
                 ? `Signed in as ${email} to ${site}. For "Bloom.exe upload", that is -u ${email} -d ${destination}.`
-                : "The sign-in page is open in the person's browser, and they have not signed in yet. Ask them to tell you when they have, then run this again.",
+                : 'The sign-in page is open in the person\'s browser, and they have not signed in yet. Ask them to tell you when they have, then run "sign-in", without --again.',
         ],
     };
 }
