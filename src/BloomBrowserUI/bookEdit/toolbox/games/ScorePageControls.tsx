@@ -21,8 +21,10 @@ import { kGameButtonAttribute } from "./gamesOfBook";
 const kId = "EditTab.Toolbox.GameTool.ScorePage";
 const kDisk = 40;
 
-/** What an author can drag onto the page with the score. The template's page has one of each but the words. */
-export const ScorePagePalette: React.FunctionComponent = () => (
+/** What an author can drag onto the page with the score. The template's page has one of each but the words. The children come below those. */
+export const ScorePagePalette: React.FunctionComponent<{
+    children?: React.ReactNode;
+}> = (props) => (
     <CanvasElementItemRegion l10nKey="" theme="blueOnTan">
         <CanvasElementItemRow extraCss="height: auto; align-items: flex-start; justify-content: space-around;">
             <PaletteItem l10nKey={kId + ".Picture"} label="Score">
@@ -88,7 +90,20 @@ export const ScorePagePalette: React.FunctionComponent = () => (
                 icon="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"
             />
         </CanvasElementItemRow>
+        <PaletteDivider />
+        {props.children}
     </CanvasElementItemRegion>
+);
+
+/** A line between the items that are only for this kind of page and the ones that other pages have too. */
+export const PaletteDivider: React.FunctionComponent = () => (
+    <div
+        css={css`
+            width: 100%;
+            margin: 7px 0;
+            border-bottom: 1px solid ${kBloomBlue}40;
+        `}
+    />
 );
 
 /** Something to drag, with its name below it. */

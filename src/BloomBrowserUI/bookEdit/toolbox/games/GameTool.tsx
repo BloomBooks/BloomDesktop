@@ -1359,9 +1359,14 @@ const DragActivityControls: React.FunctionComponent<{
                 featureName={kGameToolId as string}
             >
                 {isMenuPage(page) ? (
-                    <MenuPagePalette key={page.id} page={page} />
+                    <MenuPagePalette key={page.id} page={page}>
+                        {/* No drawer: in the player, drawers only work in a game. */}
+                        <FixedInPlaceItems hasCard={true} hasDrawer={false} />
+                    </MenuPagePalette>
                 ) : (
-                    <ScorePagePalette />
+                    <ScorePagePalette>
+                        <PictureTextAndVideoItems hasCard={false} />
+                    </ScorePagePalette>
                 )}
                 <ToolSettings>
                     <WholeGameSettings
@@ -1494,25 +1499,14 @@ const DragActivityControls: React.FunctionComponent<{
                             l10nKey="EditTab.Toolbox.DragActivity.FixedInPlace"
                             theme="blueOnTan"
                         >
-                            <CanvasElementItemRow>
-                                <CanvasElementImageItem
-                                    makeTarget={false}
-                                    color={kBloomBlue}
-                                    strokeColor={kBloomBlue}
-                                />
-                                {/* A drag page has one to drag, above. */}
-                                {!anyDraggables && <CanvasElementCardItem />}
-                                <GameTextItem capitalize={true} />
-                                <CanvasElementVideoItem />
-                            </CanvasElementItemRow>
-                            <CanvasElementItemRow>
-                                <CanvasElementGifItem />
-                                <CanvasElementRectangleItem />
-                                {/* An Order Words page makes its own pieces, all in the sentence. */}
-                                {activityType !== "drag-sort-sentence" && (
-                                    <CanvasElementDrawerItem />
-                                )}
-                            </CanvasElementItemRow>
+                            <FixedInPlaceItems
+                                // A drag page has one to drag, above.
+                                hasCard={!anyDraggables}
+                                // An Order Words page makes its own pieces, all in the sentence.
+                                hasDrawer={
+                                    activityType !== "drag-sort-sentence"
+                                }
+                            />
                         </CanvasElementItemRegion>
                     )}
                 </div>
@@ -1586,6 +1580,41 @@ const DragActivityControls: React.FunctionComponent<{
     );
 };
 
+// Four things fill a row of a palette. They shrink a little rather than touch.
+const kRowOfFourCss =
+    "justify-content: space-between; & > * { flex: none; width: 36px !important; } & > [data-testid=palette-none] { width: auto !important; padding: 0 !important; } svg, img { max-width: 36px; }";
+
+// The items an author drags onto a page of a game that the reader can't move.
+const FixedInPlaceItems: React.FunctionComponent<{
+    hasCard: boolean;
+    hasDrawer: boolean;
+}> = (props) => (
+    <Fragment>
+        <PictureTextAndVideoItems hasCard={props.hasCard} />
+        <CanvasElementItemRow>
+            <CanvasElementGifItem />
+            <CanvasElementRectangleItem />
+            {props.hasDrawer && <CanvasElementDrawerItem />}
+        </CanvasElementItemRow>
+    </Fragment>
+);
+
+// The first row of the items that the reader can't move, which is all that the page with the score has of them.
+const PictureTextAndVideoItems: React.FunctionComponent<{
+    hasCard: boolean;
+}> = (props) => (
+    <CanvasElementItemRow extraCss={props.hasCard ? kRowOfFourCss : undefined}>
+        <CanvasElementImageItem
+            makeTarget={false}
+            color={kBloomBlue}
+            strokeColor={kBloomBlue}
+        />
+        {props.hasCard && <CanvasElementCardItem />}
+        <GameTextItem capitalize={true} />
+        <CanvasElementVideoItem />
+    </CanvasElementItemRow>
+);
+
 // The items an author drags onto a multiple-choice page: one of each kind, with no heading, since
 // any of them may be an answer choice or plain content (the "Answer choice" command in its menu
 // switches it). Those that start as answer choices get the game-choice class, and a text gets the
@@ -1596,10 +1625,7 @@ export const MultipleChoicePalette: React.FunctionComponent = () => {
     const textStartsAsChoice = paletteItemStartsAsChoice("text");
     return (
         <CanvasElementItemRegion l10nKey="" theme="blueOnTan">
-            <CanvasElementItemRow
-                // Four things fill the row. They shrink a little rather than touch.
-                extraCss="justify-content: space-between; & > * { flex: none; width: 36px !important; } & > [data-testid=palette-none] { width: auto !important; padding: 0 !important; } svg, img { max-width: 36px; }"
-            >
+            <CanvasElementItemRow extraCss={kRowOfFourCss}>
                 <CanvasElementImageItem
                     makeTarget={false}
                     addClasses={choiceClass("image")}

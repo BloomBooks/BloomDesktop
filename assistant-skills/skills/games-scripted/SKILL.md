@@ -58,6 +58,7 @@ and starts again when the script hides the thing and later shows it. It is only 
 Keep counters and the like inside `startGame`, which runs again on replay. Listen for clicks on the page, as here, because in the Play tab they can stop before they reach an element.
 
 - **Judge a move at once**, as here: call `host.playerAnsweredRight()` or `host.playerAnsweredWrong()` when the answer is complete.
+- **What the reader taps acts as a button** (it sinks while pressed) when it is a `button` or has a `data-game-role`, and its cursor is `pointer`. Set `cursor: default` once a tap does nothing, as on a wrong answer already tried.
 - **Let the reader press Check**: swap the two `canPlay…` values and leave `showCheckButton` out. Call `host.enableCheckButton(true)` when there is
   something to judge, and return `isPlayersAnswerRight()`. It can use `host.findPiecesOn(target)`. Return `pieceWasDropped(piece, target)` to
   act after a drop, `removeWhatCheckShowed()` for a Try Again that keeps the work, and `showRightAnswer()` for Show Answer.
