@@ -354,7 +354,10 @@ export class ToolBox {
                     showToolboxChanged(this.checked);
                 });
             // The handler above fires on every later toggle, but nothing announces the state
-            // the checkbox is already in, so read it once now.
+            // the checkbox is already in, so read it once now. Nothing is saved here: until
+            // Bloom's answer to editView/frameSources arrives, the checkbox may still show what
+            // the previous book left, not anything this book or the person chose.
+            toolboxWasShowingWhenWeStartedListening = this.toolboxIsShowing();
             syncToolboxVisibilityFromDom();
         });
         hookupLinkHandler();
@@ -877,6 +880,13 @@ interface IToolboxStateWhenFetched {
     toolboxVisible: boolean;
 }
 
+// Whether the workspace's checkbox already showed the toolbox when initialize() attached its
+// handler, until the first restore of the book's saved settings has taken it into account.
+// Clicking the Tools tab before the toolbox frame has loaded toggles the checkbox while nothing
+// listens, so without this the restore cannot tell the person's choice from the state it
+// fetched, and shuts the toolbox they opened (BL-17679).
+let toolboxWasShowingWhenWeStartedListening = false;
+
 function captureToolboxStateForRestore(): IToolboxStateWhenFetched {
     return {
         expandedToolId: getToolboxUiState().expandedToolId,
@@ -919,7 +929,21 @@ function restoreToolboxSettingsWhenPageReady(
         const shouldBeVisible = !!opts["visibility"];
 
         const isVisibleNow = toolbox.toolboxIsShowing();
+        // The snapshot of a toolbox that the person opened before this frame was listening
+        // already holds their choice, so comparing with it does not reveal that choice. By now
+        // the Edit tab has applied the book's saved visibility, so a toolbox that was showing when
+        // we started listening and still shows against a saved "hidden" is the person's: keep it
+        // open, and have the book remember it, as showToolboxChanged() would have.
+        const openedBeforeWeListened =
+            toolboxWasShowingWhenWeStartedListening &&
+            isVisibleNow &&
+            !shouldBeVisible;
+        toolboxWasShowingWhenWeStartedListening = false;
+        if (openedBeforeWeListened) {
+            saveToolboxVisibility(true);
+        }
         const somebodyChangedVisibility =
+            openedBeforeWeListened ||
             isVisibleNow !== stateWhenFetched.toolboxVisible;
         if (!somebodyChangedVisibility && isVisibleNow !== shouldBeVisible) {
             toolbox.toggleToolbox();
@@ -1092,11 +1116,16 @@ function offerToolAndMaybeExpand(
     }
 }
 
-function showToolboxChanged(nowShowing: boolean): void {
+// Has Bloom remember, for the current book, whether its toolbox shows.
+function saveToolboxVisibility(showing: boolean): void {
     postString(
         "editView/saveToolboxSetting",
-        "visibility\t" + (nowShowing ? "visible" : ""),
+        "visibility\t" + (showing ? "visible" : ""),
     );
+}
+
+function showToolboxChanged(nowShowing: boolean): void {
+    saveToolboxVisibility(nowShowing);
     const expandedTool = findExpandedTool();
     if (expandedTool && !nowShowing) {
         postString(
