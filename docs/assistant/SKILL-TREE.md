@@ -27,10 +27,10 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 | many-books | root | 5,741 |  |
 | games-drag | root, games | 5,719 |  |
 | pictures | root | 5,707 | picture-bubbles-and-buttons, redraw-pictures-with-ai |
+| upload-to-bloom-library | root, check-before-publishing | 5,470 | get-books-from-bloom-library |
 | games-quiz | root, games | 5,390 | games-modernize |
 | games-modernize | root, games | 5,371 |  |
 | add-or-remove-pages | root | 5,265 | page-layout, check-before-publishing |
-| upload-to-bloom-library | root, check-before-publishing | 5,190 |  |
 | recordings | root | 5,181 |  |
 | text-and-languages | root | 5,180 | recordings |
 | picture-bubbles-and-buttons | root | 5,141 | pictures |
@@ -44,11 +44,11 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 | redraw-pictures-with-ai | root | 4,457 |  |
 | decodable-and-leveled-readers | root | 4,199 |  |
 | page-size | root | 3,988 | many-books, page-layout, front-and-back-matter, fonts-and-styles |
+| get-books-from-bloom-library | root | 3,946 | upload-to-bloom-library |
 | picture-descriptions | root | 3,872 |  |
 | tables | root | 3,864 | pictures |
 | team-collections | root | 3,860 |  |
 | make-text-fit | root | 3,729 | add-or-remove-pages |
-| get-books-from-bloom-library | root | 3,631 |  |
 
 ## Skills that we do not have yet
 

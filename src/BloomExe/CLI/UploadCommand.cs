@@ -151,7 +151,7 @@ namespace Bloom.CLI
 
 [Verb(
     "upload",
-    HelpText = "Upload a book, or collections of books, to bloomlibrary.org. Given a book's folder, this will upload that book, which requires a Bloom subscription and --accept-agreements. Given a folder that is a collection, this will upload all of its books. Given any other folder, it will search for descendant folders that contain collections. Uploading collections requires an Enterprise subscription and a default bookshelf.\r\nExample: bloom upload \"c:\\foo\\all my collections\" -u me@example.com -d production. (Do not use a trailing slash). "
+    HelpText = "Upload a book, or collections of books, to bloomlibrary.org. Given a book's folder, this will upload that book, which requires --accept-agreements and, unless the book was downloaded for editing, a Bloom subscription. Given a folder that is a collection, this will upload all of its books. Given any other folder, it will search for descendant folders that contain collections. Uploading collections requires an Enterprise subscription and a default bookshelf.\r\nExample: bloom upload \"c:\\foo\\all my collections\" -u me@example.com -d production. (Do not use a trailing slash). "
         + " Normally, this command will skip books of a collection that have not changed.\r\nIn order to authenticate, you must first run \"bloom login\", or sign in on the Publish:Web screen of Bloom and then quit."
 )]
 public class UploadParameters

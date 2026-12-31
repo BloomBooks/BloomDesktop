@@ -18,6 +18,7 @@ namespace Bloom.CLI
         {
             // This task will be all the program does. We need to do enough setup so that
             // the download code can work, then tear it down.
+            UploadCommand.UseUtf8ConsoleOutput(); // for the path of the book, which has its title in it
             Program.SetUpErrorHandling();
             try
             {
@@ -28,8 +29,14 @@ namespace Bloom.CLI
                     // Since Bloom is not a normal console app, when run from a command line, the new command prompt
                     // appears at once. The extra newlines here are attempting to separate this from our output.
                     Console.WriteLine("\nstarting download");
-                    downloader.HandleDownloadWithoutProgress(options.Url, options.DestinationPath);
+                    var bookFolder = downloader.HandleDownloadWithoutProgress(
+                        options.Url,
+                        options.DestinationPath,
+                        options.ForEdit
+                    );
                     Console.WriteLine(("\ndownload complete\n"));
+                    if (options.ForEdit != null)
+                        Console.WriteLine($"The book is in {bookFolder}");
                 }
                 return Task.FromResult(0);
             }
@@ -61,4 +68,11 @@ public class DownloadBookOptions
         Required = true
     )]
     public string DestinationPath { get; set; }
+
+    [Option(
+        "for-edit",
+        HelpText = "To correct a book and upload it again: the id of the book, from the address of its page on bloomlibrary.org. This makes a new collection for the book in the destination, with the settings that the book was uploaded with. They keep the book's branding, even if its subscription has expired.",
+        Required = false
+    )]
+    public string ForEdit { get; set; }
 }

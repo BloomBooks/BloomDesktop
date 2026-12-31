@@ -552,6 +552,10 @@ export interface ICollectionSettingsCheckboxState {
 /**
  * Read the checkbox setting with this label, e.g. "Team Collections", on the page of the
  * Collection Settings dialog that is showing.
+ *
+ * A box that needs a subscription feature is disabled until the dialog has heard from
+ * features/status, so `enabled: false` from one read may only mean the answer has not come yet.
+ * To check that such a box is disabled, poll until it is and then check that it stays so.
  */
 export async function getCollectionSettingsCheckbox(
     page: Page,
@@ -579,7 +583,16 @@ export async function setCollectionSettingsCheckbox(
     checked: boolean,
 ): Promise<void> {
     const checkbox = collectionSettingsCheckbox(page, label);
-    if ((await checkbox.isChecked()) !== checked) await realClick(checkbox);
+    if ((await checkbox.isChecked()) !== checked) {
+        // A box that needs a subscription feature stays disabled until Bloom has answered
+        // features/status, which can come after the page shows, and a click on it then does
+        // nothing.
+        await expect(
+            checkbox,
+            `the "${label}" checkbox never became enabled, so it cannot be clicked`,
+        ).toBeEnabled({ timeout: slowed(30000) });
+        await realClick(checkbox);
+    }
     await expect(checkbox).toBeChecked({ checked });
 }
 
