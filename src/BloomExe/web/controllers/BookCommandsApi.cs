@@ -216,12 +216,9 @@ namespace Bloom.web.controllers
                 // it doesn't work: the event handler is never called. So I'm going to compromise and let
                 // the first call to this (and the first after we empty the queue) do so. (There may be a race
                 // condition in which more than one thread does it, but that's OK because we remove before adding.)
-                var formToInvokeOn = Application
-                    .OpenForms.Cast<Form>()
-                    .FirstOrDefault(f => f is Shell);
-                if (formToInvokeOn != null)
-                {
-                    formToInvokeOn.Invoke(
+                Shell
+                    .GetShellOrNull()
+                    ?.Invoke(
                         (Action)(
                             () =>
                             {
@@ -230,7 +227,6 @@ namespace Bloom.web.controllers
                             }
                         )
                     );
-                }
             }
         }
 
