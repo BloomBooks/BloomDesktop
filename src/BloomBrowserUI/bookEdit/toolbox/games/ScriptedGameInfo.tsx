@@ -55,8 +55,6 @@ export const ChangeGameWithAssistant: React.FunctionComponent<{
             css={css`
                 border: none;
                 padding: 0;
-                // Closer to the name of the game above it than to the setting below.
-                margin-top: -8px;
                 background: transparent;
                 text-align: start;
                 cursor: pointer;

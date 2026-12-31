@@ -142,32 +142,42 @@ export const WholeGameSettings: React.FunctionComponent<{
                 heading="Game"
                 headingL10nKey={hasHeadings ? kId : undefined}
             >
-                <GameChooser
-                    key={gameId}
-                    gameId={gameId}
-                    // A page cannot be played by the script of another game.
-                    games={Object.fromEntries(
-                        Object.entries(games).filter(
-                            ([, other]) =>
-                                !props.whatScriptUses ||
-                                !other.script ||
-                                other.script === game.script,
-                        ),
+                {/* Which game it is, apart from the settings of that game. */}
+                <div
+                    css={css`
+                        display: flex;
+                        flex-direction: column;
+                        gap: 8px;
+                        margin-bottom: 12px;
+                    `}
+                >
+                    <GameChooser
+                        key={gameId}
+                        gameId={gameId}
+                        // A page cannot be played by the script of another game.
+                        games={Object.fromEntries(
+                            Object.entries(games).filter(
+                                ([, other]) =>
+                                    !props.whatScriptUses ||
+                                    !other.script ||
+                                    other.script === game.script,
+                            ),
+                        )}
+                        hasLabel={!hasHeadings}
+                        canBeNew={!isUnplayed}
+                        canBeNone={isUnplayed}
+                        onChoose={(id) => void chooseGame(id)}
+                        onRename={(name) =>
+                            void changeGame(gameId, (old) => ({
+                                ...old,
+                                name,
+                            })).then(afterChange)
+                        }
+                    />
+                    {whatGameUses && (
+                        <ChangeGameWithAssistant gameName={game.name} />
                     )}
-                    hasLabel={!hasHeadings}
-                    canBeNew={!isUnplayed}
-                    canBeNone={isUnplayed}
-                    onChoose={(id) => void chooseGame(id)}
-                    onRename={(name) =>
-                        void changeGame(gameId, (old) => ({
-                            ...old,
-                            name,
-                        })).then(afterChange)
-                    }
-                />
-                {whatGameUses && (
-                    <ChangeGameWithAssistant gameName={game.name} />
-                )}
+                </div>
                 <React.Fragment key={"theme " + gameId}>
                     {props.themeChooser}
                 </React.Fragment>
