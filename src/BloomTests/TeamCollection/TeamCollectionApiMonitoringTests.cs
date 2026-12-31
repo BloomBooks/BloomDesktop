@@ -4,6 +4,7 @@ using Bloom.TeamCollection;
 using Bloom.Utils;
 using BloomTemp;
 using BloomTests.DataBuilders;
+using BloomTests.Utils;
 using Moq;
 using NUnit.Framework;
 using SIL.Reflection;
@@ -42,7 +43,7 @@ namespace BloomTests.TeamCollection
                     repoFolder.FolderPath
                 );
                 tcManager.SetupGet(m => m.CurrentCollection).Returns(tc);
-                var ui = new NoUiThread();
+                var ui = new FakeUiThread();
                 try
                 {
                     Program.RunningInConsoleMode = runningInConsoleMode;

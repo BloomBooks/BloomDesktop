@@ -14,7 +14,7 @@ namespace BloomTests.Utils
     /// test calls <see cref="ShutDown"/>. Because Invoke makes its caller wait, code that calls it
     /// must run on another thread than the test's. Its caller is off the UI thread unless the test sets
     /// <see cref="IsOnUiThread"/>. Timers come from <see cref="Timers"/>, a
-    /// <see cref="NoUiThread"/>, which ticks them only when a test asks. Idle and
+    /// <see cref="FakeUiThread"/>, which ticks them only when a test asks. Idle and
     /// InvokeAsync&lt;T&gt; fail the test, because nothing that uses this is expected to call them.
     /// </summary>
     internal class HoldingUiThread : IUiThread
@@ -37,7 +37,7 @@ namespace BloomTests.Utils
         public bool IsOnUiThread { get; set; }
 
         /// <summary>Makes and keeps the timers that <see cref="CreateTimer"/> hands out.</summary>
-        public NoUiThread Timers { get; } = new NoUiThread();
+        public FakeUiThread Timers { get; } = new FakeUiThread();
 
         /// <summary>How many pieces of work are waiting.</summary>
         public int HeldCount
@@ -63,9 +63,9 @@ namespace BloomTests.Utils
         }
 
         /// <summary>
-        /// Shut down as <see cref="WinFormsUiThread"/>'s Dispose does: every held Invoke call
-        /// and InvokeAsync task fails with ObjectDisposedException without its function running, and held BeginInvoke
-        /// work is dropped.
+        /// Shut down as <see cref="WinFormsUiThread"/>'s Dispose does: every held Invoke call and
+        /// InvokeAsync task fails with ObjectDisposedException without its function running, and
+        /// held BeginInvoke work is dropped.
         /// </summary>
         public void ShutDown()
         {

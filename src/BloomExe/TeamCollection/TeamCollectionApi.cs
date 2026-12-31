@@ -861,7 +861,7 @@ namespace Bloom.TeamCollection
                     );
                 }
                 BookHistory.SetPendingCheckinMessage(_bookSelection.CurrentSelection, "");
-                UpdateUiForBook(reloadFromDisk: false, renamedTo: updatedBookFolder);
+                UpdateUiForBook();
                 // We need to do this after updating the rest of the UI, so the button we're
                 // looking for has been adjusted.
                 _tcManager.CurrentCollection.UpdateBookStatus(finalBookName, true);
@@ -1316,24 +1316,11 @@ namespace Bloom.TeamCollection
         // Called when we cause the book's status to change, so things outside the HTML world, like visibility of the
         // "Edit this book" button, can change appropriately. Pretending the user chose a different book seems to
         // do all the necessary stuff for now.
-        private void UpdateUiForBook(bool reloadFromDisk = false, string renamedTo = null)
+        private void UpdateUiForBook()
         {
             // Todo: This is not how we want to do this. Probably the UI should listen for changes to the status of books,
             // whether selected or not, talking to the repo directly.
-            // On Linux (at least for Bionic), Form.ActiveForm can sometimes be null when
-            // this executes. When it is and a Shell is open, announcing the selection change
-            // (without reloading the book) seems to be as simple a fix as possible.
-            if (Form.ActiveForm == null && Application.OpenForms.OfType<Shell>().Any())
-            {
-                UiThread.Current.Invoke(() => _bookSelection.InvokeSelectionChanged(false));
-                return;
-            }
-            UiThread.Current.Invoke(() =>
-            {
-                if (reloadFromDisk)
-                    _bookSelection.CurrentSelection.ReloadFromDisk(renamedTo);
-                _bookSelection.InvokeSelectionChanged(false);
-            });
+            UiThread.Current.Invoke(() => _bookSelection.InvokeSelectionChanged(false));
         }
     }
 }

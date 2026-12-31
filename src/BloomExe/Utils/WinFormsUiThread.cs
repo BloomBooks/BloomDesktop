@@ -26,14 +26,11 @@ namespace Bloom.Utils
         private readonly int _uiThreadId;
         private readonly MarshalingControl _marshalingControl;
 
-        // Set once the UI thread has stopped running queued work, so that a thread waiting in Invoke
-        // gives up rather than waiting forever for a message loop that has ended.
-        private readonly ManualResetEvent _shutDown = new ManualResetEvent(false);
-        private volatile bool _disposed;
-
-        // Completes when Dispose runs, so that a task from InvokeAsync completes even though the
-        // function's remaining code can no longer run.
-        private readonly TaskCompletionSource _shutDownCompletion = new TaskCompletionSource();
+        // Completes when Dispose runs, once the UI thread has stopped running queued work. A thread
+        // waiting in Invoke then gives up rather than waiting forever for a message loop that has
+        // ended, and a task from InvokeAsync completes even though the function's remaining code can
+        // no longer run.
+        private readonly TaskCompletionSource _shutDown = new TaskCompletionSource();
 
         /// <summary>
         /// Make the UI thread object for the calling thread, which must be the one that runs (or will
@@ -46,7 +43,7 @@ namespace Bloom.Utils
             WindowsFormsSynchronizationContext.AutoInstall = false;
             try
             {
-                _marshalingControl = new MarshalingControl(_uiThreadId) { Visible = false };
+                _marshalingControl = new MarshalingControl { Visible = false };
                 // Reading Handle creates the window, on this thread, which is what makes BeginInvoke
                 // deliver to this thread.
                 _ = _marshalingControl.Handle;
@@ -133,7 +130,7 @@ namespace Bloom.Utils
             {
                 // Once the UI thread has shut down the function must not run, even when called on
                 // that thread, where Invoke would still run it inline.
-                if (_disposed)
+                if (_shutDown.Task.IsCompleted)
                     throw MakeShutDownException();
                 var started = Invoke(() => (TTask)StartWithUiContext(func));
                 if (started.IsCompleted)
@@ -142,7 +139,7 @@ namespace Bloom.Utils
                 // (the UI thread, for one, or Dispose) would then run the awaiting caller's code.
                 // It looks at the function's task, not at which task WhenAny saw complete first,
                 // because a function that has finished keeps its own outcome even at shutdown.
-                return Task.WhenAny(started, _shutDownCompletion.Task)
+                return Task.WhenAny(started, _shutDown.Task)
                     .ContinueWith(
                         _ =>
                             started.IsCompleted ? started : makeFailedTask(MakeShutDownException()),
@@ -224,13 +221,10 @@ namespace Bloom.Utils
         /// </summary>
         public void Dispose()
         {
-            if (_disposed)
-                return;
-            _disposed = true;
-            // Not disposed: a thread still in WaitAny may be holding it.
-            _shutDown.Set();
-            _shutDownCompletion.SetResult();
-            _marshalingControl.Dispose();
+            // The control is disposed after this, so that a thread whose queued call the disposal
+            // completes, unrun, finds the shutdown already marked.
+            if (_shutDown.TrySetResult())
+                _marshalingControl.Dispose();
         }
 
         /// <summary>
@@ -256,7 +250,9 @@ namespace Bloom.Utils
                     Volatile.Write(ref ran, true);
                 }
             });
-            WaitHandle.WaitAny(new[] { pending.AsyncWaitHandle, _shutDown });
+            WaitHandle.WaitAny(
+                new[] { pending.AsyncWaitHandle, ((IAsyncResult)_shutDown.Task).AsyncWaitHandle }
+            );
             // The pending handle alone does not show that the action ran: disposing the hidden control
             // completes every queued call without running it. So ask whether it ran. Work that
             // finished just as the thread shut down still counts as done.
@@ -270,7 +266,7 @@ namespace Bloom.Utils
         /// </summary>
         private IAsyncResult Post(Action action)
         {
-            if (_disposed)
+            if (_shutDown.Task.IsCompleted)
                 throw MakeShutDownException();
             try
             {
@@ -279,7 +275,7 @@ namespace Bloom.Utils
             // The control's window goes when the thread's message loop is torn down, which can be a
             // moment before Program calls Dispose.
             catch (InvalidOperationException)
-                when (_disposed || !_marshalingControl.IsHandleCreated)
+                when (_shutDown.Task.IsCompleted || !_marshalingControl.IsHandleCreated)
             {
                 throw MakeShutDownException();
             }
@@ -311,15 +307,8 @@ namespace Bloom.Utils
         /// </remarks>
         private sealed class MarshalingControl : Control
         {
-            private readonly int _uiThreadId;
-
-            /// <summary>
-            /// Make the control for the UI thread with managed id <paramref name="uiThreadId"/>.
-            /// </summary>
-            public MarshalingControl(int uiThreadId)
-            {
-                _uiThreadId = uiThreadId;
-            }
+            // The thread that makes the control is the UI thread.
+            private readonly int _uiThreadId = Environment.CurrentManagedThreadId;
 
             /// <summary>
             /// Make the window, on the UI thread only.

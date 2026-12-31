@@ -979,19 +979,14 @@ namespace Bloom.Spreadsheet
 
                     if (overwrite == OverwriteOptions.Ask)
                     {
-                        var formToInvokeOn = Application
-                            .OpenForms.Cast<Form>()
-                            .FirstOrDefault(f => f is Shell);
-                        string result = null;
-                        UiThread.Current.Invoke(() =>
-                        {
-                            result = BloomMessageBox.Show(
-                                formToInvokeOn,
+                        var result = UiThread.Current.Invoke(() =>
+                            BloomMessageBox.Show(
+                                Shell.GetShellOrNull(),
                                 msg,
                                 messageBoxButtons,
                                 MessageBoxIcon.Warning
-                            );
-                        });
+                            )
+                        );
                         if (result != "overwrite")
                         {
                             outputPath = null;

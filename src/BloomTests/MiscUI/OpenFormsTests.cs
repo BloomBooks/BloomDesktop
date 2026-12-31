@@ -15,7 +15,7 @@ namespace BloomTests.MiscUI
         /// A form that opens off every screen, without taking the keyboard from whoever is at
         /// this machine.
         /// </summary>
-        private class HiddenForm : Form
+        internal class HiddenForm : Form
         {
             public HiddenForm()
             {

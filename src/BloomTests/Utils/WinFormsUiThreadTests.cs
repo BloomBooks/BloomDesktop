@@ -404,10 +404,9 @@ namespace BloomTests.Utils
 
         /// <summary>
         /// A debounce on a worker thread calls Stop and then Start to restart the wait for the next
-        /// tick. With both calls queued, the UI
-        /// thread must apply both, in order: the WinForms Timer underneath is stopped and then
-        /// started again, which is what restarts its wait. Applying only the state last requested
-        /// would leave it running all along, with no restart.
+        /// tick. With both calls queued, the UI thread must apply both, in order: the WinForms Timer
+        /// underneath is stopped and then started again, which is what restarts its wait. Applying
+        /// only the state last requested would leave it running all along, with no restart.
         /// </summary>
         [Test]
         public void Timer_StopThenStartFromWorkerThread_StopsAndRestartsTheUnderlyingTimer()
@@ -795,21 +794,7 @@ namespace BloomTests.Utils
                 Is.True,
                 "the worker is still waiting in Invoke"
             );
-            Assert.That(
-                blocked.ActionRan,
-                Is.False,
-                "SANITY: the UI thread never pumped, so nothing ran"
-            );
-            Assert.That(
-                blocked.WorkerException,
-                Is.TypeOf<ObjectDisposedException>(),
-                "the worker should learn that the UI thread shut down"
-            );
-            Assert.That(
-                blocked.GotResult,
-                Is.False,
-                "Invoke returned a result although its function never ran"
-            );
+            blocked.AssertGotObjectDisposedAndNoResult();
         }
 
         /// <summary>
@@ -843,21 +828,7 @@ namespace BloomTests.Utils
                 Is.True,
                 "the worker is stuck"
             );
-            Assert.That(
-                blocked.ActionRan,
-                Is.False,
-                "SANITY: the UI thread never pumped, so nothing ran"
-            );
-            Assert.That(
-                blocked.GotResult,
-                Is.False,
-                "Invoke returned a result although its function never ran"
-            );
-            Assert.That(
-                blocked.WorkerException,
-                Is.TypeOf<ObjectDisposedException>(),
-                "the worker should learn that the UI thread shut down"
-            );
+            blocked.AssertGotObjectDisposedAndNoResult();
         }
 
         /// <summary>
@@ -869,6 +840,29 @@ namespace BloomTests.Utils
             public volatile bool ActionRan;
             public volatile bool GotResult;
             public volatile Exception WorkerException;
+
+            /// <summary>
+            /// Check that Invoke threw ObjectDisposedException and that its function never ran. Call
+            /// it once the worker has ended.
+            /// </summary>
+            public void AssertGotObjectDisposedAndNoResult()
+            {
+                Assert.That(
+                    ActionRan,
+                    Is.False,
+                    "SANITY: the UI thread never pumped, so nothing ran"
+                );
+                Assert.That(
+                    GotResult,
+                    Is.False,
+                    "Invoke returned a result although its function never ran"
+                );
+                Assert.That(
+                    WorkerException,
+                    Is.TypeOf<ObjectDisposedException>(),
+                    "the worker should learn that the UI thread shut down"
+                );
+            }
         }
 
         /// <summary>

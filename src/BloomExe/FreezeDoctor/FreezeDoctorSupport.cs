@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.Threading;
-using System.Windows.Forms;
 using Bloom.Utils;
 // The wire format Bloom shares with the Freeze Doctor: one project, src/BloomFreezeDoctor.Protocol,
 // compiled into both sides from the same source, so the two cannot hold copies that disagree.

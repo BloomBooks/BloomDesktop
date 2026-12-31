@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
-using System.Windows.Forms;
 using Bloom;
 using Bloom.Book;
 using Bloom.Collection;
@@ -11,6 +10,8 @@ using Bloom.TeamCollection;
 using Bloom.Utils;
 using BloomTemp;
 using BloomTests.DataBuilders;
+using BloomTests.MiscUI;
+using BloomTests.Utils;
 using Moq;
 using NUnit.Framework;
 using SIL.IO;
@@ -994,7 +995,7 @@ namespace BloomTests.TeamCollection
             _collection.PutBook(bookFolderPath);
             SIL.IO.RobustIO.DeleteDirectoryAndContents(bookFolderPath);
             var prevMessages = _tcLog.Messages.Count;
-            var uiThread = new NoUiThread();
+            var uiThread = new FakeUiThread();
 
             using (UiThread.ReplaceForTests(uiThread))
             {
@@ -1056,10 +1057,10 @@ namespace BloomTests.TeamCollection
                 Is.False,
                 "SANITY: the repo should have no collection files yet"
             );
-            var uiThread = new NoUiThread();
+            var uiThread = new FakeUiThread();
 
             using (UiThread.ReplaceForTests(uiThread))
-            using (var form = new UnobtrusiveForm())
+            using (var form = new OpenFormsTests.HiddenForm())
             {
                 form.Show();
                 Assert.That(
@@ -1108,7 +1109,7 @@ namespace BloomTests.TeamCollection
                 Is.Null,
                 "SANITY: some earlier test left a form open"
             );
-            var uiThread = new NoUiThread();
+            var uiThread = new FakeUiThread();
 
             using (UiThread.ReplaceForTests(uiThread))
             {
@@ -1116,26 +1117,6 @@ namespace BloomTests.TeamCollection
 
                 Assert.That(uiThread.HasIdleHandlers, Is.False);
             }
-        }
-
-        /// <summary>
-        /// A form that, when shown, counts as open (it is in Application.OpenForms) but takes no
-        /// focus, has no taskbar button, and sits off screen and transparent, so a developer
-        /// working while the tests run is not disturbed.
-        /// </summary>
-        private class UnobtrusiveForm : Form
-        {
-            public UnobtrusiveForm()
-            {
-                FormBorderStyle = FormBorderStyle.None;
-                ShowInTaskbar = false;
-                StartPosition = FormStartPosition.Manual;
-                Location = new System.Drawing.Point(-32000, -32000);
-                Size = new System.Drawing.Size(1, 1);
-                Opacity = 0;
-            }
-
-            protected override bool ShowWithoutActivation => true;
         }
 
         /// <summary>

@@ -11,6 +11,7 @@ using Bloom.ExternalPrograms;
 using Bloom.Utils;
 using BloomTests.TestDoubles.CollectionTab;
 using BloomTests.Utils;
+using BloomTests.web.controllers;
 using NUnit.Framework;
 using SIL.TestUtilities;
 
@@ -113,7 +114,7 @@ namespace BloomTests.AiChat
 
             var undo = StartPutBack();
             WaitUntilUiThreadHasWork(undo);
-            CloseCollection();
+            ApiRequestUiThreadTests.CloseCollection();
             _uiThread.RunHeld();
 
             AssertEndedWithoutUndoing(undo);
@@ -140,7 +141,7 @@ namespace BloomTests.AiChat
                         attempts++;
                         _processBookApi.IsFinishingABook = false;
                         // On the UI thread, so that this comes before the next attempt for certain.
-                        CloseCollection();
+                        ApiRequestUiThreadTests.CloseCollection();
                     },
                     projectClosings
                 );
@@ -221,9 +222,6 @@ namespace BloomTests.AiChat
                 "the undo ended without the UI thread: " + undo.Exception
             );
         }
-
-        private static void CloseCollection() =>
-            new BloomApiHandler(new BookSelection()).ClearProjectLevelHandlers();
 
         private void AssertEndedWithoutUndoing(Task<bool> undo)
         {

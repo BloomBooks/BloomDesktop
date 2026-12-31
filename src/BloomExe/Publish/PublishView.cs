@@ -1,5 +1,4 @@
 using System;
-using System.Windows.Forms;
 using Bloom.Api;
 using Bloom.CollectionTab;
 using Bloom.Publish.BloomLibrary;
@@ -44,7 +43,6 @@ namespace Bloom.Publish
             _publishEpubApi = publishEpubApi;
             _publishToVideoApi = publishToVideoApi;
             _model = model;
-            _model.View = this;
             _webSocketServer = webSocketServer;
             _tabSelection = tabSelection;
 
@@ -88,15 +86,6 @@ namespace Bloom.Publish
         {
             _publishEpubApi?.EpubMaker?.Dispose();
             _publishToBloomPubApi?.Dispose();
-        }
-
-        internal Control GetHostControlForInvoke()
-        {
-            var hostForm = WorkspaceView?.FindForm();
-            if (hostForm != null)
-                return hostForm;
-
-            return WorkspaceView;
         }
 
         private void Activate()

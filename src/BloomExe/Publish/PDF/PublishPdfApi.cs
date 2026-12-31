@@ -439,7 +439,6 @@ namespace Bloom.Publish.PDF
                 );
                 return;
             }
-            var shell = Application.OpenForms.Cast<Form>().FirstOrDefault(f => f is Shell);
             _makePdfBackgroundWorker = new BackgroundWorker();
             _makePdfBackgroundWorker.WorkerReportsProgress = true;
             _makePdfBackgroundWorker.WorkerSupportsCancellation = true;
@@ -448,7 +447,7 @@ namespace Bloom.Publish.PDF
             _makePdfBackgroundWorker.DoWork += (
                 (sender, doWorkEventArgs) =>
                 {
-                    _publishModel.LoadBook(sender as BackgroundWorker, doWorkEventArgs, shell);
+                    _publishModel.LoadBook(sender as BackgroundWorker, doWorkEventArgs);
                 }
             );
             _makePdfBackgroundWorker.RunWorkerAsync();

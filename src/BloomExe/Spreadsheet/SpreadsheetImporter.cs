@@ -256,19 +256,9 @@ namespace Bloom.Spreadsheet
         /// This means that you can simply open the root file (output/browser/spreadsheet/spreadsheetFunctions.html)
         /// and try your RunJavascript inputs in the console.
         /// Remember to escape any single quotes in data strings passed to RunJavascript!
+        /// Call this, and use the browser that it returns, on the UI thread.
         /// </remarks>
         protected virtual async Task<Browser> GetBrowserAsync()
-        {
-            if (_browser == null)
-                return await UiThread.Current.InvokeAsync(MakeBrowserIfNeededAsync);
-            return _browser;
-        }
-
-        /// <summary>
-        /// The body of <see cref="GetBrowserAsync"/>, which runs it on the UI thread: make the browser
-        /// if there is none yet, and return it.
-        /// </summary>
-        private async Task<Browser> MakeBrowserIfNeededAsync()
         {
             if (_browser == null)
             {
@@ -282,7 +272,7 @@ namespace Bloom.Spreadsheet
                 //
                 // This browser is created on whatever thread we are on, and is then used across the
                 // awaits below, so that thread has to be an STA thread with a message loop or WebView2
-                // cannot initialize at all. In the app, GetBrowserAsync put us on the UI thread. (With
+                // cannot initialize at all. In the app, our caller put us on the UI thread. (With
                 // no UI, as for the commented-out console `spreadsheetImport` verb, UiThread.Current
                 // runs everything inline, and the verb relied instead on Program.RunConsoleCommandLoop's
                 // STA message loop; see SpreadsheetImportCommand.cs and ConsoleCommandLoopTests. BL-16773)
@@ -385,12 +375,11 @@ namespace Bloom.Spreadsheet
         {
             if (_browser == null)
                 return;
-            Action disposeBrowser = () =>
+            UiThread.Current.Invoke(() =>
             {
                 _browser.Dispose();
                 _browser = null;
-            };
-            UiThread.Current.Invoke(disposeBrowser);
+            });
         }
 
         private async Task<List<string>> ImportContentAsync(
@@ -2157,9 +2146,7 @@ namespace Bloom.Spreadsheet
                 string[] fragments = new string[0];
                 if (text.Length > 0) // if not, we get a spurious empty string instead of an empty array.
                 {
-                    await UiThread.Current.InvokeAsync(async () =>
-                        fragments = await GetSentenceFragmentsAsync(text)
-                    );
+                    fragments = await GetSentenceFragmentsAsync(text);
                 }
 
                 paraFragments.Add(Tuple.Create(para, fragments));
@@ -2349,13 +2336,19 @@ namespace Bloom.Spreadsheet
             }
         }
 
+        /// <summary>
+        /// Split the text into fragments, each starting with 's' if it is a sentence and ' ' if it
+        /// is not, with the spreadsheet bundle in the browser, on the UI thread, where the browser
+        /// lives.
+        /// </summary>
         protected virtual async Task<string[]> GetSentenceFragmentsAsync(string text)
         {
-            return (
+            var fragments = await UiThread.Current.InvokeAsync(async () =>
                 await (await GetBrowserAsync()).GetStringFromJavascriptAsync(
                     $"spreadsheetBundle.split('{text}')"
                 )
-            ).Split('\n');
+            );
+            return fragments.Split('\n');
         }
 
         /// <summary>

@@ -109,9 +109,6 @@ namespace Bloom
 
         public static SynchronizationContext MainContext { get; private set; }
 
-        // The UI thread object that UiThread.Current holds while the main message loop can run.
-        private static WinFormsUiThread _winFormsUiThread;
-
         /// <summary>
         /// Once the main message loop has ended, send UI-thread work inline again (as UiThread.Current
         /// does when there is no UI) and stop the WinForms UI thread object, so that nothing waits for a
@@ -119,11 +116,11 @@ namespace Bloom
         /// </summary>
         private static void EndUiThread()
         {
-            if (_winFormsUiThread == null)
-                return;
-            UiThread.Current = new NoUiThread();
-            _winFormsUiThread.Dispose();
-            _winFormsUiThread = null;
+            if (UiThread.Current is WinFormsUiThread winFormsUiThread)
+            {
+                UiThread.Current = new NoUiThread();
+                winFormsUiThread.Dispose();
+            }
         }
 
         internal static int? StartupVitePort { get; private set; }
@@ -324,8 +321,7 @@ namespace Bloom
             // From here on this thread is the UI thread. Set before anything can add an Idle handler:
             // the splash screen, the collection chooser and StartupScreenManager all do so before
             // Application.Run starts.
-            _winFormsUiThread = new WinFormsUiThread();
-            UiThread.Current = _winFormsUiThread;
+            UiThread.Current = new WinFormsUiThread();
 
             if (!ValidateStartupVitePort(out var startupViteErrorMessage))
             {

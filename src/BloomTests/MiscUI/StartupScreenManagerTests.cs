@@ -2,6 +2,7 @@ using System;
 using Bloom;
 using Bloom.MiscUI;
 using Bloom.Utils;
+using BloomTests.Utils;
 using NUnit.Framework;
 
 namespace BloomTests.MiscUI
@@ -116,7 +117,7 @@ namespace BloomTests.MiscUI
         [Test]
         public void AddStartupAction_RunsWhenUiThreadGoesIdle()
         {
-            var uiThread = new NoUiThread();
+            var uiThread = new FakeUiThread();
             using (UiThread.ReplaceForTests(uiThread))
             {
                 var ran = false;
@@ -131,7 +132,7 @@ namespace BloomTests.MiscUI
                 uiThread.RaiseIdle();
 
                 Assert.That(ran, Is.True, "the action should have run when Idle was raised");
-                // Unsubscribe from this NoUiThread while it is still current.
+                // Unsubscribe from this FakeUiThread while it is still current.
                 StartupScreenManager.ClearQueueForTests();
             }
         }

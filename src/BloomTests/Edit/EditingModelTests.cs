@@ -269,7 +269,7 @@ namespace BloomTests.Edit
         [Test]
         public void HandleDeveloperFileChange_SoonAfterAReload_StartsOneTimerThatDisposeRemoves()
         {
-            var ui = new NoUiThread();
+            var ui = new FakeUiThread();
             using (UiThread.ReplaceForTests(ui))
             {
                 var model = CreateModel(BookSelectionWithABook());

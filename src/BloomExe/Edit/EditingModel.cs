@@ -3187,6 +3187,10 @@ namespace Bloom.Edit
             });
         }
 
+        /// <summary>
+        /// Update the current book for the developer's change and show it again. Call on the UI
+        /// thread.
+        /// </summary>
         private void doReload()
         {
             _lastTimeWeReloadedBecauseOfDeveloperChange = DateTime.Now;
@@ -3201,28 +3205,18 @@ namespace Bloom.Edit
             {
                 var pageIndex = _pageSelection.CurrentSelection.GetIndex();
                 CurrentBook.BringBookUpToDate(new NullProgress());
-                UiThread.Current.Invoke(() =>
-                {
-                    // Because BringBookUpToDate will have changed page id's, we need to rebuild the page
-                    // list else the next time you click on one, that page won't be found.
-                    _view.UpdatePageList(true);
-                    _view.Refresh();
+                // Because BringBookUpToDate will have changed page id's, we need to rebuild the page
+                // list else the next time you click on one, that page won't be found.
+                _view.UpdatePageList(true);
+                _view.Refresh();
 
-                    _pageSelection.SelectPage(_currentlyDisplayedBook.GetPageByIndex(pageIndex));
-                });
+                _pageSelection.SelectPage(_currentlyDisplayedBook.GetPageByIndex(pageIndex));
             }
             else // css, png, svg, js, etc.
             {
                 CurrentBook.UpdateSupportFiles();
                 if (!_view.IsDisposed && _view.IsHandleCreated)
-                {
-                    UiThread.Current.Invoke(
-                        delegate
-                        {
-                            SavePageAndReloadIt();
-                        }
-                    );
-                }
+                    SavePageAndReloadIt();
             }
             _weHaveSeenAJsonChange = false;
         }

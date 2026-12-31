@@ -45,8 +45,7 @@ namespace Bloom.Utils
 
         /// <summary>
         /// Make <paramref name="uiThread"/> the current one until the returned object is disposed,
-        /// which puts back the one that was current before. For tests, typically with a
-        /// <see cref="NoUiThread"/> whose Idle and timers the test fires by hand.
+        /// which puts back the one that was current before. For tests.
         /// </summary>
         internal static IDisposable ReplaceForTests(IUiThread uiThread)
         {

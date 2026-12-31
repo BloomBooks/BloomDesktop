@@ -117,7 +117,7 @@ namespace BloomTests.CLI
         // Validate that if an xmatter is not allowed to use legacy theme, we can still successfully convert
         // to default theme if that is allowed.
         [Test]
-        public async Task CreateArtifacts_LegacyBookWithInvalidXmatter_HarvesterAllowedToConvert_ConvertsToDefaultTheme()
+        public void CreateArtifacts_LegacyBookWithInvalidXmatter_HarvesterAllowedToConvert_ConvertsToDefaultTheme()
         {
             using (
                 var testFolder = new TemporaryFolder(
@@ -158,7 +158,7 @@ namespace BloomTests.CLI
                     System.IO.Path.Combine(bookFolderPath, "book.xmatter"),
                     "invalid"
                 );
-                var result = await RunAndCheckNothingIsLeftWaiting(
+                var result = RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -197,7 +197,7 @@ namespace BloomTests.CLI
         // Of course, it would also be nice to have some tests where artifact creation succeeds, but that's
         // too big a job for today.
         [Test]
-        public async Task CreateArtifacts_LegacyBookWithInvalidXmatter_ReportsLegacyBookCannotHarvest()
+        public void CreateArtifacts_LegacyBookWithInvalidXmatter_ReportsLegacyBookCannotHarvest()
         {
             using (
                 var testFolder = new TemporaryFolder(
@@ -238,7 +238,7 @@ namespace BloomTests.CLI
                     System.IO.Path.Combine(bookFolderPath, "book.xmatter"),
                     "invalid"
                 );
-                var result = await RunAndCheckNothingIsLeftWaiting(
+                var result = RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -262,7 +262,7 @@ namespace BloomTests.CLI
         // createArtifacts returned EpubException. A test that requests a single artifact cannot
         // catch that, because nothing runs after the premature disposal.
         [Test]
-        public async Task CreateArtifacts_BloomDigitalAndEpubRequestedTogether_BothCreated()
+        public void CreateArtifacts_BloomDigitalAndEpubRequestedTogether_BothCreated()
         {
             using (
                 var testFolder = new TemporaryFolder(
@@ -315,7 +315,7 @@ namespace BloomTests.CLI
                     "test setup: epub output should not exist before the run"
                 );
 
-                var result = await RunAndCheckNothingIsLeftWaiting(
+                var result = RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -345,7 +345,7 @@ namespace BloomTests.CLI
         }
 
         [Test]
-        public async Task CreateArtifacts_WithJsonOutput_CreatesJsonFile()
+        public void CreateArtifacts_WithJsonOutput_CreatesJsonFile()
         {
             using (
                 var testFolder = new TemporaryFolder(
@@ -387,7 +387,7 @@ namespace BloomTests.CLI
                 );
 
                 var jsonOutputPath = Path.Combine(testFolder.FolderPath, "texts.json");
-                var result = await RunAndCheckNothingIsLeftWaiting(
+                var result = RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -411,14 +411,18 @@ namespace BloomTests.CLI
         /// that it left nothing waiting for the UI thread (see
         /// <see cref="ConsoleVerbTesting.RunAndCheckNothingIsLeftWaiting"/>).
         /// </summary>
-        private static Task<CreateArtifactsExitCode> RunAndCheckNothingIsLeftWaiting(
+        private static CreateArtifactsExitCode RunAndCheckNothingIsLeftWaiting(
             CreateArtifactsParameters parameters
         )
         {
-            return ConsoleVerbTesting.RunAndCheckNothingIsLeftWaiting(
-                "createArtifacts",
-                () => Task.FromResult(CreateArtifactsCommand.HandleInternal(parameters))
-            );
+            // The verb is synchronous, so the task has already completed.
+            return ConsoleVerbTesting
+                .RunAndCheckNothingIsLeftWaiting(
+                    "createArtifacts",
+                    () => Task.FromResult(CreateArtifactsCommand.HandleInternal(parameters))
+                )
+                .GetAwaiter()
+                .GetResult();
         }
     }
 }

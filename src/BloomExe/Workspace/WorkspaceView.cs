@@ -1318,7 +1318,7 @@ window.showWorkspaceInitializationFailure = function(message) {
         private void ReopenProjectAfterUiLanguageChange(object sender, EventArgs e)
         {
             UiThread.Current.Idle -= ReopenProjectAfterUiLanguageChange;
-            UiThread.Current.Invoke(RaiseReopenCurrentProject);
+            RaiseReopenCurrentProject();
         }
 
         /// <summary>

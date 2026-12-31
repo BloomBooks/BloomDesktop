@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Bloom;
 using Bloom.Utils;
+using BloomTests.Utils;
 using NUnit.Framework;
 
 namespace BloomTests.CLI
@@ -15,7 +16,7 @@ namespace BloomTests.CLI
         /// <summary>
         /// Run a console verb with <see cref="Program.RunningInConsoleMode"/> set, as Program.Main
         /// sets it before it runs a verb (a test that calls the verb's handler directly bypasses
-        /// Main), and with a <see cref="NoUiThread"/> as the UI thread; then check that the verb left
+        /// Main), and with a <see cref="FakeUiThread"/> as the UI thread; then check that the verb left
         /// nothing waiting for the UI thread. A console verb has no UI thread: nothing raises Idle or
         /// ticks a timer there, so an idle handler or a running timer left behind would wait
         /// forever, and whatever it was meant to do would never happen. Returns what
@@ -29,7 +30,7 @@ namespace BloomTests.CLI
         )
         {
             var originalConsoleMode = Program.RunningInConsoleMode;
-            var ui = new NoUiThread();
+            var ui = new FakeUiThread();
             T result;
             try
             {

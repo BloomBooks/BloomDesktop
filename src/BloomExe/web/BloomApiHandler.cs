@@ -197,15 +197,13 @@ namespace Bloom.Api
         }
 
         /// <summary>
-        /// Clear every handler, application-level ones included. Counts as a collection closing
-        /// (see <see cref="ProjectClosingCount"/>).
+        /// Clear every handler, application-level ones included.
         /// </summary>
         public void ClearEndpointHandlers()
         {
             lock (_endpointRegistrationsLock)
             {
                 _exactEndpointRegistrations.Clear();
-                Interlocked.Increment(ref s_projectClosings);
             }
         }
 

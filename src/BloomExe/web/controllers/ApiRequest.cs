@@ -365,11 +365,11 @@ namespace Bloom.Api
             }
         }
 
-        // If you just Invoke(), the stack trace of any generated exception gets lost.
-        // The stacktrace instead just ends with the invoke(), which isn't useful. So here we wrap
-        // the call to the handler in a delegate that catches the exception and saves it
-        // in our local scope, where we can then use it for error reporting.
-        private static async Task<bool> InvokeWithErrorHandling(
+        // We wrap the call to the handler in a function that catches the handler's exception and saves
+        // it in our local scope, where we can then use it for error reporting. If the exception came
+        // back through InvokeAsync instead, an ObjectDisposedException from the handler would look the
+        // same as the one that means that the UI thread shut down, which we do not report.
+        private static async Task InvokeWithErrorHandling(
             BaseEndpointRegistration endpointRegistration,
             ApiRequest request
         )
@@ -418,7 +418,7 @@ namespace Bloom.Api
                     // The UI thread shut down before the handler could run on it, as happens when
                     // Bloom is closing. Fail silently.
                     request.Failed("The UI thread shut down during API request handling");
-                    return false;
+                    return;
                 }
             }
 
@@ -427,7 +427,6 @@ namespace Bloom.Api
                 AddDetails(handlerException, endpointRegistration, request);
                 ExceptionDispatchInfo.Capture(handlerException).Throw();
             }
-            return true;
         }
 
         /// <summary>

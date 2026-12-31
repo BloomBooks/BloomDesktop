@@ -193,7 +193,7 @@ namespace Bloom.WebLibraryIntegration
 
         private static void DisplayProblem(Exception e, string message, bool showSendReport = true)
         {
-            var action = new Action(() =>
+            UiThread.Current.Invoke(() =>
                 NonFatalProblem.Report(
                     ModalIf.Alpha,
                     PassiveIf.All,
@@ -203,7 +203,6 @@ namespace Bloom.WebLibraryIntegration
                     showSendReport
                 )
             );
-            UiThread.Current.Invoke(action);
         }
 
         /// <summary>

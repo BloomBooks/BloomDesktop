@@ -50,7 +50,7 @@ namespace Bloom.AiChat
         // Recording is done one at a time, because Stop and the end of the turn can come together.
         private readonly object _recordingLock = new object();
 
-        // Takes the projectClosings too. Tests replace it, because they have no main window.
+        // Tests replace this, because ProcessBookApi's refuses to run anything without a main window.
         internal Action<Action, int?> InvokeOnUiThread = ProcessBookApi.InvokeOnUiThread;
 
         public AiBookChanges(

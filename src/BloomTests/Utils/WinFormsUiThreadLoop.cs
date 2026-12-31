@@ -126,7 +126,7 @@ namespace BloomTests.Utils
                 return;
             try
             {
-                Ui.BeginInvoke(() => _loop.ExitThread());
+                Ui.BeginInvoke(ExitLoopOnUiThread);
             }
             catch (ObjectDisposedException)
             {

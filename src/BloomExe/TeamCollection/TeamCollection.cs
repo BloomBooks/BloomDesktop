@@ -15,7 +15,6 @@ using Bloom.Book;
 using Bloom.Collection;
 using Bloom.History;
 using Bloom.MiscUI;
-using Bloom.ToPalaso;
 using Bloom.Utils;
 using Bloom.web;
 using Bloom.web.controllers;

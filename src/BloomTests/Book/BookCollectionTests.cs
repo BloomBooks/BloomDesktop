@@ -2,12 +2,15 @@
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using Bloom;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.Edit;
 using Bloom.Utils;
+using BloomTests.CLI;
 using BloomTests.DataBuilders;
+using BloomTests.Utils;
 using NUnit.Framework;
 using SIL.IO;
 using SIL.TestUtilities;
@@ -79,29 +82,18 @@ namespace BloomTests.Book
         /// and nothing there reads the list, so it starts none.
         /// </summary>
         [Test]
-        public void TemporariliyIgnoreChangesToFolder_InConsoleMode_StartsNoTimer()
+        public async Task TemporariliyIgnoreChangesToFolder_InConsoleMode_StartsNoTimer()
         {
-            var originalConsoleMode = Program.RunningInConsoleMode;
-            var ui = new NoUiThread();
-            try
-            {
-                Program.RunningInConsoleMode = true;
-                using (UiThread.ReplaceForTests(ui))
+            await ConsoleVerbTesting.RunAndCheckNothingIsLeftWaiting(
+                "selecting a book",
+                () =>
                 {
                     BookCollection.TemporariliyIgnoreChangesToFolder(
                         Path.Combine(_folder.Path, "some book")
                     );
-                    Assert.That(
-                        ui.Timers,
-                        Is.Empty,
-                        "under a console verb no timer should be left that nothing will tick"
-                    );
+                    return Task.FromResult(true);
                 }
-            }
-            finally
-            {
-                Program.RunningInConsoleMode = originalConsoleMode;
-            }
+            );
         }
 
         private void AddBook()
@@ -316,7 +308,7 @@ namespace BloomTests.Book
         [Test]
         public void TemporariliyIgnoreChangesToFolder_TimerTicks_StopsIgnoringTheFolder()
         {
-            var uiThread = new NoUiThread();
+            var uiThread = new FakeUiThread();
             var folder = Path.Combine(_folder.Path, "a downloaded book");
             var ignoredFolders =
                 (HashSet<string>)

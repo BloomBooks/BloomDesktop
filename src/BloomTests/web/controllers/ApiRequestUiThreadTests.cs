@@ -198,10 +198,7 @@ namespace BloomTests.web.controllers
             var info = MakeRequestInfo();
             var apiRequest = new ApiRequest(info, null, null);
 
-            var handlerRan = RunRequestHeldForUiThread(
-                apiRequest,
-                () => new BloomApiHandler(new BookSelection()).ClearProjectLevelHandlers()
-            );
+            var handlerRan = RunRequestHeldForUiThread(apiRequest, CloseCollection);
 
             Assert.That(
                 handlerRan,
@@ -217,23 +214,6 @@ namespace BloomTests.web.controllers
         }
 
         /// <summary>
-        /// The same as the test above without the collection closing: the handler runs. This shows
-        /// that the check is not one that always fails.
-        /// </summary>
-        [Test]
-        public void RunHandler_NoCollectionClosesWhileWaitingForUiThread_RunsHandler()
-        {
-            var info = MakeRequestInfo();
-            var apiRequest = new ApiRequest(info, null, null);
-
-            var handlerRan = RunRequestHeldForUiThread(apiRequest, () => { });
-
-            Assert.That(handlerRan, Is.True, "the handler should run when no collection closed");
-            Assert.That(apiRequest.HasFailed, Is.False, "the request should not have failed");
-            Assert.That(info.ReplyContents, Is.EqualTo("OK"));
-        }
-
-        /// <summary>
         /// A request whose handler is queued after a collection closed (as an application-level
         /// endpoint's can be, while the next collection opens) runs: only a closing while the handler
         /// waits for the UI thread counts.
@@ -241,7 +221,7 @@ namespace BloomTests.web.controllers
         [Test]
         public void RunHandler_HandlerQueuedAfterCollectionClosed_RunsHandler()
         {
-            new BloomApiHandler(new BookSelection()).ClearProjectLevelHandlers();
+            CloseCollection();
             var info = MakeRequestInfo();
             var apiRequest = new ApiRequest(info, null, null);
 
@@ -321,7 +301,7 @@ namespace BloomTests.web.controllers
             using (UiThread.ReplaceForTests(uiThread))
             {
                 BloomApiHandler.RunOffTheApiLock(() => ranBefore = true);
-                new BloomApiHandler(new BookSelection()).ClearProjectLevelHandlers();
+                CloseCollection();
                 BloomApiHandler.RunOffTheApiLock(() => ranAfter = true);
                 Assert.That(
                     uiThread.HeldCount,
@@ -375,7 +355,7 @@ namespace BloomTests.web.controllers
                 Assert.That(ran, Is.False, "SANITY: nothing should run until released");
 
                 if (closes)
-                    new BloomApiHandler(new BookSelection()).ClearProjectLevelHandlers();
+                    CloseCollection();
                 uiThread.RunHeld();
 
                 AsyncTestDelegate waitForCaller = () => caller.WaitAsync(TimeSpan.FromSeconds(10));
@@ -385,6 +365,15 @@ namespace BloomTests.web.controllers
                     Assert.DoesNotThrowAsync(waitForCaller);
             }
             Assert.That(ran, Is.EqualTo(!closes));
+        }
+
+        /// <summary>
+        /// Do what the closing of a collection does to the API handlers, which is what BloomApiHandler
+        /// counts as a closing.
+        /// </summary>
+        internal static void CloseCollection()
+        {
+            new BloomApiHandler(new BookSelection()).ClearProjectLevelHandlers();
         }
 
         private static PretendRequestInfo MakeRequestInfo()

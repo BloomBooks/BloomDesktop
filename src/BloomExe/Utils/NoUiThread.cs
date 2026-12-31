@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 
 namespace Bloom.Utils
@@ -8,16 +6,11 @@ namespace Bloom.Utils
     /// <summary>
     /// The <see cref="IUiThread"/> for when no UI thread is running: unit tests, console commands,
     /// and the time before and after the main message loop. Every thread counts as the UI thread, so
-    /// Invoke and BeginInvoke run their work inline on the calling thread. Nothing raises Idle or
-    /// ticks a timer on its own; a test does that with <see cref="RaiseIdle"/> and
-    /// <see cref="TickEnabledTimers"/>.
+    /// Invoke and BeginInvoke run their work inline on the calling thread. Idle is never raised, and
+    /// timers never tick.
     /// </summary>
     public class NoUiThread : IUiThread
     {
-        private readonly object _lock = new object();
-        private EventHandler _idle;
-        private readonly List<NoUiTimer> _timers = new List<NoUiTimer>();
-
         /// <summary>
         /// Always true: with no UI thread, work for it runs on whatever thread asks.
         /// </summary>
@@ -80,107 +73,32 @@ namespace Bloom.Utils
         }
 
         /// <summary>
-        /// Raised only by <see cref="RaiseIdle"/>.
+        /// Never raised: there is no message loop whose queue could empty. So handlers are not kept.
         /// </summary>
-        public event EventHandler Idle
+        public virtual event EventHandler Idle
         {
-            add
-            {
-                lock (_lock)
-                    _idle += value;
-            }
-            remove
-            {
-                lock (_lock)
-                    _idle -= value;
-            }
+            add { }
+            remove { }
         }
 
         /// <summary>
-        /// Raise Idle once, on the calling thread, as a message loop would when its queue empties.
-        /// Handlers added or removed by a handler take effect from the next call.
+        /// Make a timer that never ticks.
         /// </summary>
-        public void RaiseIdle()
+        public virtual IUiTimer CreateTimer()
         {
-            EventHandler handlers;
-            lock (_lock)
-                handlers = _idle;
-            handlers?.Invoke(this, EventArgs.Empty);
-        }
-
-        /// <summary>
-        /// True while any handler is attached to Idle.
-        /// </summary>
-        public bool HasIdleHandlers
-        {
-            get
-            {
-                lock (_lock)
-                    return _idle != null;
-            }
-        }
-
-        /// <summary>
-        /// Make a timer that ticks only when <see cref="TickEnabledTimers"/> is called.
-        /// </summary>
-        public IUiTimer CreateTimer()
-        {
-            var timer = new NoUiTimer(this);
-            lock (_lock)
-                _timers.Add(timer);
-            return timer;
-        }
-
-        /// <summary>
-        /// The timers made by this object that have not been disposed.
-        /// </summary>
-        public IReadOnlyList<NoUiTimer> Timers
-        {
-            get
-            {
-                lock (_lock)
-                    return _timers.ToList();
-            }
-        }
-
-        /// <summary>
-        /// Raise Tick once on every timer that is running, on the calling thread, as if each one's
-        /// interval had passed.
-        /// </summary>
-        public void TickEnabledTimers()
-        {
-            foreach (var timer in Timers.Where(t => t.Enabled))
-                timer.RaiseTick();
-        }
-
-        /// <summary>
-        /// Forget a timer that has been disposed.
-        /// </summary>
-        internal void RemoveTimer(NoUiTimer timer)
-        {
-            lock (_lock)
-                _timers.Remove(timer);
+            return new NoUiTimer();
         }
     }
 
     /// <summary>
     /// The timer that <see cref="NoUiThread.CreateTimer"/> makes. It keeps its settings but never
-    /// ticks on its own.
+    /// ticks.
     /// </summary>
     public class NoUiTimer : IUiTimer
     {
-        private readonly NoUiThread _owner;
         private int _interval = 100;
         private bool _enabled;
         private bool _disposeCalled;
-
-        /// <summary>
-        /// Make a stopped timer belonging to <paramref name="owner"/>.
-        /// </summary>
-        internal NoUiTimer(NoUiThread owner)
-        {
-            _owner = owner;
-        }
 
         /// <summary>
         /// Milliseconds between ticks. 100 to start with, as for the WinForms Timer.
@@ -211,9 +129,13 @@ namespace Bloom.Utils
         }
 
         /// <summary>
-        /// Raised by <see cref="RaiseTick"/>.
+        /// Never raised, so handlers are not kept.
         /// </summary>
-        public event EventHandler Tick;
+        public virtual event EventHandler Tick
+        {
+            add { }
+            remove { }
+        }
 
         /// <summary>
         /// Start the timer.
@@ -232,24 +154,12 @@ namespace Bloom.Utils
         }
 
         /// <summary>
-        /// Raise Tick once on the calling thread, whether or not the timer is running, unless it has
-        /// been disposed: a disposed timer never ticks.
+        /// Stop the timer for good.
         /// </summary>
-        public void RaiseTick()
-        {
-            if (_disposeCalled)
-                return;
-            Tick?.Invoke(this, EventArgs.Empty);
-        }
-
-        /// <summary>
-        /// Stop the timer for good and remove it from its owner's list.
-        /// </summary>
-        public void Dispose()
+        public virtual void Dispose()
         {
             _disposeCalled = true;
             Enabled = false;
-            _owner.RemoveTimer(this);
         }
     }
 }

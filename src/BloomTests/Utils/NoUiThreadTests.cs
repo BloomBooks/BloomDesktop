@@ -109,29 +109,9 @@ namespace BloomTests.Utils
         }
 
         [Test]
-        public void Idle_RaisedOnlyByRaiseIdle_AndRemovedHandlerStops()
-        {
-            var ui = new NoUiThread();
-            var count = 0;
-            EventHandler handler = (sender, args) => count++;
-            ui.Idle += handler;
-            Assert.That(count, Is.EqualTo(0), "adding a handler must not raise Idle");
-            Assert.That(ui.HasIdleHandlers, Is.True);
-
-            ui.RaiseIdle();
-            ui.RaiseIdle();
-            Assert.That(count, Is.EqualTo(2));
-
-            ui.Idle -= handler;
-            ui.RaiseIdle();
-            Assert.That(count, Is.EqualTo(2));
-            Assert.That(ui.HasIdleHandlers, Is.False);
-        }
-
-        [Test]
         public void DoOnceOnIdle_RunsOnceOnTheNextIdle()
         {
-            var ui = new NoUiThread();
+            var ui = new FakeUiThread();
             var count = 0;
             ui.DoOnceOnIdle(() => count++);
             Assert.That(count, Is.EqualTo(0), "the action must wait for Idle");
@@ -153,68 +133,25 @@ namespace BloomTests.Utils
         }
 
         [Test]
-        public void Timers_TickOnlyWhenRunning_AndAreForgottenWhenDisposed()
+        public void Timer_KeepsItsSettings_AndStaysStoppedAfterDispose()
         {
-            var ui = new NoUiThread();
-            var ticks = 0;
-            var timer = ui.CreateTimer();
-            timer.Tick += (sender, args) => ticks++;
-            Assert.That(timer.Enabled, Is.False);
+            var timer = new NoUiThread().CreateTimer();
+            Assert.That(timer.Enabled, Is.False, "a new timer starts stopped");
             Assert.That(timer.Interval, Is.EqualTo(100), "the WinForms Timer's default interval");
-
-            ui.TickEnabledTimers();
-            Assert.That(ticks, Is.EqualTo(0), "a stopped timer must not tick");
-
+            timer.Interval = 250;
+            Assert.That(timer.Interval, Is.EqualTo(250));
             timer.Start();
-            ui.TickEnabledTimers();
-            Assert.That(ticks, Is.EqualTo(1));
-
+            Assert.That(timer.Enabled, Is.True);
             timer.Stop();
-            ui.TickEnabledTimers();
-            Assert.That(ticks, Is.EqualTo(1));
-
-            timer.Enabled = true;
-            Assert.That(ui.Timers, Has.Count.EqualTo(1));
-            timer.Dispose();
-            Assert.That(ui.Timers, Is.Empty);
-            ui.TickEnabledTimers();
-            Assert.That(ticks, Is.EqualTo(1));
-        }
-
-        [Test]
-        public void Timer_StartAfterDispose_StaysStoppedAndNeverTicks()
-        {
-            var ui = new NoUiThread();
-            var ticks = 0;
-            var timer = ui.CreateTimer();
-            timer.Tick += (sender, args) => ticks++;
+            Assert.That(timer.Enabled, Is.False);
             timer.Start();
-            Assert.That(timer.Enabled, Is.True, "SANITY: the timer runs before Dispose");
 
             timer.Dispose();
+            Assert.That(timer.Enabled, Is.False, "Dispose should stop the timer");
             timer.Start();
             Assert.That(timer.Enabled, Is.False, "Start must do nothing after Dispose");
-            Assert.That(ui.Timers, Is.Empty);
-            ui.TickEnabledTimers();
-            ((NoUiTimer)timer).RaiseTick();
-            Assert.That(ticks, Is.EqualTo(0), "a disposed timer must not tick");
-        }
-
-        [Test]
-        public void Timer_EnabledSetTrueAfterDispose_StaysStoppedAndNeverTicks()
-        {
-            var ui = new NoUiThread();
-            var ticks = 0;
-            var timer = ui.CreateTimer();
-            timer.Tick += (sender, args) => ticks++;
-            Assert.That(ui.Timers, Has.Count.EqualTo(1), "SANITY: the owner knows the timer");
-
-            timer.Dispose();
             timer.Enabled = true;
             Assert.That(timer.Enabled, Is.False, "Enabled must stay false after Dispose");
-            Assert.That(ui.Timers, Is.Empty);
-            ui.TickEnabledTimers();
-            Assert.That(ticks, Is.EqualTo(0), "a disposed timer must not tick");
         }
 
         [Test]
@@ -227,7 +164,7 @@ namespace BloomTests.Utils
         [Test]
         public void MiscUtilsSetTimeout_RunsOnceWhenTheTimerTicks()
         {
-            var ui = new NoUiThread();
+            var ui = new FakeUiThread();
             var count = 0;
             using (UiThread.ReplaceForTests(ui))
             {

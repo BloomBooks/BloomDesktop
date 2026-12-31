@@ -149,65 +149,48 @@ namespace BloomTests.Utils
             for (var iteration = 0; iteration < 200; iteration++)
             {
                 var scenario = $"iteration {iteration}";
-                var loop = new WinFormsUiThreadLoop();
-                try
-                {
-                    var ui = loop.Ui;
-                    var control = (Control)ReflectionHelper.GetField(ui, "_marshalingControl");
-                    Assert.That(control, Is.Not.Null, "SANITY: the hidden control was not found");
-                    var madeOnThreads = new ConcurrentQueue<int>();
-                    ui.Invoke(() =>
-                        control.HandleCreated += (sender, args) =>
-                            madeOnThreads.Enqueue(Environment.CurrentManagedThreadId)
-                    );
-                    var failures = new ConcurrentQueue<Exception>();
-                    var workers = StartWorkers(
-                        failures,
-                        w =>
+                using var loop = new WinFormsUiThreadLoop();
+                var ui = loop.Ui;
+                var control = (Control)ReflectionHelper.GetField(ui, "_marshalingControl");
+                Assert.That(control, Is.Not.Null, "SANITY: the hidden control was not found");
+                var madeOnThreads = new ConcurrentQueue<int>();
+                ui.Invoke(() =>
+                    control.HandleCreated += (sender, args) =>
+                        madeOnThreads.Enqueue(Environment.CurrentManagedThreadId)
+                );
+                var failures = new ConcurrentQueue<Exception>();
+                var workers = StartWorkers(
+                    failures,
+                    w =>
+                    {
+                        var beforeCall = MakeWaitForLoopEndAfterExit(
+                            loop,
+                            iteration * 31 + w,
+                            40,
+                            scenario
+                        );
+                        try
                         {
-                            var beforeCall = MakeWaitForLoopEndAfterExit(
-                                loop,
-                                iteration * 31 + w,
-                                40,
-                                scenario
-                            );
-                            try
+                            for (var i = 1; ; i++)
                             {
-                                for (var i = 1; ; i++)
-                                {
-                                    beforeCall();
-                                    ui.BeginInvoke(() => { });
-                                    // Keep the queue from growing without bound.
-                                    if (i % 8 == 0)
-                                        ui.Invoke(() => { });
-                                }
+                                beforeCall();
+                                ui.BeginInvoke(() => { });
+                                // Keep the queue from growing without bound.
+                                if (i % 8 == 0)
+                                    ui.Invoke(() => { });
                             }
-                            catch (ObjectDisposedException) { }
-                        },
-                        justBeforeRelease: () => ui.BeginInvoke(loop.ExitLoopOnUiThread)
-                    );
-                    JoinAll(workers, $"{scenario}: a worker never got ObjectDisposedException");
-                    Assert.That(
-                        loop.Join(kDeadline),
-                        Is.True,
-                        $"{scenario}: the UI thread did not end"
-                    );
-                    Assert.That(failures, Is.Empty, $"{scenario}: a worker threw");
-                    Assert.That(
-                        loop.DisposeException,
-                        Is.Null,
-                        $"{scenario}: WinFormsUiThread.Dispose threw on the UI thread"
-                    );
-                    Assert.That(
-                        madeOnThreads,
-                        Is.All.EqualTo(loop.UiThreadId),
-                        $"{scenario}: the hidden control's window was made on a worker thread (UI thread is {loop.UiThreadId})"
-                    );
-                }
-                finally
-                {
-                    loop.Dispose();
-                }
+                        }
+                        catch (ObjectDisposedException) { }
+                    },
+                    justBeforeRelease: () => ui.BeginInvoke(loop.ExitLoopOnUiThread)
+                );
+                JoinAll(workers, $"{scenario}: a worker never got ObjectDisposedException");
+                AssertLoopEndedCleanly(loop, failures, scenario);
+                Assert.That(
+                    madeOnThreads,
+                    Is.All.EqualTo(loop.UiThreadId),
+                    $"{scenario}: the hidden control's window was made on a worker thread (UI thread is {loop.UiThreadId})"
+                );
             }
         }
 
@@ -245,163 +228,146 @@ namespace BloomTests.Utils
         {
             var stopAfter = 1 + iteration * 37 % 500;
             var scenario = $"iteration {iteration}, loop ends after {stopAfter} actions";
-            var loop = new WinFormsUiThreadLoop();
-            try
-            {
-                var ui = loop.Ui;
-                var actionsRun = 0; // only on the UI thread
-                var lateRuns = 0;
-                var calls = Enumerable.Range(0, kWorkers).Select(_ => new List<Call>()).ToArray();
-                var failures = new ConcurrentQueue<Exception>();
+            using var loop = new WinFormsUiThreadLoop();
+            var ui = loop.Ui;
+            var actionsRun = 0; // only on the UI thread
+            var lateRuns = 0;
+            var calls = Enumerable.Range(0, kWorkers).Select(_ => new List<Call>()).ToArray();
+            var failures = new ConcurrentQueue<Exception>();
 
-                using var timer = ui.CreateTimer();
-                timer.Interval = 1;
-                timer.Tick += (sender, args) => { };
-                timer.Start();
+            using var timer = ui.CreateTimer();
+            timer.Interval = 1;
+            timer.Tick += (sender, args) => { };
+            timer.Start();
 
-                var feeder = StartThread(
-                    "BeginInvoke feeder",
-                    failures,
-                    () =>
+            var feeder = StartThread(
+                "BeginInvoke feeder",
+                failures,
+                () =>
+                {
+                    var beforeCall = MakeWaitForLoopEndAfterExit(
+                        loop,
+                        iteration * 31 + kWorkers,
+                        200,
+                        scenario
+                    );
+                    var queued = 0;
+                    try
                     {
-                        var beforeCall = MakeWaitForLoopEndAfterExit(
-                            loop,
-                            iteration * 31 + kWorkers,
-                            200,
-                            scenario
-                        );
-                        var queued = 0;
-                        try
-                        {
-                            while (true)
-                            {
-                                beforeCall();
-                                ui.BeginInvoke(() =>
-                                {
-                                    if (loop.DisposeReturned)
-                                        Interlocked.Increment(ref lateRuns);
-                                });
-                                if (++queued % 32 == 0)
-                                    ui.Invoke(() => { });
-                            }
-                        }
-                        catch (ObjectDisposedException) { }
-                    }
-                );
-                // A worker stops on ObjectDisposedException; anything else it throws goes to
-                // failures.
-                var workers = StartWorkers(
-                    failures,
-                    w =>
-                    {
-                        var beforeCall = MakeWaitForLoopEndAfterExit(
-                            loop,
-                            iteration * 31 + w,
-                            40,
-                            scenario
-                        );
-                        for (var i = 0; ; i++)
+                        while (true)
                         {
                             beforeCall();
-                            var call = new Call { Expected = ExpectedValue(w, i) };
-                            calls[w].Add(call);
-                            try
+                            ui.BeginInvoke(() =>
                             {
-                                call.Returned = ui.Invoke(() =>
-                                {
-                                    if (loop.DisposeReturned)
-                                        Interlocked.Increment(ref lateRuns);
-                                    loop.NoteWhetherOnUiThread();
-                                    call.Runs++;
-                                    if (++actionsRun == stopAfter)
-                                        loop.ExitLoopOnUiThread();
-                                    return call.Expected;
-                                });
-                                call.Outcome = CallOutcome.Returned;
-                            }
-                            catch (ObjectDisposedException)
-                            {
-                                call.Outcome = CallOutcome.Disposed;
-                                return;
-                            }
+                                if (loop.DisposeReturned)
+                                    Interlocked.Increment(ref lateRuns);
+                            });
+                            if (++queued % 32 == 0)
+                                ui.Invoke(() => { });
                         }
                     }
-                );
-
-                JoinAll(
-                    workers,
-                    $"{scenario}: a worker was left waiting in Invoke after the UI thread shut down"
-                );
-                JoinAll(new[] { feeder }, $"{scenario}: the BeginInvoke feeder never stopped");
-                Assert.That(
-                    loop.Join(kDeadline),
-                    Is.True,
-                    $"{scenario}: the UI thread did not end"
-                );
-                Assert.That(
-                    loop.DisposeException,
-                    Is.Null,
-                    $"{scenario}: WinFormsUiThread.Dispose threw on the UI thread"
-                );
-                Assert.That(loop.DisposeReturned, Is.True, $"SANITY ({scenario}): Dispose ran");
-                Assert.That(failures, Is.Empty, $"{scenario}: a thread threw");
-
-                var problems = new List<string>();
-                var returned = 0;
-                for (var w = 0; w < kWorkers; w++)
+                    catch (ObjectDisposedException) { }
+                }
+            );
+            // A worker stops on ObjectDisposedException; anything else it throws goes to
+            // failures.
+            var workers = StartWorkers(
+                failures,
+                w =>
                 {
-                    var workerCalls = calls[w];
-                    for (var i = 0; i < workerCalls.Count; i++)
+                    var beforeCall = MakeWaitForLoopEndAfterExit(
+                        loop,
+                        iteration * 31 + w,
+                        40,
+                        scenario
+                    );
+                    for (var i = 0; ; i++)
                     {
-                        var call = workerCalls[i];
-                        if (call.Outcome == CallOutcome.Returned)
+                        beforeCall();
+                        var call = new Call { Expected = ExpectedValue(w, i) };
+                        calls[w].Add(call);
+                        try
                         {
-                            returned++;
-                            if (call.Runs != 1)
-                                problems.Add(
-                                    $"worker {w} call {i} returned but its action ran {call.Runs} times"
-                                );
-                            if (call.Returned != call.Expected)
-                                problems.Add(
-                                    $"worker {w} call {i} returned {call.Returned}, not {call.Expected}"
-                                );
+                            call.Returned = ui.Invoke(() =>
+                            {
+                                if (loop.DisposeReturned)
+                                    Interlocked.Increment(ref lateRuns);
+                                loop.NoteWhetherOnUiThread();
+                                call.Runs++;
+                                if (++actionsRun == stopAfter)
+                                    loop.ExitLoopOnUiThread();
+                                return call.Expected;
+                            });
+                            call.Outcome = CallOutcome.Returned;
                         }
-                        else if (call.Runs != 0)
+                        catch (ObjectDisposedException)
+                        {
+                            call.Outcome = CallOutcome.Disposed;
+                            return;
+                        }
+                    }
+                }
+            );
+
+            JoinAll(
+                workers,
+                $"{scenario}: a worker was left waiting in Invoke after the UI thread shut down"
+            );
+            JoinAll(new[] { feeder }, $"{scenario}: the BeginInvoke feeder never stopped");
+            AssertLoopEndedCleanly(loop, failures, scenario);
+            Assert.That(loop.DisposeReturned, Is.True, $"SANITY ({scenario}): Dispose ran");
+
+            var problems = new List<string>();
+            var returned = 0;
+            for (var w = 0; w < kWorkers; w++)
+            {
+                var workerCalls = calls[w];
+                for (var i = 0; i < workerCalls.Count; i++)
+                {
+                    var call = workerCalls[i];
+                    if (call.Outcome == CallOutcome.Returned)
+                    {
+                        returned++;
+                        if (call.Runs != 1)
                             problems.Add(
-                                $"worker {w} call {i} threw ObjectDisposedException but its action ran {call.Runs} times"
+                                $"worker {w} call {i} returned but its action ran {call.Runs} times"
+                            );
+                        if (call.Returned != call.Expected)
+                            problems.Add(
+                                $"worker {w} call {i} returned {call.Returned}, not {call.Expected}"
                             );
                     }
-                    Assert.That(
-                        workerCalls.Last().Outcome,
-                        Is.EqualTo(CallOutcome.Disposed),
-                        $"SANITY ({scenario}): worker {w} should have stopped on ObjectDisposedException"
-                    );
+                    else if (call.Runs != 0)
+                        problems.Add(
+                            $"worker {w} call {i} threw ObjectDisposedException but its action ran {call.Runs} times"
+                        );
                 }
-                Assert.That(problems, Is.Empty, scenario);
                 Assert.That(
-                    returned,
-                    Is.GreaterThanOrEqualTo(stopAfter),
-                    $"SANITY ({scenario}): at least the actions before the loop ended returned"
-                );
-                Assert.That(
-                    lateRuns,
-                    Is.EqualTo(0),
-                    $"{scenario}: an action ran after Dispose returned"
-                );
-                Assert.That(
-                    loop.OffUiThreadCount,
-                    Is.EqualTo(0),
-                    $"{scenario}: an action ran off the UI thread"
-                );
-                Assert.DoesNotThrow(
-                    timer.Dispose,
-                    $"{scenario}: disposing a timer after the UI thread shut down"
+                    workerCalls.Last().Outcome,
+                    Is.EqualTo(CallOutcome.Disposed),
+                    $"SANITY ({scenario}): worker {w} should have stopped on ObjectDisposedException"
                 );
             }
-            finally
-            {
-                loop.Dispose();
-            }
+            Assert.That(problems, Is.Empty, scenario);
+            Assert.That(
+                returned,
+                Is.GreaterThanOrEqualTo(stopAfter),
+                $"SANITY ({scenario}): at least the actions before the loop ended returned"
+            );
+            Assert.That(
+                lateRuns,
+                Is.EqualTo(0),
+                $"{scenario}: an action ran after Dispose returned"
+            );
+            Assert.That(
+                loop.OffUiThreadCount,
+                Is.EqualTo(0),
+                $"{scenario}: an action ran off the UI thread"
+            );
+            Assert.DoesNotThrow(
+                timer.Dispose,
+                $"{scenario}: disposing a timer after the UI thread shut down"
+            );
         }
 
         /// <summary>
@@ -518,83 +484,76 @@ namespace BloomTests.Utils
             ref int finishedCount
         )
         {
-            var loop = new WinFormsUiThreadLoop();
-            try
+            using var loop = new WinFormsUiThreadLoop();
+            var finished = false;
+            Task<int> task = null;
+            var worker = new Thread(() =>
             {
-                var finished = false;
-                Task<int> task = null;
-                var worker = new Thread(() =>
+                if (shareOneProcessor)
+                    RunOnFirstProcessorOnly();
+                task = loop.Ui.InvokeAsync(() =>
                 {
                     if (shareOneProcessor)
-                        RunOnFirstProcessorOnly();
-                    task = loop.Ui.InvokeAsync(() =>
                     {
-                        if (shareOneProcessor)
-                        {
-                            RunOnFirstProcessorOnly();
-                            Thread.CurrentThread.Priority = ThreadPriority.Highest;
-                        }
-                        finished = true;
-                        loop.ExitLoopOnUiThread();
-                        switch (ending)
-                        {
-                            case FunctionEnding.ReturnsResult:
-                                return Task.FromResult(42);
-                            case FunctionEnding.ReturnsFailedTask:
-                                return Task.FromException<int>(
-                                    new InvalidOperationException("from the function")
-                                );
-                            default:
-                                throw new InvalidOperationException("from the function");
-                        }
-                    });
-                })
-                {
-                    IsBackground = true,
-                    Priority = shareOneProcessor ? ThreadPriority.Lowest : ThreadPriority.Normal,
-                    Name = "WinFormsUiThreadStressTests low-priority worker",
-                };
-                worker.Start();
-                Assert.That(
-                    worker.Join(kDeadline),
-                    Is.True,
-                    $"iteration {iteration}: the worker never came back from InvokeAsync"
-                );
-                Assert.That(
-                    ((IAsyncResult)task).AsyncWaitHandle.WaitOne(kDeadline),
-                    Is.True,
-                    $"iteration {iteration}: the task never completed"
-                );
-                Assert.That(
-                    loop.Join(kDeadline),
-                    Is.True,
-                    $"iteration {iteration}: the UI thread did not end"
-                );
-                if (!finished)
-                {
-                    problems.Add($"SANITY iteration {iteration}: the function never ran");
-                    return;
-                }
-                finishedCount++;
-                if (ending != FunctionEnding.ReturnsResult)
-                {
-                    var inner = task.Exception?.InnerException;
-                    if (inner?.Message != "from the function")
-                        problems.Add(
-                            $"iteration {iteration}: task ended {task.Status} with {inner?.GetType().Name ?? "no exception"}, not the function's own exception"
-                        );
-                }
-                else if (task.Status != TaskStatus.RanToCompletion)
-                    problems.Add(
-                        $"iteration {iteration}: task ended {task.Status} with {task.Exception?.InnerException?.GetType().Name}, not the function's result"
-                    );
-                else if (task.Result != 42)
-                    problems.Add($"iteration {iteration}: task returned {task.Result}, not 42");
-            }
-            finally
+                        RunOnFirstProcessorOnly();
+                        Thread.CurrentThread.Priority = ThreadPriority.Highest;
+                    }
+                    finished = true;
+                    loop.ExitLoopOnUiThread();
+                    switch (ending)
+                    {
+                        case FunctionEnding.ReturnsResult:
+                            return Task.FromResult(42);
+                        case FunctionEnding.ReturnsFailedTask:
+                            return Task.FromException<int>(
+                                new InvalidOperationException("from the function")
+                            );
+                        default:
+                            throw new InvalidOperationException("from the function");
+                    }
+                });
+            })
             {
-                loop.Dispose();
+                IsBackground = true,
+                Priority = shareOneProcessor ? ThreadPriority.Lowest : ThreadPriority.Normal,
+                Name = "WinFormsUiThreadStressTests low-priority worker",
+            };
+            worker.Start();
+            Assert.That(
+                worker.Join(kDeadline),
+                Is.True,
+                $"iteration {iteration}: the worker never came back from InvokeAsync"
+            );
+            Assert.That(
+                ((IAsyncResult)task).AsyncWaitHandle.WaitOne(kDeadline),
+                Is.True,
+                $"iteration {iteration}: the task never completed"
+            );
+            Assert.That(
+                loop.Join(kDeadline),
+                Is.True,
+                $"iteration {iteration}: the UI thread did not end"
+            );
+            if (!finished)
+            {
+                problems.Add($"SANITY iteration {iteration}: the function never ran");
+                return;
             }
+            finishedCount++;
+            if (ending != FunctionEnding.ReturnsResult)
+            {
+                var inner = task.Exception?.InnerException;
+                if (inner?.Message != "from the function")
+                    problems.Add(
+                        $"iteration {iteration}: task ended {task.Status} with {inner?.GetType().Name ?? "no exception"}, not the function's own exception"
+                    );
+            }
+            else if (task.Status != TaskStatus.RanToCompletion)
+                problems.Add(
+                    $"iteration {iteration}: task ended {task.Status} with {task.Exception?.InnerException?.GetType().Name}, not the function's result"
+                );
+            else if (task.Result != 42)
+                problems.Add($"iteration {iteration}: task returned {task.Result}, not 42");
         }
 
         /// <summary>How the function in the test above ends.</summary>
@@ -687,13 +646,7 @@ namespace BloomTests.Utils
                 }
             );
             JoinAll(workers, $"{scenario}: a worker was left waiting in InvokeAsync");
-            Assert.That(loop.Join(kDeadline), Is.True, $"{scenario}: the UI thread did not end");
-            Assert.That(
-                loop.DisposeException,
-                Is.Null,
-                $"{scenario}: WinFormsUiThread.Dispose threw on the UI thread"
-            );
-            Assert.That(failures, Is.Empty, $"{scenario}: a worker threw");
+            AssertLoopEndedCleanly(loop, failures, scenario);
             // Complete every task that a function still awaits, now that the UI thread is gone.
             completer.CompleteEverything();
 
@@ -1065,6 +1018,25 @@ namespace BloomTests.Utils
                     stuck.Add(thread.Name);
             }
             Assert.That(stuck, Is.Empty, message);
+        }
+
+        /// <summary>
+        /// Wait for the loop's thread to end, and check that disposing the WinFormsUiThread there did
+        /// not throw and that no worker put an exception in <paramref name="failures"/>.
+        /// </summary>
+        private static void AssertLoopEndedCleanly(
+            WinFormsUiThreadLoop loop,
+            ConcurrentQueue<Exception> failures,
+            string scenario
+        )
+        {
+            Assert.That(loop.Join(kDeadline), Is.True, $"{scenario}: the UI thread did not end");
+            Assert.That(
+                loop.DisposeException,
+                Is.Null,
+                $"{scenario}: WinFormsUiThread.Dispose threw on the UI thread"
+            );
+            Assert.That(failures, Is.Empty, $"{scenario}: a thread threw");
         }
 
         /// <summary>How an Invoke call ended.</summary>

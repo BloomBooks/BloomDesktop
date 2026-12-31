@@ -296,13 +296,9 @@ namespace Bloom.web.controllers
                     // tell the person that the file they chose is a JPEG.
                     if (
                         convertedFilePath == null
-                        && (bool)
-                            UiThread.Current.Invoke(
-                                (Func<bool>)(
-                                    () =>
-                                        View.ShouldBailOutBecauseUserAgreedNotToUseJpeg(palasoImage)
-                                )
-                            )
+                        && UiThread.Current.Invoke(() =>
+                            View.ShouldBailOutBecauseUserAgreedNotToUseJpeg(palasoImage)
+                        )
                     )
                     {
                         // The person cancelled the import, and the caller leaves the picture as it was.
@@ -512,48 +508,44 @@ namespace Bloom.web.controllers
                 : "Images|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.svg;*.webp";
 
             string selectedPath = "";
-            UiThread.Current.Invoke(
-                (Action)(
-                    () =>
+            UiThread.Current.Invoke(() =>
+            {
+                // Start where the user last chose an image (BL-17026). If there is no
+                // remembered folder, initialDirectory will be null, and the FileDialog will
+                // use whatever location it remembers (default windows behavior).
+                FilePathMemory.TryGetRememberedFolderPath(
+                    kLocalImageDirectoryTag,
+                    out string initialDirectory
+                );
+                using (
+                    var dlg = new BloomOpenFileDialog
                     {
-                        // Start where the user last chose an image (BL-17026). If there is no
-                        // remembered folder, initialDirectory will be null, and the FileDialog will
-                        // use whatever location it remembers (default windows behavior).
-                        FilePathMemory.TryGetRememberedFolderPath(
-                            kLocalImageDirectoryTag,
-                            out string initialDirectory
-                        );
-                        using (
-                            var dlg = new BloomOpenFileDialog
-                            {
-                                InitialDirectory = initialDirectory,
-                                Filter = filter,
-                            }
-                        )
+                        InitialDirectory = initialDirectory,
+                        Filter = filter,
+                    }
+                )
+                {
+                    View.SetModalState(true);
+                    try
+                    {
+                        using (LegacyDpiDialogLauncher.EnterLegacyDpiScope())
                         {
-                            View.SetModalState(true);
-                            try
+                            if (dlg.ShowDialog() == DialogResult.OK)
                             {
-                                using (LegacyDpiDialogLauncher.EnterLegacyDpiScope())
-                                {
-                                    if (dlg.ShowDialog() == DialogResult.OK)
-                                    {
-                                        selectedPath = dlg.FileName;
-                                        FilePathMemory.RememberFolderPath(
-                                            kLocalImageDirectoryTag,
-                                            Path.GetDirectoryName(selectedPath)
-                                        );
-                                    }
-                                }
-                            }
-                            finally
-                            {
-                                View.SetModalState(false);
+                                selectedPath = dlg.FileName;
+                                FilePathMemory.RememberFolderPath(
+                                    kLocalImageDirectoryTag,
+                                    Path.GetDirectoryName(selectedPath)
+                                );
                             }
                         }
                     }
-                )
-            );
+                    finally
+                    {
+                        View.SetModalState(false);
+                    }
+                }
+            });
 
             // The previous pick's downscaled stand-in (if any) is now unreachable. Serving the
             // wrong image is prevented by the cache's key, not by this; the point here is just

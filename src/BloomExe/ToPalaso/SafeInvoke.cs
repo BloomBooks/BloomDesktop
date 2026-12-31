@@ -42,73 +42,41 @@ namespace Bloom.ToPalaso
         {
             Guard.AgainstNull(control, nameForErrorReporting); // throw this one regardless of the throwIfAnythingGoesWrong
 
-            //mostly following http://stackoverflow.com/a/809186/723299
             RunUnderErrorPolicy(
                 throwIfAnythingGoesWrong,
                 () =>
                 {
-                    if (control.IsDisposed)
-                    {
-                        throw new ObjectDisposedException(
-                            "Control is already disposed. (" + nameForErrorReporting + ")"
-                        );
-                    }
+                    ThrowIfDisposed(nameForErrorReporting, control);
                     var uiThread = UiThread.Current;
-                    if (!uiThread.IsOnUiThread)
+                    if (forceSynchronous || uiThread.IsOnUiThread)
                     {
-                        if (forceSynchronous)
+                        uiThread.Invoke(() =>
                         {
-                            uiThread.Invoke(
-                                delegate
-                                {
-                                    Invoke(
-                                        nameForErrorReporting,
-                                        control,
-                                        forceSynchronous,
-                                        throwIfAnythingGoesWrong,
-                                        action
-                                    );
-                                }
-                            );
-                        }
-                        else
-                        {
-                            if (!control.IsHandleCreated)
-                                throw MakeCalledBeforeControlCreatedException(
-                                    nameForErrorReporting
-                                );
-                            uiThread.BeginInvoke(() =>
-                                RunQueuedWork(
-                                    nameForErrorReporting,
-                                    control,
-                                    throwIfAnythingGoesWrong,
-                                    action
-                                )
-                            );
-                        }
+                            ThrowIfDisposed(nameForErrorReporting, control);
+                            ThrowIfNoHandle(nameForErrorReporting, control);
+                            action();
+                        });
                     }
                     else
                     {
-                        if (!control.IsHandleCreated)
-                        {
-                            //This situation happened in BL-2918, prompting the introduction of this safeinvoke
-                            throw MakeCalledBeforeControlCreatedException(nameForErrorReporting);
-
-                            //note, resist the temptation to work around this by just making the handle be created with something like
-                            //var unused = control.Handle
-                            //I've read a rumour that this can create the handle "on the wrong thread".
-                            //At a minimum, we would need to investigate the truth of that before using it here.
-                        }
-                        action();
+                        ThrowIfNoHandle(nameForErrorReporting, control);
+                        uiThread.BeginInvoke(() =>
+                            RunQueuedWork(
+                                nameForErrorReporting,
+                                control,
+                                throwIfAnythingGoesWrong,
+                                action
+                            )
+                        );
                     }
                 }
             );
         }
 
         /// <summary>
-        /// Run <paramref name="work"/>, and throw an exception from it if
-        /// <paramref name="throwIfAnythingGoesWrong"/> is true; otherwise log the exception and fail
-        /// a debug build's assertion.
+        /// Run <paramref name="work"/>. An exception from it is thrown if
+        /// <paramref name="throwIfAnythingGoesWrong"/> is true; otherwise it is logged, and fails a
+        /// debug build's assertion so that a developer sees it.
         /// </summary>
         private static void RunUnderErrorPolicy(bool throwIfAnythingGoesWrong, Action work)
         {
@@ -120,7 +88,8 @@ namespace Bloom.ToPalaso
             {
                 if (throwIfAnythingGoesWrong)
                     throw;
-                ReportSwallowedError(error);
+                Debug.Fail("This error would be swallowed in release version: " + error.Message);
+                SIL.Reporting.Logger.WriteEvent("**** " + error.Message);
             }
         }
 
@@ -152,27 +121,34 @@ namespace Bloom.ToPalaso
         }
 
         /// <summary>
-        /// The error for work that concerns a control whose window handle does not exist yet.
+        /// Throw if the control has been disposed.
         /// </summary>
-        private static ApplicationException MakeCalledBeforeControlCreatedException(
-            string nameForErrorReporting
-        )
+        private static void ThrowIfDisposed(string nameForErrorReporting, Control control)
         {
-            return new ApplicationException(
-                "SafeInvoke.Invoke apparently called before control created ("
-                    + nameForErrorReporting
-                    + ")"
-            );
+            if (control.IsDisposed)
+                throw new ObjectDisposedException(
+                    "Control is already disposed. (" + nameForErrorReporting + ")"
+                );
         }
 
         /// <summary>
-        /// Log an error that the caller asked not to have thrown, and fail a debug build's assertion
-        /// so that a developer sees it.
+        /// Throw if the control has no window handle yet. This situation happened in BL-2918,
+        /// prompting the introduction of this class.
         /// </summary>
-        private static void ReportSwallowedError(Exception error)
+        /// <remarks>
+        /// Resist the temptation to work around this by just making the handle be created with
+        /// something like var unused = control.Handle. I've read a rumour that this can create the
+        /// handle "on the wrong thread". At a minimum, we would need to investigate the truth of that
+        /// before using it here.
+        /// </remarks>
+        private static void ThrowIfNoHandle(string nameForErrorReporting, Control control)
         {
-            Debug.Fail("This error would be swallowed in release version: " + error.Message);
-            SIL.Reporting.Logger.WriteEvent("**** " + error.Message);
+            if (!control.IsHandleCreated)
+                throw new ApplicationException(
+                    "SafeInvoke.Invoke apparently called before control created ("
+                        + nameForErrorReporting
+                        + ")"
+                );
         }
 
         /// <summary>
