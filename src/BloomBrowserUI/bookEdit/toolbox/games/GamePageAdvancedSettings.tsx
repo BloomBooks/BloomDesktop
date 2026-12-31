@@ -2,7 +2,7 @@ import { css } from "@emotion/react";
 import * as React from "react";
 import { useState } from "react";
 import { MenuItem } from "@mui/material";
-import { getButtonsOf, kButtonsAttentionAttribute } from "bloom-player";
+import { getButtonsOf, kNextButtonAnimationAttribute } from "bloom-player";
 import { Div } from "../../../react_components/l10nComponents";
 import { BloomCheckbox } from "../../../react_components/BloomCheckBox";
 import { useL10n } from "../../../react_components/l10nHooks";
@@ -84,7 +84,7 @@ const SettingsOfPage: React.FunctionComponent<{
         readWritableGamePageSettings(props.page),
     );
     const [attention, setAttention] = useState(
-        props.page.getAttribute(kButtonsAttentionAttribute),
+        props.page.getAttribute(kNextButtonAnimationAttribute),
     );
     const [scoreText, setScoreText] = useState(settings.addScoreTo ?? "");
     const change = <K extends keyof WritableGamePageSettings>(
@@ -309,12 +309,12 @@ const SettingsOfPage: React.FunctionComponent<{
                             onChange={(value) => {
                                 if (value) {
                                     props.page.setAttribute(
-                                        kButtonsAttentionAttribute,
+                                        kNextButtonAnimationAttribute,
                                         value,
                                     );
                                 } else {
                                     props.page.removeAttribute(
-                                        kButtonsAttentionAttribute,
+                                        kNextButtonAnimationAttribute,
                                     );
                                 }
                                 setAttention(value ?? null);

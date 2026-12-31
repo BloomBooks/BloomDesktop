@@ -30,7 +30,6 @@ overrides:
 # Replaces patch-package. Patch files live in ./patches and are applied by pnpm
 # during install.
 patchedDependencies:
-    bloom-player@2.23.0-games-2027.17: patches/bloom-player@2.23.0-games-2027.17.patch
     react-collapse-pane@3.0.1: patches/react-collapse-pane@3.0.1.patch
     react-lazyload@3.2.0: patches/react-lazyload@3.2.0.patch
 
