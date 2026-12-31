@@ -1,5 +1,8 @@
+using System;
+using Bloom;
 using Bloom.ExternalPrograms;
 using Bloom.FreezeDoctor;
+using Bloom.Utils;
 using Bloom.Workspace;
 using NUnit.Framework;
 
@@ -44,6 +47,24 @@ namespace BloomTests.ExternalPrograms
             locks.Lock(new[] { ("cat", @"C:\books\cat") }, chatId: "chat1");
             var whyNot = ProcessBookApi.WhyNotProcessLockedBook(locks, folder, id, chat);
             Assert.That(whyNot != null, Is.EqualTo(isRefused));
+        }
+
+        /// <summary>
+        /// Once Bloom's message loop has ended there is no main window, and UiThread.Current runs
+        /// work on the thread that asks. Work for the UI must then not run at all.
+        /// </summary>
+        [Test]
+        public void InvokeOnUiThread_NoMainWindow_ThrowsWithoutRunningTheAction()
+        {
+            Assert.That(Shell.GetShellOrNull(), Is.Null, "SANITY: tests have no main window");
+            Assert.That(UiThread.Current, Is.InstanceOf<NoUiThread>(), "SANITY");
+            var ran = false;
+
+            Assert.Throws<InvalidOperationException>(() =>
+                ProcessBookApi.InvokeOnUiThread(() => ran = true)
+            );
+
+            Assert.That(ran, Is.False);
         }
 
         [Test]

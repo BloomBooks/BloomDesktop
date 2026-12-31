@@ -424,6 +424,48 @@ namespace BloomTests.web.controllers
         }
 
         /// <summary>
+        /// An action that a background thread passes to InvokeUnlessCollectionClosedSince runs when
+        /// the UI thread gets to it, unless the collection closes while it waits: then it does not
+        /// run, and the caller gets an exception.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void InvokeUnlessCollectionClosedSince_RunsTheActionOnlyIfNoCollectionClosesMeanwhile(
+            bool closes
+        )
+        {
+            var uiThread = new HoldingUiThread();
+            var ran = false;
+            using (UiThread.ReplaceForTests(uiThread))
+            {
+                var projectClosings = BloomApiHandler.ProjectClosingCount;
+                var caller = Task.Run(() =>
+                    BloomApiHandler.InvokeUnlessCollectionClosedSince(
+                        projectClosings,
+                        () => ran = true
+                    )
+                );
+                Assert.That(
+                    SpinWait.SpinUntil(() => uiThread.HeldCount == 1, TimeSpan.FromSeconds(10)),
+                    Is.True,
+                    "SANITY: the action should be waiting for the UI thread"
+                );
+                Assert.That(ran, Is.False, "SANITY: nothing should run until released");
+
+                if (closes)
+                    new BloomApiHandler(new BookSelection()).ClearProjectLevelHandlers();
+                uiThread.RunHeld();
+
+                AsyncTestDelegate waitForCaller = () => caller.WaitAsync(TimeSpan.FromSeconds(10));
+                if (closes)
+                    Assert.ThrowsAsync<InvalidOperationException>(waitForCaller);
+                else
+                    Assert.DoesNotThrowAsync(waitForCaller);
+            }
+            Assert.That(ran, Is.EqualTo(!closes));
+        }
+
+        /// <summary>
         /// True if the request for <paramref name="urlPath"/> is, as the Freeze Doctor's tracker
         /// records it, waiting for the main API lock.
         /// </summary>

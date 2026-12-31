@@ -9,18 +9,20 @@ namespace BloomTests.Utils
 {
     /// <summary>
     /// An IUiThread for tests of work that waits for a busy UI thread. It holds the work given to
-    /// InvokeAsync and BeginInvoke until the test calls <see cref="RunHeld"/>, so that a test can
+    /// Invoke, InvokeAsync and BeginInvoke until the test calls <see cref="RunHeld"/>, so that a test can
     /// change things (dispose a control, close a collection) while the work waits, or until the
-    /// test calls <see cref="ShutDown"/>. Its caller is off the UI thread unless the test sets
+    /// test calls <see cref="ShutDown"/>. Because Invoke makes its caller wait, code that calls it
+    /// must run on another thread than the test's. Its caller is off the UI thread unless the test sets
     /// <see cref="IsOnUiThread"/>. Timers come from <see cref="Timers"/>, a
-    /// <see cref="NoUiThread"/>, which ticks them only when a test asks. Invoke and Idle fail the
-    /// test, because nothing that uses this is expected to call them.
+    /// <see cref="NoUiThread"/>, which ticks them only when a test asks. Idle and
+    /// InvokeAsync&lt;T&gt; fail the test, because nothing that uses this is expected to call them.
     /// </summary>
     internal class HoldingUiThread : IUiThread
     {
         /// <summary>
-        /// A piece of held work: what <see cref="RunHeld"/> does with it, and, for InvokeAsync
-        /// work, how <see cref="ShutDown"/> fails its task (null for BeginInvoke work).
+        /// A piece of held work: what <see cref="RunHeld"/> does with it, and, for Invoke
+        /// and InvokeAsync work, how <see cref="ShutDown"/> fails it (null for BeginInvoke work).
+        /// Lock the list to use it, because work can come from any thread.
         /// </summary>
         private readonly List<(Action run, Action<Exception> fail)> _held =
             new List<(Action run, Action<Exception> fail)>();
@@ -38,7 +40,14 @@ namespace BloomTests.Utils
         public NoUiThread Timers { get; } = new NoUiThread();
 
         /// <summary>How many pieces of work are waiting.</summary>
-        public int HeldCount => _held.Count;
+        public int HeldCount
+        {
+            get
+            {
+                lock (_held)
+                    return _held.Count;
+            }
+        }
 
         /// <summary>
         /// How many times InvokeAsync has been called. <see cref="RunHeld"/> and
@@ -49,34 +58,76 @@ namespace BloomTests.Utils
         /// <summary>Run every piece of held work, on the calling thread, in the order it was queued.</summary>
         public void RunHeld()
         {
-            var work = _held.ToList();
-            _held.Clear();
-            foreach (var item in work)
+            foreach (var item in TakeHeld())
                 item.run();
         }
 
         /// <summary>
-        /// Shut down as <see cref="WinFormsUiThread"/>'s Dispose does: every held InvokeAsync task
-        /// fails with ObjectDisposedException without its function running, and held BeginInvoke
+        /// Shut down as <see cref="WinFormsUiThread"/>'s Dispose does: every held Invoke call
+        /// and InvokeAsync task fails with ObjectDisposedException without its function running, and held BeginInvoke
         /// work is dropped.
         /// </summary>
         public void ShutDown()
         {
-            var work = _held.ToList();
-            _held.Clear();
-            foreach (var item in work)
+            foreach (var item in TakeHeld())
                 item.fail?.Invoke(new ObjectDisposedException("the UI thread"));
         }
 
-        public void Invoke(Action action)
+        /// <summary>Empty the list of held work, and return what was in it.</summary>
+        private List<(Action run, Action<Exception> fail)> TakeHeld()
         {
-            Assert.Fail("HoldingUiThread does not expect Invoke");
+            lock (_held)
+            {
+                var work = _held.ToList();
+                _held.Clear();
+                return work;
+            }
         }
 
+        /// <summary>Add to the held work.</summary>
+        private void Hold(Action run, Action<Exception> fail)
+        {
+            lock (_held)
+                _held.Add((run, fail));
+        }
+
+        /// <summary>
+        /// Hold the action, and make the caller wait until <see cref="RunHeld"/> has run it or
+        /// <see cref="ShutDown"/> has failed it. What the action throws reaches the caller. If
+        /// <see cref="IsOnUiThread"/> is set, the action runs at once.
+        /// </summary>
+        public void Invoke(Action action)
+        {
+            Invoke(() =>
+            {
+                action();
+                return true;
+            });
+        }
+
+        /// <summary>The same as the other Invoke, for a function that has a result.</summary>
         public T Invoke<T>(Func<T> func)
         {
-            Assert.Fail("HoldingUiThread does not expect Invoke");
-            return default;
+            if (IsOnUiThread)
+                return func();
+            var result = new TaskCompletionSource<T>(
+                TaskCreationOptions.RunContinuationsAsynchronously
+            );
+            Hold(
+                () =>
+                {
+                    try
+                    {
+                        result.SetResult(func());
+                    }
+                    catch (Exception e)
+                    {
+                        result.SetException(e);
+                    }
+                },
+                result.SetException
+            );
+            return result.Task.GetAwaiter().GetResult();
         }
 
         /// <summary>
@@ -88,7 +139,7 @@ namespace BloomTests.Utils
         {
             InvokeAsyncCount++;
             var start = new TaskCompletionSource<Task>();
-            _held.Add((() => start.SetResult(s_inline.InvokeAsync(func)), start.SetException));
+            Hold(() => start.SetResult(s_inline.InvokeAsync(func)), start.SetException);
             return start.Task.Unwrap();
         }
 
@@ -101,7 +152,7 @@ namespace BloomTests.Utils
         /// <summary>Hold the action.</summary>
         public void BeginInvoke(Action action)
         {
-            _held.Add((action, null));
+            Hold(action, null);
         }
 
         public event EventHandler Idle

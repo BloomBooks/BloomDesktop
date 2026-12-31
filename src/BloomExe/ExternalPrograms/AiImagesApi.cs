@@ -233,7 +233,7 @@ namespace Bloom.ExternalPrograms
                     }
                     // The AI that locked a book has us read it again when it has finished with it.
                     if (!_bookLocks.IsLocked(bookId))
-                        _processBookApi.InvokeOnUiThread(() =>
+                        ProcessBookApi.InvokeOnUiThread(() =>
                             _externalApi.ReadBookAgain(bookId, keepPlace: true)
                         );
                     return reply;

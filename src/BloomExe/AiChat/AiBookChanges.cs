@@ -3,11 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using Bloom.Api;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.CollectionTab;
 using Bloom.ExternalPrograms;
-using Bloom.Utils;
 using Newtonsoft.Json.Linq;
 using SIL.IO;
 using SIL.Reporting;
@@ -49,6 +49,9 @@ namespace Bloom.AiChat
 
         // Recording is done one at a time, because Stop and the end of the turn can come together.
         private readonly object _recordingLock = new object();
+
+        // Takes the projectClosings too. Tests replace it, because they have no main window.
+        internal Action<Action, int?> InvokeOnUiThread = ProcessBookApi.InvokeOnUiThread;
 
         public AiBookChanges(
             CollectionSettings collectionSettings,
@@ -231,10 +234,13 @@ namespace Bloom.AiChat
         /// <summary>
         /// Put back the books that the AI of a conversation changed after a snapshot. Returns false, and
         /// changes nothing, if the person or another AI changed one of them since, unless
-        /// <paramref name="overwriteLaterEdits"/> is true.
+        /// <paramref name="overwriteLaterEdits"/> is true. Throws, and changes nothing, if the collection
+        /// closes before the books are locked.
         /// </summary>
         public bool PutBack(string chatId, int snapshot, bool overwriteLaterEdits)
         {
+            // Read once, because the next project can have opened by the time that we use the UI thread.
+            var projectClosings = BloomApiHandler.ProjectClosingCount;
             // Returns the books' folders, or null if the person changed one of them since.
             List<string> Restore(bool dryRun)
             {
@@ -260,7 +266,7 @@ namespace Bloom.AiChat
                 _bookLocks.WorkingChatId = BookLocks.kUndo;
                 try
                 {
-                    LockForUndo(ThatExist(bookFolders));
+                    LockForUndo(ThatExist(bookFolders), projectClosings);
                     // Locking saves what the person typed in this moment, so it can refuse now.
                     bookFolders = Restore(dryRun: false);
                     if (bookFolders != null)
@@ -277,7 +283,10 @@ namespace Bloom.AiChat
                 return false;
             // A book that the AI had made is gone now, so there is nothing to refresh but the list.
             if (bookFolders.Any(f => !Directory.Exists(f)))
-                UiThread.Current.Invoke(() => _collectionModel.ReloadEditableCollection());
+                InvokeOnUiThread(
+                    () => _collectionModel.ReloadEditableCollection(),
+                    projectClosings
+                );
             SkipToNow(chatId);
             return true;
         }
@@ -286,16 +295,18 @@ namespace Bloom.AiChat
         /// Lock the books that we are about to put back. Bloom can be busy for a moment, such as when it
         /// has just shown a page again, so we try for a while.
         /// </summary>
-        private void LockForUndo(List<string> bookFolders)
+        /// <param name="projectClosings">see ProcessBookApi.InvokeOnUiThread</param>
+        private void LockForUndo(List<string> bookFolders, int projectClosings)
         {
             var giveUpAt = DateTime.Now.AddSeconds(10);
             while (true)
             {
                 string whyNot = null;
-                UiThread.Current.Invoke(() =>
-                {
-                    whyNot = _bookLockApi.LockBooks(bookFolders, BookLocks.kUndo, null, out _);
-                });
+                InvokeOnUiThread(
+                    () =>
+                        whyNot = _bookLockApi.LockBooks(bookFolders, BookLocks.kUndo, null, out _),
+                    projectClosings
+                );
                 if (whyNot == null)
                     return;
                 if (whyNot.Contains(BookLockApi.kIsCopyOfSelected))

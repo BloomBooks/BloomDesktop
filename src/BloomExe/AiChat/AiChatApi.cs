@@ -1894,7 +1894,7 @@ namespace Bloom.AiChat
         /// </summary>
         /// <param name="files">what goes with the report</param>
         private static void ShowProblemReportDialog(string details, string[] files) =>
-            UiThread.Current.Invoke(() =>
+            ProcessBookApi.InvokeOnUiThread(() =>
                 ProblemReportApi.ShowProblemDialog(
                     null,
                     null,

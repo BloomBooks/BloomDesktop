@@ -3435,7 +3435,7 @@ namespace BloomTests.AiChat
             );
         }
 
-        private static void RunSnapshotTool(params string[] arguments)
+        internal static void RunSnapshotTool(params string[] arguments)
         {
             using var process = Process.Start(
                 SnapshotTool.GetStartInfo("snapshot/snapshot.mjs", arguments)
