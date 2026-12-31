@@ -12,7 +12,8 @@ export const plainOf = (line) =>
 export const widthOf = (words, look) =>
     [...words].reduce((sum, c) => {
         let width = 0.6;
-        if (/\p{Lu}/u.test(c) || /[mwMW@%]/.test(c)) width = 0.8;
+        if (c === "\u00a0") width = 0.26;
+        else if (/\p{Lu}/u.test(c) || /[mwMW@%]/.test(c)) width = 0.8;
         else if (/[\s.,;:!|ijl'()]/.test(c)) width = 0.35;
         return sum + width;
     }, 0) * (look?.bold ? 1.06 : 1);
@@ -69,8 +70,16 @@ const share = ([ax, ay, aw, ah], [bx, by, bw, bh]) =>
     (Math.max(0, Math.min(ax + aw, bx + bw) - Math.max(ax, bx)) *
         Math.max(0, Math.min(ay + ah, by + bh) - Math.max(ay, by))) /
     (aw * ah);
-const areBeside = ([ax, , aw], [bx, , bw]) =>
-    ax + aw <= bx + 2 || bx + bw <= ax + 2;
+/** The empty edges of a picture and of centered words may touch. */
+const areBeside = ([ax, , aw], [bx, , bw]) => {
+    const slack = Math.max(2, 0.08 * Math.min(aw, bw));
+    return ax + aw <= bx + slack || bx + bw <= ax + slack;
+};
+
+/** Whether one lies on the other on purpose, as a hand on a circle does, or words that reach over the empty edge of a picture. */
+const areStacked = (a, b) =>
+    Boolean(a.image || b.image) &&
+    Math.max(share(a.box, b.box), share(b.box, a.box)) > 0.15;
 
 const isOver = (item, box) => share(item.box, box) > 0.6;
 
@@ -200,7 +209,7 @@ export function fitResults(
         const inside = shown
             .filter(isInside)
             .sort((a, b) => a.box[1] + a.box[3] / 2 - (b.box[1] + b.box[3] / 2))
-            .map((item) => ({ ...item }));
+            .map((item) => ({ ...item, original: item }));
         if (!inside.length) return shown;
         const placed = [];
         for (const item of inside) {
@@ -215,7 +224,10 @@ export function fitResults(
             }
             // A picture and the words beside it can start at any height.
             for (const other of placed)
-                if (!areBeside(item.box, other.box))
+                if (
+                    !areBeside(item.box, other.box) &&
+                    !areStacked(item.original, other.original)
+                )
                     y = Math.max(y, other.box[1] + other.box[3] + kBetween);
             item.box = [x, y, w, h];
             placed.push(item);
@@ -239,7 +251,10 @@ export function fitResults(
             bottom - top > lowest - highest
                 ? -top
                 : Math.min(lowest - bottom, Math.max(0, highest - top));
-        for (const item of placed) item.box[1] += move;
+        for (const item of placed) {
+            item.box[1] += move;
+            delete item.original;
+        }
         return [
             { ...frame, box: [left, top + move, right - left, bottom - top] },
             ...placed,

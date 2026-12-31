@@ -7,6 +7,8 @@ import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkUsage, makeCollection, page, runCli } from "../lib/testing.mjs";
+import { findGm } from "../lib/installed-bloom.mjs";
+import { isOpaque } from "../../skills/games-from-widget/button-colors.mjs";
 import { findPages, isJudgedAs } from "./play-page.mjs";
 
 const kWidget = `<!DOCTYPE html><style>div{width:90px;height:40px}</style>
@@ -144,4 +146,50 @@ test("a thing that is not there stops it, with the names of those that are", (t)
         out,
         /STOPPED: Nothing shows that is called "Banana"\. There are: .*Start/,
     );
+});
+
+/** As much of ActivePresenter's player as measuring needs. It shows its slide smaller than the slide is, as beside a bar. */
+const kPlayer = `<!DOCTYPE html><style>* { margin: 0 } .ap-ctrl, .ap-slides > div, .ap-feedback-slides { position: absolute }</style>
+<body style="background: #123456"><div class="ap-slides" style="transform: scale(0.5); transform-origin: 0 0">
+<div class="ap-slide" style="width: 1280px; height: 720px"></div>
+<div class="ap-ctrl" id="t-0" style="left: 100px; top: 40px; width: 400px; height: 100px; font: 20px/30px Arial"><p>&nbsp;</p><p>Where was Cat?</p></div></div>
+<div class="ap-feedback-slides" style="display: none; transform: scale(0.5); transform-origin: 0 0">
+<div class="ap-ctrl" id="f-0" style="left: 300px; top: 100px; width: 600px; height: 400px; background: #57c8a9"></div>
+<div class="ap-ctrl" id="f-1" style="left: 500px; top: 200px; width: 200px; height: 200px; background: #ff0000"></div></div>
+<script>AtomiAP = { presentations: { a: { slideId: () => 7, showSlideById() {}, hideAllFeedbacks() {},
+showFeedbackById() { document.querySelector(".ap-feedback-slides").style.display = ""; } } } };</script>`;
+
+test("a slide is measured in the numbers of its file, its words without the empty lines above, and a drawing of a pop-up has nothing behind it", (t) => {
+    const { root } = setUp(t);
+    const widget = path.join(root, "player.html");
+    fs.writeFileSync(widget, kPlayer);
+    const wanted = path.join(root, "requests.json");
+    fs.writeFileSync(
+        wanted,
+        JSON.stringify([
+            { slide: 7, hide: [], blank: [] },
+            { dialog: "300_1", draw: [1], seconds: 0 },
+        ]),
+    );
+    const out = path.join(root, "measured");
+    const { code, err } = runCli(import.meta.url, "./play-page.mjs", [
+        widget,
+        "--measure",
+        wanted,
+        "--out",
+        out,
+    ]);
+    assert.equal(code, 0, err);
+    const [slide, dialog] = JSON.parse(
+        fs.readFileSync(path.join(out, "slides.json"), "utf8"),
+    );
+    const [title] = slide.objects;
+    assert.deepEqual(title.box, [100, 40, 400, 100]);
+    assert.ok(title.words[1] >= 70, "below the empty line");
+    assert.equal(title.lines, 1);
+    assert.deepEqual(dialog.box, [484, 184, 232, 232]);
+    const gm = findGm();
+    if (!gm) return;
+    const drawing = path.join(out, dialog.picture);
+    assert.equal(isOpaque(drawing, gm), false, "its edge is see-through");
 });

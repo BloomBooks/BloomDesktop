@@ -31,13 +31,14 @@ const orWhiteOrBlack = (color, behind, least = 3) => {
 };
 
 /**
- * The colors of a theme from those of the original: { button, buttonText, piece, pieceText, place, box, words, mark, markLine }. What
+ * The colors of a theme from those of the original: { button, buttonText, piece, pieceText, place, box, frame, words, mark, markLine }. What
  * the original drew keeps its color. What only Bloom adds, such as Check and Next, gets the nearest one that can be seen.
  */
 export function themeFrom(colors) {
     const pick = (name, usual) => (isHex(colors[name]) ? colors[name] : usual);
     const page = pick("box", "#ffffff");
-    const button = readable(pick("button", pick("piece", "#0058cc")), page, 3);
+    const usual = pick("piece", pick("frame", "#0058cc"));
+    const button = readable(pick("button", usual), page, 3);
     const piece = pick("piece", undefined);
     const mark = readable(pick("mark", button), page, 3);
     return {
@@ -54,8 +55,9 @@ export function themeFrom(colors) {
             piece && isHex(colors.pieceText)
                 ? colors.pieceText
                 : orWhiteOrBlack(colors.pieceText, piece ?? button),
+        // The line around a message says nothing about a place, which stands on another ground.
         "--game-draggable-target-outline-color": readable(
-            pick("place", button),
+            pick("place", pick("button", pick("piece", "#0058cc"))),
             page,
             3,
         ),
@@ -219,7 +221,7 @@ export function chooseThemes(plan, css, title, looks = new Map()) {
         byScene(themeFrom(colors), colors.button, pages, looks),
     );
     for (const { theme, pages } of themes) {
-        // Another activity of the book may have made it already.
+        // Another game of the book may have made it already.
         let name = [...known].find(
             ([other, have]) =>
                 other.startsWith(base) && isSameTheme(theme, have),

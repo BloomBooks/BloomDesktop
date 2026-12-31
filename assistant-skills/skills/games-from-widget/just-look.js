@@ -1,4 +1,4 @@
-// A page of an activity on which nothing is right or wrong: words, pictures and videos to look at. It has no Check button, and
+// A page of a game on which nothing is right or wrong: words, pictures and videos to look at. It has no Check button, and
 // speaks the recordings of its words one after another when it opens. Words with the data-game-role "speaks-when-tapped" wait for a tap.
 
 export function declareWhatGameNeeds() {

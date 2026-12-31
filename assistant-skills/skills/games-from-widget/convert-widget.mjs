@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Turns an activity from another program (a widget) into pages of Bloom's own games, after the page that has it. The page with
-// the activity, and its folder, stay as they are. It needs Node 20 or later, and Microsoft Edge or Google Chrome.
+// Turns a game from another program (a widget) into pages of Bloom's own games, after the page that has it. The page with
+// the game, and its folder, stay as they are. It needs Node 20 or later, and Microsoft Edge or Google Chrome.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -27,6 +27,7 @@ import { buildPages } from "./build-pages.mjs";
 import { findSameRules, groupBy, tellDifferences } from "./read-rules.mjs";
 import {
     describeSlide,
+    dialogRequestsFor,
     hasOwnRules,
     isTapGame,
     isWorthAPage,
@@ -36,9 +37,9 @@ import {
     wordsOfSlide,
 } from "./read-presenter.mjs";
 
-const kUsage = `Turns an activity from another program into pages of Bloom's own games. The old page and its folder stay as they are.
+const kUsage = `Turns a game from another program into pages of Bloom's own games. The old page and its folder stay as they are.
 
-  node convert-widget.mjs <book> --list                                  the pages with an activity, what each is, and what can become of it
+  node convert-widget.mjs <book> --list                                  the pages with a game from another program, what each is, and what can become of it
   node convert-widget.mjs <book> --page <number or id> --work <folder>   makes plan.json there and says what would be built
       ... --write                                                        and builds the pages after that page
   node convert-widget.mjs <book> --page <number or id> --plan <plan.json> --write     builds from a plan that you wrote or changed
@@ -52,12 +53,12 @@ Building again from the same plan or work folder puts the pages in the place of 
 
 In a language that others translate from, a line with ~ says what a translator could not change by typing, and another way to make it.
 
-It knows ActivePresenter's own kinds of question. For any other activity, such as H5P, write a plan: see plan.md.
-Exit code: 0 done, 3 something of the activity is not on the new pages, 1 could not work.`;
+It knows ActivePresenter's own kinds of question. For any other game, such as one of H5P, write a plan: see plan.md.
+Exit code: 0 done, 3 something of the game is not on the new pages, 1 could not work.`;
 
 /**
  * Programs whose files show what they are, and whether Bloom has nothing that their work could become. The words of the
- * activity itself are searched too, so no sign may be a word, or a part of one, that a story could have.
+ * game itself are searched too, so no sign may be a word, or a part of one, that a story could have.
  */
 const kOthers = [
     [
@@ -79,18 +80,18 @@ const kOthers = [
     [/geogebra|ggbApplet/i, "a GeoGebra sheet", true],
     [
         /story_content|articulate\.com|\bArticulate (Storyline|Rise|Studio)/i,
-        "an activity made with Articulate Storyline",
+        "a game made with Articulate Storyline",
     ],
     [
         /\bCPM\.js|Adobe Captivate|captivate\.css/i,
-        "an activity made with Adobe Captivate",
+        "a game made with Adobe Captivate",
     ],
-    [/\biSpring/i, "an activity made with iSpring"],
-    [/learningapps/i, "an activity from LearningApps"],
+    [/\biSpring/i, "a game made with iSpring"],
+    [/learningapps/i, "a game from LearningApps"],
 ];
 
 /**
- * Where the questions of an H5P activity are, in words, or undefined if this is none. H5P is saved for the web as a folder
+ * Where the questions of an H5P game are, in words, or undefined if this is none. H5P is saved for the web as a folder
  * with h5p.json, or as one .html file with everything in it. `names` are the files beside `file` and in the folders there.
  */
 function findH5pQuestions(file, names, html) {
@@ -104,11 +105,11 @@ function findH5pQuestions(file, names, html) {
         : undefined;
 }
 
-/** What kind of activity a .html file is: { kind, name, … }. */
+/** What kind of game a .html file is: { kind, name, … }. */
 export function recognize(file) {
     const folder = path.dirname(file);
     if (!fs.existsSync(file))
-        return { kind: "missing", name: "an activity whose files are missing" };
+        return { kind: "missing", name: "a game whose files are missing" };
     if (fs.existsSync(path.join(folder, "rlprez.js"))) {
         try {
             const show = readSlides(folder);
@@ -133,7 +134,7 @@ export function recognize(file) {
     const signs = `${names.join("\n")}\n${html.slice(0, 200000)}`;
     const questions = findH5pQuestions(file, names, html);
     const other = questions
-        ? [/H5P/, "an H5P activity"]
+        ? [/H5P/, "an H5P game"]
         : kOthers.find(([sign]) => sign.test(signs));
     const sizeOf = (name) => fs.statSync(path.join(folder, name));
     const files = names.filter((n) => sizeOf(n).isFile());
@@ -180,7 +181,7 @@ export function widgetPages(folder) {
     });
 }
 
-/** The screens of an activity that the tool converts, those that need a plan of the AI, and those that ask nothing. */
+/** The screens of a game that the tool converts, those that need a plan of the AI, and those that ask nothing. */
 function judge({ kind, show }) {
     const parts = [];
     if (kind === "presenter")
@@ -211,9 +212,7 @@ function list(folder, isJson) {
         return;
     }
     if (!pages.length)
-        console.log(
-            "No page of this book has an activity from another program.",
-        );
+        console.log("No page of this book has a game from another program.");
     for (const page of pages) {
         const { auto = [], own = [], none = [], show, scripts } = page;
         console.log(`page ${page.number} (${page.id}): ${page.name}`);
@@ -262,7 +261,10 @@ function planPresenter(show, file, work, isInOrder, withCards) {
     const ownRules = [];
     if (requests.length) {
         const wanted = path.join(work, "requests.json");
-        fs.writeFileSync(wanted, JSON.stringify(requests));
+        fs.writeFileSync(
+            wanted,
+            JSON.stringify([...requests, ...dialogRequestsFor(show)]),
+        );
         execFileSync(
             process.execPath,
             [
@@ -282,10 +284,11 @@ function planPresenter(show, file, work, isInOrder, withCards) {
         );
         const measured = new Map(
             JSON.parse(readText(path.join(work, "slides.json"))).map((s) => [
-                s.slide,
+                s.slide ?? s.dialog,
                 s,
             ]),
         );
+        show.drawings = measured;
         for (const slide of show.slides) {
             const found = measured.get(slide.id);
             if (!found) continue;
@@ -337,7 +340,7 @@ function gather(problems) {
     });
 }
 
-/** The page whose activity the plan in a folder is of. Undefined without a plan, or when it does not say. */
+/** The page whose game the plan in a folder is of. Undefined without a plan, or when it does not say. */
 function pageOfPlan(folder) {
     const file = path.join(folder, "plan.json");
     return fs.existsSync(file)
@@ -360,7 +363,7 @@ function planFolderOf(work, page, isOneOfSeveral) {
     return own;
 }
 
-/** Converts the activity of one page, and says what it did. Returns how many things are not as they were. */
+/** Converts the game of one page, and says what it did. Returns how many things are not as they were. */
 function convert(folder, page, options, work) {
     const known = recognize(page.file);
     const planFile = options.plan
@@ -440,7 +443,7 @@ function main([given, ...others], options) {
         const page = pages.find((p) => p.id === name || p.number === name);
         if (!page)
             throw new ToolError(
-                `Page ${name} has no activity from another program. --list shows which have.`,
+                `Page ${name} has no game from another program. --list shows which have.`,
             );
         const work = options.plan
             ? undefined

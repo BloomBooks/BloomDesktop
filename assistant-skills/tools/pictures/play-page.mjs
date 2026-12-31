@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Plays a page of a book as a reader does, a game or an activity from another program, and takes a picture of each step. It has no
+// Plays a page of a book as a reader does, one of Bloom's games or a game from another program, and takes a picture of each step. It has no
 // window, and never touches Bloom or the book. It needs Node 20 or later, and Microsoft Edge or Google Chrome.
 
 import fs from "node:fs";
@@ -384,24 +384,33 @@ async function makeSheet(browser, shots, beside, width, sheet) {
     return sheet;
 }
 
+/** The width of a slide in the numbers of its file. The player shows it smaller when it has a bar of its own. */
+const kSlideWidth = 1280;
+
 /**
  * For convert-widget.mjs: measures slides of an ActivePresenter widget. `requests` is [{ slide, hide, blank }], where `hide` and
- * `blank` are places in the list of the slide's objects: those not to have in the picture at all, or without their words.
+ * `blank` are places in the list of the slide's objects: those not to have in the picture at all, or without their words. Or it is
+ * { dialog, draw, seconds }, for a picture of only these things of a pop-up, on nothing, once it has come to rest.
  */
 async function measureSlides(browser, widget, requests, out) {
     const stage = await openWidget(browser, widget, { allSlides: true });
     const slides = [];
-    for (const { slide, hide, blank } of requests) {
+    for (const { slide, hide, blank, ...other } of requests) {
+        if (other.dialog) {
+            slides.push(await drawDialog(stage, other, out));
+            continue;
+        }
         await stage.goToSlide(slide);
         await stage.wait(2.5);
         const boxes = await stage.tab.run(
-            (hide, blank) => {
+            (hide, blank, slideWidth) => {
                 const [show] = Object.values(window.AtomiAP.presentations);
                 const id = show.slideId(show.slideIndex);
                 const slide = [...document.querySelectorAll(".ap-slide")].find(
                     (e) => e.checkVisibility(),
                 );
                 const whole = slide.getBoundingClientRect();
+                const scale = slideWidth / whole.width;
                 const number = (e) => Number(e.id.split("-").at(-1));
                 const objects = [
                     ...slide.parentElement.querySelectorAll(".ap-ctrl"),
@@ -411,12 +420,17 @@ async function measureSlides(browser, widget, requests, out) {
                 const rects = objects.map((e) => {
                     const inSlide = (r) =>
                         [r.x - whole.x, r.y - whole.y, r.width, r.height].map(
-                            (n) => Math.round(n * 10) / 10,
+                            (n) => Math.round(n * scale * 10) / 10,
                         );
                     const range = document.createRange();
-                    range.selectNodeContents(e.querySelector("p") ?? e);
-                    if (e.querySelector("p"))
-                        range.setEndAfter([...e.querySelectorAll("p")].at(-1));
+                    range.selectNodeContents(e);
+                    // An author moves words down with empty lines above them.
+                    const lines = [...e.querySelectorAll("p")];
+                    const full = lines.filter((p) => p.textContent.trim());
+                    if (lines.length) {
+                        range.setStart(full[0] ?? lines[0], 0);
+                        range.setEndAfter(full.at(-1) ?? lines.at(-1));
+                    }
                     return {
                         label: e.getAttribute("aria-label") ?? "",
                         shows: e.checkVisibility({ visibilityProperty: true }),
@@ -447,6 +461,7 @@ async function measureSlides(browser, widget, requests, out) {
             },
             hide,
             blank,
+            kSlideWidth,
         );
         await stage.wait(0.2);
         const picture = `slide-${slide}.png`;
@@ -455,6 +470,91 @@ async function measureSlides(browser, widget, requests, out) {
     }
     await stage.close();
     fs.writeFileSync(path.join(out, "slides.json"), JSON.stringify(slides));
+}
+
+/** Shows a pop-up and photographs these of its things, without their words and with nothing behind them. */
+async function drawDialog(stage, { dialog, draw, seconds }, out) {
+    await stage.tab.run((id) => {
+        const [show] = Object.values(window.AtomiAP.presentations);
+        show.hideAllFeedbacks();
+        show.showFeedbackById(id, -1);
+    }, dialog);
+    await stage.wait(seconds);
+    const box = await stage.tab.run((draw) => {
+        const number = (e) => Number(e.id.split("-").at(-1));
+        const objects = [
+            ...document.querySelectorAll(".ap-feedback-slides .ap-ctrl"),
+        ]
+            .filter((e) => /-\d+$/.test(e.id))
+            .sort((a, b) => number(a) - number(b));
+        const drawn = draw
+            .map((i) => objects[i])
+            .filter((e) => e?.checkVisibility({ visibilityProperty: true }));
+        if (!drawn.length) return undefined;
+        const style = document.createElement("style");
+        style.id = "only-drawn";
+        style.textContent = `* { visibility: hidden !important; }
+            html, body { background: transparent !important; }
+            .is-drawn, .is-drawn * { visibility: visible !important; }
+            .is-drawn :is(p, span), .is-drawn .ap-ctrl:not(.is-drawn), .is-drawn .ap-ctrl:not(.is-drawn) * { visibility: hidden !important; }`;
+        document.head.append(style);
+        for (const e of drawn) e.classList.add("is-drawn");
+        const slide = [...document.querySelectorAll(".ap-slide")]
+            .find((e) => e.checkVisibility())
+            .getBoundingClientRect();
+        const rects = drawn.map((e) => e.getBoundingClientRect());
+        // A line and a shadow reach a little farther than the thing.
+        const edge = 8;
+        const x = Math.max(
+            slide.left,
+            Math.min(...rects.map((r) => r.left)) - edge,
+        );
+        const y = Math.max(
+            slide.top,
+            Math.min(...rects.map((r) => r.top)) - edge,
+        );
+        const right = Math.min(
+            slide.right,
+            Math.max(...rects.map((r) => r.right)) + edge,
+        );
+        const bottom = Math.min(
+            slide.bottom,
+            Math.max(...rects.map((r) => r.bottom)) + edge,
+        );
+        return {
+            x,
+            y,
+            width: right - x,
+            height: bottom - y,
+            slide: { x: slide.x, y: slide.y, width: slide.width },
+        };
+    }, draw);
+    const found = { dialog };
+    if (box?.width > 0 && box.height > 0) {
+        found.picture = `dialog-${dialog.replace(/\W+/g, "-")}.png`;
+        const scale = kSlideWidth / box.slide.width;
+        await stage.tab.send("Emulation.setDefaultBackgroundColorOverride", {
+            color: { r: 0, g: 0, b: 0, a: 0 },
+        });
+        fs.writeFileSync(
+            path.join(out, found.picture),
+            await stage.tab.photograph(box, 2 * scale),
+        );
+        await stage.tab.send("Emulation.setDefaultBackgroundColorOverride");
+        found.box = [
+            box.x - box.slide.x,
+            box.y - box.slide.y,
+            box.width,
+            box.height,
+        ].map((n) => Math.round(n * scale * 10) / 10);
+    }
+    await stage.tab.run(() => {
+        document.getElementById("only-drawn")?.remove();
+        for (const e of document.querySelectorAll(".is-drawn"))
+            e.classList.remove("is-drawn");
+        Object.values(window.AtomiAP.presentations)[0].hideAllFeedbacks();
+    });
+    return found;
 }
 
 async function main([given, ...others], options) {

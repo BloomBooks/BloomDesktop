@@ -77,6 +77,9 @@ function readStyle(css, around = {}) {
             last("font-family")?.split(",")[0].replace(/["']/g, "").trim() ??
             around.font,
         lineHeight: parseFloat(last("line-height")) || around.lineHeight,
+        ...((last("white-space")?.startsWith("pre") ?? around.keepsSpaces) && {
+            keepsSpaces: true,
+        }),
     };
 }
 
@@ -97,14 +100,19 @@ export function readWords(o) {
         if (words !== undefined) {
             const text = unescapeXml(
                 words.replace(/&nbsp;/g, "\u00a0"),
-            ).replace(/[ \t\r\n\f\v]+/g, " ");
+            ).replace(/[ \t\r\n\f\v]+/g, (spaces) =>
+                // Authors leave room for a place in a sentence with many spaces.
+                stack.at(-1).keepsSpaces && !/[\r\n]/.test(spaces)
+                    ? "\u00a0".repeat(spaces.length - 1) + " "
+                    : " ",
+            );
             if (text) lines.at(-1).push({ text, look: stack.at(-1) });
         } else if (/^br$/i.test(tag)) lines.push([]);
         else if (close) {
             if (stack.length > 1) stack.pop();
             if (/^(p|div|li)$/i.test(tag)) lines.push([]);
         } else {
-            const own = /style="([^"]*)"/.exec(marks)?.[1] ?? "";
+            const own = /style=(["'])(.*?)\1/s.exec(marks)?.[2] ?? "";
             const isTag = (names) => names.includes(tag.toLowerCase());
             stack.push({
                 ...readStyle(own, stack.at(-1)),
@@ -122,6 +130,11 @@ export function readWords(o) {
         amounts.set(key, (amounts.get(key) ?? 0) + text.length);
     }
     const look = JSON.parse([...amounts].sort((a, b) => b[1] - a[1])[0][0]);
+    delete look.keepsSpaces;
+    // On the new page all letters have one size, and a gap must stay as wide as it was.
+    for (const run of lines.flat())
+        if (/^\u00a0+ $/.test(run.text))
+            run.text = `${"\u00a0".repeat(Math.max(1, Math.round((run.text.length * run.look.size) / look.size) - 1))} `;
     const differs = (own) =>
         Object.fromEntries(
             ["color", "bold", "italic", "underline"]
@@ -165,21 +178,42 @@ function toHex(color = "#000000") {
         : color.toLowerCase();
 }
 
+/** How much of a gradient each of its colors takes, from [[percent, color], …]. A color can stand at its very end, and take nothing. */
+const sharesOf = (stops) =>
+    stops
+        .toSorted((a, b) => a[0] - b[0])
+        .map(([at, color], i, all) => {
+            const before = i ? (at - all[i - 1][0]) / 2 : at;
+            const next = all[i + 1];
+            return {
+                color,
+                share: before + (next ? (next[0] - at) / 2 : 100 - at),
+            };
+        });
+
 /** The color of an object's inside: { color, alpha }, a picture's number, or undefined for none. */
 function fillOf(o) {
     const fill = o.s?.[0]?.f;
     if (!Array.isArray(fill)) return undefined;
     if (fill[0] === 3) return { picture: [fill[1]].flat()[0] };
     // Of a gradient, the middle color.
-    const colors = fill
-        .slice(1)
-        .flat(5)
-        .filter((n) => typeof n === "number" && n > 0xffffff);
-    if (!colors.length) return undefined;
+    const isGradient = fill[0] === 2 && Array.isArray(fill[2]?.[0]);
+    const colors = isGradient
+        ? sharesOf(fill[2])
+        : fill
+              .slice(1)
+              .flat(5)
+              .filter((n) => typeof n === "number" && n > 0xffffff)
+              .map((color) => ({ color, share: 1 }));
+    const all = colors.reduce((sum, { share }) => sum + share, 0);
+    if (!all) return undefined;
     const [alpha, ...rgb] = [24, 16, 8, 0].map((shift) =>
         Math.round(
-            colors.reduce((sum, n) => sum + ((n >>> shift) & 255), 0) /
-                colors.length,
+            colors.reduce(
+                (sum, { color, share }) =>
+                    sum + ((color >>> shift) & 255) * share,
+                0,
+            ) / all,
         ),
     );
     return alpha < 8 ? undefined : { color: toHex(`rgb(${rgb})`), alpha };
@@ -188,10 +222,29 @@ function fillOf(o) {
 /** The color of the line around an object, or undefined. */
 function lineOf(o) {
     const line = o.s?.[0]?.l;
+    // The first number is its width, and not a kind of fill.
     return Array.isArray(line) && line[0]
-        ? fillOf({ s: [{ f: line }] })?.color
+        ? fillOf({ s: [{ f: [1, ...line.slice(1)] }] })?.color
         : undefined;
 }
+
+/** The color inside a thing that the reader moves, as CSS: what is behind shows through it as much as in the original. */
+function cssFillOf(o) {
+    const { color, alpha } = fillOf(o) ?? {};
+    if (!color || alpha > 250) return color;
+    const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+    return `rgba(${rgb.join(", ")}, ${Math.round((alpha / 255) * 100) / 100})`;
+}
+
+/** Whether a shape is a box, with or without round corners. Others are circles, arrows, stars and what an author drew. */
+const isBox = (o) => {
+    const outline = o.s?.[0]?.a?.[0] ?? 0;
+    return outline === 0 || outline === 1;
+};
+/** Whether the corners of a box are so round that it is a circle or a pill. */
+const isRound = (o) => (o.s?.[0]?.a?.[1]?.[0] ?? 0) > 450;
+/** The mark of a thing that does not show until something shows it. */
+const kIsHidden = 0x40000;
 
 /** Where an object of a pop-up stands. Its numbers count from its group, in pixels or thousandths of a percent. */
 function placeInDialog(o, parents) {
@@ -371,14 +424,124 @@ export function requestsFor({ slides }, isInOrder) {
             if (!isRow) drawn.push("place");
             return {
                 slide: s.id,
-                hide: [...roles.entries()].flatMap(([i, r]) =>
-                    drawn.includes(r) ? [] : [i],
-                ),
+                hide: [
+                    ...[...roles.entries()].flatMap(([i, r]) =>
+                        drawn.includes(r) ? [] : [i],
+                    ),
+                    ...behindSlide(s).flatMap(({ isButton }, i) =>
+                        isButton ? [roles.length + i] : [],
+                    ),
+                ],
                 blank: [...roles.entries()].flatMap(([i, r]) =>
                     r === "words" || r === "place" ? [i] : [],
                 ),
             };
         });
+}
+
+/** Whether a thing is there to be pressed. Bloom's page has its own buttons. */
+const isPressed = (o) =>
+    o.k === kButton ||
+    actionsOf(o, kOnClick).some(([op]) => kTurnActions.includes(op));
+
+/** What stands behind a slide and other slides too. The browser finds it after the slide's own things. */
+const behindSlide = ({ slide }) =>
+    flatten(slide.b?.ct).map(({ o, parent }) => ({
+        o,
+        isButton: isPressed(o) || Boolean(parent && isPressed(parent)),
+    }));
+
+/** The pop-ups after a right and a wrong answer, as numbers. */
+function dialogsOf(group) {
+    const numberOf = (event, isLast) => {
+        const shown = actionsOf(group, event).filter(([op]) => op === 38);
+        // [0, 3, 3, …] asks whether the tries are used up, and [0, 3, 5, …] whether some are left.
+        const when = (op) =>
+            shown.find(([, , c]) => c?.[0]?.[1] === 3 && c[0][2] === op);
+        const chosen = (isLast ? when(3) : when(5)) ?? shown[0];
+        return chosen?.[1]?.[0];
+    };
+    return {
+        right: numberOf(kOnRight, true),
+        wrong: numberOf(kOnWrong, group.e?.a === 1),
+    };
+}
+
+/**
+ * The parts of a pop-up that show and that no reader presses, each { o, i, box }, with the box behind them all as `frame`, and which of
+ * them only a picture can show: a circle or a star on that box, and a hand on the circle. What flies past beside the box is left out.
+ */
+function partsOfDialog(dialog) {
+    const objects = [
+        ...flatten(dialog.b?.ct).map((x) => ({ ...x, isBehind: true })),
+        ...flatten(dialog.cc),
+    ];
+    const parentOf = new Map(objects.map(({ o, parent }) => [o, parent]));
+    let own = 0;
+    const parts = objects.flatMap(({ o, isBehind }) => {
+        const i = isBehind ? undefined : own++;
+        const parents = parentsOf(o, parentOf);
+        const isOut = [...parents, o].some(
+            (x) => isPressed(x) || (x.f ?? 0) & kIsHidden,
+        );
+        return isOut ? [] : [{ o, i, box: placeInDialog(o, parents) }];
+    });
+    const onScreen = ({ box }) =>
+        overlap(box, [0, 0, 1280, 720]) > 0.5 * area(box);
+    const frame = parts
+        .filter(
+            (x) =>
+                isBox(x.o) &&
+                x.o.k !== kPicture &&
+                !readWords(x.o) &&
+                fillOf(x.o)?.color &&
+                area(x.box) > 20000 &&
+                onScreen(x),
+        )
+        .sort((a, b) => area(b.box) - area(a.box))[0];
+    const isOnFrame = ({ box }) => frame && isIn(middle(box), frame.box);
+    const isShape = ({ o }) =>
+        ![kPicture, kGroup, kAudio, kVideo].includes(o.k);
+    const drawn = new Set(
+        parts.filter(
+            (x) =>
+                x.i !== undefined &&
+                isShape(x) &&
+                !isBox(x.o) &&
+                (fillOf(x.o) || lineOf(x.o)) &&
+                isOnFrame(x),
+        ),
+    );
+    for (const x of parts)
+        if (
+            x.o.k === kPicture &&
+            [...drawn].some((d) => overlap(d.box, x.box) > 0.15 * area(x.box))
+        )
+            drawn.add(x);
+    return { parts, frame, drawn };
+}
+
+/** What to photograph of the pop-ups: see play-page.mjs, --measure. */
+export function dialogRequestsFor({ slides, dialogs }) {
+    const wanted = new Set(
+        slides.flatMap(({ question }) =>
+            question?.type ? Object.values(dialogsOf(question.group)) : [],
+        ),
+    );
+    return [...wanted].flatMap((number) => {
+        const dialog = dialogs.get(number);
+        const drawn = dialog ? [...partsOfDialog(dialog).drawn] : [];
+        return drawn.length
+            ? [
+                  {
+                      dialog: number,
+                      draw: drawn.map((x) => x.i),
+                      // Its parts fly and fade in first.
+                      seconds: Math.min(12, (dialog.d ?? 0) / 1000 + 1),
+                  },
+              ]
+            : [];
+    });
 }
 
 /** A slide without a question that still teaches or tells something. A title, a Start button or "The End" does not. */
@@ -418,13 +581,16 @@ function sortObjects(slide) {
         const state = o.s?.[0] ?? {};
         const isTurned =
             o.fh || state.fh || state.r || (state.cla?.op ?? 255) < 250;
-        const isCovered = objects.some(
-            ({ o: other }, j) =>
+        // The new picture would lie on what lies on it in the original.
+        const isCovered = objects.some(({ o: other }, j) => {
+            const both = overlap(boxes[j], boxes[i]);
+            return (
                 j > i &&
                 ["shape", "words"].includes(roles[j]) &&
                 fillOf(other)?.alpha > 200 &&
-                overlap(boxes[j], boxes[i]) > 0.1 * area(boxes[i]),
-        );
+                (both > 0.03 * area(boxes[i]) || both > 0.1 * area(boxes[j]))
+            );
+        });
         return isTurned || isCovered || isWholeSlide(boxes[i]) ? "drawn" : role;
     });
 }
@@ -493,16 +659,24 @@ function finder(folder) {
 }
 
 /** What shows after an answer: the pop-up as things in its place, and its sound. */
-function readDialog(dialog, fileOf, shows) {
+function readDialog(dialog, fileOf, shows, drawing, folder) {
     if (!dialog) return [];
+    const { parts, frame, drawn } = partsOfDialog(dialog);
     const items = [];
-    const visit = (o, parents) => {
-        const box = placeInDialog(o, parents);
+    if (drawing?.picture)
+        items.push({
+            image: path.join(folder, drawing.picture),
+            box: drawing.box,
+            shows,
+        });
+    for (const part of parts) {
+        const { o, box } = part;
         const words = o.k === kButton ? undefined : readWords(o);
         const fill = fillOf(o);
         const picture = o.k === kPicture ? o.s?.[0]?.im?.[0] : fill?.picture;
         const state = o.s?.[0] ?? {};
-        if (picture && fileOf(picture))
+        const isDrawn = drawn.has(part) && drawing?.picture;
+        if (!isDrawn && picture && fileOf(picture))
             items.push({
                 image: fileOf(picture),
                 box: turned(box, state.r),
@@ -518,18 +692,23 @@ function readDialog(dialog, fileOf, shows) {
                 shows,
                 isMiddle: true,
             });
-        else if (fill?.color && area(box) > 20000)
+        else if (
+            !isDrawn &&
+            fill?.color &&
+            isBox(o) &&
+            area(box) > 20000 &&
+            (part === frame || overlap(box, frame?.box ?? box) > 0)
+        )
             items.push({
                 rectangle: fill.color,
+                edge: lineOf(o),
                 box,
                 shows,
             });
-        for (const child of o.cc ?? []) visit(child, [...parents, o]);
-    };
-    for (const o of dialog.b?.ct ?? []) visit(o, []);
-    for (const o of dialog.cc ?? []) visit(o, []);
+    }
     // The box behind everything first.
-    return items.sort((a, b) => Boolean(b.rectangle) - Boolean(a.rectangle));
+    const rank = (item) => (item.rectangle ? area(item.box) : 0);
+    return items.sort((a, b) => rank(b) - rank(a));
 }
 
 /**
@@ -568,6 +747,7 @@ export function planSlide(show, slide, measured, picturesFolder) {
         box: area(places[i]?.box ?? [0, 0, 0, 0])
             ? places[i].box
             : placeInDialog(o, parentsOf(o, parentOf)),
+        home: placeInDialog(o, parentsOf(o, parentOf)),
         words: readWords(o),
         wordsBox: places[i]?.words,
         lineCount: places[i]?.lines,
@@ -623,13 +803,17 @@ export function planSlide(show, slide, measured, picturesFolder) {
             type: planTyped,
             hotspots: planHotspots,
         }[question.type];
-        read({ page, group, all, fileOf, say });
+        const behind = measured.objects
+            .slice(objects.length)
+            .filter((x) => x.shows)
+            .map((x) => x.box);
+        read({ page, group, all, fileOf, say, behind });
         // Without a button to submit, ActivePresenter judges what the reader drops or taps at once.
         const submits = all.filter(
             ({ o, role }) =>
                 role === "button" && actionsOf(o).some(([op]) => op === 19),
         );
-        // One to leave the activity can submit too. It has a picture and no words.
+        // One to leave the game can submit too. It has a picture and no words.
         const submit = submits.find((x) => x.words) ?? submits[0];
         // Bloom's buttons go there.
         if (submit && area(submit.box)) page.buttons = submit.box;
@@ -641,16 +825,18 @@ export function planSlide(show, slide, measured, picturesFolder) {
                 delete page.settings.allowTriesPerTask;
         }
 
-        const dialogOf = (event, isLast) => {
-            const shown = actionsOf(group, event).filter(([op]) => op === 38);
-            // [0, 3, 3, …] asks whether the tries are used up, and [0, 3, 5, …] whether some are left.
-            const when = (op) =>
-                shown.find(([, , c]) => c?.[0]?.[1] === 3 && c[0][2] === op);
-            const chosen = (isLast ? when(3) : when(5)) ?? shown[0];
-            return show.dialogs.get(chosen?.[1]?.[0]);
-        };
-        const right = dialogOf(kOnRight, true);
-        const wrong = dialogOf(kOnWrong, tries === 1);
+        const numbers = dialogsOf(group);
+        const [right, wrong] = [numbers.right, numbers.wrong].map((n) =>
+            show.dialogs.get(n),
+        );
+        const dialogItems = (dialog, shows) =>
+            readDialog(
+                dialog,
+                fileOf,
+                shows,
+                show.drawings?.get(numbers[shows]),
+                picturesFolder,
+            );
         const dropSound =
             isAtOnce &&
             all
@@ -703,10 +889,10 @@ export function planSlide(show, slide, measured, picturesFolder) {
             // Without a button to submit, the pop-up never comes.
             ...(isAtOnce && appearRight.length
                 ? []
-                : readDialog(right, fileOf, "right")),
+                : dialogItems(right, "right")),
             ...appearRight,
             ...appearing(actionsOf(group, kOnWrong), "wrong"),
-            ...readDialog(wrong, fileOf, "wrong"),
+            ...dialogItems(wrong, "wrong"),
         ];
         for (const { o, role } of all.filter(({ role }) =>
             ["piece", "place", "answer"].includes(role),
@@ -766,6 +952,7 @@ export function planSlide(show, slide, measured, picturesFolder) {
                 look: lookOfWords(x),
                 box: boxOfWords(x),
                 lines: linesOf(x),
+                ...(linesOf(x) === 1 && { wordsWidth: x.wordsBox[2] }),
                 sound: fileOf(soundOf(o, kOnClick)),
                 // On a page to look at, it speaks only when it is tapped.
                 ...(!group &&
@@ -817,6 +1004,14 @@ export function planSlide(show, slide, measured, picturesFolder) {
         ...(show.withCards && makeCards(page)),
         ...colorsOf(show, page, all),
     };
+    const fixed = behindSlide(slide)
+        .filter((x) => !x.isButton)
+        .map((x) => readWords(x.o)?.words.replace(/\s+/g, " ").trim())
+        .filter(Boolean);
+    if (fixed.length)
+        say(
+            `the words "${fixed.join('", "').slice(0, 80)}" are in the picture behind the page, because they stand behind several slides, so nobody can change or translate them there`,
+        );
     page.background = chooseBackground(
         slide,
         all,
@@ -844,10 +1039,15 @@ function boxOfWords(x) {
     const { box, wordsBox } = x;
     if (!wordsBox?.[3]) return box;
     const [left, top, width, height] = wordsBox;
+    // Bloom has no room between a box and its words, which start where they did in the original.
+    const isAtLeft = ["left", undefined].includes(x.words.look.align);
     // Several lines break as in the original only where the words have as much room as there.
     if (linesOf(x) > x.words.lines.length)
-        return [left - 0.03 * width, top, 1.06 * width, height];
-    return [box[0], top, box[2], height];
+        return isAtLeft
+            ? [left, top, 1.06 * width, height]
+            : [left - 0.03 * width, top, 1.06 * width, height];
+    const from = isAtLeft ? Math.max(left, box[0]) : box[0];
+    return [from, top, box[0] + box[2] - from, height];
 }
 
 /**
@@ -887,7 +1087,7 @@ function colorsOf(show, page, all) {
     const buttons = all
         .filter((x) => x.shows && isButton(x.o))
         .map(({ o }) => o);
-    // On a slide without a button, those of the whole activity.
+    // On a slide without a button, those of the whole game.
     show.button ??=
         show.slides
             .flatMap((s) => s.objects)
@@ -917,6 +1117,7 @@ function colorsOf(show, page, all) {
             all.filter((x) => x.role === "place").map((x) => lineOf(x.o)),
         ),
         box: mostOf((page.results ?? []).map((i) => i.rectangle)),
+        frame: mostOf((page.results ?? []).map((i) => i.edge)),
         words: mostOf(
             page.items
                 .filter((i) => i.text && !i.piece)
@@ -927,7 +1128,10 @@ function colorsOf(show, page, all) {
     };
 }
 
-/** The picture behind everything: the author's own file if that is all there is, or a photograph of what is drawn there. */
+/**
+ * The picture behind everything: the author's own file if that is all there is, or a photograph of what is drawn there. What several
+ * slides have behind them, such as a frame, is drawn there too.
+ */
 function chooseBackground({ slide }, all, fileOf, measured, folder) {
     const isDrawn = (x) =>
         x.role === "drawn" || fillOf(x.o) || (x.o.s?.[0]?.l && x.o.s[0].l[0]);
@@ -937,10 +1141,16 @@ function chooseBackground({ slide }, all, fileOf, measured, folder) {
             x.shows &&
             isDrawn(x),
     );
+    const hasMore = behindSlide({ slide }).some(
+        ({ o, isButton }, i) =>
+            !isButton &&
+            (measured.objects[all.length + i]?.shows ?? true) &&
+            (o.k === kPicture || fillOf(o) || lineOf(o) || readWords(o)),
+    );
     const fill = slide.b?.f;
     const own =
         [slide.b?.im].flat()[0] ?? (fill?.[0] === 3 && [fill[1]].flat()[0]);
-    if (!drawn.length) {
+    if (!drawn.length && !hasMore) {
         if (own && fileOf(own)) return fileOf(own);
         const { color } = fillOf({ s: [{ f: fill }] }) ?? {};
         if (!fill || (fill[0] === 1 && (!color || color === "#ffffff")))
@@ -949,6 +1159,7 @@ function chooseBackground({ slide }, all, fileOf, measured, folder) {
     const [only] = drawn;
     if (
         drawn.length === 1 &&
+        !hasMore &&
         only.role === "drawn" &&
         isWholeSlide(only.box) &&
         !only.o.fh
@@ -969,14 +1180,20 @@ function lookOfPiece(x, fileOf) {
             image: fileOf(picture),
             isStretched: true,
             box,
-            ...(o.k === kPicture && { fill: fill?.color, line: lineOf(o) }),
+            ...(o.k === kPicture && { fill: fill?.color }),
+            ...(isBox(o) && !isRound(o) && { line: lineOf(o) }),
         };
     return {
         text: words?.lines ?? [""],
         look: words?.look,
         box,
-        fill: fill?.color,
+        fill: cssFillOf(o),
         line: lineOf(o),
+        ...(words &&
+            linesOf(x) === 1 && {
+                wordsWidth: x.wordsBox[2],
+                ...(x.role === "piece" && { lines: 1 }),
+            }),
         ...(picture && { tile: true }),
     };
 }
@@ -1032,6 +1249,8 @@ function planDrag({ page, all, fileOf, say }) {
                 soundOf(x.o, kOnClick) ?? soundOf(x.o, 36) ?? soundOf(x.o, 30),
             ),
         };
+        // Words without a ground of their own stand on what is behind them. Without a color they would get a tile of the theme.
+        if (item.text && !item.fill && !item.tile) item.fill = "transparent";
         if (puzzle) item.puzzle = "notch";
         else if (item.tile)
             say(
@@ -1301,23 +1520,53 @@ function planChoose({ page, group, all, fileOf, say }) {
     const answers = all.filter((x) => x.role === "answer");
     if (!answers.some((x) => rights.has(x.o.i)))
         say("its file does not say which answer is right");
-    for (const x of answers)
+    for (const x of answers) {
+        const look = lookOfPiece(x, fileOf);
         page.items.push({
-            ...lookOfPiece(x, fileOf),
-            fill: undefined,
+            ...look,
+            // White words cannot be read without their dark ground.
+            fill: look.text && look.fill,
+            line: undefined,
             answer: rights.has(x.o.i),
             sound: fileOf(soundOf(x.o, kOnChosen)),
         });
+    }
 }
 
+/** What is on a thing, for a box that is smaller by this much. A picture fits by itself. */
+const shrink = (item, by) =>
+    item.text
+        ? {
+              ...item,
+              look: { ...item.look, size: (item.look?.size ?? 32) * by },
+              ...(item.wordsWidth && { wordsWidth: item.wordsWidth * by }),
+          }
+        : item;
+
 /** Things to put in order: words of a sentence as Order Words, and anything else as places in a row with the things below. */
-function planSequence({ page, all, fileOf }) {
-    const things = all.filter((x) => x.role === "piece");
+function planSequence({ page, all, fileOf, behind }) {
+    const mixed = all.filter((x) => x.role === "piece");
+    const [any] = mixed;
+    const isRow = mixed.every(
+        (x) => Math.abs(x.box[1] - any.box[1]) < 0.5 * any.box[3],
+    );
+    // The browser finds them mixed. Each is right where the file has it, whatever their order there.
+    const farFrom = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const placed = mixed
+        .map((x) => ({
+            x,
+            slot: mixed
+                .map((y) => y.box)
+                .sort((a, b) => farFrom(a, x.home) - farFrom(b, x.home))[0],
+        }))
+        .sort(({ slot: a }, { slot: b }) =>
+            Math.abs(a[1] - b[1]) < 0.5 * any.box[3]
+                ? a[0] - b[0]
+                : a[1] - b[1],
+        );
+    const things = placed.map(({ x }) => x);
     const looks = things.map((x) => lookOfPiece(x, fileOf));
     const [first] = things;
-    const isRow = things.every(
-        (x) => Math.abs(x.box[1] - first.box[1]) < 0.5 * first.box[3],
-    );
     const isWords = looks.every(
         (l) =>
             l.text?.length === 1 &&
@@ -1327,7 +1576,25 @@ function planSequence({ page, all, fileOf }) {
     const isList = things.every(
         (x) => Math.abs(x.box[0] - first.box[0]) < 0.5 * first.box[2],
     );
-    if (!isList && isWords) {
+    const others = all.filter(
+        (x) => x.shows && ["words", "picture"].includes(x.role),
+    );
+    const row = boxAround(things.map((x) => x.box));
+    // Letters that stay where they are, between those that move.
+    const isMixed = others.some(
+        (x) => overlap(x.box, row) > 0.5 * area(x.box) && !isWholeSlide(x.box),
+    );
+    // Each stands under or over a picture or words of its own, to which it belongs.
+    const partners = things.map((x) =>
+        others.find(
+            (y) =>
+                Math.abs(middle(y.box)[0] - middle(x.box)[0]) < x.box[2] / 4 &&
+                y.box[2] < 1.3 * x.box[2],
+        ),
+    );
+    const isOwned =
+        partners.every(Boolean) && new Set(partners).size === things.length;
+    if (!isList && isWords && !isMixed && !isOwned) {
         page.kind = "order";
         const left = Math.min(...things.map((x) => x.box[0]));
         const right = Math.max(...things.map((x) => x.box[0] + x.box[2]));
@@ -1346,9 +1613,27 @@ function planSequence({ page, all, fileOf }) {
     }
     page.kind = "drag";
     page.settings.shuffleOptions = true;
-    const slots = things
-        .map((x) => x.box)
-        .sort((a, b) => (isRow ? a[0] - b[0] : a[1] - b[1]));
+    const slots = placed.map(({ slot }) => slot);
+    const takeFree = () => {
+        const free = placeFreely(all, slots, behind);
+        if (!free) return false;
+        slots.forEach((_, i) =>
+            page.items.push(
+                {
+                    place: idOfPiece(things[i]),
+                    box: free.places[i],
+                    isOutlined: true,
+                },
+                {
+                    ...shrink(looks[i], free.pieces[i][2] / slots[i][2]),
+                    piece: idOfPiece(things[i]),
+                    box: free.pieces[i],
+                },
+            ),
+        );
+        return true;
+    };
+    if (!isRow && !isList && takeFree()) return;
     if (!isRow) {
         // A list from top to bottom: the places on the left half and the things on the right.
         const wide = Math.min(0.46 * 1280, Math.max(...slots.map((b) => b[2])));
@@ -1377,13 +1662,26 @@ function planSequence({ page, all, fileOf }) {
                 x.role === "words" &&
                 x.words.words.length < 4 &&
                 Math.abs(middle(x.box)[0] - middle(slot)[0]) < slot[2] / 2 &&
-                x.box[1] > slot[1],
+                x.box[1] > middle(slot)[1],
         ),
     );
     const labelled = labels.every(Boolean);
     const gap = labelled ? 60 : 0;
     const high = Math.min(slots[0][3], (630 - top - gap - 20) / 2);
     const scale = high / slots[0][3];
+    // The row below would lie on something, such as an arrow or a picture.
+    const below = [row[0], top + gap + high + 20, row[2], high];
+    if (
+        (isMixed ||
+            blockersOf(all).some(
+                (x) =>
+                    ["shape", "words"].includes(x.role) &&
+                    !labels.includes(x) &&
+                    overlap(tightBox(x), below) > 0,
+            )) &&
+        takeFree()
+    )
+        return;
     slots.forEach((slot, i) => {
         const [x, , w] = slot;
         const wide = w * scale;
@@ -1394,7 +1692,7 @@ function planSequence({ page, all, fileOf }) {
             isOutlined: true,
         });
         page.items.push({
-            ...looks[i],
+            ...shrink(looks[i], scale),
             piece: idOfPiece(things[i]),
             box: [left, top + gap + high + 20, wide, high],
         });
@@ -1403,6 +1701,111 @@ function planSequence({ page, all, fileOf }) {
             labels[i].wordsBox = undefined;
         }
     });
+}
+
+/** Where the words of a thing stand, or the thing itself. */
+const tightBox = (x) => (x.wordsBox?.[3] ? x.wordsBox : x.box);
+
+/** What stands on a slide so that nothing else may stand there. A large shape is a ground for other things. */
+const blockersOf = (all) =>
+    all.filter(
+        (x) =>
+            x.shows &&
+            !isWholeSlide(x.box) &&
+            (["words", "picture", "drawn", "button"].includes(x.role) ||
+                (x.role === "shape" &&
+                    area(x.box) < 0.15 * 1280 * 720 &&
+                    (fillOf(x.o) || lineOf(x.o)))),
+    );
+
+/**
+ * For things that fill all their places in the original, and change places there: { places, pieces }, with the places where they were and
+ * the things in free room beside them, all as large as the room allows. Undefined where there is no room.
+ */
+function placeFreely(all, slots, behind) {
+    const around = boxAround(slots);
+    // On the panel that all of them stand on.
+    const [left, top, width, height] = behind
+        .filter((b) => overlap(b, around) > 0.98 * area(around))
+        .sort((a, b) => area(a) - area(b))[0] ?? [0, 0, 1280, 720];
+    const edge = 14;
+    const [right, bottom] = [left + width - edge, top + height - edge];
+    const blockers = blockersOf(all).map(tightBox);
+    const gap = 16;
+    const isFree = ([x, y, w, h], taken, room = gap / 2) =>
+        taken.every(
+            (b) =>
+                !overlap([x - room, y - room, w + 2 * room, h + 2 * room], b),
+        );
+    /** The places and the things at this size: { places, pieces, isRow }, or undefined. */
+    const tryAt = (scale) => {
+        const placedAt = [0.5, 1, 0].flatMap((down) =>
+            [0.5, 1, 0].map((along) =>
+                slots.map(([x, y, w, h]) => [
+                    x + w * (1 - scale) * along,
+                    y + h * (1 - scale) * down,
+                    w * scale,
+                    h * scale,
+                ]),
+            ),
+        );
+        // All in the same part of their old places, and beside a number in the corner, where they can.
+        const covered = (boxes) =>
+            boxes.filter((box) => !isFree(box, blockers, 0)).length;
+        const places = placedAt.reduce((best, boxes) =>
+            covered(boxes) < covered(best) ? boxes : best,
+        );
+        const [wide, high] = [
+            Math.max(...places.map((b) => b[2])),
+            Math.max(...places.map((b) => b[3])),
+        ];
+        const taken = [...blockers, ...places];
+        const inRow = (y, more = []) => {
+            const found = [];
+            for (let x = left + edge; x + wide <= right; ) {
+                const box = [x, y, wide, high];
+                if (isFree(box, [...taken, ...more])) {
+                    found.push(box);
+                    x += wide + gap;
+                } else x += 8;
+            }
+            return found;
+        };
+        const heights = [];
+        for (let y = top + edge; y + high <= bottom; y += 8) heights.push(y);
+        const under = around[1] + around[3];
+        heights.sort((a, b) => Math.abs(a - under) - Math.abs(b - under));
+        const rows = heights.map((y) => inRow(y));
+        let pieces = rows.find((r) => r.length >= slots.length);
+        if (pieces) {
+            const from = Math.floor((pieces.length - slots.length) / 2);
+            pieces = pieces.slice(from, from + slots.length);
+        } else {
+            pieces = [];
+            for (const y of heights) pieces.push(...inRow(y, pieces));
+        }
+        if (pieces.length >= slots.length)
+            return {
+                places,
+                pieces: places.map(([, , w, h], i) => [
+                    pieces[i][0],
+                    pieces[i][1],
+                    w,
+                    h,
+                ]),
+                isRow: pieces.every((b) => b[1] === pieces[0][1]),
+            };
+        return undefined;
+    };
+    let found;
+    for (let percent = 100; percent >= 40; percent -= 5) {
+        const made = tryAt(percent / 100);
+        if (made?.isRow) return made;
+        // A little smaller but in one row is tidier.
+        if (made && !found) found = { ...made, least: 0.75 * percent };
+        if (found && percent <= found.least) break;
+    }
+    return found;
 }
 
 /** Boxes to type in. The right words are in the group's list, one for each box, or in the box itself. */

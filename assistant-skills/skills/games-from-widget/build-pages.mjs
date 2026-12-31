@@ -1,5 +1,5 @@
 // Makes pages of Bloom's own games from a plan, and puts them in a book. The plan says what stands where, in the
-// numbers of the activity, and convert-widget.mjs makes it, or an AI writes it. plan.md describes it.
+// numbers of the game, and convert-widget.mjs makes it, or an AI writes it. plan.md describes it.
 
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -26,6 +26,7 @@ import {
     findGm,
 } from "../../tools/lib/installed-bloom.mjs";
 import {
+    isForPrinter,
     licenseName,
     pageMillimeters,
     pictureSize,
@@ -169,7 +170,8 @@ class BookFiles {
         let change = "stretched";
         if (flip) change = "flipped";
         if (turn) change = "turned";
-        const gm = (turn || flip || stretch) && findGm();
+        const gm =
+            (turn || flip || stretch) && !isForPrinter(bytes) && findGm();
         if (gm) {
             const made = spawnSync(
                 gm,
@@ -274,7 +276,7 @@ class Styles {
     constructor(css, lang) {
         this.lang = lang;
         this.known = new Map(
-            [...css.matchAll(/\.(ActivityText\d+)-style\s*\{([^}]*)\}/g)].map(
+            [...css.matchAll(/\.(GameText\d+)-style\s*\{([^}]*)\}/g)].map(
                 ([, name, rules]) => [this.normal(rules), name],
             ),
         );
@@ -301,9 +303,9 @@ class Styles {
         const key = this.normal(rules);
         if (!this.known.has(key)) {
             const numbers = [...this.known.values()].map((n) =>
-                Number(n.slice("ActivityText".length)),
+                Number(n.slice("GameText".length)),
             );
-            const name = `ActivityText${Math.max(0, ...numbers) + 1}`;
+            const name = `GameText${Math.max(0, ...numbers) + 1}`;
             this.known.set(key, name);
             this.added.push(`.${name}-style { ${rules} }`);
         }
@@ -578,11 +580,17 @@ function drawPage(
                             ),
                         0,
                     );
-            const longest = Math.max(
+            let longest = Math.max(
                 ...[item.text]
                     .flat()
                     .map((line) => widthOf(plainOf(line), item.look)),
             );
+            // In the original's own font, words are as wide as they were there.
+            if (item.wordsWidth && styles.fonts.has(item.look?.font))
+                longest = Math.min(
+                    longest,
+                    (item.wordsWidth * scale * 1.02) / letter,
+                );
             // Bloom's font can be wider than the original's, and a line that breaks would be cut off or push the others down.
             const edge = item.piece ? 14 : 8;
             const isOneLine = item.lines === 1 || (item.piece && lines === 1);
@@ -753,7 +761,8 @@ const offersNext = (settings, script) =>
 /** Makes the boxes of answers wide enough for longer words, up to what stands at their right. */
 function giveAnswersRoom(items, [width], buttons) {
     return items.map((item) => {
-        if (item.answer === undefined || !item.text) return item;
+        // On grounds of their own, answers of different widths would look untidy.
+        if (item.answer === undefined || !item.text || item.fill) return item;
         const [x, y, w, h] = item.box;
         const size = item.look?.size ?? 32;
         const longest = Math.max(

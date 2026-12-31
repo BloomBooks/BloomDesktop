@@ -1,5 +1,6 @@
 // Run with: node --test assistant-skills/skills/games-from-widget/games-from-widget.test.mjs
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -17,6 +18,8 @@ import {
 import { checkBook } from "../../tools/validate/lib/check-book.mjs";
 import { withBrowser } from "../../tools/pictures/browser.mjs";
 import { kPlayOptions, openWidget } from "../../tools/pictures/player.mjs";
+import { isForPrinter } from "../../tools/lib/pictures.mjs";
+import { bloomFonts, findGm } from "../../tools/lib/installed-bloom.mjs";
 import { recognize } from "./convert-widget.mjs";
 import { fitResults, withoutBoard } from "./fit-words.mjs";
 import {
@@ -33,6 +36,7 @@ import { contrastRatio } from "../../tools/lib/theme-contrast.mjs";
 import { findSameRules, tellDifferences } from "./read-rules.mjs";
 import {
     describeSlide,
+    dialogRequestsFor,
     planSlide,
     readSlides,
     readWords,
@@ -840,7 +844,7 @@ test("the theme has the original's colors, and only what Bloom adds is made easi
         "los-numeros-para-ninos-y",
     );
 });
-test("pages that look alike share a theme, also with an activity that was converted before, and it is written as the editor does", () => {
+test("pages that look alike share a theme, also with a game that was converted before, and it is written as the editor does", () => {
     const pages = (...colors) => ({
         pages: colors.map((c) => ({ colors: c })),
     });
@@ -953,7 +957,7 @@ test("a simulation is declined, and a page made by hand is left to the AI", (t) 
     );
 });
 
-test("an H5P activity is told by its name, with where its questions are, and is left to the AI", (t) => {
+test("an H5P game is told by its name, with where its questions are, and is left to the AI", (t) => {
     const { book, work, run } = setUp(
         t,
         `<script>${" ".repeat(300000)}H5PIntegration = {"contents":{}};</script>`,
@@ -969,15 +973,15 @@ test("an H5P activity is told by its name, with where its questions are, and is 
     const [inOneFile, inFolder] = out.split(/^(?=page 3)/m);
     assert.match(
         inOneFile,
-        /^page 1 .*: an H5P activity\n.*the JSON after "H5PIntegration =" in .*berries.index\.html\. .*write a plan \(plan\.md\)/,
+        /^page 1 .*: an H5P game\n.*the JSON after "H5PIntegration =" in .*berries.index\.html\. .*write a plan \(plan\.md\)/,
     );
     assert.match(
         inFolder,
-        /^page 3 .*: an H5P activity\n.* in .*quiz.content.content\.json\. .*write a plan \(plan\.md\)/,
+        /^page 3 .*: an H5P game\n.* in .*quiz.content.content\.json\. .*write a plan \(plan\.md\)/,
     );
     const { code, err } = run("--page", "1", "--work", work, "--write");
     assert.equal(code, 1);
-    assert.match(err, /has an H5P activity\. .* Write a plan \(plan\.md\)/);
+    assert.match(err, /has an H5P game\. .* Write a plan \(plan\.md\)/);
 
     // Words about H5P, or a file with one of its names, are not enough.
     const file = path.join(book, "activities/plums/index.html");
@@ -986,7 +990,7 @@ test("an H5P activity is told by its name, with where its questions are, and is 
     assert.match(recognize(file).name, /^a web page made by hand/);
 });
 
-test("words of an activity do not make it one of another program", (t) => {
+test("words of a game do not make it one of another program", (t) => {
     const { book } = setUp(t, "");
     const file = path.join(book, "activities/berries/index.html");
     const nameFor = (html) => {
@@ -1715,4 +1719,441 @@ test("the row keeps a little room from what is near it, where there is any", () 
     const away = Number(/bottom ([\d.]+)%/.exec(marks["data-game-buttons"])[1]);
     const top = kPage.size.height * (1 - away / 100) - 36;
     assert.ok(top - (630 * 672) / 1280 >= 1.9, `${top}`);
+});
+
+// ---- how the new page looks beside the original ----
+
+const isAlong = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2];
+const isOnto = (a, b) =>
+    isAlong(a, b) && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+
+/** Plans one slide, with `behind` as what several slides have behind them, and `more` measured of each thing by its name. */
+function planLook(t, cc, { behind = [], more = {}, drawings, ...data } = {}) {
+    const wallpaper = { b: { f: [3, 20], ct: behind } };
+    const show = readSlides(
+        widgetOf(t, [slide("Slide 1", cc, wallpaper)], data),
+    );
+    show.drawings = drawings;
+    const [first] = show.slides;
+    const objects = [...first.objects.map(({ o }) => o), ...behind].map(
+        (o) => ({ label: "", shows: true, box: o.s[0].w[0].r, ...more[o.n] }),
+    );
+    const made = planSlide(
+        show,
+        first,
+        { picture: "slide-1.png", objects },
+        "work",
+    );
+    return { ...made, show };
+}
+const filled = (name, box, color = 0xffffffff, state = {}, more = {}) =>
+    thing(0, name, box, more, { f: [1, color], ...state });
+const answerTo = (text) =>
+    question(1, [thing(18, text, [100, 200, 400, 60], {}, words(text))]);
+
+test("a frame that stands behind several slides is in the picture behind the page, and its buttons are not", (t) => {
+    const panel = filled("Panel", [72, 183, 1138, 466]);
+    const leave = thing(2, "Exit", [10, 10, 50, 50], onClick([46]), {
+        im: [21, 0],
+    });
+    const { page, show } = planLook(t, [answerTo("Yes")], {
+        behind: [panel, leave],
+    });
+    assert.equal(page.background, path.join("work", "slide-1.png"));
+    const [{ hide }] = requestsFor(show);
+    const own = show.slides[0].objects.length;
+    assert.ok(hide.includes(own + 1) && !hide.includes(own));
+    const without = planLook(t, [answerTo("Yes")]).page;
+    assert.match(without.background, /res_20\.png$/);
+});
+
+test("words that stand behind several slides are told, because nobody can change them on the page", (t) => {
+    const title = text("Title", [100, 0, 500, 50], "Match them");
+    const { problems } = planLook(t, [answerTo("Yes")], { behind: [title] });
+    assert.ok(problems.some((p) => p.includes('"Match them"')));
+});
+
+/** A pop-up with a hand on a circle, a button to go on, and balloons that fly. */
+const partyDialog = () => {
+    const kCircle = { a: [10] };
+    return {
+        fbi: "yes",
+        d: 4000,
+        cc: [
+            filled("Balloon", [660, 900, 200, 300], 0xff2980bd, kCircle),
+            filled("Pop", [150, 100, 300, 370], 0xffe39774, {}, { f: 0x40000 }),
+            filled("Board", [390, 160, 500, 400], 0xff57c8a9, {
+                a: [1, [100]],
+                l: [10, 0xff407364, 321],
+            }),
+            filled("Circle", [540, 260, 200, 200], 0xff92d050, kCircle),
+            thing(2, "Hand", [575, 275, 137, 161], {}, { im: [21, 0] }),
+            text("Well done", [500, 180, 250, 60]),
+            {
+                ...thing(21, "Next", [790, 460, 100, 100], onClick([14])),
+                cc: [thing(2, "Arrow", [10, 10, 60, 50], {}, { im: [22, 0] })],
+            },
+        ],
+    };
+};
+test("a pop-up keeps its board, its words and a picture of its drawing, without what flies past and its button", (t) => {
+    const asks = answerTo("Yes");
+    const feedbacks = [partyDialog()];
+    const drawings = new Map([
+        ["yes", { picture: "dialog-yes.png", box: [532, 252, 216, 216] }],
+    ]);
+    const { page, show } = planLook(t, [asks, submit()], {
+        feedbacks,
+        drawings,
+    });
+    assert.deepEqual(
+        page.results.map((i) => i.rectangle ?? i.image ?? i.text[0]),
+        ["#57c8a9", path.join("work", "dialog-yes.png"), "Well done"],
+    );
+    assert.equal(page.colors.box, "#57c8a9");
+    assert.equal(page.colors.frame, "#407364");
+    // The circle and the hand, by their places in the pop-up.
+    assert.deepEqual(dialogRequestsFor(show), [
+        { dialog: "yes", draw: [3, 4], seconds: 5 },
+    ]);
+});
+
+test("a pop-up of boxes and pictures needs no picture of its own", (t) => {
+    const dialog = partyDialog();
+    dialog.cc.splice(3, 1);
+    const { page, show } = planLook(t, [answerTo("Yes"), submit()], {
+        feedbacks: [dialog],
+    });
+    assert.deepEqual(dialogRequestsFor(show), []);
+    assert.ok(page.results.some((i) => /res_21/.test(i.image)));
+});
+
+test("the line around a message has the color that it had, where the original has no button to take one from", () => {
+    const line = "--game-primary-color";
+    const colors = { box: "#ffffff", frame: "#407364" };
+    assert.equal(themeFrom(colors)[line], "#407364");
+    assert.equal(themeFrom({ ...colors, button: "#aa0000" })[line], "#aa0000");
+});
+
+test("in a message, a hand stays on its circle, and a picture whose empty edge touches the words stays beside them", () => {
+    const frame = { rectangle: "#ffffff", box: [400, 160, 480, 300] };
+    const picture = (box) => ({ image: "a.png", box });
+    const says = { text: ["Sorry"], look: { size: 26 } };
+    const fit = (...items) =>
+        fitResults(
+            [frame, ...items].map((i) => ({ ...i, shows: "wrong" })),
+            [1280, 720],
+        );
+    const [, circle, hand] = fit(
+        picture([540, 220, 200, 200]),
+        picture([575, 240, 137, 161]),
+    );
+    assert.equal(hand.box[1] - circle.box[1], 20);
+    const [, words, cat] = fit(
+        { ...says, box: [640, 200, 200, 60] },
+        picture([440, 200, 209, 215]),
+    );
+    assert.ok(words.text && cat.box[1] < words.box[1] + words.box[3]);
+});
+
+test("a gap that an author left in a sentence for a place stays as wide", () => {
+    const gap = " ".repeat(20);
+    const read = (style) =>
+        readWords(
+            thing(
+                0,
+                "Gap",
+                [0, 0, 900, 60],
+                {},
+                words(
+                    `<span style="font-size:40px;">They were</span><span style='font-size:20px;${style}'>${gap}</span><span style="font-size:40px;">.</span>`,
+                ),
+            ),
+        ).words;
+    // Half as many spaces, because the new ones are twice as large.
+    assert.match(read("white-space:pre-wrap;"), /^They were[\u00a0 ]{10}\.$/);
+    assert.equal(read(""), "They were .");
+});
+
+test("words without a ground stay so when they are pieces, and a ground lets through what it did", (t) => {
+    const plain = text("cat", [0, 400, 80, 40], "cat", kPiece);
+    const glass = thing(0, "dog", [100, 400, 80, 40], kPiece, {
+        ...words("dog"),
+        f: [1, 0x80ffffff],
+    });
+    const { page } = planLook(t, [
+        question(6, [plain, glass, place([plain], [0, 100, 90, 90])]),
+        submit(),
+    ]);
+    const [cat, dog] = page.items.filter((i) => i.piece);
+    assert.equal(cat.fill, "transparent");
+    assert.equal(dog.fill, "rgba(255, 255, 255, 0.5)");
+});
+
+test("of a gradient, a color that stands at its very end takes nothing", (t) => {
+    const tile = (stops) =>
+        thing(0, "bus", [0, 400, 80, 40], kPiece, {
+            ...words("bus"),
+            f: [2, 0, stops, 90, 0, 100],
+        });
+    const fillFor = (stops) => {
+        const bus = tile(stops);
+        const { page } = planLook(t, [
+            question(6, [bus, place([bus], [0, 100, 90, 90])]),
+            submit(),
+        ]);
+        return page.items.find((i) => i.piece).fill;
+    };
+    const [red, pink] = [0xffff0000, 0xffdaeef4];
+    assert.equal(
+        fillFor([
+            [100, red],
+            [100, pink],
+        ]),
+        "#ff0000",
+    );
+    assert.equal(
+        fillFor([
+            [0, 0xff000000],
+            [100, 0xff646464],
+        ]),
+        "#323232",
+    );
+});
+
+test("an answer in white letters keeps the dark ground on which they can be read", (t) => {
+    const bus = thing(
+        18,
+        "Bus",
+        [100, 200, 200, 60],
+        {},
+        {
+            ...words("Bus", "color:#ffffff"),
+            f: [1, 0xff002060],
+        },
+    );
+    const { page } = planLook(t, [question(1, [bus], { v: [bus.i] })]);
+    assert.equal(page.items.find((i) => i.text).fill, "#002060");
+});
+
+test("a line of any width has its color", (t) => {
+    for (const width of [1, 2, 3, 5]) {
+        const picture = thing(
+            2,
+            "Berries",
+            [100, 300, 200, 150],
+            {},
+            {
+                im: [21, 0],
+                l: [width, 0xff3c6e80, 321],
+            },
+        );
+        const { page } = planLook(t, [answerTo("Yes"), picture]);
+        const item = page.items.find((i) => /res_21/.test(i.image));
+        assert.equal(item.line, "#3c6e80", `a line of ${width}`);
+    }
+});
+
+test("words start where they did inside their box, on one line and on several", (t) => {
+    const title = (lines) =>
+        planLook(
+            t,
+            [
+                text("Title", [50, 30, 600, 90], "How does he help?"),
+                answerTo("Yes"),
+            ],
+            {
+                more: { Title: { words: [60, 40, 400, 80], lines } },
+            },
+        ).page.items.find((i) => i.lines).box;
+    assert.deepEqual(title(1), [60, 40, 590, 80]);
+    assert.equal(title(2)[0], 60);
+});
+
+test("a picture stays behind a shape that lies on it, also when that is a small part of the picture", (t) => {
+    const picture = () =>
+        thing(2, "Crane", [900, 250, 270, 400], {}, { im: [21, 0] });
+    const bar = () => filled("Bar", [90, 193, 1100, 67], 0xff57c8a9);
+    const has = (cc) =>
+        planLook(t, [answerTo("Yes"), ...cc]).page.items.some((i) =>
+            /res_21/.test(i.image),
+        );
+    const letter = filled("C", [890, 600, 90, 90], 0xff57c8a9);
+    assert.equal(has([picture(), letter]), false);
+    assert.equal(has([bar(), picture()]), true, "the picture lies on the bar");
+});
+
+/** Plans things to put in order, and checks that none of what the reader moves lies on a place, an arrow or another of them. */
+function planOrder(t, boxes, { labels, others = [], ...more } = {}) {
+    const things = boxes.map((box, i) =>
+        labels
+            ? text(labels[i], box)
+            : thing(0, `L${i}`, box, {}, { f: [3, 20 + (i % 3)] }),
+    );
+    const { page } = planLook(
+        t,
+        [question(5, things), ...others, submit()],
+        more,
+    );
+    const pieces = page.items.filter((i) => i.piece);
+    const places = page.items.filter((i) => i.place);
+    if (page.kind === "drag") {
+        const fixed = others.map((o) => o.s[0].w[0].r);
+        pieces.forEach(({ box }, i) => {
+            const rest = pieces.slice(i + 1).concat(places);
+            for (const other of [...rest.map((p) => p.box), ...fixed])
+                assert.ok(!isOnto(box, other), `${box} lies on ${other}`);
+            assert.ok(box[0] >= 0 && box[0] + box[2] <= 1280);
+            assert.ok(box[1] >= 0 && box[1] + box[3] <= 720);
+        });
+    }
+    return { page, pieces, places };
+}
+const kRing = [
+    [845, 208, 141, 148],
+    [756, 389, 142, 148],
+    [550, 475, 142, 148],
+    [225, 208, 142, 148],
+    [335, 389, 142, 148],
+];
+test("pictures in a ring to put in order keep their places, with the pictures in free room", (t) => {
+    const arrow = filled("Arrow", [430, 260, 60, 30], 0xff407364);
+    const panel = filled("Panel", [72, 183, 1138, 466]);
+    const { places, pieces } = planOrder(t, kRing, {
+        others: [arrow],
+        behind: [panel],
+    });
+    assert.equal(places.length, 5);
+    for (const { box } of places)
+        assert.ok(kRing.some((slot) => isOnto(slot, box)));
+    for (const { box } of pieces) assert.ok(box[1] > 183 && box[1] < 649);
+});
+
+test("the row of pictures to put in order makes way for an arrow under them, and for the numbers in their corners", (t) => {
+    const slots = [0, 1, 2, 3].map((i) => [82 + i * 284, 276, 265, 195]);
+    const numbers = slots.map(([x, y], i) =>
+        filled(`N${i}`, [x - 3, y - 25, 49, 50], 0xff39ac8b, words(`${i + 1}`)),
+    );
+    const arrow = filled("Arrow", [569, 497, 153, 83], 0xff39ac8b);
+    const { page } = planOrder(t, slots, { others: [arrow, ...numbers] });
+    assert.deepEqual(
+        page.items.filter((i) => /^\d$/.test(i.text?.[0])).map((i) => i.box),
+        numbers.map((n) => n.s[0].w[0].r),
+        "each number stays on its own ground",
+    );
+});
+
+test("letters to put in order between others that stay, and labels under pictures, go to places of their own", (t) => {
+    const at = (i) => [345 + i * 105, 282, 95, 96];
+    const between = planOrder(t, [at(1), at(2), at(4)], {
+        labels: ["H", "A", "C"],
+        others: [0, 3].map((i) => filled("C", at(i), 0xff663300, words("C"))),
+    });
+    assert.equal(between.page.kind, "drag");
+    const under = planOrder(
+        t,
+        [0, 1, 2].map((i) => [30 + 420 * i, 480, 354, 75]),
+        {
+            labels: ["Prophets", "Scriptures", "Scrolls"],
+            others: [0, 1, 2].map((i) =>
+                thing(
+                    2,
+                    `P${i}`,
+                    [120 + 420 * i, 280, 180, 180],
+                    {},
+                    { im: [21, 0] },
+                ),
+            ),
+        },
+    );
+    assert.equal(under.page.kind, "drag");
+    // A smaller box has smaller words.
+    const [piece] = under.pieces;
+    assert.ok(piece.box[2] < 354);
+    assert.equal(
+        Math.round((piece.look.size / 32) * 100),
+        Math.round((piece.box[2] / 354) * 100),
+    );
+});
+
+test("things to put in order are right where the file has them, whatever their order in the file", (t) => {
+    const boxes = [
+        [420, 500, 180, 60],
+        [0, 500, 180, 60],
+        [840, 500, 180, 60],
+    ];
+    const names = ["dog", "The", "sleeps."];
+    const kinds = boxes.map((box, i) => text(names[i], box));
+    // The player has mixed them.
+    const more = { dog: { box: boxes[1] }, The: { box: boxes[0] } };
+    const row = planLook(t, [question(5, kinds), submit()], { more }).page;
+    assert.equal(row.items[0].order, "The dog sleeps.");
+    const ring = planOrder(t, kRing);
+    for (const piece of ring.pieces) {
+        const i = [20, 21, 22, 20, 21].findIndex(
+            (res, at) =>
+                piece.image.includes(`res_${res}`) &&
+                isOnto(
+                    kRing[at],
+                    ring.places.find((p) => p.place === piece.piece).box,
+                ),
+        );
+        assert.ok(i >= 0, "each picture belongs to its own place");
+    }
+});
+
+test("a line of words in the original's own font keeps its size, also where letters look wider than they are", (t) => {
+    const { read, run, work } = setUp(t, "<html></html>");
+    const sizeWith = (more) => {
+        const plan = path.join(work, "plan.json");
+        const line = {
+            text: "WWWWWWWW WWWWWWWW WWWWWWWW WWWWWWWW",
+            look: { size: 40, font: bloomFonts()[0]?.family },
+            box: [300, 0, 960, 60],
+            lines: 1,
+            ...more,
+        };
+        fs.writeFileSync(
+            plan,
+            JSON.stringify({
+                pages: [{ name: "one", kind: "page", items: [line] }],
+            }),
+        );
+        run("--page", "1", "--plan", plan, "--write");
+        return Number(
+            [
+                ...read().matchAll(
+                    /GameText\d+-style \{ font-size: ([\d.]+)pt/g,
+                ),
+            ].at(-1)[1],
+        );
+    };
+    if (bloomFonts().length)
+        assert.ok(sizeWith({}) < sizeWith({ wordsWidth: 900 }));
+});
+
+test("a picture in the four colors of a printer stays as it is, because Bloom's picture program changes its colors", (t) => {
+    const { book, work, run } = setUp(t, "<html></html>");
+    const gm = findGm();
+    if (!gm) return t.skip("Bloom's picture program is not here");
+    const draw = (colors) =>
+        spawnSync(gm, [
+            ...["convert", "-size", "100x50", "xc:#ff8800"],
+            ...["-colorspace", colors, "JPEG:-"],
+        ]).stdout;
+    const jpeg = draw("CMYK");
+    fs.writeFileSync(path.join(work, "sun.jpg"), jpeg);
+    const plan = path.join(work, "plan.json");
+    const sun = { image: "sun.jpg", box: [0, 0, 300, 300], isStretched: true };
+    fs.writeFileSync(
+        plan,
+        JSON.stringify({
+            pages: [{ name: "one", kind: "page", items: [sun] }],
+        }),
+    );
+    const { code, err } = run("--page", "1", "--plan", plan, "--write");
+    assert.equal(code, 0, err);
+    assert.deepEqual(fs.readFileSync(path.join(book, "sun.jpg")), jpeg);
+    assert.equal(isForPrinter(jpeg), true);
+    assert.equal(isForPrinter(draw("RGB")), false);
 });
