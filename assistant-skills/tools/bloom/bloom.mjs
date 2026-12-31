@@ -44,6 +44,11 @@ const kUsage = `Asks Bloom about itself, and has it finish or check books and re
                                            change. The person can then use the book again.
   node bloom.mjs select <book folder>      When you have made a new book: show it to the person, by selecting
                                            it in Bloom's Collection tab. In another tab it does nothing.
+  node bloom.mjs sign-in                   When the person wants something that needs their Bloom Library
+                                           account: open the sign-in page in their browser, wait for them,
+                                           and say who is signed in, and to which site. With --again,
+                                           also when somebody is signed in: when an upload says that the
+                                           sign-in was not accepted, or the person wants another account.
   node bloom.mjs check <book folder>       Have Bloom publish a temporary copy, and say which pages and
                                            languages a reader would get. Changes nothing.
 
@@ -879,6 +884,52 @@ export async function select(folders) {
     };
 }
 
+/**
+ * What "bloom.mjs sign-in" does. The person signs in on the site's own page, which tells Bloom. We never see a password.
+ * We stop waiting before the time is up that an AI program gives a command, often two minutes.
+ */
+export async function signIn(_, options, timeToWait = 100000, pause = 1000) {
+    const [bloom, ...others] = (await runningBlooms()).filter(
+        (b) => b.collectionFolder && b.isNewEnough,
+    );
+    if (!bloom || others.length)
+        throw new PersonMustAct(
+            `${bloom ? "More than one Bloom is" : "No Bloom that can do this is"} running. Ask the person to sign in, in the Publish tab of their Bloom, under Web.`,
+        );
+    const getStatus = () => ask(bloom.httpPort, "account/status");
+    let status = await getStatus();
+    if (!status.destination)
+        throw new PersonMustAct(
+            `Bloom ${bloom.version} is too old to do this. ${kUpdate}`,
+        );
+    // Each login has its own id, also when the same person signs in again.
+    const oldLogin = options.again ? status.loginId : undefined;
+    const isDone = () => status.email && status.loginId !== oldLogin;
+    if (!isDone()) {
+        await ask(bloom.httpPort, "account/login", {});
+        const giveUpAt = Date.now() + timeToWait;
+        while (!isDone() && Date.now() < giveUpAt) {
+            await new Promise((resolve) => setTimeout(resolve, pause));
+            status = await getStatus();
+        }
+    }
+    const { destination } = status;
+    const email = isDone() ? status.email : "";
+    const site =
+        destination === "production"
+            ? "bloomlibrary.org"
+            : "the test site dev.bloomlibrary.org, and not to bloomlibrary.org";
+    return {
+        exitCode: email ? 0 : 2,
+        result: { email, destination },
+        lines: [
+            email
+                ? `Signed in as ${email} to ${site}. For "Bloom.exe upload", that is -u ${email} -d ${destination}.`
+                : 'The sign-in page is open in the person\'s browser, and they have not signed in yet. Ask them to tell you when they have, then run "sign-in", without --again.',
+        ],
+    };
+}
+
 // ---------------------------------------------------------------------------------------------
 // check
 
@@ -1326,6 +1377,7 @@ async function main(args) {
                 json: flag,
                 help: flag,
                 "replace-changed": flag,
+                again: flag,
                 bloom: text,
                 tool: text,
                 model: text,
@@ -1350,13 +1402,14 @@ async function main(args) {
         lock,
         refresh,
         select,
+        "sign-in": signIn,
         check,
         "picture-tools": pictureTools,
         "estimate-pictures": estimatePictures,
         "make-pictures": makePictures,
         "use-pictures": usePictures,
     }[command];
-    if (!run || (run !== find && !folders.length)) {
+    if (!run || (run !== find && run !== signIn && !folders.length)) {
         console.log(kUsage);
         return command === undefined ? 0 : 1;
     }

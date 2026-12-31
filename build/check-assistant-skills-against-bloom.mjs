@@ -44,12 +44,25 @@ function validate(collection) {
     );
 }
 
-/** Has Bloom update every book of a collection. Rejects when Bloom reports a failure. */
-const update = (bloom, collection) =>
+/**
+ * Has Bloom update every book of a collection. Rejects when Bloom reports a failure.
+ *
+ * Each Bloom keeps its user settings in a folder of its own (`settingsFolder`): several Blooms run at once, and a
+ * Bloom that starts while another one writes the user.config that every Bloom of its version shares cannot open it,
+ * and exits at once. A folder of its own also leaves the settings of whoever runs the check alone.
+ */
+const update = (bloom, collection, settingsFolder, env) =>
     new Promise((resolve, reject) => {
-        const child = spawn(bloom, ["processBook", collection], {
-            windowsHide: true,
-        });
+        const child = spawn(
+            bloom,
+            [
+                "processBook",
+                collection,
+                "--user-settings-folder",
+                settingsFolder,
+            ],
+            { windowsHide: true, env },
+        );
         let output = "";
         child.stdout.on("data", (data) => (output += data));
         child.stderr.on("data", (data) => (output += data));
@@ -83,8 +96,8 @@ export function newFindings(before, after) {
         .map(([rule]) => after.findings.find((f) => f.rule === rule));
 }
 
-/** Runs the whole check: { problems, bookCount }. */
-export async function checkAssistantSkills(bloom) {
+/** Runs the whole check: { problems, bookCount }. `env` is the environment of the Blooms that it starts. */
+export async function checkAssistantSkills(bloom, { env = process.env } = {}) {
     if (!bloom || !fs.existsSync(bloom))
         throw new Error(
             "Name the Bloom.exe to check with: node build/check-assistant-skills-against-bloom.mjs <Bloom.exe>",
@@ -96,15 +109,18 @@ export async function checkAssistantSkills(bloom) {
     const temp = fs.mkdtempSync(
         path.join(os.tmpdir(), "assistant-skills-check-"),
     );
+    const collections = path.join(temp, "collections");
     const problems = [];
     let bookCount = 0;
     try {
-        fs.cpSync(testCollections, temp, { recursive: true });
+        fs.cpSync(testCollections, collections, { recursive: true });
         const checkCollection = async (name) => {
-            const collection = path.join(temp, name);
+            const collection = path.join(collections, name);
+            const settingsFolder = path.join(temp, "settings", name);
+            fs.mkdirSync(settingsFolder, { recursive: true });
             const before = validate(collection);
             try {
-                await update(bloom, collection);
+                await update(bloom, collection, settingsFolder, env);
             } catch (error) {
                 problems.push(error.message);
                 return;
@@ -127,7 +143,7 @@ export async function checkAssistantSkills(bloom) {
                 );
         };
         // Most of the time is each Bloom starting, so several work at once.
-        const waiting = fs.readdirSync(temp);
+        const waiting = fs.readdirSync(collections);
         await Promise.all(
             Array.from({ length: kBloomsAtOnce }, async () => {
                 while (waiting.length) await checkCollection(waiting.shift());

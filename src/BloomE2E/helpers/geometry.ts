@@ -109,19 +109,24 @@ export function expectInside(
     ).toEqual([]);
 }
 
+/** True when the two rectangles are in the same place and the same size. */
+export function sameRect(a: IRect, b: IRect): boolean {
+    return (
+        sameEdge(a.x, b.x) &&
+        sameEdge(a.y, b.y) &&
+        sameEdge(a.width, b.width) &&
+        sameEdge(a.height, b.height)
+    );
+}
+
 /** Assert that the rectangle has not moved or changed size. */
 export function expectSameRect(
     actual: IRect,
     expected: IRect,
     what: string,
 ): void {
-    const moved =
-        !sameEdge(actual.x, expected.x) ||
-        !sameEdge(actual.y, expected.y) ||
-        !sameEdge(actual.width, expected.width) ||
-        !sameEdge(actual.height, expected.height);
     expect(
-        moved,
+        !sameRect(actual, expected),
         `${what} should not have moved or changed size, but it went from ` +
             `${describeRect(expected)} to ${describeRect(actual)}.`,
     ).toBe(false);

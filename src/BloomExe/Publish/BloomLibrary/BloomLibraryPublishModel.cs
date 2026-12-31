@@ -392,7 +392,11 @@ namespace Bloom.Publish.BloomLibrary
                 return "The book has no title in the collection's main language.";
             if (!IsTemplate && string.IsNullOrWhiteSpace(Copyright))
                 return "The book has no copyright.";
-            return CheckSubscriptionMatchBeforeUpload() ?? CheckBookBeforeUpload();
+            // Bloom's staff, for example, may correct a book that somebody else published with a Pro subscription.
+            var subscriptionProblem = Book.CollectionSettings.EditingABlorgBook
+                ? null
+                : CheckSubscriptionMatchBeforeUpload();
+            return subscriptionProblem ?? CheckBookBeforeUpload();
         }
 
         /// <summary>
