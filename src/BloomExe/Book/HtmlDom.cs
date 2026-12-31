@@ -2402,7 +2402,6 @@ namespace Bloom.Book
                 // The game that the page is part of (GamesOfBook.cs).
                 GamesOfBook.kGameAttribute,
                 GamesOfBook.kPlayedByScriptAttribute,
-                GamesOfBook.kKindOfPageAttribute,
                 GamesOfBook.kLevelAttribute,
                 "data-show-choice-markers",
                 // The game script (an ES module in the book's folder) that plays a game page.

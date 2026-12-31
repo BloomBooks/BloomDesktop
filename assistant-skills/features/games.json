@@ -441,12 +441,12 @@
                 "pupils pick the difficulty of the game"
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Game Menu](TemplateBooks.PageLabel.Game Menu). Add it after the game is there, and before the game's first page. For a level that is added later: select the menu page, and drag its button from the [Game Tool](EditTab.Toolbox.GameTool) onto the page. Pictures, cards, text and videos are there too",
-            "stores": "data-game-page=\"menu\" and data-game on the page; data-href and data-game-level on each button",
+            "stores": "data-game on the page, and no data-activity; data-href and data-game-level on each button",
             "see": "skills/games-scripted/scores.md#a-game-with-a-menu",
             "agent": "files",
             "feature": "Game",
             "tier": "Pro",
-            "note": "Bloom puts it in the game of the nearest game page after it, or else before it. Another game: the menu [Game](EditTab.Toolbox.GameTool.WholeGame) in the Game Tool. A game without a script has no levels, so it gets one button. Each button can have a picture of its own."
+            "note": "Bloom puts it in the game of the nearest game page after it, or else before it. Another game: the menu [Game](EditTab.Toolbox.GameTool.WholeGame) in the Game Tool. A game without a script has no levels, so it gets one button. Each button can have a picture of its own. Any other page of the book can be a page of the game too, such as one that explains how to play: open the [Game Tool](EditTab.Toolbox.GameTool) there and choose the game. Turning the page goes past the whole game from a page with a button that leads further into it, and to the next page from a page without one."
         },
         {
             "id": "game-score-page",
@@ -461,7 +461,7 @@
                 "final score"
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Score Page](TemplateBooks.PageLabel.Score Page). Add it after the last page of the game. The [Game Tool](EditTab.Toolbox.GameTool) then has things to drag onto it: [Score](EditTab.Toolbox.GameTool.ScorePage.Picture), a row of stars, [Score in words](EditTab.Toolbox.GameTool.ScorePage.Words), [Play again](EditTab.Toolbox.DragActivity.PlayAgainButton) and [Menu](EditTab.Toolbox.GameTool.ScorePage.Menu), and also pictures, text and videos. [Pictures](EditTab.Toolbox.GameTool.ScorePage.Pictures) there says how many stars: [One for each point](EditTab.Toolbox.GameTool.ScorePage.Pictures.EachPoint), 3 or 5",
-            "stores": "data-game-page=\"score\" and data-game on the page; data-repeat on the picture",
+            "stores": "data-game on the page, and no data-activity; data-repeat on the picture",
             "see": "skills/games-scripted/scores.md#a-page-with-the-score",
             "agent": "files",
             "feature": "Game",

@@ -10,7 +10,7 @@ import { loadRoundsColumns } from "../toolbox/games/gameRounds";
 import {
     getGameOfPage,
     getLevelOfPage,
-    isScorePage,
+    isPlayedPage,
     LevelOfGame,
     listenForGames,
 } from "../toolbox/games/gamesOfBook";
@@ -234,9 +234,9 @@ function getLargestOf(page: HTMLElement, element: HTMLElement): number {
         element.getAttribute(kRepeatOfAttribute) ??
         element.getAttribute(kRepeatAttribute)!;
     if (Number(nameOrNumber)) return Number(nameOrNumber);
-    const level = isScorePage(page)
-        ? getLongestLevel(page)
-        : getLevelOfPage(page);
+    const level = isPlayedPage(page)
+        ? getLevelOfPage(page)
+        : getLongestLevel(page);
     const rounds = getPlayedRounds(level);
     if (!rounds.length) return kGuess;
     const numbers = rounds
@@ -255,7 +255,7 @@ function getLargestOf(page: HTMLElement, element: HTMLElement): number {
 const getPlayedRounds = (level?: LevelOfGame): Round[] =>
     ((level?.rounds ?? []) as Round[]).filter((round) => !round.skip);
 
-// The page with the score shows that of any level.
+// A page that is not played can show the score of any level.
 function getLongestLevel(page: HTMLElement): LevelOfGame | undefined {
     const getLength = (level: LevelOfGame) =>
         Math.min(

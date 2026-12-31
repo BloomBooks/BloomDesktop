@@ -1273,7 +1273,7 @@ namespace Bloom.Book
                 // section 9.2), so it is asked for no version.
                 BloomPlayerMinVersion = "1.0",
                 XPath =
-                    "//div[@data-game-script or @data-game-page or (@data-book='games' and contains(text(), '\"script\"'))]",
+                    "//div[@data-game-script or (@data-game and not(@data-activity)) or (@data-book='games' and contains(text(), '\"script\"'))]",
                 IsGames2027 = true,
             },
         }

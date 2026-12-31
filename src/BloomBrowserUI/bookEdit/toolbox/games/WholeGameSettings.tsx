@@ -22,8 +22,7 @@ import {
     GamesOfBook,
     getGamesOfBook,
     getPagesOfBook,
-    isMenuPage,
-    isScorePage,
+    isPlayedPage,
     kGameAttribute,
     kLevelAttribute,
     listenForGames,
@@ -36,10 +35,11 @@ import { parseWhatGameScriptUses } from "./scriptedGames";
 import { useLevelLabel } from "./useLevelLabel";
 
 const kNew = "new";
+const kNone = "none";
 const kId = "EditTab.Toolbox.GameTool.WholeGame";
 
 /**
- * The settings on the Start tab of a game page, from what is about the most to what is about the least: the whole game that
+ * The settings on the Start tab of a game page, or of a page that is not played but can be in a game, from what is about the most to what is about the least: the whole game that
  * the page is in, the page, and what is selected on it. What belongs to the game shows the same on each of its pages. A
  * game of one page has no headings, because there is nothing to tell apart.
  */
@@ -49,12 +49,11 @@ export const WholeGameSettings: React.FunctionComponent<{
     whatScriptUses?: string[];
     themeChooser: React.ReactNode;
     // The settings of the page. In a game of one page, those of the game are among them.
-    pageSettings: (part: "page" | undefined) => React.ReactNode;
+    // Undefined for a page that has none.
+    pageSettings?: (part: "page" | undefined) => React.ReactNode;
     selectionSettings: React.ReactNode;
 }> = (props) => {
-    const isForMenu = isMenuPage(props.page);
-    // Such a page belongs to a game, and is not itself played.
-    const isUnplayed = isForMenu || isScorePage(props.page);
+    const isUnplayed = !isPlayedPage(props.page);
     const [pages, setPages] = useState<PageInfo[]>();
     // The games are outside of React, and Edit Rounds changes them from the frame of the page.
     useMountEffect(() => {
@@ -70,13 +69,22 @@ export const WholeGameSettings: React.FunctionComponent<{
     const afterChange = () =>
         getEditablePageBundleExports()?.showGamesOfBook(getGamesOfBook());
     const chooseGame = async (chosen: string) => {
-        const oldId = props.page.getAttribute(kGameAttribute)!;
-        const newId = chosen === kNew ? crypto.randomUUID() : chosen;
+        const oldId = props.page.getAttribute(kGameAttribute) ?? "";
+        let newId = chosen;
+        if (chosen === kNew) newId = crypto.randomUUID();
+        else if (chosen === kNone) newId = "";
         if (newId === oldId) return;
         setGameOfPage(props.page, newId);
         await changeGamesOfBook(
             (games) =>
-                movePageToGame(games, oldId, newId, !!props.whatScriptUses),
+                newId
+                    ? movePageToGame(
+                          games,
+                          oldId,
+                          newId,
+                          !!props.whatScriptUses,
+                      )
+                    : games,
             { [props.page.id]: newId },
         );
         afterChange();
@@ -87,7 +95,7 @@ export const WholeGameSettings: React.FunctionComponent<{
     const gameId = props.page.getAttribute(kGameAttribute) ?? "";
     const games = getGamesOfBook();
     const game = games[gameId];
-    // A page that Bloom has yet to put in a game.
+    // An ordinary page of the book, or a page that Bloom has yet to put in a game.
     if (!game) {
         if (isUnplayed) {
             return (
@@ -96,6 +104,7 @@ export const WholeGameSettings: React.FunctionComponent<{
                     games={games}
                     hasLabel={true}
                     canBeNew={false}
+                    canBeNone={true}
                     onChoose={(id) => void chooseGame(id)}
                     onRename={() => {}}
                 />
@@ -104,7 +113,7 @@ export const WholeGameSettings: React.FunctionComponent<{
         return (
             <>
                 {props.themeChooser}
-                {props.pageSettings(undefined)}
+                {props.pageSettings?.(undefined)}
                 {props.selectionSettings}
             </>
         );
@@ -113,7 +122,7 @@ export const WholeGameSettings: React.FunctionComponent<{
         (other) => other.id !== props.page.id && other.game === gameId,
     );
     const hasHeadings = hasOtherPages || isUnplayed;
-    // The page with the score is not played by the script, but shows the settings of its game as the others do.
+    // A page that is not played by the script shows the settings of its game as the others do.
     const whatGameUses =
         isUnplayed && game.script
             ? parseWhatGameScriptUses(game.scriptUses)
@@ -123,7 +132,7 @@ export const WholeGameSettings: React.FunctionComponent<{
             {props.whatScriptUses && (game.levels?.length ?? 0) > 1 && (
                 <LevelOfPage page={props.page} game={game} />
             )}
-            {props.pageSettings(hasHeadings ? "page" : undefined)}
+            {props.pageSettings?.(hasHeadings ? "page" : undefined)}
         </>
     );
     return (
@@ -147,6 +156,7 @@ export const WholeGameSettings: React.FunctionComponent<{
                     )}
                     hasLabel={!hasHeadings}
                     canBeNew={!isUnplayed}
+                    canBeNone={isUnplayed}
                     onChoose={(id) => void chooseGame(id)}
                     onRename={(name) =>
                         void changeGame(gameId, (old) => ({
@@ -176,18 +186,13 @@ export const WholeGameSettings: React.FunctionComponent<{
                 {whatGameUses?.includes("rounds") && <EditRoundsButton />}
                 {whatGameUses && <ScriptedGameInfo />}
             </ToolSettingsGroup>
-            {/* A menu has no settings of its own. */}
-            {hasHeadings && !isForMenu && (
+            {hasHeadings && props.pageSettings && (
                 <>
                     <Divider />
                     <ToolSettingsGroup
                         testId="this-page"
-                        heading={isUnplayed ? "Score Page" : "Page"}
-                        headingL10nKey={
-                            isUnplayed
-                                ? "EditTab.Toolbox.GameTool.ScorePage"
-                                : "EditTab.Toolbox.GameTool.ThisPage"
-                        }
+                        heading="Page"
+                        headingL10nKey="EditTab.Toolbox.GameTool.ThisPage"
                     >
                         {pagePart}
                     </ToolSettingsGroup>
@@ -258,6 +263,8 @@ const GameChooser: React.FunctionComponent<{
     hasLabel: boolean;
     // Whether the menu offers to make a new game.
     canBeNew: boolean;
+    // Whether the menu offers to be in no game.
+    canBeNone: boolean;
     onChoose: (id: string) => void;
     onRename: (name: string) => void;
 }> = (props) => {
@@ -274,11 +281,18 @@ const GameChooser: React.FunctionComponent<{
         newName === undefined ? (
             <div className="tool-setting-row">
                 <ToolSelect
-                    value={props.gameId}
+                    value={props.gameId || kNone}
                     onChange={(event) =>
                         props.onChoose(event.target.value as string)
                     }
                 >
+                    {props.canBeNone && (
+                        <MenuItem value={kNone}>
+                            <Div l10nKey="EditTab.Toolbox.DragActivity.None">
+                                None
+                            </Div>
+                        </MenuItem>
+                    )}
                     {Object.entries(props.games).map(([id, { name }]) => (
                         <MenuItem key={id} value={id}>
                             <div>{name}</div>

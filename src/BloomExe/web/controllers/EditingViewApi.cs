@@ -260,7 +260,6 @@ namespace Bloom.web.controllers
                             ["id"] = page.GetAttribute("id"),
                             ["game"] = page.GetAttribute(GamesOfBook.kGameAttribute),
                             ["activity"] = page.GetAttribute("data-activity"),
-                            ["kind"] = page.GetAttribute(GamesOfBook.kKindOfPageAttribute),
                             ["isPlayedByScript"] = page.HasAttribute(
                                 GamesOfBook.kPlayedByScriptAttribute
                             ),

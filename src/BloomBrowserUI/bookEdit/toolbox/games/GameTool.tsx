@@ -26,9 +26,19 @@ import {
     setGeneratedDraggableId,
 } from "../canvas/CanvasElementItem";
 import { getBloomPageElement } from "../../../utils/shared";
-import { isMenuPage, isScorePage } from "./gamesOfBook";
-import { MenuPagePalette } from "./MenuPageControls";
-import { NumberOfScorePictures, ScorePagePalette } from "./ScorePageControls";
+import {
+    getGamesOfBook,
+    isPlayedPage,
+    kGameAttribute,
+    listenForGames,
+    loadGamesOfBook,
+} from "./gamesOfBook";
+import { LevelButtonItems } from "./MenuPageControls";
+import {
+    hasScorePictures,
+    NumberOfScorePictures,
+    ScoreItems,
+} from "./ScorePageControls";
 import {
     adjustDraggablesForLanguage,
     classSetter,
@@ -82,7 +92,12 @@ import { useL10n } from "../../../react_components/l10nHooks";
 import { BloomTooltip } from "../../../react_components/BloomToolTip";
 import { BubbleSpec } from "comicaljs";
 import { renderGamePromptDialog } from "./GamePromptDialog";
-import { kBackgroundImageClass } from "../canvas/canvasElementConstants";
+import {
+    kBackgroundImageClass,
+    kBloomCanvasSelector,
+} from "../canvas/canvasElementConstants";
+import { isXMatterPage } from "../canvas/canvasElementDomUtils";
+import { useMountEffect } from "../../../utils/useMountEffect";
 import { pxToNumber } from "../canvas/canvasElementCssUtils";
 import {
     getAllDraggables,
@@ -1353,37 +1368,13 @@ const DragActivityControls: React.FunctionComponent<{
             )}
         </>
     );
-    if (page && (isScorePage(page) || isMenuPage(page))) {
+    if (page && !isPlayedPage(page)) {
         return (
-            <RequiresSubscriptionOverlayWrapper
-                featureName={kGameToolId as string}
-            >
-                {isMenuPage(page) ? (
-                    <MenuPagePalette key={page.id} page={page}>
-                        {/* No drawer: in the player, drawers only work in a game. */}
-                        <FixedInPlaceItems hasCard={true} hasDrawer={false} />
-                    </MenuPagePalette>
-                ) : (
-                    <ScorePagePalette>
-                        <PictureTextAndVideoItems hasCard={false} />
-                    </ScorePagePalette>
-                )}
-                <ToolSettings>
-                    <WholeGameSettings
-                        key={page.id}
-                        page={page}
-                        themeChooser={
-                            <ThemeChooser
-                                pageGeneration={props.pageGeneration}
-                            />
-                        }
-                        pageSettings={() => (
-                            <NumberOfScorePictures page={page} />
-                        )}
-                        selectionSettings={undefined}
-                    />
-                </ToolSettings>
-            </RequiresSubscriptionOverlayWrapper>
+            <UnplayedPageControls
+                key={page.id}
+                page={page}
+                pageGeneration={props.pageGeneration}
+            />
         );
     }
     return (
@@ -1580,6 +1571,50 @@ const DragActivityControls: React.FunctionComponent<{
     );
 };
 
+// The controls for a page that the reader does not play, such as a menu, an explanation or the score of a game. An ordinary page
+// of the book shows only the choice of a game until it is in one.
+const UnplayedPageControls: React.FunctionComponent<{
+    page: HTMLElement;
+    pageGeneration: number;
+}> = (props) => {
+    // The author can put the page in a game, or take it out, while this shows.
+    const [, setChanges] = useState(0);
+    useMountEffect(() => listenForGames(() => setChanges((old) => old + 1)));
+    const isForGames =
+        props.page.hasAttribute(kGameAttribute) ||
+        props.page.getAttribute("data-tool-id") === kGameToolId;
+    return (
+        <RequiresSubscriptionOverlayWrapper featureName={kGameToolId as string}>
+            {isForGames && props.page.querySelector(kBloomCanvasSelector) && (
+                <CanvasElementItemRegion l10nKey="" theme="blueOnTan">
+                    <LevelButtonItems page={props.page} />
+                    <ScoreItems />
+                    {/* No drawer: in the player, drawers only work on a page that is played. */}
+                    <FixedInPlaceItems hasCard={true} hasDrawer={false} />
+                </CanvasElementItemRegion>
+            )}
+            <ToolSettings>
+                <WholeGameSettings
+                    page={props.page}
+                    themeChooser={
+                        isForGames && (
+                            <ThemeChooser
+                                pageGeneration={props.pageGeneration}
+                            />
+                        )
+                    }
+                    pageSettings={
+                        hasScorePictures(props.page)
+                            ? () => <NumberOfScorePictures page={props.page} />
+                            : undefined
+                    }
+                    selectionSettings={undefined}
+                />
+            </ToolSettings>
+        </RequiresSubscriptionOverlayWrapper>
+    );
+};
+
 // Four things fill a row of a palette. They shrink a little rather than touch.
 const kRowOfFourCss =
     "justify-content: space-between; & > * { flex: none; width: 36px !important; } & > [data-testid=palette-none] { width: auto !important; padding: 0 !important; } svg, img { max-width: 36px; }";
@@ -1599,7 +1634,7 @@ const FixedInPlaceItems: React.FunctionComponent<{
     </Fragment>
 );
 
-// The first row of the items that the reader can't move, which is all that the page with the score has of them.
+// The first row of the items that the reader can't move.
 const PictureTextAndVideoItems: React.FunctionComponent<{
     hasCard: boolean;
 }> = (props) => (
@@ -2015,9 +2050,17 @@ export class GameTool extends ToolboxToolReactAdaptor {
         return this.tab;
     }
 
-    // This tool should only be offered if the page has a matching data-tool-id attribute.
+    // This tool opens by itself on a page with a matching data-tool-id attribute.
     public requiresToolId(): boolean {
         return true;
+    }
+
+    // Any content page that is not itself some activity can be put in a game of the book, for example to explain it.
+    public async canBeOfferedOn(page: HTMLElement): Promise<boolean> {
+        if (isPlayedPage(page) || isXMatterPage(page)) return false;
+        if (page.hasAttribute(kGameAttribute)) return true;
+        await loadGamesOfBook();
+        return Object.keys(getGamesOfBook()).length > 0;
     }
 
     private tab = 0;

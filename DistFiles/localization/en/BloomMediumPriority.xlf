@@ -891,6 +891,7 @@
       <trans-unit id="EditTab.Toolbox.GameTool.ScorePage" translate="no">
         <source xml:lang="en">Score Page</source>
         <note>ID: EditTab.Toolbox.GameTool.ScorePage</note>
+        <note>Obsolete as of 6.6</note>
         <note>In the Game Tool. Heading above the settings of a page that shows the score at the end of a game.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.ScorePage.Picture" translate="no">

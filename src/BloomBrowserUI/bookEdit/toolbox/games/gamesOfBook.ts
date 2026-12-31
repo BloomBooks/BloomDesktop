@@ -17,24 +17,15 @@ export const kGameAttribute = "data-game";
 // starts on the page to which it leads. Without it, or when the level is gone, the first level of the game.
 export const kLevelAttribute = "data-game-level";
 
-// On a page of a game that is not itself played: what it is for.
-export const kKindOfPageAttribute = "data-game-page";
-export const kScorePage = "score";
-export const kMenuPage = "menu";
-
 // On a button that starts a level: the number to show on it, until its author puts a picture there.
 export const kLevelNumberAttribute = "data-level-number";
 
 // On a button of a game that leads to no page that the author chose: "menu" or "playAgain".
 export const kGameButtonAttribute = "data-game-button";
 
-/** Whether this page is there to show the score of its game. */
-export const isScorePage = (page: Element | null): boolean =>
-    page?.getAttribute(kKindOfPageAttribute) === kScorePage;
-
-/** Whether this page is the menu of its game. */
-export const isMenuPage = (page: Element | null): boolean =>
-    page?.getAttribute(kKindOfPageAttribute) === kMenuPage;
+/** Whether the reader plays this page. A menu, an explanation, or a page with the score is only looked at. */
+export const isPlayedPage = (page: Element): boolean =>
+    !!page.getAttribute("data-activity");
 
 export type LevelOfGame = {
     id: string;
@@ -61,8 +52,6 @@ export type PageInfo = {
     game: string;
     // Its data-activity, or "" for a page that is no game.
     activity: string;
-    // Its data-game-page, or "".
-    kind: string;
     // Whether the script of its game plays it, and so one of the levels.
     isPlayedByScript: boolean;
     // The ids of the levels that it and its buttons start.
@@ -73,7 +62,7 @@ export type PageInfo = {
 const player = bloomPlayer as unknown as {
     setGamesOfBook?: (games: GamesOfBook) => void;
     numberLevelButtons?: (page: Element) => void;
-    setPagesOfBook?: (pages: { id: string; isScorePage: boolean }[]) => void;
+    setPagesOfBook?: (pages: { id: string; game: string }[]) => void;
     kSettingsOfGame?: string[];
 };
 
@@ -176,12 +165,7 @@ export function setGamesInThisFrame(
     games = newGames;
     pages = newPages;
     player.setGamesOfBook?.(newGames);
-    player.setPagesOfBook?.(
-        newPages.map(({ id, kind }) => ({
-            id,
-            isScorePage: kind === kScorePage,
-        })),
-    );
+    player.setPagesOfBook?.(newPages.map(({ id, game }) => ({ id, game })));
     listeners.forEach((listener) => listener());
 }
 

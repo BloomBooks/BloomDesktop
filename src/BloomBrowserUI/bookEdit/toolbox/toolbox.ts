@@ -143,6 +143,9 @@ export interface ITool {
     isAlwaysEnabled(): boolean;
     // If this is true, the tool may only be selected on pages that have data-tool-id matching this tool's id.
     requiresToolId(): boolean;
+    // For a tool with requiresToolId: whether to offer it on this page too, which does not ask for it. The tool is then in the
+    // list, but does not open by itself.
+    canBeOfferedOn?(page: HTMLElement): Promise<boolean>;
 
     // Renders this tool's panel. ToolboxRoot renders it inside the tool's accordion, in
     // the toolbox's single React tree, so context (e.g. the MUI theme) reaches it normally.
@@ -182,12 +185,16 @@ export class ToolBox {
         )).click();
     }
     private builtToolbox: boolean = false;
+    // The page for which adjustToolListForPage last ran. A page that loads again is a new element with the same id.
+    private adjustedPage: HTMLElement | undefined;
     /**
      * Adds or removes the tools that are only offered on pages that ask for them
      * (see ITool.requiresToolId()), according to this page's data-tool-id, and makes
      * the required tool current.
      */
     public adjustToolListForPage(page: HTMLElement) {
+        const isSamePage = this.adjustedPage?.id === page.id;
+        this.adjustedPage = page;
         let requiredToolId = page.getAttribute("data-tool-id");
         // Books made from the Leveled/Decodable Reader templates have pages that carry
         // data-tool-id="leveledReader" or "decodableReader". Unlike the Game tool, these
@@ -222,6 +229,16 @@ export class ToolBox {
                 // We may need to add or remove this tool.
                 const haveTool = isToolOffered(tool.id());
                 const wantTool = requiredToolId === tool.id();
+                if (!wantTool && tool.canBeOfferedOn) {
+                    // The author can be using the tool on this page, so it stays until we know.
+                    if (haveTool && !isSamePage) withdrawTool(tool.id());
+                    void tool.canBeOfferedOn(page).then((canBe) => {
+                        if (this.adjustedPage !== page) return;
+                        if (canBe) offerTool(tool.id());
+                        else withdrawTool(tool.id());
+                    });
+                    continue;
+                }
                 if (haveTool !== wantTool) {
                     // add or remove as needed. (Required tools don't have check boxes.)
                     offerOrWithdrawTool(tool.id(), wantTool);

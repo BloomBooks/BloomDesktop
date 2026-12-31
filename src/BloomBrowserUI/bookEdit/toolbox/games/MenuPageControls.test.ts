@@ -9,7 +9,6 @@ const makePage = (id: string, more: Partial<PageInfo> = {}): PageInfo => ({
     id,
     game: "g",
     activity: "drag-image-to-target",
-    kind: "",
     isPlayedByScript: false,
     levels: [],
     ...more,
@@ -29,7 +28,7 @@ const setGame = (levelIds: string[], pages: PageInfo[]) =>
 afterEach(() => setGamesInThisFrame({}, []));
 
 describe("getLevelButtonsOfGame", () => {
-    const menu = makePage("menu", { activity: "", kind: "menu" });
+    const menu = makePage("menu", { activity: "" });
     const quiz = makePage("quiz", { activity: "multiple-choice" });
     const other = makePage("other", { game: "other" });
     const played = makePage("played", { isPlayedByScript: true });

@@ -51,7 +51,7 @@ vi.mock("../../../utils/bloomApi", async (importOriginal) => ({
     }),
 }));
 
-import { NumberOfScorePictures, ScorePagePalette } from "./ScorePageControls";
+import { NumberOfScorePictures, ScoreItems } from "./ScorePageControls";
 
 const roots: { unmount: () => void }[] = [];
 
@@ -102,7 +102,7 @@ describe("NumberOfScorePictures", () => {
     });
 });
 
-describe("ScorePagePalette", () => {
+describe("ScoreItems", () => {
     beforeEach(() => {
         mocks.added.length = mocks.delays.length = mocks.whenSaved.length = 0;
         // jsdom does not have these.
@@ -120,7 +120,7 @@ describe("ScorePagePalette", () => {
             document.body.appendChild(container);
             const root = createRoot(container);
             roots.push(root);
-            act(() => root.render(<ScorePagePalette />));
+            act(() => root.render(<ScoreItems />));
             const drop = new Event("dragend", { bubbles: true });
             Object.defineProperty(drop, "dataTransfer", {
                 value: { items: [] },

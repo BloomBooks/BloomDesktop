@@ -202,7 +202,7 @@ namespace BloomTests.Book
                     + string.Concat(
                         pages.Select(page =>
                             page == 'S'
-                                ? "<div class='bloom-page game-theme-old' id='S' data-game-page='score'></div>"
+                                ? "<div class='bloom-page game-theme-old' id='S' data-tool-id='game'></div>"
                                 : $"<div class='bloom-page' id='{page}' data-game='{page}'></div>".Replace(
                                     "data-game='-'",
                                     ""
@@ -227,6 +227,24 @@ namespace BloomTests.Book
             Assert.That(added.GetClasses(), Has.Member("game-theme-" + theme));
         }
 
+        [TestCase("", TestName = "OrdinaryPage")]
+        [TestCase("data-tool-id='game' data-activity='simple-dom-choice'", TestName = "PlayedPage")]
+        public void JoinGameOfNearestPage_PageThatDoesNotAskForIt_StaysInNoGame(string attributes)
+        {
+            var dom = new HtmlDom(
+                $@"<html><head></head><body><div id='bloomDataDiv'></div>
+                <div class='bloom-page' data-game='g' data-activity='multiple-choice'></div>
+                <div class='bloom-page' {attributes}></div></body></html>"
+            );
+            var data = OpenBook(dom);
+            GamesOfBook.Write(data, JObject.Parse("{'g':{'name':'G'}}"));
+            var added = dom.GetPageElements().Last();
+
+            GamesOfBook.JoinGameOfNearestPage(added, dom, data);
+
+            Assert.That(added.HasAttribute("data-game"), Is.False);
+        }
+
         [TestCase(0, new[] { "" })]
         [TestCase(3, new[] { "l1", "l2", "l3" })]
         [TestCase(14, null)]
@@ -238,7 +256,7 @@ namespace BloomTests.Book
             var dom = new HtmlDom(
                 @"<html><head></head><body><div id='bloomDataDiv'></div>
                 <div class='bloom-page' id='other' data-game='other' data-activity='drag-image-to-target'></div>
-                <div class='bloom-page' id='menu' data-game-page='menu' data-initial-page-orientation='landscape'><div class='bloom-canvas'><div data-level-number='1' data-bubble='{`level`:4}'></div></div></div>
+                <div class='bloom-page' id='menu' data-tool-id='game' data-initial-page-orientation='landscape'><div class='bloom-canvas'><div data-level-number='1' data-bubble='{`level`:4}'></div></div></div>
                 <div class='bloom-page' id='quiz' data-game='g' data-activity='multiple-choice'></div>
                 <div class='bloom-page' id='play' data-game='g' data-activity='drag-image-to-target' data-played-by-script='true'></div>
                 </body></html>"
@@ -293,7 +311,7 @@ namespace BloomTests.Book
         public void JoinGameOfNearestPage_MenuInABookWithoutGames_HasNoButton()
         {
             var dom = new HtmlDom(
-                "<html><head></head><body><div id='bloomDataDiv'></div><div class='bloom-page' data-game-page='menu'><div data-level-number='1'></div></div></body></html>"
+                "<html><head></head><body><div id='bloomDataDiv'></div><div class='bloom-page' data-tool-id='game'><div data-level-number='1'></div></div></body></html>"
             );
             var menu = dom.GetPageElements().First();
 
@@ -376,7 +394,7 @@ namespace BloomTests.Book
 
         [TestCase(kPageOfLevel2, "l2")]
         [TestCase(
-            "<div class='bloom-page' data-game='g' data-game-page='menu'><div data-game-level='l1'></div><div data-game-level='l2'></div></div>",
+            "<div class='bloom-page' data-game='g'><div data-game-level='l1'></div><div data-game-level='l2'></div></div>",
             "l2"
         )]
         // This plays the first level of its game, which is another one here.
@@ -420,7 +438,7 @@ namespace BloomTests.Book
         {
             var dom = new HtmlDom(
                 $@"<html><head></head><body><div id='bloomDataDiv'></div>
-                <div class='bloom-page' id='menu' data-game-page='menu'>{buttons}</div>
+                <div class='bloom-page' id='menu' data-tool-id='game'>{buttons}</div>
                 <div class='bloom-page' id='quiz' data-game='g' data-activity='multiple-choice'></div></body></html>"
             );
             var data = OpenBook(dom);

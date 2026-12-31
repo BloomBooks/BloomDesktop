@@ -18,11 +18,6 @@ namespace Bloom.Book
         // On each page of a game: the id of the game.
         public const string kGameAttribute = "data-game";
 
-        // On a page of a game that is not itself played: what it is for. "score" shows the score, and "menu" has a button for
-        // each level.
-        public const string kKindOfPageAttribute = "data-game-page";
-        private const string kMenuPage = "menu";
-
         // On a button that starts a level: the number to show on it.
         private const string kLevelNumberAttribute = "data-level-number";
 
@@ -247,19 +242,20 @@ namespace Bloom.Book
         }
 
         /// <summary>
-        /// A page with the score, or a menu, that is in no game was added: put it in the game of the nearest page before it, or
-        /// else after it, that is in one. A menu looks after it first. In a book without games it stays in none, until the
-        /// author chooses one. A menu from the template gets a button for each level of the game. A copy of a menu keeps the
-        /// buttons that it has.
+        /// A page of the Games template that is not itself played, such as a menu or one with the score, was added and is in no
+        /// game: put it in the game of the nearest page before it, or else after it, that is in one. A page with a button for
+        /// a level looks after it first. In a book without games it stays in none, until the author chooses one. The one button
+        /// of the template's menu becomes a button for each level of the game. A copy of a menu keeps the buttons that it has.
         /// </summary>
         public static void JoinGameOfNearestPage(SafeXmlElement added, HtmlDom dom, BookData data)
         {
             if (
-                !added.HasAttribute(kKindOfPageAttribute)
+                added.GetAttribute("data-tool-id") != "game"
+                || !string.IsNullOrEmpty(added.GetAttribute("data-activity"))
                 || !string.IsNullOrEmpty(added.GetAttribute(kGameAttribute))
             )
                 return;
-            var isMenu = added.GetAttribute(kKindOfPageAttribute) == kMenuPage;
+            var isMenu = added.SafeSelectNodes($".//div[@{kLevelNumberAttribute}]").Length > 0;
             var pages = dom.GetPageElements().ToList();
             var index = pages.IndexOf(added);
             var before = pages.Take(index).Reverse();

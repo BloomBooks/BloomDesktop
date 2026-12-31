@@ -8,7 +8,6 @@ import { postJsonAsync } from "../../../utils/bloomApi";
 import { isGameValueChoiceOf, setGameValue } from "../../js/repeatedPictures";
 import { getEditablePageBundleExports } from "../../js/workspaceFrames";
 import {
-    CanvasElementItemRegion,
     CanvasElementItemRow,
     CanvasElementSvgItem,
     CanvasElementTextItem,
@@ -17,16 +16,15 @@ import { kRepeatAttribute } from "../canvas/canvasElementConstants";
 import { ToolSelect, ToolSetting } from "../ToolSettings";
 import { kGameButtonAttribute } from "./gamesOfBook";
 
-// The parts of the Game Tool that are only for the page with the score of a game (data-game-page="score").
+// The parts of the Game Tool that are for the end of a game: its score, and the ways to go on from there. A page that is in
+// a game and is not played can have them.
 
 const kId = "EditTab.Toolbox.GameTool.ScorePage";
 const kDisk = 40;
 
-/** What an author can drag onto the page with the score. The template's page has one of each but the words. The children come below those. */
-export const ScorePagePalette: React.FunctionComponent<{
-    children?: React.ReactNode;
-}> = (props) => (
-    <CanvasElementItemRegion l10nKey="" theme="blueOnTan">
+/** What an author can drag onto such a page. The template's Score Page has one of each but the words. */
+export const ScoreItems: React.FunctionComponent = () => (
+    <>
         <CanvasElementItemRow extraCss="height: auto; align-items: flex-start; justify-content: space-around;">
             <PaletteItem l10nKey={kId + ".Picture"} label="Score">
                 <CanvasElementSvgItem
@@ -93,11 +91,10 @@ export const ScorePagePalette: React.FunctionComponent<{
             />
         </CanvasElementItemRow>
         <PaletteDivider />
-        {props.children}
-    </CanvasElementItemRegion>
+    </>
 );
 
-/** A line between the items that are only for this kind of page and the ones that other pages have too. */
+/** A line between the items that are only for the pages of a game and the ones that other pages have too. */
 export const PaletteDivider: React.FunctionComponent = () => (
     <div
         css={css`
@@ -210,16 +207,21 @@ const getPictureChoice = (of: string) => ({ value: "points", of, label: "" });
 
 const kNumbersOfPictures = ["mostPoints", "3", "5"];
 
+const findScorePictures = (page: HTMLElement) =>
+    Array.from(
+        page.querySelectorAll<HTMLElement>(`[${kRepeatAttribute}="points"]`),
+    );
+
+/** Whether NumberOfScorePictures has anything to show for the page. */
+export const hasScorePictures = (page: HTMLElement): boolean =>
+    findScorePictures(page).length > 0;
+
 /** How many pictures, such as stars, the page shows the score with. Nothing on a page without such a picture. */
 export const NumberOfScorePictures: React.FunctionComponent<{
     page: HTMLElement;
 }> = (props) => {
     const [, setChanges] = useState(0);
-    const pictures = Array.from(
-        props.page.querySelectorAll<HTMLElement>(
-            `[${kRepeatAttribute}="points"]`,
-        ),
-    );
+    const pictures = findScorePictures(props.page);
     if (!pictures.length) return null;
     const current = kNumbersOfPictures.find((of) =>
         isGameValueChoiceOf(pictures[0], getPictureChoice(of)),

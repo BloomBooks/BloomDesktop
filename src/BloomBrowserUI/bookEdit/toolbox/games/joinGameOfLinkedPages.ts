@@ -7,8 +7,8 @@ import {
 import { setGameOfPage } from "./setGameOfPage";
 
 /**
- * Put a page that links only to the pages of one game into that game: its menu, or the page with its score. A game page
- * chooses its game in the Game Tool instead.
+ * Put a page that links only to the pages of one game into that game: its menu, or the page with its score. The author
+ * can also choose the game of a page in the Game Tool.
  */
 export async function joinGameOfLinkedPages(page: HTMLElement): Promise<void> {
     if (page.hasAttribute(kGameAttribute) || page.dataset.activity) return;
