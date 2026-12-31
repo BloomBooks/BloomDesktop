@@ -252,10 +252,12 @@ namespace Bloom.web.controllers
             // but adding the handler to the idle event definitely does, and invoking this whole block
             // ensures that everything to do with the idle event, including creating the thumbnail,
             // happens on that thread, and saves us worrying about locking the list.
-            Application
-                .OpenForms.Cast<Form>()
-                .First(x => x is Shell)
-                .Invoke(
+            // Without the main window (as while Bloom reloads a collection) there is nowhere to
+            // make the thumbnail. The old thumbnail or the placeholder below still goes out
+            // uncached, so that a later request makes the thumbnail.
+            Shell
+                .GetShellOrNull()
+                ?.Invoke(
                     (Action)(
                         () =>
                         {

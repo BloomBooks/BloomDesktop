@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Bloom;
+using Bloom.Api;
+using Bloom.Book;
 using Bloom.web.controllers;
 using BloomTemp;
 using NUnit.Framework;
@@ -230,6 +233,48 @@ namespace BloomTests.web.controllers
                     found.Count,
                     Is.EqualTo(1),
                     "The surviving book should have been found, and the deleted one skipped rather than aborting the scan."
+                );
+            }
+        }
+
+        /// <summary>
+        /// The Add Page dialog asks for a page's thumbnail on the server thread. Without Bloom's
+        /// main window (as while Bloom reloads a collection) there is nowhere to make one, so it
+        /// gets the placeholder, marked not to be cached (BL-17654).
+        /// </summary>
+        [Test]
+        public void HandleThumbnailRequest_NoMainWindowAndNoThumbnail_RepliesWithPlaceholder()
+        {
+            Assert.That(Shell.GetShellOrNull(), Is.Null, "test setup: Bloom's main window is open");
+            using (var temp = new TemporaryFolder("ThumbnailWithoutMainWindow"))
+            {
+                var expectedThumbnail = Path.Combine(
+                    temp.FolderPath,
+                    "templates",
+                    "BL17654 Page.png"
+                );
+                var api = new PageTemplatesApi(
+                    null,
+                    new BookSelection(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null
+                );
+                var info = new PretendRequestInfo(
+                    BloomServer.ServerUrlWithBloomPrefixEndingInSlash
+                        + "api/pageTemplateThumbnail?path="
+                        + Uri.EscapeDataString(expectedThumbnail)
+                );
+
+                api.HandleThumbnailRequest(new ApiRequest(info, null, null));
+
+                Assert.That(info.StatusCode, Is.EqualTo(0), "the request should not fail");
+                // Uncached, so that the dialog asks again once the main window is back.
+                Assert.That(
+                    Path.GetFileName(info.ReplyImagePath),
+                    Is.EqualTo("Custom.svg?no-cache=true")
                 );
             }
         }

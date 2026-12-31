@@ -791,7 +791,7 @@ namespace Bloom.web.controllers
                     preliminaryJavascriptError = request.RequiredPostJson();
                 }
 
-                var form = Application.OpenForms.Cast<Form>().LastOrDefault();
+                var form = Shell.GetShellOrOtherOpenForm();
                 // If we don't have an active Bloom form, discard this report and clear it,
                 // so that future preliminary reports are not blocked indefinitely.
                 // This is likely to happen when we are reloading the collection.
