@@ -23,7 +23,11 @@ import {
     copyrightAndLicenseDialog,
     waitForCopyrightDialog,
 } from "../helpers/copyrightAndLicense";
-import { chooseImageFile, selectImage } from "../helpers/images";
+import {
+    chooseImageFile,
+    expectPictureCopyright,
+    selectImage,
+} from "../helpers/images";
 import { realClick } from "../helpers/realClick";
 import {
     getCurrentUiLanguageTag,
@@ -69,32 +73,21 @@ async function getPictureCredits(
     }));
 }
 
-/** Wait until the picture's copyright on the page contains `holder`. */
-async function expectPictureCopyright(
-    page: Page,
-    holder: string,
-    message: string,
-): Promise<void> {
-    await expect
-        .poll(async () => (await getPictureCredits(page)).copyright, {
-            timeout: slowed(30000),
-            message,
-        })
-        .toContain(holder);
-}
-
-/** Wait until the picture's license on the page is `license`, as ImageUpdater.cs writes it. */
+/**
+ * Wait until the picture's license on the page is `license`, as ImageUpdater.cs writes it. An
+ * empty `license` ("All rights reserved") is written as nothing, so it accepts a missing attribute.
+ * A locator assertion, not a poll of getPictureCredits, because it survives the reload after OK.
+ */
 async function expectPictureLicense(
     page: Page,
     license: string,
     message: string,
 ): Promise<void> {
-    await expect
-        .poll(async () => (await getPictureCredits(page)).license, {
-            timeout: slowed(30000),
-            message,
-        })
-        .toBe(license);
+    const options = { timeout: slowed(30000) };
+    const assertion = expect(picture(page), message);
+    await (license === ""
+        ? assertion.not.toHaveAttribute("data-license", /./, options)
+        : assertion.toHaveAttribute("data-license", license, options));
 }
 
 function holderField(page: Page): Locator {
@@ -510,7 +503,7 @@ test("image Copyright and License dialog: opening it, OK and Cancel, licenses, s
         await typeHolder(page, KINGFISHER);
         await pressOk(page);
         await expectPictureCopyright(
-            page,
+            picture(page),
             KINGFISHER,
             "OK should put the holder on the picture",
         );
@@ -521,7 +514,7 @@ test("image Copyright and License dialog: opening it, OK and Cancel, licenses, s
         await goToPage(page, second.id);
         await goToPage(page, first.id);
         await expectPictureCopyright(
-            page,
+            picture(page),
             KINGFISHER,
             "The holder should still be on the picture after the page is reloaded",
         );
@@ -590,7 +583,7 @@ test("image Copyright and License dialog: opening it, OK and Cancel, licenses, s
             );
             await pressOk(page);
             await expectPictureCopyright(
-                page,
+                picture(page),
                 HERON,
                 "OK should put the second holder on the second picture",
             );
@@ -670,7 +663,7 @@ test("image Copyright and License dialog: opening it, OK and Cancel, licenses, s
         async () => {
             await goToPage(page, first.id);
             await expectPictureCopyright(
-                page,
+                picture(page),
                 HERON,
                 "Add to all images should have put the holder on the first picture",
             );
@@ -681,7 +674,7 @@ test("image Copyright and License dialog: opening it, OK and Cancel, licenses, s
             );
             await goToPage(page, second.id);
             await expectPictureCopyright(
-                page,
+                picture(page),
                 HERON,
                 "The second picture should keep its holder",
             );
