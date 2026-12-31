@@ -354,9 +354,8 @@ export class ToolBox {
                     showToolboxChanged(this.checked);
                 });
             // The handler above fires on every later toggle, but nothing announces the state
-            // the checkbox is already in, so read it once now. Nothing is saved here: until
-            // Bloom's answer to editView/frameSources arrives, the checkbox may still show what
-            // the previous book left, not anything this book or the person chose.
+            // the checkbox is already in, so read it once now. Nothing is saved here; see
+            // toolboxWasShowingWhenWeStartedListening.
             toolboxWasShowingWhenWeStartedListening = this.toolboxIsShowing();
             syncToolboxVisibilityFromDom();
         });
@@ -883,9 +882,21 @@ interface IToolboxStateWhenFetched {
 // Whether the workspace's checkbox already showed the toolbox when initialize() attached its
 // handler, until the first restore of the book's saved settings has taken it into account.
 // Clicking the Tools tab before the toolbox frame has loaded toggles the checkbox while nothing
-// listens, so without this the restore cannot tell the person's choice from the state it
-// fetched, and shuts the toolbox they opened (BL-17679).
+// listens, and the snapshot the restore compares with already holds that click, so without this
+// the restore cannot tell the person's choice from the state it fetched, and shuts the toolbox
+// they opened (BL-17679). Until the Edit tab applies Bloom's answer to editView/frameSources,
+// though, the checkbox shows its default, not anything this book or the person chose, so
+// initialize() saves nothing on the strength of it.
 let toolboxWasShowingWhenWeStartedListening = false;
+
+// The Edit tab applies Bloom's answer to editView/frameSources, which holds the book's saved
+// visibility, in the same update in which it points the page frame at the book's page. So a page
+// frame that has left about:blank shows that the answer has been applied; the converse does not
+// hold, because the frame stays at about:blank until its new page starts to load.
+function editTabHasAppliedTheBooksVisibility(): boolean {
+    const href = getPageIFrame()?.contentWindow?.location.href;
+    return !!href && href !== "about:blank";
+}
 
 function captureToolboxStateForRestore(): IToolboxStateWhenFetched {
     return {
@@ -929,13 +940,13 @@ function restoreToolboxSettingsWhenPageReady(
         const shouldBeVisible = !!opts["visibility"];
 
         const isVisibleNow = toolbox.toolboxIsShowing();
-        // The snapshot of a toolbox that the person opened before this frame was listening
-        // already holds their choice, so comparing with it does not reveal that choice. By now
-        // the Edit tab has applied the book's saved visibility, so a toolbox that was showing when
-        // we started listening and still shows against a saved "hidden" is the person's: keep it
-        // open, and have the book remember it, as showToolboxChanged() would have.
+        // See toolboxWasShowingWhenWeStartedListening. Once the Edit tab has applied the book's
+        // saved visibility, a toolbox that was showing when we started listening and still shows
+        // against a saved "hidden" is the person's: keep it open, and have the book remember it,
+        // as showToolboxChanged() would have.
         const openedBeforeWeListened =
             toolboxWasShowingWhenWeStartedListening &&
+            editTabHasAppliedTheBooksVisibility() &&
             isVisibleNow &&
             !shouldBeVisible;
         toolboxWasShowingWhenWeStartedListening = false;
