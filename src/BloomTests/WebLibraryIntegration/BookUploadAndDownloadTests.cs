@@ -11,6 +11,7 @@ using Bloom.Api;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.ImageProcessing;
+using Bloom.Publish.BloomLibrary;
 using Bloom.SubscriptionAndFeatures;
 using Bloom.WebLibraryIntegration;
 using BloomTemp;
@@ -587,6 +588,32 @@ namespace BloomTests.WebLibraryIntegration
                 Assert.That(
                     Directory.Exists(Path.Combine(newBookFolder2, "collectionFiles")),
                     Is.False
+                );
+
+                // Part 3: the "download" command with --for-edit also makes a collection, which knows its book.
+                var dest3 = _workFolderPath.CombineForPath("output3");
+                Directory.CreateDirectory(dest3);
+                var newBookFolder3 = _downloader.HandleDownloadWithoutProgress(
+                    "https://s3.amazonaws.com/BloomLibraryBooks-UnitTests/"
+                        + GetParentOfS3Prefix(s3PrefixUploadedTo),
+                    dest3,
+                    bookObjectId
+                );
+                var collectionPath3 = Path.GetDirectoryName(newBookFolder3);
+                Assert.That(
+                    Path.GetFileName(collectionPath3),
+                    Is.EqualTo("From Bloom Library - one")
+                );
+                var settings3 = new CollectionSettings(
+                    CollectionSettings.GetDefaultSettingsFilePath(collectionPath3)
+                );
+                Assert.That(settings3.Language1Tag, Is.EqualTo("dmx"));
+                Assert.That(settings3.EditingABlorgBook, Is.True);
+                Assert.That(
+                    BloomLibraryPublishModel
+                        .GetDownloadForEditData(collectionPath3)["databaseId"]
+                        .ToString(),
+                    Is.EqualTo(bookObjectId)
                 );
             }
             finally

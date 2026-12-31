@@ -24,13 +24,21 @@ Bloom.exe upload "<book or collection>" -u <email> -d production --dry-run
   a Bloom has the collection open. That Bloom could later save its older copy over them.
 - `--dry-run` uploads nothing and says what would happen. For a collection it still brings the books on this computer up
   to date, so save a copy first.
-- One book needs a subscription, and `--accept-agreements`, which states that the person accepts the
+- One book needs a subscription, unless its collection was made with `download --for-edit`. It also needs `--accept-agreements`, which states that the person accepts the
   site's terms. Without it the command prints the terms: only the person can say yes to them. `--help` has the option
   that replaces a book that is already on the site.
 - A whole collection needs an Enterprise subscription, and a default bookshelf, which the person chooses in the
   collection's Settings > Bloom Library. It skips books that `.lastUploadInfo` calls unchanged.
-- The person signs in first, in the Publish tab or, with Bloom closed, by `Bloom.exe login -d production`, which opens the
-  browser. `-d dev` goes to a test site with accounts of its own.
+- **The person has to be signed in.** Do not send them to look for the button. Once they have asked for the upload, tell them
+  that the sign-in page will open in their browser, and run `node <package>/tools/bloom/bloom.mjs sign-in`. It waits for them, and
+  says who is signed in and to which site: use those for `-u` and `-d`. With Bloom closed, `Bloom.exe login -d production`
+  does the same. If Bloom then says that the site did not accept the sign-in, it has expired: run `sign-in --again`.
+- `-d dev` goes to a test site with accounts of its own. A test version of Bloom can be set to sign in there. If the person wants
+  the real site, they turn off "Use dev.BloomLibrary.org" in Bloom's menu, Bloom starts again, and you run `sign-in` again.
+- **Upload a book from its own collection, with the settings of that one.** Do not borrow those of another collection to get past a
+  refusal: tell the person what Bloom said. To correct a book that is on the site, give it a new collection from the settings that came
+  with it, even if its subscription has expired: "Correcting a book that is there" in
+  the skill [get-books-from-bloom-library](../get-books-from-bloom-library/SKILL.md#correcting-a-book-that-is-there-to-upload-it-again).
 
 We have not tried these commands for this page.
 
