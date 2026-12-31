@@ -156,9 +156,8 @@ working tree without a rebuild — see `src/BloomE2E/README.md`.)
 
 On some machines `pnpm test` (`vitest run`) has stopped dead part way through the files — no
 error, no failing test, no summary. That is vitest's worker pool wedging, **not** a broken test
-and not the branch you are on. `vite.config.mts` now sets `pool: "threads"`, which is the
-configuration that has run the whole suite clean where the default forks pool wedged. If it still
-stalls, re-run with fewer workers rather than hunting for "the test that hangs" (it moves):
+and not the branch you are on. If it stalls, re-run with fewer workers rather than hunting for
+"the test that hangs" (it moves):
 
 ```bash
 # from src/BloomBrowserUI
