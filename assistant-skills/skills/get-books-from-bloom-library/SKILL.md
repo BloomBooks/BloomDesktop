@@ -25,19 +25,43 @@ time that Bloom starts, and the person clicks "Make a book using this source".
 
 This is for a book that the person uploaded, or may replace for their organization. Bloom's own staff may replace any book. The person
 signs in as themselves, also when somebody else uploaded the book, and that one stays its uploader. The site checks whether they may. **Give it a new collection of its own, with the
-settings that came with the book**, whether or not its subscription has expired:
+settings that came with the book**, whether or not its subscription has expired.
+
+**In Bloom's Assistant panel, Bloom does that itself.** Never run the command below there. Before you do anything else, say that
+Bloom will get the book from Bloom Library into a new collection of its own, close this collection and open that one, and that the
+chat goes on there. Then end your turn with this line, with the address of the book's page:
+
+```
+<!--correct:https://bloomlibrary.org/book/<id>-->
+```
+
+The panel shows the buttons "Switch and continue" and "Cancel" there, so do not ask in words too. If you get back "Cancel", confirm that nothing was
+downloaded or changed. After the switch, Bloom tells you where the collection and the book are, and you go on at once.
+
+**Anywhere else**, use the command:
 
 ```
 Bloom.exe download --url "<as above>" --dest "<the folder that holds the person's collections>" --for-edit <id>
 ```
 
-`<id>` is the one in the address of the book's page. Bloom makes the collection "From Bloom Library - <title>" there, and says where the book
-is. **Before you change anything, find out whether the person may replace the book**: have them sign in, and try the upload with
+`<id>` is the one in the address of the book's page. Either way, Bloom makes the collection "From Bloom Library - <title>", and says where the book
+is.
+
+**Before you change anything, find out whether the person may replace the book**: have them sign in, and try the upload with
 `--update --accept-agreements --dry-run`, as in the skill [upload-to-bloom-library](../upload-to-bloom-library/SKILL.md). It uploads
 nothing, so the person agrees to nothing yet. If Bloom refuses, tell them why, and stop.
 
 The book keeps its branding, its languages and its front and back pages, so that only your correction changes. Correct the book
 there, and upload it from there. Never put it in another collection or under the settings of one, which would change those.
+
+**Show the person the corrected pages** before you ask whether to upload the book.
+
+**When the job is over in the Assistant panel**, also when Bloom refused or the person does not want to go on, offer in a few words to
+return to the collection where they were, and end your turn with this line, which shows a button for it:
+
+```
+<!--return-->
+```
 
 ## Translating
 

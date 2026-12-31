@@ -64,6 +64,8 @@ export const AiChatMessages: React.FunctionComponent<{
     const latestProblem = messages.findLast((m) => m.kind === "problem");
 
     const latestAnswer = messages.findLast((m) => m.kind === "assistant");
+    // A problem, such as that Bloom could not get a book, answers nothing.
+    const latestMessage = messages.findLast((m) => m.kind !== "problem");
     const choosing = readChoosing(messages);
     const isClaude = props.conversation.models.assistant === "claude";
     const waitingForPerson = messages.some((m) => m.answer === "asking");
@@ -156,6 +158,8 @@ export const AiChatMessages: React.FunctionComponent<{
                                     message === latestProblem
                                 }
                                 isLatestAnswer={message === latestAnswer}
+                                isLatestMessage={message === latestMessage}
+                                returnTo={props.conversation.returnTo}
                                 aiIsWaiting={status === "idle"}
                                 {...getStateOfAnswer(
                                     messages,

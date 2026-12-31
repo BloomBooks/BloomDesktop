@@ -147,6 +147,20 @@ async function describe(
                                         (a button to connect {part.service})
                                     </div>
                                 );
+                            if (part.kind === "correct")
+                                return (
+                                    <div key={index} className="note">
+                                        (buttons to get {part.address}, or to
+                                        cancel)
+                                    </div>
+                                );
+                            if (part.kind === "return")
+                                return (
+                                    <div key={index} className="note">
+                                        (a button to return to the earlier
+                                        collection)
+                                    </div>
+                                );
                             return showWebPage(part.path, index);
                         }),
                     )}

@@ -20,8 +20,11 @@ When they ask, they can press the button in the Publish tab ("Web"), or you do i
 Bloom.exe upload "<book or collection>" -u <email> -d production --dry-run
 ```
 
-- **The person closes Bloom first.** The command brings the books on this computer up to date, and does not notice that
-  a Bloom has the collection open. That Bloom could later save its older copy over them.
+- **The person closes Bloom first**, unless you are in its Assistant panel. The command brings the books on this computer up to
+  date, and does not notice that a Bloom has the collection open. That Bloom could later save its older copy over them.
+- **In the Assistant panel, Bloom stays open**, and you upload one book at a time: run `bloom.mjs lock "<book>"`, then the upload, then
+  `bloom.mjs refresh "<book>"`, also if the upload failed. Do all three in one turn, because Bloom ends the lock when you end your
+  turn. A dry run of one book needs no lock, because it works on a copy.
 - `--dry-run` uploads nothing and says what would happen. For a collection it still brings the books on this computer up
   to date, so save a copy first.
 - One book needs a subscription, unless its collection was made with `download --for-edit`. It also needs `--accept-agreements`, which states that the person accepts the

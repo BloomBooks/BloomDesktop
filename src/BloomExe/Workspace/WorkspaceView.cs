@@ -632,6 +632,8 @@ window.showWorkspaceInitializationFailure = function(message) {
 
                 var selBookPath =
                     Program.PathToBookDownloadedAtStartup ?? Settings.Default.CurrentBookPath;
+                // It is only for the first collection that opens after it was set.
+                Program.PathToBookDownloadedAtStartup = null;
                 if (IsSelectedBookObsoleteOrInvalid(selBookPath))
                     return;
                 // We used to just create a BookInfo here. But there was a race condition where

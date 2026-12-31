@@ -203,6 +203,7 @@ namespace BloomTests.AiChat
             _api.Dispose();
             _bookLocks.Dispose();
             _webSocketServer.Dispose();
+            FeatureStatus.AssistantMayCorrectBooks = false;
             AiChatApi.WorkFolders = _workFoldersBefore;
             _workFolders.Dispose();
             AiChatApi.TranscriptPageFolders = _pageFoldersBefore;
@@ -2763,6 +2764,7 @@ namespace BloomTests.AiChat
             try
             {
                 _made.Clear();
+                _opened.Clear();
                 Settings.Default.AiChatAssistant = "claude";
                 AiProgram.Get("claude").ChosenAccount = folder.FolderPath;
                 _sessionFile = folder.Combine("projects", "books", "s1.jsonl");
@@ -2784,6 +2786,10 @@ namespace BloomTests.AiChat
             }
         }
 
+        // The collections that the chat had Bloom open, each with the book to select.
+        private readonly List<(string collection, string book)> _opened =
+            new List<(string collection, string book)>();
+
         /// <summary>Close the collection, open one in a new Bloom, and open the panel.</summary>
         private async Task RestartBloom(string collection)
         {
@@ -2803,6 +2809,7 @@ namespace BloomTests.AiChat
                 _made.Add(_assistant = new FakeAssistant(program.Id));
                 return _assistant;
             };
+            _api.OpenCollection = (settingsFile, book) => _opened.Add((settingsFile, book));
         }
 
         private async Task OpenChat(string id)
@@ -2887,6 +2894,114 @@ namespace BloomTests.AiChat
                 await RestartBloom(Path.Combine(Path.GetDirectoryName(collection), "plants"));
                 Assert.That(await GetNames(), Is.Empty);
                 Assert.That(await GetTexts(), Is.Empty);
+            });
+
+        private const string kPageOfBook = "https://bloomlibrary.org/book/o6ey7DCHpP";
+
+        /// <summary>Click "Switch and continue".</summary>
+        private Task<string> ClickSwitch(string address) => Post("correctBook", new { address });
+
+        [Test]
+        public Task CorrectBook_ChatGoesOnInTheNewCollection_AndCanReturn() =>
+            WithSavedChats(async collection =>
+            {
+                var settingsFile = Path.Combine(collection, "animals.bloomCollection");
+                File.WriteAllText(settingsFile, "");
+                var newCollection = Path.Combine(Path.GetDirectoryName(collection), "The cat");
+                var newSettingsFile = Path.Combine(newCollection, "The cat.bloomCollection");
+                var bookFolder = Path.Combine(newCollection, "cat");
+                Directory.CreateDirectory(bookFolder);
+                File.WriteAllText(
+                    Path.Combine(bookFolder, "meta.json"),
+                    "{\"bookInstanceId\":\"cat\"}"
+                );
+                Settings.Default.CurrentBookPath = Path.Combine(collection, "dog");
+                await AskAndAnswer("Correct the cat", "I will get it.");
+                _api.DownloadToCorrect = book =>
+                {
+                    Assert.That(book, Is.EqualTo(new BookToCorrect("o6ey7DCHpP", false)));
+                    return (newSettingsFile, bookFolder);
+                };
+
+                Assert.That(await ClickSwitch(kPageOfBook), Is.EqualTo("true"));
+
+                Assert.That(_opened, Is.EqualTo(new[] { (newSettingsFile, bookFolder) }));
+                RestartBloomWithoutPanel(newCollection);
+                Assert.That(await Request("mustOpen", HttpMethods.Get), Is.EqualTo("true"));
+                await OpenChat(null);
+                Assert.That(await Request("mustOpen", HttpMethods.Get), Is.EqualTo("false"));
+
+                var sent = _assistant.Asked.Last();
+                Assert.That(sent, Does.StartWith("send ").And.Contain(kFirstPage));
+                Assert.That(sent, Does.Contain("Correct the cat"), "what was said");
+                Assert.That(sent, Does.Contain($"The book is in {bookFolder}."));
+                Assert.That(_assistant.SessionId, Is.Null);
+                Assert.That(
+                    (await GetTexts()).Take(2),
+                    Is.EqualTo(new[] { "Correct the cat", "I will get it." })
+                );
+                Assert.That((string)(await GetMessages()).Last()["kind"], Is.EqualTo("note"));
+                Assert.That((string)(await GetConversation())["returnTo"], Is.EqualTo("animals"));
+                // It is a chat about the book, so it stays when the person opens that.
+                await OpenBook("cat");
+                Assert.That(_made.Last(), Is.SameAs(_assistant));
+                _api.OnText(_assistant, "done", "It is done.");
+                _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+
+                File.Delete(settingsFile);
+                Assert.That((string)(await GetConversation())["returnTo"], Is.Null);
+                await Request("returnToCollection", HttpMethods.Post);
+                Assert.That(_opened.Count, Is.EqualTo(1), "it is gone");
+
+                File.WriteAllText(settingsFile, "");
+                await Request("returnToCollection", HttpMethods.Post);
+                Assert.That(
+                    _opened.Last(),
+                    Is.EqualTo((settingsFile, Path.Combine(collection, "dog")))
+                );
+                RestartBloomWithoutPanel(collection);
+                Assert.That(await Request("mustOpen", HttpMethods.Get), Is.EqualTo("true"));
+                await OpenChat(null);
+
+                Assert.That((await GetTexts()).Last(), Is.EqualTo("It is done."));
+                Assert.That(_assistant.Asked, Is.EqualTo(new[] { "usage" }), "nothing for a model");
+                Assert.That((string)(await GetConversation())["returnTo"], Is.Null);
+            });
+
+        [Test]
+        public Task CorrectBook_Undo_IsNotOfferedInTheOtherCollection() =>
+            WithSavedChats(async collection =>
+            {
+                await Ask("Make it blue");
+                _api.OnText(_assistant, "a", "It is blue");
+                _api.EndTurn(_assistant, null, Snapshots("done"), kNoBooks);
+                Assert.That((string)(await GetMessages()).Last()["undo"], Is.EqualTo("available"));
+                var other = Path.Combine(Path.GetDirectoryName(collection), "other");
+                var book = Path.Combine(other, "cat");
+                Directory.CreateDirectory(book);
+                File.WriteAllText(Path.Combine(book, "meta.json"), "{\"bookInstanceId\":\"cat\"}");
+                _api.DownloadToCorrect = _ => (Path.Combine(other, "other.bloomCollection"), book);
+                await ClickSwitch(kPageOfBook);
+                await RestartBloom(other);
+                Assert.That((await GetTexts()).First(), Is.EqualTo("Make it blue"));
+                Assert.That((await GetMessages()).All(m => (string)m["undo"] == null));
+            });
+
+        [TestCase(kPageOfBook, "no internet")]
+        [TestCase("https://example.com/book/o6ey7DCHpP", "is not the page of a book")]
+        public Task CorrectBook_CannotGetIt_StaysAndSaysWhy(string address, string why) =>
+            WithSavedChats(async collection =>
+            {
+                await AskAndAnswer("Correct the cat", "I will get it.");
+                _api.DownloadToCorrect = _ => throw new ApplicationException("no internet");
+
+                Assert.That(await ClickSwitch(address), Is.EqualTo("false"));
+
+                Assert.That(_opened, Is.Empty);
+                Assert.That((await GetTexts()).Last(), Does.Contain(why));
+                Assert.That((string)(await GetConversation())["status"], Is.EqualTo("idle"));
+                await Ask("Try again");
+                Assert.That(_assistant.Asked.Last(), Does.Contain(why).And.EndWith("Try again"));
             });
 
         [TestCase(true)]

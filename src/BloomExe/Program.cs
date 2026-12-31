@@ -86,6 +86,11 @@ namespace Bloom
         // Some splash screen management variables were moved from here to StartupScreenManager.
         // Not sure what should be done about them if we ever turn on PerProjectMutex.
 #endif
+
+        /// <summary>
+        /// The folder of the book to select in the next collection that opens, or null for the one that the settings
+        /// remember. It is one that was downloaded at startup, or that the Assistant switches to (see AiChatApi).
+        /// </summary>
         internal static string PathToBookDownloadedAtStartup { get; set; }
 
         private static bool _supressRegistrationDialog = false;

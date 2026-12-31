@@ -174,6 +174,9 @@ export interface IAiChatConversation {
     name?: string | null;
     // The chat that this new one took the place of when the person opened another book, or null.
     previousChat?: IPreviousChat | null;
+    // The name of the collection in which this chat was before Bloom switched to this one to correct a book. Null if there is
+    // none.
+    returnTo?: string | null;
     messages: IAiChatMessage[];
     // What the AI has begun to do since it last said something, such as "Looking at pictures". It is another object each time.
     // Bloom only tells it when it happens, and does not keep it.
@@ -225,6 +228,7 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
         unsent?: IUnsent | null;
         name?: string | null;
         previousChat?: IPreviousChat | null;
+        returnTo?: string | null;
         messages: IAiChatMessage[];
     }>(kWebSocketContext, "conversationStarted", (data) =>
         apply((old) => ({
@@ -237,6 +241,7 @@ export function useAiChatConversation(): IAiChatConversation | undefined {
             models: { models: [], model: "", thinking: "" },
             name: data.name,
             previousChat: data.previousChat,
+            returnTo: data.returnTo,
             // Of an old chat that goes on.
             messages: data.messages,
         })),
@@ -346,7 +351,10 @@ type AiChatPart =
     | { kind: "choices"; choices: IAiChatChoice[] }
     | { kind: "checkBoxes"; items: IAiChatCheckBox[] }
     // service: the id of an IOnlineService, as the AI wrote it.
-    | { kind: "connect"; service: string };
+    | { kind: "connect"; service: string }
+    // address: that of the page of a book on Bloom Library.
+    | { kind: "correct"; address: string }
+    | { kind: "return" };
 
 // The words that Bloom starts the AI with (AssistantSkills.GetWordsForSidebar) tell it to show something
 // by writing the path of a file on a line of its own. AIs like to decorate such a line, as code or as a
@@ -374,12 +382,16 @@ function readFile(line: string): IAiChatFile | undefined {
     };
 }
 
-// With this line, the AI has Bloom show a button with which the person connects it to an online service (AiChatConnect.tsx):
+// With one of these lines, the AI has Bloom show a button. The first connects it to an online service (AiChatConnect.tsx). The
+// others get a book from Bloom Library into a new collection to correct it, and lead back afterwards (AiChatCorrect.tsx):
 //     <!--connect:OpenRouter-->
-const kLineToConnect = /`*<!--\s*connect\s*:\s*([\w-]+)\s*-->`*/i;
+//     <!--correct:https://bloomlibrary.org/book/o6ey7DCHpP-->
+//     <!--return-->
+const kLineForButton =
+    /`*<!--\s*(?:connect\s*:\s*([\w-]+)|correct\s*:\s*(\S+?)|return)\s*-->`*/i;
 
-// The same while the AI is still writing it. AiChatAnalytics.RemoveLinesForBloom hides what comes before the "o".
-const kStartOfLineToConnect = /`*<!--\s*co(?:$|n[^]*)/i;
+// The same while the AI is still writing it. AiChatAnalytics.RemoveLinesForBloom hides what comes before the "o" or the "r".
+const kStartOfLineForButton = /`*<!--\s*(?:co(?:$|[nr][^]*)|r(?:$|e[^]*))/i;
 
 function splitIntoWordsAndFiles(text: string): AiChatPart[] {
     const parts: AiChatPart[] = [];
@@ -390,11 +402,14 @@ function splitIntoWordsAndFiles(text: string): AiChatPart[] {
         words = [];
     };
     for (const line of text.split("\n")) {
-        const connect = kLineToConnect.exec(line);
-        if (connect) {
-            words.push(line.replace(kLineToConnect, ""));
+        const button = kLineForButton.exec(line);
+        if (button) {
+            words.push(line.replace(kLineForButton, ""));
             finishWords();
-            parts.push({ kind: "connect", service: connect[1] });
+            const [, service, address] = button;
+            if (service) parts.push({ kind: "connect", service });
+            else if (address) parts.push({ kind: "correct", address });
+            else parts.push({ kind: "return" });
             continue;
         }
         const file = readFile(line);
@@ -497,10 +512,10 @@ function readListToClick(
     );
 }
 
-// isGrowing: the AI is still writing the text. The choices or check boxes, and a button to connect a service, are left
+// isGrowing: the AI is still writing the text. The choices or check boxes, and a button for which the AI writes a line, are left
 // out until it is all there.
 export function splitIntoParts(text: string, isGrowing = false): AiChatPart[] {
-    if (isGrowing) text = text.replace(kStartOfLineToConnect, "");
+    if (isGrowing) text = text.replace(kStartOfLineForButton, "");
     const mark = kLineBeforeList.exec(text);
     if (!mark) return splitIntoWordsAndFiles(text);
     const question = text.substring(0, mark.index);

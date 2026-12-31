@@ -221,6 +221,20 @@ describe("makeTranscript", () => {
         expect(html).not.toContain("connect:");
     });
 
+    it("says where there were buttons to correct a book and to return", async () => {
+        const { html, page } = await save([
+            {
+                text: "I get it.\n<!--correct:https://bloomlibrary.org/book/a1-->",
+            },
+            { text: "Done.\n<!--return-->" },
+        ]);
+        expect(page.body.textContent).toContain(
+            "https://bloomlibrary.org/book/a1, or to cancel",
+        );
+        expect(page.body.textContent).toContain("a button to return");
+        expect(html).not.toMatch(/<!--|correct:/);
+    });
+
     it("holds a web page of the AI with its pictures, and without all that could run or load something", async () => {
         const { html, page } = await save([{ text: "C:\\work\\show.html" }]);
         const frame = page.querySelector("iframe")!;

@@ -28,8 +28,10 @@ import { describeAge } from "./AiChatList";
 import { AiChatMessages } from "./AiChatMessages";
 import { AiChatModelChooser } from "./AiChatModelChooser";
 import { AiChatSettings } from "./AiChatSettings";
+import * as aiChatOpen from "./aiChatOpen";
 import { setAiChatOpen } from "./aiChatOpen";
 import { AiChatSidebar } from "./AiChatSidebar";
+import { SideTabs } from "../sideTabs/SideTabs";
 import { AiChatUsage } from "./AiChatUsage";
 import { OpenRouterCreditInChat } from "./OpenRouterCredit";
 import {
@@ -269,10 +271,26 @@ describe("splitIntoParts", () => {
         ]);
     });
 
-    it("shows nothing of the line to connect a service while it arrives", () => {
-        const text = "Connect it:\n<!--connect:OpenRouter-->";
-        // C# hides what comes before the "o".
-        const first = text.indexOf("<!--co") + "<!--co".length;
+    it("reads the lines to correct a book and to return", () => {
+        const address = "https://bloomlibrary.org/book/o6ey7DCHpP";
+        expect(splitIntoParts(`I get it.\n<!--correct:${address}-->`)).toEqual([
+            { kind: "words", text: "I get it." },
+            { kind: "correct", address },
+        ]);
+        expect(splitIntoParts("Done.\n<!--return-->")).toEqual([
+            { kind: "words", text: "Done." },
+            { kind: "return" },
+        ]);
+    });
+
+    it.each([
+        ["<!--connect:OpenRouter-->", "<!--co"],
+        ["<!--correct:https://bloomlibrary.org/book/o6ey7DCHpP-->", "<!--co"],
+        ["<!--return-->", "<!--r"],
+    ])("shows nothing of the line %s while it arrives", (line, start) => {
+        const text = "Connect it:\n" + line;
+        // C# hides what comes before that.
+        const first = text.indexOf(start) + start.length;
         for (let end = first; end <= text.length; end++)
             expect(splitIntoParts(text.substring(0, end), true)).toEqual([
                 { kind: "words", text: "Connect it:" },
@@ -1551,6 +1569,134 @@ describe("a button to connect a service", () => {
         expect(findConnect()).toBeUndefined();
         expect(page.textContent).toContain("OpenRouter");
     });
+});
+
+describe("correcting a book of Bloom Library", () => {
+    const kAddress = "https://bloomlibrary.org/book/o6ey7DCHpP";
+    const say = (
+        id: string,
+        kind: IAiChatMessage["kind"],
+        text: string,
+    ): IAiChatMessage => ({ id, kind, text, images: [] });
+    const kOffer = say(
+        "offer",
+        "assistant",
+        `I will get it.\n<!--correct:${kAddress}-->`,
+    );
+    const kDone = say("done", "assistant", "It is done.\n<!--return-->");
+    const kNote = say("note", "note", "Bloom has opened the book.");
+
+    const showMessages = (
+        messages: IAiChatMessage[],
+        returnTo?: string,
+        status: AiChatStatus = "idle",
+    ) =>
+        show(
+            <AiChatMessages
+                conversation={{
+                    assistant: "claude",
+                    readiness: kReady,
+                    account: "",
+                    status,
+                    messages,
+                    returnTo,
+                    usage: [],
+                    models: { models: [], model: "", thinking: "" },
+                    inTeamCollection: false,
+                }}
+            />,
+        );
+    const findButton = (label: string) =>
+        Array.from(getTestRoot().querySelectorAll("button")).find(
+            (b) => b.textContent === label,
+        );
+    const findSwitch = () => findButton("Switch and continue");
+
+    beforeEach(() => {
+        // jsdom has none.
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe = vi.fn();
+                disconnect = vi.fn();
+            },
+        );
+    });
+
+    it("gives Bloom the address, and lets the person try again if Bloom cannot get the book", async () => {
+        let reply: (result: unknown) => void = () => {};
+        const post = vi
+            .spyOn(bloomApi, "postJson")
+            .mockImplementation(
+                () => new Promise((resolve) => (reply = resolve)) as never,
+            );
+        const page = showMessages([kOffer]);
+        expect(page.textContent).not.toContain("correct:");
+
+        act(() => findSwitch()!.click());
+        expect(post.mock.calls).toEqual([
+            ["aiChat/correctBook", { address: kAddress }],
+        ]);
+        expect(page.textContent).toContain("Getting the book");
+        expect(findSwitch()!.disabled).toBe(true);
+        expect(findButton("Cancel")!.disabled).toBe(true);
+
+        await act(async () => reply({ data: false }));
+        expect(page.textContent).not.toContain("Getting the book");
+        expect(findSwitch()!.disabled).toBe(false);
+    });
+
+    it("tells the AI when the person cancels", async () => {
+        const post = vi
+            .spyOn(bloomApi, "postJson")
+            .mockResolvedValue({ data: true } as never);
+        showMessages([kOffer]);
+        await act(async () => findButton("Cancel")!.click());
+        expect(post.mock.calls).toEqual([
+            ["aiChat/send", { text: "Cancel", images: [], keepUnsent: true }],
+        ]);
+        expect(findSwitch()!.disabled).toBe(true);
+    });
+
+    it.each([
+        ["Bloom could not get the book", [say("p", "problem", "No")], true],
+        ["the person has answered", [say("c", "person", "Cancel")], false],
+        ["Bloom has switched", [kNote], false],
+        ["the AI has gone on", [say("b", "assistant", "Hello")], false],
+    ])("when %s, the buttons are there: %s", (_, after, areThere) => {
+        showMessages([kOffer, ...after]);
+        expect(!!findSwitch()).toBe(areThere);
+        expect(!!findButton("Cancel")).toBe(areThere);
+    });
+
+    it("offers to return, unless there is nowhere to go", () => {
+        const post = vi
+            .spyOn(bloomApi, "post")
+            .mockImplementation(() => undefined);
+        showMessages([kDone], "My animals");
+        act(() => findButton("Return to My animals")!.click());
+        expect(post.mock.calls).toEqual([["aiChat/returnToCollection"]]);
+        act(() => root!.unmount());
+
+        expect(showMessages([kDone]).querySelector("button")).toBeNull();
+    });
+
+    it.each([true, false])(
+        "opens the panel only if Bloom has switched for a chat: %s",
+        (mustOpen) => {
+            vi.spyOn(bloomApi, "get").mockImplementation((url, callback) => {
+                if (url === "aiChat/mustOpen")
+                    callback({ data: mustOpen } as never);
+            });
+            vi.spyOn(featureStatus, "useGetFeatureStatus").mockReturnValue({
+                visible: true,
+                enabled: true,
+            } as featureStatus.FeatureStatus);
+            const open = vi.spyOn(aiChatOpen, "setAiChatOpen");
+            show(<SideTabs isEditTab={false} />);
+            expect(open.mock.calls).toEqual(mustOpen ? [[true]] : []);
+        },
+    );
 });
 
 describe("AiChatSidebar", () => {

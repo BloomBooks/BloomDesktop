@@ -147,6 +147,13 @@ namespace Bloom.SubscriptionAndFeatures
             return GetFeatureStatus(subscription, feature, book, forPublishing);
         }
 
+        /// <summary>
+        /// Whether the person has switched, in this run of Bloom, from a collection where they can use the Assistant to one
+        /// that was made for correcting a book from Bloom Library. That one can be of the Basic tier, and the Assistant has
+        /// to finish the job there.
+        /// </summary>
+        internal static bool AssistantMayCorrectBooks;
+
         // if we already have a FeatureInfo (e.g., from iterating the registry)
         public static FeatureStatus GetFeatureStatus(
             Subscription subscription,
@@ -158,7 +165,13 @@ namespace Bloom.SubscriptionAndFeatures
             var tier = subscription.Tier;
             if (book != null && book.IsPlayground && feature.UnlockedByPlayground)
                 tier = SubscriptionTier.Enterprise;
-            var enabled = (int)tier >= (int)feature.SubscriptionTier;
+            var enabled =
+                (int)tier >= (int)feature.SubscriptionTier
+                || (
+                    feature.Feature == FeatureName.AiAssistant
+                    && AssistantMayCorrectBooks
+                    && subscription.EditingBlorgBook
+                );
             var visible =
                 string.IsNullOrEmpty(feature.ExperimentalFeatureToken)
                 || Bloom.ExperimentalFeatures.IsFeatureEnabled(feature.ExperimentalFeatureToken);

@@ -14,6 +14,7 @@ import { AiChatHow } from "./AiChatHow";
 import { AiChatCheckBoxes } from "./AiChatCheckBoxes";
 import { AiChatChoices, PictureOrName } from "./AiChatChoices";
 import { AiChatConnect } from "./AiChatConnect";
+import { AiChatCorrect, AiChatReturn } from "./AiChatCorrect";
 import { IAiChatMessage, openChat, splitIntoParts } from "./aiChatConversation";
 import { AiChatWords } from "./AiChatWords";
 
@@ -36,6 +37,10 @@ export const AiChatMessage = React.memo<{
     canStartAgain: boolean;
     // The AI has said nothing after this.
     isLatestAnswer: boolean;
+    // Nobody has said anything after this, the person and Bloom included.
+    isLatestMessage: boolean;
+    // See IAiChatConversation.
+    returnTo?: string | null;
     aiIsWaiting: boolean;
     // The AI is still writing this.
     isGrowing: boolean;
@@ -136,6 +141,27 @@ export const AiChatMessage = React.memo<{
                             isLatestAnswer={props.isLatestAnswer}
                             aiIsWaiting={props.aiIsWaiting}
                         />
+                    );
+                if (part.kind === "correct")
+                    return (
+                        props.isLatestMessage && (
+                            <AiChatCorrect
+                                key={index}
+                                address={part.address}
+                                aiIsWaiting={props.aiIsWaiting}
+                            />
+                        )
+                    );
+                if (part.kind === "return")
+                    return (
+                        props.isLatestAnswer &&
+                        props.returnTo && (
+                            <AiChatReturn
+                                key={index}
+                                collectionName={props.returnTo}
+                                aiIsWaiting={props.aiIsWaiting}
+                            />
+                        )
                     );
                 return (
                     <WebPage

@@ -686,6 +686,26 @@ namespace Bloom.WebLibraryIntegration
             return json;
         }
 
+        /// <summary>
+        /// Get what the API knows about a book, such as its baseUrl, which says where its files are. Throws if that does not
+        /// work, with a message for the person.
+        /// </summary>
+        /// <param name="databaseId">the id in the address of the book's page</param>
+        /// <param name="onDevSite">whether that page is on dev.bloomlibrary.org. The site that this Bloom uses does not
+        /// matter here.</param>
+        internal JObject GetBookRecord(string databaseId, bool onDevSite)
+        {
+            var request = new RestRequest(kBookApiUrlPrefix + databaseId, Method.GET);
+            if (onDevSite)
+                request.AddQueryParameter("env", "dev");
+            var response = Execute(request);
+            if (response.StatusCode == HttpStatusCode.OK)
+                return JObject.Parse(response.Content);
+            LogApiError(request, response);
+            ThrowIfServerNotResponding(response);
+            throw new ApplicationException("Bloom Library does not have this book.");
+        }
+
         // Query the API for books matching a particular ID.
         // Will throw an exception if there is any reason we can't make a successful query, including if there is no internet.
         public dynamic GetBookRecords(string bookInstanceId, bool includeLanguageInfo)

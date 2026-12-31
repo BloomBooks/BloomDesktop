@@ -241,6 +241,20 @@ namespace Bloom.AiChat
         // where bookTitle is null unless that chat was about one book. Otherwise null. The sidebar offers to go back to it.
         private JObject _previousChat;
 
+        // Where the chat was before Bloom switched to this collection to correct a book, or null. The panel can offer to go
+        // back there.
+        private EarlierCollection _cameFrom;
+
+        // The chat for which Bloom is about to open another collection, or null. The AiChatApi of that collection takes it.
+        private static ChatAfterSwitch _afterSwitch;
+
+        // Tests replace these two, which need Bloom Library and the whole of Bloom.
+        internal Func<BookToCorrect, (string collection, string bookFolder)> DownloadToCorrect =
+            book => book.Download();
+
+        /// <summary>Takes the settings file of a collection, and the folder of the book to select there.</summary>
+        internal Action<string, string> OpenCollection = OpenCollectionInBloom;
+
         // The id of the book for which Bloom last chose a chat, see ShowChatForBook.
         private string _bookOfLatestChoice;
 
@@ -542,6 +556,13 @@ namespace Bloom.AiChat
                     request.PostSucceeded();
                 }
             );
+            // GET whether the panel must open by itself, because Bloom has switched to this collection for a chat.
+            Register("mustOpen", request => request.ReplyWithBoolean(IsAfterSwitch));
+            // POST {address}, that of the page of a book on Bloom Library, to get the book into a new collection and go on with
+            // the chat there. Replies, when Bloom has got the book, whether it is about to switch. If not, the chat says why.
+            RegisterForAi("correctBook", HandleCorrectBook);
+            // POST to switch back to the collection that this chat was in before correctBook.
+            RegisterForAi("returnToCollection", HandleReturnToCollection);
             // POST to start a new conversation.
             RegisterForAi(
                 "start",
@@ -686,6 +707,7 @@ namespace Bloom.AiChat
                         status = _status,
                         name = ChatName,
                         previousChat = _previousChat,
+                        returnTo = NameOfEarlierCollection,
                         messages = _messages,
                         usage = _usage,
                         credit = _credit,
@@ -1205,11 +1227,164 @@ namespace Bloom.AiChat
                 }
             }
             var folder = id == null ? openChat : Path.Combine(WorkFolders, id);
-            if (folder == null)
+            if (folder == null && IsAfterSwitch)
+                OpenChatAfterSwitch();
+            else if (folder == null)
                 OpenLatestChat();
             else
                 StartConversation(SavedAiChat.Load(folder), previousChat);
             request.PostSucceeded();
+        }
+
+        /// <summary>What the person sees as the name of _cameFrom. Null if that is null, or gone.</summary>
+        private string NameOfEarlierCollection =>
+            RobustFile.Exists(_cameFrom?.settingsFile)
+                ? Path.GetFileNameWithoutExtension(_cameFrom.settingsFile)
+                : null;
+
+        /// <summary>Get a book from Bloom Library, and switch to its new collection. See "correctBook".</summary>
+        private void HandleCorrectBook(ApiRequest request)
+        {
+            var address = (string)JObject.Parse(request.RequiredPostJson())["address"];
+            lock (_lock)
+                // The AI must not begin with something else while we get the book.
+                if (!BeginUndoing())
+                {
+                    request.ReplyWithBoolean(false);
+                    return;
+                }
+            string collection;
+            string bookFolder;
+            try
+            {
+                var book =
+                    BookToCorrect.FromAddress(address)
+                    ?? throw new ApplicationException(
+                        $"{address} is not the page of a book on Bloom Library."
+                    );
+                (collection, bookFolder) = DownloadToCorrect(book);
+            }
+            catch (Exception e)
+            {
+                Logger.WriteError("AI chat could not get a book from Bloom Library", e);
+                lock (_lock)
+                {
+                    ShowProblem($"Bloom could not get the book. {e.Message}");
+                    _noteForAi +=
+                        $"[Bloom could not get the book from Bloom Library, so I am still in the same collection: {e.Message}]\n";
+                }
+                EndUndoing();
+                request.ReplyWithBoolean(false);
+                return;
+            }
+            lock (_lock)
+            {
+                // The person has closed the collection in the meantime.
+                if (_isDisposed)
+                {
+                    request.ReplyWithBoolean(false);
+                    return;
+                }
+                // When they correct one book after another, the way back leads to where they began.
+                _cameFrom ??= new EarlierCollection
+                {
+                    settingsFile = _collectionSettings.SettingsFilePath,
+                    bookFolder = Settings.Default.CurrentBookPath,
+                };
+                // They have the right to use the Assistant here, and the new collection is only for this job.
+                FeatureStatus.AssistantMayCorrectBooks = true;
+            }
+            request.ReplyWithBoolean(true);
+            SwitchTo(collection, bookFolder, bookFolder);
+        }
+
+        /// <summary>Go back to _cameFrom. See "returnToCollection".</summary>
+        private void HandleReturnToCollection(ApiRequest request)
+        {
+            EarlierCollection earlier;
+            lock (_lock)
+            {
+                earlier = NameOfEarlierCollection == null ? null : _cameFrom;
+                if (earlier != null && !BeginUndoing())
+                    earlier = null;
+            }
+            request.PostSucceeded();
+            if (earlier != null)
+                SwitchTo(earlier.settingsFile, earlier.bookFolder, null);
+        }
+
+        /// <summary>
+        /// Have Bloom close this collection, open another, and show this chat there. When this AiChatApi is disposed, it
+        /// saves the chat.
+        /// </summary>
+        /// <param name="bookToSelect">its folder</param>
+        /// <param name="bookToCorrect">see ChatAfterSwitch</param>
+        private void SwitchTo(string collection, string bookToSelect, string bookToCorrect)
+        {
+            _afterSwitch = new ChatAfterSwitch(
+                Path.GetDirectoryName(collection),
+                _workFolder,
+                bookToCorrect
+            );
+            OpenCollection(collection, bookToSelect);
+        }
+
+        /// <summary>See OpenCollection.</summary>
+        private static void OpenCollectionInBloom(string collection, string bookFolder)
+        {
+            Program.PathToBookDownloadedAtStartup = bookFolder;
+            Shell
+                .GetShellOrOtherOpenForm()
+                .BeginInvoke(() => WorkspaceView.Current.OpenSpecificCollection(collection));
+        }
+
+        // Whether Bloom has opened this collection for a chat that does not show yet.
+        private bool IsAfterSwitch =>
+            _afterSwitch != null && _afterSwitch.CollectionFolder == _collectionSettings.FolderPath;
+
+        /// <summary>
+        /// Show the chat for which Bloom has switched to this collection. If that was to correct a book, the AI goes on by
+        /// itself.
+        /// </summary>
+        private void OpenChatAfterSwitch()
+        {
+            var (_, chatFolder, bookFolder) = _afterSwitch;
+            _afterSwitch = null;
+            var saved = SavedAiChat.Load(chatFolder);
+            // The snapshots that Undo would put back are in the collection where the chat was.
+            foreach (var message in saved.messages.Where(m => m.undo != "undone"))
+                message.undo = null;
+            if (bookFolder == null)
+                saved.cameFrom = null;
+            StartConversation(saved);
+            if (bookFolder == null)
+                return;
+            lock (_lock)
+            {
+                // The account is gone, so the person has to choose again.
+                if (_status == "off")
+                    return;
+                _lastUsed = DateTime.UtcNow;
+                var bookId = BookMetaData.FromFolder(bookFolder).Id;
+                _books.Add(bookId);
+                var message = new AiChatMessage
+                {
+                    id = Guid.NewGuid().ToString(),
+                    kind = "note",
+                    text =
+                        "Bloom has opened the book in a collection of its own. The chat goes on here.",
+                };
+                AddOrUpdate(message);
+                _waiting.Enqueue(
+                    (
+                        $"[I clicked \"Switch and continue\". Bloom has got the book from Bloom Library and switched to its new collection, {_collectionSettings.FolderPath}. The book is in {bookFolder}. Go on now with what I asked.]",
+                        message,
+                        bookId
+                    )
+                );
+                if (_status == "idle")
+                    SendNextWaiting();
+            }
         }
 
         /// <summary>
@@ -1347,6 +1522,7 @@ namespace Bloom.AiChat
                 name = ChatName,
                 lastUsed = _lastUsed,
                 books = _books,
+                cameFrom = _cameFrom,
                 assistant = _program?.Id,
                 account = _assistant?.Account,
                 sessionId = _assistant?.SessionId,
@@ -1411,6 +1587,7 @@ namespace Bloom.AiChat
             _name = next?.name;
             _lastUsed = next?.lastUsed ?? default;
             _books = next?.books ?? new HashSet<string>();
+            _cameFrom = next?.cameFrom;
             _previousChat = previousChat;
             _latestReply = null;
             _how = null;
@@ -1429,6 +1606,7 @@ namespace Bloom.AiChat
                     ["unsent"] = _unsent,
                     ["name"] = ChatName,
                     ["previousChat"] = _previousChat,
+                    ["returnTo"] = NameOfEarlierCollection,
                     ["messages"] = JArray.FromObject(_messages),
                 }
             );

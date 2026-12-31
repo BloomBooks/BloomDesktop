@@ -50,6 +50,9 @@ namespace Bloom.AiChat
         /// </summary>
         public HashSet<string> books = new HashSet<string>();
 
+        /// <summary>Where the chat was before Bloom switched to a collection for correcting a book, or null.</summary>
+        public EarlierCollection cameFrom;
+
         /// <summary>See AiProgram.Id.</summary>
         public string assistant;
 
@@ -132,8 +135,8 @@ namespace Bloom.AiChat
         }
 
         /// <summary>
-        /// Whether the AI has ended with choices, check boxes or a button to connect a service, and the person has not answered yet.
-        /// See AiChatChoices.tsx, AiChatCheckBoxes.tsx and AiChatConnect.tsx.
+        /// Whether the AI has ended with choices, check boxes, or a button to connect a service or to get a book, and the person
+        /// has not answered yet. See AiChatChoices.tsx, AiChatCheckBoxes.tsx, AiChatConnect.tsx and AiChatCorrect.tsx.
         /// </summary>
         private bool WaitsForAnswer =>
             messages.LastOrDefault(m => m.kind == "person" || m.kind == "assistant")

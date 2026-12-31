@@ -15,7 +15,8 @@ import {
     kPanelBackground,
     kUiFontStack,
 } from "../../bloomMaterialUITheme";
-import { post } from "../../utils/bloomApi";
+import { get, post } from "../../utils/bloomApi";
+import { useMountEffect } from "../../utils/useMountEffect";
 import { kAiAssistantFeatureName } from "../aiChat/AiChatSidebar";
 import { setAiChatOpen, useAiChatOpen } from "../aiChat/aiChatOpen";
 import { kChatLink } from "../aiChat/aiChatTheme";
@@ -75,6 +76,12 @@ const ToolsTab: React.FunctionComponent = () => {
 };
 
 const AssistantTab: React.FunctionComponent = () => {
+    // Bloom has switched to this collection because of a chat, and that goes on here.
+    useMountEffect(() =>
+        get("aiChat/mustOpen", (result) => {
+            if (result.data === true) setAiChatOpen(true);
+        }),
+    );
     const isOpen = useAiChatOpen();
     return (
         <SideTab

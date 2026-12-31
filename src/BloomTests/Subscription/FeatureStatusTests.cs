@@ -14,6 +14,37 @@ namespace BloomTests.FeatureStatusTests
             L10NSharp.LocalizationManager.SetUILanguage("en"); // review
         }
 
+        [TestCase(FeatureName.AiAssistant, true, true, true)]
+        [TestCase(FeatureName.AiAssistant, true, false, false)]
+        [TestCase(FeatureName.AiAssistant, false, true, false)]
+        [TestCase(FeatureName.Canvas, true, true, false)]
+        public void GetFeatureStatus_AfterSwitchingToCorrectABook_OnlyTheAssistantWorksOnlyThere(
+            FeatureName feature,
+            bool isForCorrecting,
+            bool hasSwitched,
+            bool expectedEnabled
+        )
+        {
+            var subscription = Subscription.FromCollectionSettingsInfo(
+                null,
+                "Default",
+                isForCorrecting
+            );
+            Assert.That(subscription.Tier, Is.EqualTo(SubscriptionTier.Basic), "sanity check");
+            FeatureStatus.AssistantMayCorrectBooks = hasSwitched;
+            try
+            {
+                Assert.That(
+                    FeatureStatus.GetFeatureStatus(subscription, feature).Enabled,
+                    Is.EqualTo(expectedEnabled)
+                );
+            }
+            finally
+            {
+                FeatureStatus.AssistantMayCorrectBooks = false;
+            }
+        }
+
         [TestCase(SubscriptionTier.Basic, SubscriptionTier.Pro, FeatureName.Canvas, false)] // Basic subscription cannot access Pro tier feature
         [TestCase(
             SubscriptionTier.Basic,
