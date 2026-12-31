@@ -23,6 +23,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import * as fs from "fs";
 import { bookHtmlPath } from "./bookHtml";
 import { editablePageFrame, typeInGroup } from "./bookMaking";
+import { gamePageShown } from "./gamePlay";
 import { makeBookWithGamePage, type IBookWithGamePage } from "./games";
 import {
     expectCanvasElementSelected,
@@ -45,12 +46,12 @@ const LANG = "en";
 
 const CHOICE = ".bloom-canvas-element.game-choice";
 
-/** The answer choices of the page being edited, in document order. */
+/** The answer choices of the page being edited or played (gamePageShown), in document order. */
 function choices(page: Page): Locator {
-    return editablePageFrame(page).locator(`.bloom-page ${CHOICE}`);
+    return gamePageShown(page).locator(CHOICE);
 }
 
-/** One answer choice of the page being edited, by its index among the choices. */
+/** One answer choice of the page being edited or played, by its index among the choices. */
 export function choice(page: Page, index: number): Locator {
     return choices(page).nth(index);
 }
@@ -198,7 +199,7 @@ export async function choosePictureToMatch(
     );
 }
 
-/** The indexes of the choices of the page being edited that are marked as right answers. */
+/** The indexes of the choices of the page being edited or played that are marked as right answers. */
 export async function getRightChoices(page: Page): Promise<number[]> {
     return choices(page).evaluateAll((elements) =>
         elements
@@ -346,41 +347,36 @@ export interface IChoiceGameState {
 export async function getChoiceGameState(
     page: Page,
 ): Promise<IChoiceGameState> {
-    return editablePageFrame(page)
-        .locator(".bloom-page")
-        .first()
-        .evaluate((pageElement) => {
-            const parentClasses = pageElement.parentElement!.classList;
-            let outcome: "none" | "right" | "wrong" | "answer shown" = "none";
-            if (parentClasses.contains("drag-activity-solution"))
-                outcome = "answer shown";
-            else if (parentClasses.contains("drag-activity-correct"))
-                outcome = "right";
-            else if (parentClasses.contains("drag-activity-wrong"))
-                outcome = "wrong";
-            const isShown = (selector: string) =>
-                Array.from(
-                    pageElement.querySelectorAll<HTMLElement>(selector),
-                ).some((e) =>
-                    e.checkVisibility({
-                        checkOpacity: true,
-                        checkVisibilityCSS: true,
-                    }),
-                );
-            const feedback: Array<"correct" | "wrong"> = [];
-            if (isShown(".drag-item-correct")) feedback.push("correct");
-            if (isShown(".drag-item-wrong")) feedback.push("wrong");
-            const selected = Array.from(
-                pageElement.querySelectorAll(
-                    ".bloom-canvas-element.game-choice",
-                ),
+    return gamePageShown(page).evaluate((pageElement) => {
+        const parentClasses = pageElement.parentElement!.classList;
+        let outcome: "none" | "right" | "wrong" | "answer shown" = "none";
+        if (parentClasses.contains("drag-activity-solution"))
+            outcome = "answer shown";
+        else if (parentClasses.contains("drag-activity-correct"))
+            outcome = "right";
+        else if (parentClasses.contains("drag-activity-wrong"))
+            outcome = "wrong";
+        const isShown = (selector: string) =>
+            Array.from(
+                pageElement.querySelectorAll<HTMLElement>(selector),
+            ).some((e) =>
+                e.checkVisibility({
+                    checkOpacity: true,
+                    checkVisibilityCSS: true,
+                }),
+            );
+        const feedback: Array<"correct" | "wrong"> = [];
+        if (isShown(".drag-item-correct")) feedback.push("correct");
+        if (isShown(".drag-item-wrong")) feedback.push("wrong");
+        const selected = Array.from(
+            pageElement.querySelectorAll(".bloom-canvas-element.game-choice"),
+        )
+            .map((e, i) =>
+                e.classList.contains("game-choice-selected") ? i : -1,
             )
-                .map((e, i) =>
-                    e.classList.contains("game-choice-selected") ? i : -1,
-                )
-                .filter((i) => i >= 0);
-            return { selected, outcome, feedback };
-        });
+            .filter((i) => i >= 0);
+        return { selected, outcome, feedback };
+    });
 }
 
 /**

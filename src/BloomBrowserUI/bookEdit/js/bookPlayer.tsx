@@ -2,7 +2,10 @@ import { css } from "@emotion/react";
 import * as React from "react";
 import { postString } from "../../utils/bloomApi";
 import { makeListeners } from "../../utils/listeners";
-import { useAbovePageControlsState } from "./AbovePageControls";
+import {
+    IAbovePageControlsState,
+    useAbovePageControlsState,
+} from "./AbovePageControls";
 
 // Play, for a page that belongs with other pages: a game with a script, or a page with buttons that lead to
 // other pages, such as a menu. bloom-player covers the page being edited, and plays the whole book from the
@@ -57,6 +60,25 @@ export function stopPlayingBookUnlessFrom(pageId: string | undefined): void {
     if (playing && playing.pageId !== pageId) stopPlayingBook();
 }
 
+/**
+ * Where the player goes in the pane: on the page, as far as that is in view. A page that is wider than the pane
+ * has an edge outside it, which gives a gap below 0. The author cannot scroll the player, so it stays
+ * inside, and makes the page small enough to show all of it.
+ */
+export function getPlaceOfPlayer(
+    controls: Pick<
+        IAbovePageControlsState,
+        "pageLeftGap" | "pageRightGap" | "pageTop" | "pageHeight"
+    >,
+): { left: number; right: number; top: number; height: number } {
+    return {
+        left: Math.max(controls.pageLeftGap ?? 0, 0),
+        right: Math.max(controls.pageRightGap ?? 0, 0),
+        top: Math.max(controls.pageTop ?? 0, 0),
+        height: controls.pageHeight ?? 0,
+    };
+}
+
 /** The player, in the place of the page. Its parent must cover the page frame exactly. */
 export const BookPlayer: React.FunctionComponent = () => {
     const current = React.useSyncExternalStore(listeners.listen, () => playing);
@@ -64,12 +86,7 @@ export const BookPlayer: React.FunctionComponent = () => {
     // Saving the page loads it again, and until that is done nobody knows where the page is.
     const place = React.useRef({ left: 0, right: 0, top: 0, height: 0 });
     if (controls.pageLeftGap !== undefined) {
-        place.current = {
-            left: controls.pageLeftGap,
-            right: controls.pageRightGap ?? 0,
-            top: Math.max(controls.pageTop ?? 0, 0),
-            height: controls.pageHeight ?? 0,
-        };
+        place.current = getPlaceOfPlayer(controls);
     }
     if (!current?.bookUrl) return null;
     const url =
