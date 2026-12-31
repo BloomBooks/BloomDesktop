@@ -1,4 +1,4 @@
-# What the tool leaves to you in an ActivePresenter activity
+# What the tool leaves to you in an ActivePresenter game
 
 Read this only when `convert-widget.mjs` printed a line in capitals. It converts by itself: dragging to places, choosing one or several answers, true or false, putting in order, typing, tapping places in a picture, slides with a video or
 words that speak, and the game in which a word shows and the reader taps its picture. What is left is a slide on which the author made rules from variables, such as a sum of money, a menu or a counter.
@@ -16,13 +16,13 @@ words that speak, and the game in which a word shows and the reader taps its pic
 | a counter, a clock, or several moves that depend on each other | `script`: the skill [games-scripted](../games-scripted/SKILL.md) |
 
 4. If the tool says that slides PLAY BY THE SAME RULES, read the next section. Otherwise go on.
-5. Add the page to `plan.json`, in its place among the others, as [plan.md](plan.md) says. The pictures and sounds are in `resources/` of the activity's folder, by the names in the rules. `slide-<number>.png` in the work folder is what stands
+5. Add the page to `plan.json`, in its place among the others, as [plan.md](plan.md) says. The pictures and sounds are in `resources/` of the game's folder, by the names in the rules. `slide-<number>.png` in the work folder is what stands
    behind the things that move: use it as `background` if it is there.
 6. Build with `--plan`.
 
 ## Slides that are rounds of one game
 
-An activity of 56 sums can be 56 slides that differ in two numbers. It is one game, and a page of Bloom plays all its rounds.
+A game of 56 sums can be 56 slides that differ in two numbers. In Bloom it is one page, which plays them as rounds.
 
 1. **Find what each round needs.** The table `same-rules-<slide>.txt` has a line for each slide and a column for each thing that differs. Leave out what the script can work out: with "3 x 5 =" and the answer 15, the values are 3 and 5.
 2. **Look for a line that does not fit**, such as an answer that is not the product. It may be meant, or a mistake of the author. Tell the person, and do not change it silently. A slide outside the group may be nearly the same: compare its rules.
@@ -32,4 +32,4 @@ An activity of 56 sums can be 56 slides that differ in two numbers. It is one ga
 
 **Rounds that differ in words to translate, recordings or pictures are pages of their own**, because the person changes those on a page.
 
-When estimating a custom activity, count the distinct interactions to build and check. A table of questions can feed one interaction.
+When estimating a custom game, count the distinct interactions to build and check. A table of questions can feed one interaction.

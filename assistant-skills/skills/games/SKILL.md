@@ -1,6 +1,6 @@
 ---
 name: games
-description: "Make, change or repair a game, a quiz or another activity in a Bloom book. It has what all games share, and names the skill for each kind: quizzes, dragging, own rules, colors, older games, widgets."
+description: "Make, change or repair a game or a quiz in a Bloom book. It has what all games share, and names the skill for each kind: quizzes, dragging, own rules, colors, older games, widgets."
 ---
 
 # Games
@@ -20,8 +20,8 @@ Read this page to its end, and then the one skill for your job.
 | rules of its own, a score, several rounds, a menu of levels | [games-scripted](../games-scripted/SKILL.md) |
 | the colors of a game | [games-colors](../games-colors/SKILL.md) |
 | an older quiz or choosing game that should be like the new ones, or on which something cannot be changed | [games-modernize](../games-modernize/SKILL.md) |
-| turning an activity from another program (a widget) into Bloom's own games, or changing or translating what is in it | [games-from-widget](../games-from-widget/SKILL.md) |
-| putting an activity from another program into a page | [games-widget](../games-widget/SKILL.md) |
+| turning a game from another program (a widget) into Bloom's own games, or changing or translating what is in it | [games-from-widget](../games-from-widget/SKILL.md) |
+| putting a game from another program into a page | [games-widget](../games-widget/SKILL.md) |
 
 ## A game that others will translate
 

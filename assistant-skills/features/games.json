@@ -1,6 +1,6 @@
 {
     "id": "games",
-    "title": "Games, quizzes and activities",
+    "title": "Games and quizzes",
     "sources": [
         "src/BloomBrowserUI/bookEdit/toolbox/games",
         "src/content/templates/template books/Games",
@@ -531,7 +531,7 @@
         },
         {
             "id": "widget",
-            "name": "HTML5 widget: an activity made in another program",
+            "name": "HTML5 widget: a game made in another program",
             "says": [
                 "import a game",
                 "Active Presenter",

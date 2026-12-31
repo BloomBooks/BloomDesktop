@@ -133,7 +133,7 @@ Open a skill by its name, or read the file.
 | an AI that redraws, sharpens or cleans up a picture | [redraw-pictures-with-ai](skills/redraw-pictures-with-ai/SKILL.md) |
 | speech bubbles, captions, videos or buttons on a picture | [picture-bubbles-and-buttons](skills/picture-bubbles-and-buttons/SKILL.md) |
 | descriptions of pictures for blind readers | [picture-descriptions](skills/picture-descriptions/SKILL.md) |
-| a game, a quiz, or a widget (an activity from another program) | [games](skills/games/SKILL.md) |
+| a game, a quiz, or a widget (a game from another program) | [games](skills/games/SKILL.md) |
 | adding, copying or deleting a page | [add-or-remove-pages](skills/add-or-remove-pages/SKILL.md) |
 | how a page is divided | [page-layout](skills/page-layout/SKILL.md) |
 | a table | [tables](skills/tables/SKILL.md) |

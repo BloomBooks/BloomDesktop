@@ -1,6 +1,6 @@
 # The plan of new game pages
 
-`convert-widget.mjs --plan plan.json --write` makes pages from this. The tool writes one for ActivePresenter. For anything else you write it, after you have read the activity's own `index.html` and scripts and played it once.
+`convert-widget.mjs --plan plan.json --write` makes pages from this. The tool writes one for ActivePresenter. For anything else you write it, after you have read the game's own `index.html` and scripts and played it once.
 
 ```json
 {
@@ -21,8 +21,8 @@
 }
 ```
 
-- **Places** are left, top, width and height on a screen of the size `from`, best that of the old activity. The tool fits it to the book's page.
-- **`"buttons"`** of a page is the box of the old activity's Submit or Check button. Bloom's buttons come there, or as near as they cover nothing. Without it they stand at the lower right.
+- **Places** are left, top, width and height on a screen of the size `from`, best that of the old game. The tool fits it to the book's page.
+- **`"buttons"`** of a page is the box of the old game's Submit or Check button. Bloom's buttons come there, or as near as they cover nothing. Without it they stand at the lower right.
 - **Files** are named from the folder of the plan, or with their whole path. The tool copies them into the book, and turns sounds into `.mp3`. Never name a file that is only in `activities/`, once it is in the book.
 - **`score`** beside `from`, any word, gives all pages one score.
 
