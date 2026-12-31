@@ -59,15 +59,22 @@ namespace BloomTests.WebLibraryIntegration
         /// A collection that was made to correct a book on the site needs no subscription for that, but it
         /// does when the site does not have the book.
         /// </summary>
-        [Test]
-        public void GetReasonSubscriptionIsNotEnough_DownloadedForEditing_OnlyNeededForNewBook()
+        [TestCase("", "Default", false)]
+        [TestCase("", "SIL-LEAD", false)] // as in a book from the site, which hides the code
+        [TestCase("SIL-LEAD-***-***", "Default", false)]
+        [TestCase("Legacy-LC-005839-2533", "Local-Community", false)] // expired
+        [TestCase(kProCode, "Default", true)]
+        public void GetReasonSubscriptionIsNotEnough_DownloadedForEditing_OnlyNeededForNewBook(
+            string code,
+            string branding,
+            bool mayUploadNewBook
+        )
         {
             var subscription = Subscription.FromCollectionSettingsInfo(
-                "",
-                "Default",
+                code,
+                branding,
                 editingABlorgBook: true
             );
-            Assert.That(subscription.Tier, Is.EqualTo(SubscriptionTier.Basic), "sanity check");
 
             Assert.That(
                 CommandLineBookUploader.GetReasonSubscriptionIsNotEnough(subscription),
@@ -78,7 +85,7 @@ namespace BloomTests.WebLibraryIntegration
                     subscription,
                     isKnownToBeNew: true
                 ),
-                Does.Contain("the book is not there now")
+                mayUploadNewBook ? Is.Null : Does.Contain("the book is not there now")
             );
         }
 

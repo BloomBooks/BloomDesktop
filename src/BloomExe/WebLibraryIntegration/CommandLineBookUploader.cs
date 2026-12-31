@@ -70,15 +70,20 @@ namespace Bloom.WebLibraryIntegration
         {
             // The collection was made to correct a book that is already on the site, which itself
             // checks who may replace a book.
-            if (subscription.EditingBlorgBook && !isKnownToBeNew)
+            var isForCorrecting = subscription.EditingBlorgBook;
+            if (isForCorrecting && !isKnownToBeNew)
                 return null;
+            // Bloom lets such a collection keep a subscription that has expired or whose code was removed.
+            // For a new book, only a real one counts.
+            if (isForCorrecting)
+                subscription = new Subscription(subscription.Code);
             var featureStatus = FeatureStatus.GetFeatureStatus(
                 subscription,
                 FeatureName.CommandLineBookUpload
             );
             if (featureStatus.Enabled)
                 return null;
-            if (subscription.EditingBlorgBook)
+            if (isForCorrecting)
                 return "This collection was made to correct a book that is on Bloom Library, but the book is not there now. To upload it as a new book, put it in a collection that has a subscription.";
             var requirement =
                 $"Uploading a book from the command line requires a Bloom subscription tier of at least \"{featureStatus.SubscriptionTier}\"";
