@@ -1,3 +1,4 @@
+import { Comical } from "comicaljs";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import $ from "jquery";
 import { cleanupNiceScroll } from "bloom-player";
@@ -60,6 +61,47 @@ function describeMeasurements(element: HTMLElement): string {
         `font ${style.font}, style "${element.getAttribute("style") ?? ""}"`
     );
 }
+
+it("external capture redraws the text background before the first SVG export", () => {
+    const [canvas, box] =
+        loadFixture(`<div class="myTest bloom-canvas" style="position:relative;width:400px;height:300px">
+        <div class="myTest bloom-canvas-element" style="position:absolute;left:20px;top:20px;width:180px;height:35px">
+            <div class="bloom-translationGroup" style="height:100%">
+                <div class="bloom-editable bloom-visibility-code-on" style="height:100%;line-height:30px">One<br>Two<br>Three<br>Four</div>
+            </div>
+        </div></div>`);
+    box.dataset.bubble = JSON.stringify({
+        version: "1.0",
+        style: "none",
+        tails: [],
+        level: 1,
+        backgroundColors: ["#2980bd"],
+        shadowOffset: 0,
+    }).replaceAll('"', "\u0060");
+    initializeCanvasElementManager();
+    Comical.startEditing([canvas]);
+    const savedHeight = () => {
+        const clone = canvas.cloneNode(true) as HTMLElement;
+        Comical.exportSvgToCopyOfParent(canvas, clone);
+        canvas.after(clone);
+        const height = clone
+            .querySelector<SVGSVGElement>("svg.comical-generated")!
+            .getBBox().height;
+        clone.remove();
+        return height;
+    };
+    try {
+        // Comical pads a background with no outline by 3px on each side.
+        const padding = 6;
+        const before = savedHeight();
+        expect(before).toBe(box.offsetHeight + padding);
+        theOneCanvasElementManager.resizeTextForExternalCapture(canvas);
+        expect(box.offsetHeight).toBeGreaterThan(90);
+        expect(savedHeight()).toBe(box.offsetHeight + padding);
+    } finally {
+        Comical.stopEditing();
+    }
+});
 
 describe("OverflowChecker.IsOverflowingSelf", () => {
     const cases = casesIn(OverflowFixture);

@@ -21,9 +21,9 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 | remove-empty-panes | root, many-books | 7,344 | page-layout |
 | black-and-white | root, many-books | 7,093 | redraw-pictures-with-ai, page-size |
 | big-book | root, many-books | 6,756 | page-size, fonts-and-styles, redraw-pictures-with-ai |
+| games-scripted | root, games | 5,981 | games-quiz, games-drag, games-colors |
 | games-colors | root, games | 5,955 |  |
-| games-from-widget | root, games | 5,938 |  |
-| games-scripted | root, games | 5,931 | games-quiz, games-drag, games-colors |
+| games-from-widget | root, games | 5,937 |  |
 | many-books | root | 5,741 |  |
 | games-drag | root, games | 5,719 |  |
 | pictures | root | 5,707 | picture-bubbles-and-buttons, redraw-pictures-with-ai |

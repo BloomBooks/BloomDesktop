@@ -478,6 +478,44 @@ export class CanvasElementManager {
         return this.isCanvasElementEditingOn;
     }
 
+    // Off-screen capture saves synchronously, before Comical's observers can redraw
+    // resized text backgrounds. Refresh each affected canvas once before SVG export.
+    public resizeTextForExternalCapture(root: ParentNode): void {
+        const changed = new Set<HTMLElement>();
+        const canvasEditables = Array.from(
+            root.querySelectorAll<HTMLElement>(
+                `${kCanvasElementSelector} .bloom-editable.bloom-visibility-code-on`,
+            ),
+        );
+        for (const editable of canvasEditables) {
+            const box = editable.closest<HTMLElement>(kCanvasElementSelector)!;
+            const height = box.style.height;
+            const [, overflowY] =
+                OverflowChecker.getSelfOverflowAmounts(editable);
+            // Calling this off-screen is DOM-safe. adjustSizeOfContainingCanvasElementToMatchContent
+            // ends by calling adjustTarget()/alignControlFrameWithActiveElement(),
+            // which in the live editor can add drag-game target arrows or the selection
+            // frame. Neither happens here: adjustTarget runs only AFTER the bloom-noAutoHeight
+            // early-return, so drag-game text (which is bloom-noAutoHeight) never reaches it, and a
+            // normal canvas box has no drag target to build one for; alignControlFrame no-ops when
+            // there is no active element (there isn't, off-screen). This is the same resize path the
+            // live editor already runs on auto-grow, and capture strips editing debris afterward.
+            this.adjustSizeOfContainingCanvasElementToMatchContent(
+                editable,
+                overflowY,
+            );
+            if (box.style.height !== height) {
+                const canvas = Positioning.getBloomCanvas(box);
+                if (canvas && Comical.activeContainers.has(canvas)) {
+                    changed.add(canvas);
+                }
+            }
+        }
+        for (const canvas of changed) {
+            Comical.update(canvas);
+        }
+    }
+
     // Given the editable has been determined to be overflowing vertically by
     // 'overflowY' pixels, if it's inside a canvas element that does not have the class
     // bloom-noAutoSize (or one of several other disclaimers you'll find in the code below),

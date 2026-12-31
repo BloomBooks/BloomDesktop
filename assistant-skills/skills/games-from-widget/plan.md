@@ -45,7 +45,7 @@ Any item can have these:
 - `crop: [left, top, width, height]` of an image, in parts of 1; `video` in place of `image`.
 - `"card": true` on an image shows it as Bloom's card, in the colors of the theme, also outside of a drawer; `false` keeps it plain in a drawer.
 - `"attention": "gentle-pulse"` on the one thing that the reader must tap to start or go on. The other ways are in the skill [games](../games/SKILL.md). A start button pulses by itself, unless you say `false`.
-- `"start": true`, or `role: "play"`, makes an item the button that starts the game or goes on, in the colors of the theme: a triangle, or its `text`. A picture of its own is not used.
+- `"start": true`, or `role: "play"`, uses Bloom’s round Start button. Prefer it to the original artwork. Omit `text` for the triangle. Supply `text` only when the label conveys more than Start.
 - `{ "drawer": "row", "box": … }` is a strip that scrolls, for more things than fit. Things with `in: "row"` stand in it, in the order of the plan. Make it 64 higher than they are, and put its places outside of it. `options` has what the skill
   [games-drag](../games-drag/SKILL.md) says of drawers, such as `{ "background": "none" }` on a strip of the background. The tool sees by itself whether the pictures need cards. Readers can tap a thing in it and drag it out.
 

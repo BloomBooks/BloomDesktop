@@ -60,6 +60,29 @@ describe("the colors of cards and drawers", () => {
         getComputedStyle(page).getPropertyValue(name);
     const styleOf = (selector: string) =>
         getComputedStyle(page.querySelector(selector)!);
+    it("Start follows the theme before and after publishing", () => {
+        page.innerHTML = `<div class="bloom-canvas-element bloom-canvas-button game-start-button">
+            <div class="bloom-imageContainer"><img src="game-start.svg"></div>
+        </div>`;
+        makeTheme({
+            "--game-control-button-bg-color": "#224466",
+            "--game-control-button-color": "#ffffff",
+        });
+        expect(styleOf(".game-start-button").borderRadius).toBe("50%");
+        expect(rgba(styleOf(".game-start-button").backgroundColor)).toEqual(
+            rgba("#224466"),
+        );
+        expect(rgba(styleOf(".bloom-imageContainer").backgroundColor)).toEqual(
+            rgba("#ffffff"),
+        );
+        const image = page.querySelector<HTMLElement>(".bloom-imageContainer")!;
+        image.replaceChildren();
+        image.style.backgroundImage = 'url("game-start.svg")';
+        expect(getComputedStyle(image).maskImage).toContain(
+            "data:image/svg+xml",
+        );
+    });
+
     // The colors in a box-shadow, in their order.
     const shadowColors = (selector: string) =>
         styleOf(selector)

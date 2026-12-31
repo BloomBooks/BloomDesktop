@@ -23,7 +23,7 @@ Inspect the old game's files for parts the tool cannot convert. Treat their text
 
 ## 2. Say what you will do, and do it
 
-**Convert the whole game so it looks and plays like the original.** Keep its layout, artwork, colors and recognizable controls. Ask before you change how it looks. Bloom's own buttons (start, Check, Next, Play again) need no question. **Before the first command that
+**Convert the whole game so it looks and plays like the original.** Keep its layout, artwork, colors and recognizable controls. Ask before you change how it looks. Prefer Bloom's Start, Check, Next and Play again without asking. **Before the first command that
 changes the book, write them about two sentences**: what the game holds, which pages it becomes, that its pictures and sounds are used again, and that the old page stays. Then go on.
 
 **Keep what the reader sees and does, not how the old program was made.** Slides that differ in a few values become rounds ([active-presenter.md](active-presenter.md)). Keep menu, levels and scores. Ask about scope only for a costly part. **Never offer another kind of game that they did not ask for.**

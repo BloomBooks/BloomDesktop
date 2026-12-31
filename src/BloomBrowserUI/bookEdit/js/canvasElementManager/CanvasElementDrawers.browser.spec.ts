@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { getThingsInDrawer, putDrawersAsSaved } from "bloom-player";
+import { removeEditorChromeFromClone } from "../editorChromeCleanup";
+import { GameButtonsObject } from "../gameButtons/GameButtonsObject";
 import { theOneUndoStack } from "../../undo/UndoStack";
 import {
     CanvasElementDrawers,
@@ -106,6 +108,45 @@ test("what is dropped on the drawer goes in it, and the drawer scrolls to show i
     const elsewhere = add("", [200, 100, 80, 50]);
     drawers.putInDrawerAt(elsewhere, pointOn(240, 125));
     expect(elsewhere.hasAttribute("data-in-drawer")).toBe(false);
+});
+
+test("a save removes the button row, drawer controls and repeated copies only from the clone", () => {
+    const things = fillDrawer(5);
+    const stars = add("stars", [10, 10, 120, 40]);
+    stars.dataset.repeat = "points";
+    // The player supplies this preview in the editor. Only the source picture belongs in the book.
+    stars.innerHTML = `<div class="bloom-imageContainer"><img src="star.svg"></div>
+        <div class="repeated-pictures bloom-ui"><div><div></div><div></div></div></div>`;
+    canvas.insertAdjacentHTML(
+        "beforeend",
+        '<button class="check-button page-content game-button" style="position:absolute"></button>',
+    );
+    const buttons = new GameButtonsObject(vi.fn());
+    try {
+        buttons.start(page);
+        const preview = [
+            ".game-buttons-object",
+            ".game-drawer-arrow",
+            ".repeated-pictures",
+        ];
+        for (const selector of preview)
+            expect(page.querySelector(selector), selector).toBeTruthy();
+        expect(things[0].offsetLeft).toBeLessThan(0);
+        const copy = page.cloneNode(true) as HTMLElement;
+        putDrawersAsSaved(copy);
+        removeEditorChromeFromClone(copy);
+        for (const selector of preview) {
+            expect(copy.querySelector(selector), selector).toBeNull();
+            expect(page.querySelector(selector), selector).toBeTruthy();
+        }
+        expect(
+            copy.querySelectorAll('[data-repeat="points"] img[src="star.svg"]'),
+        ).toHaveLength(1);
+        expect(copy.querySelectorAll(".check-button")).toHaveLength(1);
+        expect(copy.querySelectorAll("[data-in-drawer]")).toHaveLength(5);
+    } finally {
+        buttons.stop();
+    }
 });
 
 test("scrolling changes nothing in what is saved", () => {

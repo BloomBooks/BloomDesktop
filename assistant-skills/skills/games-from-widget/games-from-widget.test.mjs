@@ -1605,21 +1605,42 @@ const startOf = (page) => all(page, (n) => has(n, "bloom-canvas-button"))[0];
 test("a start button is Bloom's own, in the colors of the theme, and its words can be translated", (t) => {
     const item = { image: "Sun.png", role: "play", box: [1100, 600, 100, 100] };
     const plain = startOf(buildOne(t, { kind: "page", items: [item] }, kSun));
-    assert.match(
+    assert.ok(has(plain, "game-start-button"));
+    assert.equal(attr(plain, "data-game-role"), "play");
+    assert.equal(attr(plain, "data-game-button"), undefined);
+    const [, width, height] = /width: ([\d.]+)px; height: ([\d.]+)px/.exec(
         attr(plain, "style"),
-        /background-color: var\(--game-control-button-bg-color\)/,
     );
+    assert.equal(width, height);
     const [symbol] = all(plain, (n) => n.tagName === "img");
-    assert.match(attr(symbol, "src"), /^start-button.*\.svg$/);
+    assert.equal(attr(symbol, "src"), "game-start.svg");
     const worded = startOf(
         buildOne(t, {
             kind: "page",
             items: [{ start: true, text: "Go", box: item.box }],
         }),
     );
+    assert.ok(!has(worded, "game-start-button"));
     const [words] = all(worded, (n) => has(n, "bloom-editable"));
     assert.equal(rawText(words).trim(), "Go");
     assert.equal(attr(worded, "data-get-attention"), "gentle-pulse");
+});
+test("a conflicting picture keeps its name and Start still matches the theme selector", (t) => {
+    const items = [
+        { image: "game-start.svg", box: [10, 10, 80, 80] },
+        { role: "play", box: [1100, 600, 100, 100] },
+    ];
+    const page = buildOne(
+        t,
+        { kind: "page", items },
+        {
+            "game-start.svg": '<svg xmlns="http://www.w3.org/2000/svg"/>',
+        },
+    );
+    const images = all(page, (n) => n.tagName === "img");
+    assert.ok(images.some((n) => attr(n, "src") === "game-start.svg"));
+    const [symbol] = all(startOf(page), (n) => n.tagName === "img");
+    assert.equal(attr(symbol, "src"), "2-game-start.svg");
 });
 test("a start button beside a question does not pulse, because there is more to do", (t) => {
     const items = [

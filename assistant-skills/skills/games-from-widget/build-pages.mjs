@@ -138,7 +138,14 @@ class BookFiles {
                 .replace(/[^a-z0-9]+/g, "-")
                 .replace(/^-|-$/g, "") || "activity";
         for (let n = 1; ; n++) {
-            const name = `${stem}${n > 1 ? `-${n}` : ""}${extension}`;
+            // Keep the complete template filename so Games2027.less can color the icon.
+            let name = `${stem}${extension}`;
+            if (n > 1) {
+                name =
+                    wished === "game-start.svg"
+                        ? `${n}-${name}`
+                        : `${stem}-${n}${extension}`;
+            }
             const target = path.join(this.folder, folder, name);
             const known = this.copied.find((c) => c.target === target);
             const there =
@@ -466,7 +473,18 @@ function addRules(html, rules) {
 function drawPage(
     plan,
     page,
-    { id, idOf, size, lang, isOtherLanguage, files, styles, notes, theme },
+    {
+        id,
+        idOf,
+        size,
+        lang,
+        isOtherLanguage,
+        files,
+        styles,
+        notes,
+        theme,
+        template,
+    },
 ) {
     const [width, height] = plan.from ?? [1280, 720];
     const scale = Math.min(size.width / width, size.height / height);
@@ -638,41 +656,35 @@ function drawPage(
             "data-href": item.goTo && `#${idOf(item.goTo)}`,
         };
         if (isStart(item)) {
-            Object.assign(box, toPage(startBox(item, [width, height])), {
-                "background-color": "var(--game-control-button-bg-color)",
-                "border-color": "var(--game-control-button-color)",
-            });
+            Object.assign(box, toPage(startBox(item, [width, height])));
+            names.push("bloom-canvas-button", "bloom-noAutoHeight");
             if (item.sound) marks["data-sound"] = files.sound(item.sound).name;
-            const label = {
-                text: item.text,
-                look: {
-                    size: 32,
-                    ...item.look,
-                    bold: true,
-                    align: "center",
-                    font: undefined,
-                    color: "var(--game-control-button-color)",
-                },
-            };
-            const symbol = files.place(
-                "",
-                "start-button.svg",
-                Buffer.from(
-                    drawStart(
-                        theme["--game-control-button-color"] ?? "#ffffff",
-                    ),
-                ),
-            );
-            parts.push(
-                element(
-                    box,
-                    [...names, "bloom-canvas-button", "bloom-noAutoHeight"],
-                    item.text
-                        ? words(label)
-                        : `<div tabindex="0" class="bloom-imageContainer bloom-leadingElement"><img src="${symbol}" alt=""></img></div>`,
-                    marks,
-                ),
-            );
+            let content;
+            if (item.text) {
+                box["background-color"] = "var(--game-control-button-bg-color)";
+                box["border-color"] = "var(--game-control-button-color)";
+                content = words({
+                    text: item.text,
+                    look: {
+                        size: 32,
+                        ...item.look,
+                        bold: true,
+                        align: "center",
+                        font: undefined,
+                        color: "var(--game-control-button-color)",
+                    },
+                });
+            } else {
+                // data-game-button is reserved for navigation to the menu or a replay.
+                names.push("game-start-button");
+                const symbol = files.place(
+                    "",
+                    "game-start.svg",
+                    fs.readFileSync(path.join(template, "game-start.svg")),
+                );
+                content = `<div tabindex="0" class="bloom-imageContainer bloom-leadingElement"><img src="${symbol}" alt=""></img></div>`;
+            }
+            parts.push(element(box, names, content, marks));
             continue;
         }
         if (item.goTo) names.push("bloom-canvas-button", "bloom-noAutoHeight");
@@ -997,10 +1009,6 @@ function drawerOptions(page, { drawer, options = {} }, files) {
     return areCards ? { cards: false, ends: "stack", ...options } : options;
 }
 
-/** The triangle of a start button without words, which needs no translation. It is large, because Bloom makes a picture on a button smaller, never larger. */
-const drawStart = (color) =>
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 2 20 20" width="200" height="200"><path d="M6 3.5v17a1 1 0 0 0 1.5.9l14-8.5a1 1 0 0 0 0-1.8l-14-8.5A1 1 0 0 0 6 3.5z" fill="${color}"/></svg>`;
-
 /** The box of a start button of the plan: in the middle of the original's, and as large as a finger and longer words need. */
 function startBox({ box: [x, y, w, h], text, look }, [width, height]) {
     const size = look?.size ?? 32;
@@ -1011,8 +1019,10 @@ function startBox({ box: [x, y, w, h], text, look }, [width, height]) {
               size *
               kLonger +
           60
-        : 110;
-    const high = Math.max(88, size * 1.4 * [text].flat().length + 34);
+        : 100;
+    const high = text
+        ? Math.max(88, size * 1.4 * [text].flat().length + 34)
+        : wide;
     const within = (middle, long, most) =>
         Math.max(8, Math.min(middle - long / 2, most - 8 - long));
     return [
@@ -1182,6 +1192,7 @@ export function buildPages(folder, plan, { planFolder, after, write }) {
         const made = makePage(source, sizeClass);
         const drawn = drawPage(plan, page, {
             id: page.id,
+            template: source.folder,
             idOf,
             size,
             lang,

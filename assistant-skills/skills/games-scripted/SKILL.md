@@ -52,7 +52,9 @@ export function startGame(page, host) {
 }
 ```
 
-**A play button asks for attention**: `data-get-attention="gentle-pulse"` on the canvas element of the one thing that the page waits for ("The reader does not see what to do" in [games](../games/SKILL.md)). It stops at a tap,
+**Prefer Bloom's Start button.** Copy `game-start.svg` from the Games template. Use a square picture with `bloom-canvas-button game-start-button bloom-noAutoHeight` and `data-game-role="play"`. Omit `data-game-button`.
+
+For attention use `data-get-attention="gentle-pulse"` on the canvas element of the one thing that the page waits for ("The reader does not see what to do" in [games](../games/SKILL.md)). It stops at a tap,
 and starts again when the script hides the thing and later shows it. It is only a look: your script does what the tap does.
 
 Keep counters and the like inside `startGame`, which runs again on replay. Listen for clicks on the page, as here, because in the Play tab they can stop before they reach an element.

@@ -781,9 +781,10 @@
     }
 }
 
-// Menu and Play again, which the author puts on a page such as the one with the score: a disk in the color of the other
+// Start, Menu and Play again share a disk in the color of the other
 // buttons, with the shape of the picture in the color of their icons. Play again has the two colors the other way around.
 // An author can put another picture on them. (Publishing makes the picture the background of its container.)
+.bloom-canvas-element.bloom-canvas-button.game-start-button,
 .bloom-canvas-element.bloom-canvas-button[data-game-button] {
     --game-button-disk: var(--game-control-button-bg-color, #2c3e50);
     --game-button-icon: var(--game-control-button-color, white);
@@ -849,6 +850,9 @@
     }
 }
 @supports selector(:has(a)) and (-webkit-mask-image: url("")) {
+    .game-start-button {
+        .game-button-picture("game-start.svg");
+    }
     [data-game-button] {
         .game-button-picture("game-menu.svg");
         .game-button-picture("game-play-again.svg");
