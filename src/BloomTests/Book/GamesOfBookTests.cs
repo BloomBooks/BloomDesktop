@@ -227,6 +227,35 @@ namespace BloomTests.Book
             Assert.That(added.GetClasses(), Has.Member("game-theme-" + theme));
         }
 
+        [TestCase("", "", "g", TestName = "ChangeLayout_PageThatIsNotPlayed_StaysInItsGame")]
+        [TestCase("quiz", "", "", TestName = "ChangeLayout_PageThatWasPlayed_LeavesItsGame")]
+        [TestCase("", "quiz", "", TestName = "ChangeLayout_ToAPageThatIsPlayed_LeavesItsGame")]
+        public void ChangeLayout(string oldActivity, string newActivity, string expectedGame)
+        {
+            var dom = new HtmlDom(
+                $"<html><head></head><body><div class='bloom-page A5Portrait game-theme-blue' id='p' data-game='g' data-activity='{oldActivity}'></div></body></html>"
+            );
+            var template = new HtmlDom(
+                $"<html><head></head><body><div class='bloom-page A5Portrait' id='t' data-activity='{newActivity}'></div></body></html>"
+            );
+
+            dom.MigrateEditableData(
+                dom.GetPageElements().First(),
+                template.GetPageElements().First(),
+                "t",
+                true,
+                out var didChange
+            );
+
+            Assert.That(didChange, Is.True);
+            var page = dom.GetPageElements().Single();
+            Assert.That(page.GetAttribute("data-game"), Is.EqualTo(expectedGame));
+            Assert.That(
+                page.GetClasses().Contains("game-theme-blue"),
+                Is.EqualTo(expectedGame == "g")
+            );
+        }
+
         [TestCase("", TestName = "OrdinaryPage")]
         [TestCase("data-tool-id='game' data-activity='simple-dom-choice'", TestName = "PlayedPage")]
         public void JoinGameOfNearestPage_PageThatDoesNotAskForIt_StaysInNoGame(string attributes)

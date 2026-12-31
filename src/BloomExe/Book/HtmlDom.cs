@@ -1009,6 +1009,8 @@ namespace Bloom.Book
                 TransferOrientation(classes, newPage.GetAttribute("class"))
             );
 
+            GamesOfBook.KeepPageInGame(page, newPage);
+
             //the leading '.'s here are needed because newPage is an element in a larger DOM, and we only want to search in this page
             // migrate text (between visible translation groups!)
             // enhance: I wish there was a better way to detect invisible translation groups than just knowing about one class

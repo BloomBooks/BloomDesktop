@@ -185,6 +185,25 @@ namespace Bloom.Book
             Write(to, games);
         }
 
+        /// <summary>
+        /// A page that is not itself played got another layout: it stays in its game, with the theme. A page that is played, or
+        /// gets a layout that is, has more to it than that, and changes as it always did.
+        /// </summary>
+        public static void KeepPageInGame(SafeXmlElement oldPage, SafeXmlElement newPage)
+        {
+            var id = oldPage.GetAttribute(kGameAttribute);
+            if (
+                string.IsNullOrEmpty(id)
+                || !string.IsNullOrEmpty(oldPage.GetAttribute("data-activity"))
+                || !string.IsNullOrEmpty(newPage.GetAttribute("data-activity"))
+            )
+                return;
+            newPage.SetAttribute(kGameAttribute, id);
+            var theme = GameThemeRules.GetTheme(oldPage);
+            if (theme != null)
+                GameThemeRules.SetTheme(newPage, theme);
+        }
+
         private static IEnumerable<JObject> GetLevels(JObject game) =>
             (game["levels"] as JArray ?? new JArray()).Cast<JObject>();
 

@@ -62,7 +62,9 @@ export type PageInfo = {
 const player = bloomPlayer as unknown as {
     setGamesOfBook?: (games: GamesOfBook) => void;
     numberLevelButtons?: (page: Element) => void;
-    setPagesOfBook?: (pages: { id: string; game: string }[]) => void;
+    setPagesOfBook?: (
+        pages: { id: string; game: string; level: string }[],
+    ) => void;
     kSettingsOfGame?: string[];
 };
 
@@ -165,7 +167,14 @@ export function setGamesInThisFrame(
     games = newGames;
     pages = newPages;
     player.setGamesOfBook?.(newGames);
-    player.setPagesOfBook?.(newPages.map(({ id, game }) => ({ id, game })));
+    player.setPagesOfBook?.(
+        newPages.map(({ id, game, isPlayedByScript, levels }) => ({
+            id,
+            game,
+            // The first of its levels is its own. The others are those of its buttons.
+            level: (isPlayedByScript && levels[0]) || "",
+        })),
+    );
     listeners.forEach((listener) => listener());
 }
 
