@@ -110,30 +110,39 @@ export interface IGameState {
     buttons: GameButton[];
 }
 
+/** The outcome that the classes of a played page's parent tell. */
+export function getOutcome(parentClasses: string): IGameState["outcome"] {
+    const classes = parentClasses.split(/\s+/);
+    if (classes.includes("drag-activity-solution")) return "answer shown";
+    if (classes.includes("drag-activity-correct")) return "right";
+    if (classes.includes("drag-activity-wrong")) return "wrong";
+    return "none";
+}
+
 /** What the game page being played tells the player now. */
 export async function getGameState(page: Page): Promise<IGameState> {
-    return gamePageShown(page).evaluate((pageElement, buttonClasses) => {
-        const parentClasses = pageElement.parentElement!.classList;
-        let outcome: IGameState["outcome"] = "none";
-        if (parentClasses.contains("drag-activity-solution"))
-            outcome = "answer shown";
-        else if (parentClasses.contains("drag-activity-correct"))
-            outcome = "right";
-        else if (parentClasses.contains("drag-activity-wrong"))
-            outcome = "wrong";
-        const buttons = Object.entries(buttonClasses)
-            .filter(([, className]) =>
-                Array.from(pageElement.querySelectorAll(`.${className}`)).some(
-                    (e) =>
+    const { parentClasses, buttons } = await gamePageShown(page).evaluate(
+        (pageElement, buttonClasses) => {
+            const buttons = Object.entries(buttonClasses)
+                .filter(([, className]) =>
+                    Array.from(
+                        pageElement.querySelectorAll(`.${className}`),
+                    ).some((e) =>
                         e.checkVisibility({
                             opacityProperty: true,
                             visibilityProperty: true,
                         }),
-                ),
-            )
-            .map(([name]) => name as GameButton);
-        return { outcome, buttons };
-    }, kGameButtonClass);
+                    ),
+                )
+                .map(([name]) => name as GameButton);
+            return {
+                parentClasses: pageElement.parentElement!.className,
+                buttons,
+            };
+        },
+        kGameButtonClass,
+    );
+    return { outcome: getOutcome(parentClasses), buttons };
 }
 
 /**

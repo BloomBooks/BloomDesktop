@@ -23,7 +23,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import * as fs from "fs";
 import { bookHtmlPath } from "./bookHtml";
 import { editablePageFrame, typeInGroup } from "./bookMaking";
-import { gamePageShown } from "./gamePlay";
+import { gamePageShown, getOutcome, type IGameState } from "./gamePlay";
 import { makeBookWithGamePage, type IBookWithGamePage } from "./games";
 import {
     expectCanvasElementSelected,
@@ -335,7 +335,7 @@ export interface IChoiceGameState {
      * What the page says of the answer: nothing yet ("none"), that it is right or wrong (after
      * Check), or the right answer (after Show Answer).
      */
-    outcome: "none" | "right" | "wrong" | "answer shown";
+    outcome: IGameState["outcome"];
     /**
      * Which feedback the page shows: the items the author made for a right answer (in the Correct
      * tab), for a wrong one (in the Wrong tab), both or neither.
@@ -347,36 +347,37 @@ export interface IChoiceGameState {
 export async function getChoiceGameState(
     page: Page,
 ): Promise<IChoiceGameState> {
-    return gamePageShown(page).evaluate((pageElement) => {
-        const parentClasses = pageElement.parentElement!.classList;
-        let outcome: "none" | "right" | "wrong" | "answer shown" = "none";
-        if (parentClasses.contains("drag-activity-solution"))
-            outcome = "answer shown";
-        else if (parentClasses.contains("drag-activity-correct"))
-            outcome = "right";
-        else if (parentClasses.contains("drag-activity-wrong"))
-            outcome = "wrong";
-        const isShown = (selector: string) =>
-            Array.from(
-                pageElement.querySelectorAll<HTMLElement>(selector),
-            ).some((e) =>
-                e.checkVisibility({
-                    checkOpacity: true,
-                    checkVisibilityCSS: true,
-                }),
-            );
-        const feedback: Array<"correct" | "wrong"> = [];
-        if (isShown(".drag-item-correct")) feedback.push("correct");
-        if (isShown(".drag-item-wrong")) feedback.push("wrong");
-        const selected = Array.from(
-            pageElement.querySelectorAll(".bloom-canvas-element.game-choice"),
-        )
-            .map((e, i) =>
-                e.classList.contains("game-choice-selected") ? i : -1,
+    const { parentClasses, ...shown } = await gamePageShown(page).evaluate(
+        (pageElement) => {
+            const isShown = (selector: string) =>
+                Array.from(
+                    pageElement.querySelectorAll<HTMLElement>(selector),
+                ).some((e) =>
+                    e.checkVisibility({
+                        checkOpacity: true,
+                        checkVisibilityCSS: true,
+                    }),
+                );
+            const feedback: Array<"correct" | "wrong"> = [];
+            if (isShown(".drag-item-correct")) feedback.push("correct");
+            if (isShown(".drag-item-wrong")) feedback.push("wrong");
+            const selected = Array.from(
+                pageElement.querySelectorAll(
+                    ".bloom-canvas-element.game-choice",
+                ),
             )
-            .filter((i) => i >= 0);
-        return { selected, outcome, feedback };
-    });
+                .map((e, i) =>
+                    e.classList.contains("game-choice-selected") ? i : -1,
+                )
+                .filter((i) => i >= 0);
+            return {
+                parentClasses: pageElement.parentElement!.className,
+                selected,
+                feedback,
+            };
+        },
+    );
+    return { ...shown, outcome: getOutcome(parentClasses) };
 }
 
 /**

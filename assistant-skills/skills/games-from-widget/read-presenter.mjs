@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { readPresentation } from "../../tools/lib/active-presenter.mjs";
 import { unescapeXml } from "../../tools/lib/command.mjs";
+import { area, boxAround, overlap } from "./boxes.mjs";
 import {
     findTapGame,
     groupBy,
@@ -216,10 +217,6 @@ function turned([x, y, w, h], degrees = 0) {
     return [x + (w - wide) / 2, y + (h - high) / 2, wide, high].map(Math.round);
 }
 
-const overlap = ([ax, ay, aw, ah], [bx, by, bw, bh]) =>
-    Math.max(0, Math.min(ax + aw, bx + bw) - Math.max(ax, bx)) *
-    Math.max(0, Math.min(ay + ah, by + bh) - Math.max(ay, by));
-const area = ([, , w, h]) => w * h;
 const middle = ([x, y, w, h]) => [x + w / 2, y + h / 2];
 const isIn = ([x, y], [bx, by, bw, bh]) =>
     x >= bx && x <= bx + bw && y >= by && y <= by + bh;
@@ -1011,19 +1008,7 @@ function planDrag({ page, all, fileOf, say }) {
         const [first] = same;
         const count = first.rights.length;
         if (!key || same.length <= count) continue;
-        const sides = same.map(({ x: { box } }) => [
-            box[0],
-            box[1],
-            box[0] + box[2],
-            box[1] + box[3],
-        ]);
-        const [left, top] = [0, 1].map((i) =>
-            Math.min(...sides.map((s) => s[i])),
-        );
-        const [right, bottom] = [2, 3].map((i) =>
-            Math.max(...sides.map((s) => s[i])),
-        );
-        const whole = [left, top, right - left, bottom - top];
+        const whole = boxAround(same.map(({ x }) => x.box));
         const isFree = places.every(
             (p) =>
                 p.key === key || overlap(p.x.box, whole) < 0.2 * area(p.x.box),

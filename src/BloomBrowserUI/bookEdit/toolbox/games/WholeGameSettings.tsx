@@ -31,7 +31,7 @@ import {
     PageInfo,
 } from "./gamesOfBook";
 import { EditRoundsButton, ScriptedGameInfo } from "./ScriptedGameInfo";
-import { switchPageToTheme } from "./themeOfPage";
+import { setGameOfPage } from "./setGameOfPage";
 import { parseWhatGameScriptUses } from "./scriptedGames";
 import { useLevelLabel } from "./useLevelLabel";
 
@@ -73,11 +73,7 @@ export const WholeGameSettings: React.FunctionComponent<{
         const oldId = props.page.getAttribute(kGameAttribute)!;
         const newId = chosen === kNew ? crypto.randomUUID() : chosen;
         if (newId === oldId) return;
-        props.page.setAttribute(kGameAttribute, newId);
-        // Bloom gives the class of the theme to the pages that are not being edited. This one needs it before the
-        // games change: ThemeChooser then gives the game the theme that it finds on the page.
-        const theme = getGamesOfBook()[newId]?.theme;
-        if (theme) switchPageToTheme(props.page, theme);
+        setGameOfPage(props.page, newId);
         await changeGamesOfBook(
             (games) =>
                 movePageToGame(games, oldId, newId, !!props.whatScriptUses),

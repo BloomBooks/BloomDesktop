@@ -236,7 +236,7 @@ export const EditRoundsDialog: React.FunctionComponent<{
     const cancel = () => {
         if (!isSaving) closeDialog();
     };
-    const save = async () => {
+    const save = () => {
         setIsSaving(true);
         const saving = props.onSave(
             drafts.map((draft) => ({
@@ -248,15 +248,15 @@ export const EditRoundsDialog: React.FunctionComponent<{
                 }),
             })),
         );
-        // This only shows the error.
-        void wrapAxios(saving, true, "editView/games");
-        try {
-            await saving;
-        } catch {
-            setIsSaving(false);
-            return;
-        }
-        closeDialog();
+        void wrapAxios(
+            saving.then(closeDialog, (error) => {
+                setIsSaving(false);
+                // wrapAxios shows it.
+                throw error;
+            }),
+            true,
+            "editView/games",
+        );
     };
 
     return (
@@ -372,7 +372,7 @@ export const EditRoundsDialog: React.FunctionComponent<{
                     data-testid="dialog-ok"
                     enabled={canSave && !isSaving}
                     variant="contained"
-                    onClick={() => void save()}
+                    onClick={save}
                 >
                     OK
                 </BloomButton>

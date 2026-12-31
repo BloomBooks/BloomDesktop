@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { readText } from "../../tools/lib/books.mjs";
 import { unescapeXml } from "../../tools/lib/command.mjs";
+import { boxAround, overlap } from "./boxes.mjs";
 
 const kWhat = {
     MultiChoice: "choose an answer",
@@ -176,6 +177,7 @@ export function planH5p({ parts, folder }, work) {
                 name: own,
             });
         };
+        const say = (text) => problems.push(`${name}: ${text}`);
         const addIfItPlays = (page) =>
             page.whyNot
                 ? problems.push(`${name} HAS NO NEW PAGE: ${page.whyNot}`)
@@ -261,17 +263,8 @@ export function planH5p({ parts, folder }, work) {
                     { mode: "single" },
                 );
         else if (kind === "DragQuestion")
-            addIfItPlays(
-                layDragQuestion(params, fileOf, (text) =>
-                    problems.push(`${name}: ${text}`),
-                ),
-            );
-        else
-            addIfItPlays(
-                layGaps(kind, params, picture, (text) =>
-                    problems.push(`${name}: ${text}`),
-                ),
-            );
+            addIfItPlays(layDragQuestion(params, fileOf, say));
+        else addIfItPlays(layGaps(kind, params, picture, say));
     }
     return { plan: { from: [1280, 720], pages }, problems };
 }
@@ -340,17 +333,6 @@ function layChoices(title, answers, picture) {
     return items;
 }
 
-/** One box around these. */
-function boxAround(boxes) {
-    const [left, top] = [0, 1].map((i) => Math.min(...boxes.map((b) => b[i])));
-    const [right, bottom] = [0, 1].map((i) =>
-        Math.max(...boxes.map((b) => b[i] + b[i + 2])),
-    );
-    return [left, top, right - left, bottom - top];
-}
-const doOverlap = (a, b) =>
-    [0, 1].every((i) => a[i] < b[i] + b[i + 2] && b[i] < a[i] + a[i + 2]);
-
 /** The words of a gap or a distractor, without the tip and what H5P says after an answer: "word:tip\+Good\-No". */
 const answerIn = (inside) => inside.split(/:|\\[+-]/)[0].trim();
 
@@ -377,18 +359,21 @@ function layDragQuestion({ question }, fileOf, say) {
         : [];
     const { elements, dropZones } = question.task;
     const kinds = elements.map((_, i) => `p${i}`);
-    const rightsOf = (zone) =>
-        (zone.correctElements ?? []).map(Number).sort((a, b) => a - b);
-    // A piece that is right in any of more places than there are pieces gets one large place for all of them.
-    const largePlaces = new Map();
-    for (const zone of dropZones) {
-        const rights = rightsOf(zone);
+    const places = dropZones.map((zone) => ({
+        zone,
+        box: box(zone),
+        rights: (zone.correctElements ?? []).map(Number).sort((a, b) => a - b),
+    }));
+    for (const { rights } of places)
         for (const i of rights) kinds[i] = `p${rights[0]}`;
-        const sharing = dropZones.filter((z) =>
-            rightsOf(z).some((i) => rights.includes(i)),
+    for (const place of places) {
+        const { rights } = place;
+        const sharing = places.filter((p) =>
+            p.rights.some((i) => rights.includes(i)),
         );
-        if (sharing.length < 2) continue;
-        if (sharing.some((z) => rightsOf(z).join() !== rights.join()))
+        // The places that share pieces are looked at once, together.
+        if (sharing.length < 2 || sharing[0] !== place) continue;
+        if (sharing.some((p) => p.rights.join() !== rights.join()))
             return {
                 whyNot: "some of its places take a part of the same pieces, and Bloom cannot tell which are right",
             };
@@ -397,16 +382,18 @@ function layDragQuestion({ question }, fileOf, say) {
                 whyNot: "one of its pieces belongs in several places at once",
             };
         if (sharing.length <= rights.length) continue;
-        const whole = boxAround(sharing.map(box));
+        // A piece that is right in any of more places than there are pieces gets one large place for all of them.
+        const large = boxAround(sharing.map((p) => p.box));
         if (
-            dropZones.some(
-                (z) => !sharing.includes(z) && doOverlap(box(z), whole),
+            places.some(
+                (p) => !sharing.includes(p) && overlap(p.box, large) > 0,
             )
         )
             return {
                 whyNot: "one of its pieces is right in any of several places, and another place is between them",
             };
-        largePlaces.set(zone, zone === sharing[0] && whole);
+        place.large = large;
+        for (const p of sharing.slice(1)) p.isInLargePlace = true;
     }
     elements.forEach((e, i) => {
         const isPiece = e.dropZones?.length;
@@ -421,23 +408,21 @@ function layDragQuestion({ question }, fileOf, say) {
                 look: isPiece ? kPiece : kWords,
             });
     });
-    dropZones.forEach((zone) => {
-        const rights = rightsOf(zone);
-        const large = largePlaces.get(zone);
+    places.forEach(({ zone, box: own, rights, large, isInLargePlace }) => {
         const label = plain(zone.label);
         if (zone.showLabel && label)
             items.push({
                 text: label,
                 look: { ...kWords, size: 26 },
-                box: [box(zone)[0], box(zone)[1] - 40, box(zone)[2], 36],
+                box: [own[0], own[1] - 40, own[2], 36],
             });
         if (!rights.length)
             return say(
                 `nothing belongs to the place "${label}", which the new page does not have`,
             );
-        if (large === false) return;
+        if (isInLargePlace) return;
         items.push({
-            box: large ?? box(zone),
+            box: large ?? own,
             place: kinds[rights[0]],
             isOutlined: true,
             ...((large || rights.length > 1) && { holds: "any" }),

@@ -76,8 +76,11 @@ export async function loadRoundsColumns(
         page.ownerDocument.baseURI,
     );
     url.searchParams.set("v", String(Date.now()));
-    const script: ScriptWithRounds = await import(/* @vite-ignore */ url.href);
-    return makeRoundsColumns(script, await getPlayedPage(page), language);
+    const [script, playedPage] = await Promise.all([
+        import(/* @vite-ignore */ url.href) as Promise<ScriptWithRounds>,
+        getPlayedPage(page),
+    ]);
+    return makeRoundsColumns(script, playedPage, language);
 }
 
 // The page of the game that its script plays, which has the elements that a round can name: this page, or else the first
