@@ -269,7 +269,7 @@ const GameChooser: React.FunctionComponent<{
     onRename: (name: string) => void;
 }> = (props) => {
     const [newName, setNewName] = useState<string>();
-    const rename = useL10n("Rename", kId + ".Rename");
+    const rename = useL10n("Rename game", kId + ".Rename");
     // "" for a page that is in no game yet.
     const oldName = props.games[props.gameId]?.name ?? "";
     const finish = () => {
@@ -304,23 +304,24 @@ const GameChooser: React.FunctionComponent<{
                         </MenuItem>
                     )}
                 </ToolSelect>
-                <IconButton
-                    disabled={!props.gameId}
-                    size="small"
-                    aria-label={rename}
-                    title={rename}
-                    data-testid="rename-game"
-                    onClick={() => setNewName(oldName)}
-                    css={css`
-                        color: white !important;
-                        flex-shrink: 0;
-                        // What is drawn of it ends where the dropdowns below do.
-                        padding: 2px;
-                        margin-right: -4px;
-                    `}
-                >
-                    <EditIcon fontSize="small" />
-                </IconButton>
+                {props.gameId && (
+                    <IconButton
+                        size="small"
+                        aria-label={rename}
+                        title={rename}
+                        data-testid="rename-game"
+                        onClick={() => setNewName(oldName)}
+                        css={css`
+                            color: white !important;
+                            flex-shrink: 0;
+                            // What is drawn of it ends where the dropdowns below do.
+                            padding: 2px;
+                            margin-right: -4px;
+                        `}
+                    >
+                        <EditIcon fontSize="small" />
+                    </IconButton>
+                )}
             </div>
         ) : (
             <ToolInput

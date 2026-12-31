@@ -79,9 +79,13 @@ const choose = async (value: string) => {
 
 test("an ordinary page can go into a game, with its theme, and out of it, without", async () => {
     await show('<div class="bloom-page" id="p"></div>');
+    const hasRename = () =>
+        !!document.querySelector('[data-testid="rename-game"]');
+    expect(hasRename()).toBe(false);
 
     await choose("g");
     expect(page.getAttribute("data-game")).toBe("g");
+    expect(hasRename()).toBe(true);
     expect(page.className).toBe("bloom-page game-theme-green");
     expect(bloom.gameOfPages).toEqual({ p: "g" });
 

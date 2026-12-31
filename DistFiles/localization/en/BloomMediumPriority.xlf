@@ -970,7 +970,7 @@
         <note>In the Game Tool, a link below "This game has its own rules." It opens the Assistant, which is Bloom's AI helper.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.WholeGame.Rename" translate="no">
-        <source xml:lang="en">Rename</source>
+        <source xml:lang="en">Rename game</source>
         <note>ID: EditTab.Toolbox.GameTool.WholeGame.Rename</note>
         <note>In the Game Tool. Tooltip of a button that lets the author change the name of the game. The dialog Edit Rounds has it for the name of a level.</note>
       </trans-unit>
