@@ -70,10 +70,10 @@
 <g class="skill"><rect x="620" y="716" width="250" height="24" rx="4"/><text x="630" y="733">↑ black-and-white</text><text x="860" y="733" text-anchor="end">1,353</text></g><text class="across" x="880" y="733">→ redraw-pictures-with-ai, page-size</text>
 <g class="skill"><rect x="620" y="748" width="250" height="24" rx="4"/><text x="630" y="765">↑ remove-empty-panes</text><text x="860" y="765" text-anchor="end">1,603</text></g><text class="across" x="880" y="765">→ page-layout</text>
 <g class="skill"><rect x="310" y="716" width="250" height="24" rx="4"/><text x="320" y="733">many-books</text><text x="550" y="733" text-anchor="end">2,551</text></g>
-<g class="skill"><rect x="620" y="780" width="250" height="24" rx="4"/><text x="630" y="797">↑ upload-to-bloom-library</text><text x="860" y="797" text-anchor="end">731</text></g>
+<g class="skill"><rect x="620" y="780" width="250" height="24" rx="4"/><text x="630" y="797">↑ upload-to-bloom-library</text><text x="860" y="797" text-anchor="end">797</text></g><text class="across" x="880" y="797">→ get-books-from-bloom-library</text>
 <g class="gap"><rect x="620" y="812" width="250" height="24" rx="4"/><text x="630" y="829">export-files</text><text x="860" y="829" text-anchor="end"></text></g>
 <g class="skill"><rect x="310" y="796" width="250" height="24" rx="4"/><text x="320" y="813">check-before-publishing</text><text x="550" y="813" text-anchor="end">1,441</text></g>
-<g class="skill"><rect x="310" y="844" width="250" height="24" rx="4"/><text x="320" y="861">get-books-from-bloom-library</text><text x="550" y="861" text-anchor="end">441</text></g>
+<g class="skill"><rect x="310" y="844" width="250" height="24" rx="4"/><text x="320" y="861">get-books-from-bloom-library</text><text x="550" y="861" text-anchor="end">669</text></g>
 <g class="skill"><rect x="310" y="876" width="250" height="24" rx="4"/><text x="320" y="893">team-collections</text><text x="550" y="893" text-anchor="end">670</text></g>
 <g class="gap"><rect x="310" y="908" width="250" height="24" rx="4"/><text x="320" y="925">videos-and-sign-language</text><text x="550" y="925" text-anchor="end"></text></g>
 <g class="gap"><rect x="310" y="940" width="250" height="24" rx="4"/><text x="320" y="957">spreadsheets</text><text x="550" y="957" text-anchor="end"></text></g>

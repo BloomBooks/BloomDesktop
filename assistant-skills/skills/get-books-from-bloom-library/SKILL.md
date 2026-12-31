@@ -19,8 +19,23 @@ Bloom.exe download --url "https://s3.amazonaws.com/BloomLibraryBooks/<email>/<gu
 
 **To translate or change somebody else's book, the person makes their own from it**, so that Bloom credits the original.
 Use `%LOCALAPPDATA%\SIL\Bloom\Collections\Books From BloomLibrary.org` as the folder. The book then shows in the Collection tab under that name the next
-time that Bloom starts, and the person clicks "Make a book using this source". Only a book that the person uploaded goes
-straight into their own collection.
+time that Bloom starts, and the person clicks "Make a book using this source".
+
+## Correcting a book that is there, to upload it again
+
+This is for a book that the person uploaded, or may replace for their organization. Bloom's own staff may replace any book. The person
+signs in as themselves, also when somebody else uploaded the book, and that one stays its uploader. The site checks whether they may. **Give it a new collection of its own, with the
+settings that came with the book**, whether or not its subscription has expired:
+
+```
+Bloom.exe download --url "<as above>" --dest "<the folder that holds the person's collections>" --for-edit <id>
+```
+
+`<id>` is the one in the address of the book's page. Bloom makes the collection "From Bloom Library - <title>" there, and says where the book
+is. The book keeps its branding, its languages and its front and back pages, so that only your correction changes. Correct the book
+there, and upload it from there. Never put it in another collection or under the settings of one, which would change those.
+
+## Translating
 
 **If the book is not in the language of the person's collection, offer to translate it** once they have made their own from it. Say
 with the offer that somebody who speaks the language well has to check your translation before others read it.

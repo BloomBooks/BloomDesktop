@@ -35,8 +35,10 @@ Bloom.exe upload "<book or collection>" -u <email> -d production --dry-run
   does the same.
 - `-d dev` goes to a test site with accounts of its own. A test version of Bloom can be set to sign in there. If the person wants
   the real site, they turn off "Use dev.BloomLibrary.org" in Bloom's menu, Bloom starts again, and you run `sign-in` again.
-- **Upload a book with the settings and the subscription of its own collection.** If Bloom refuses, for example because that
-  subscription has expired, tell the person. Do not borrow those of another collection to get past it.
+- **Upload a book from its own collection, with the settings of that one.** Do not borrow those of another collection to get past a
+  refusal: tell the person what Bloom said. To correct a book that is on the site, give it a new collection from the settings that came
+  with it, even if its subscription has expired: "Correcting a book that is there" in
+  the skill [get-books-from-bloom-library](../get-books-from-bloom-library/SKILL.md#correcting-a-book-that-is-there-to-upload-it-again).
 
 We have not tried these commands for this page.
 
