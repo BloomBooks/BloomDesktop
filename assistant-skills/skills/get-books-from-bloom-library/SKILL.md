@@ -32,7 +32,11 @@ Bloom.exe download --url "<as above>" --dest "<the folder that holds the person'
 ```
 
 `<id>` is the one in the address of the book's page. Bloom makes the collection "From Bloom Library - <title>" there, and says where the book
-is. The book keeps its branding, its languages and its front and back pages, so that only your correction changes. Correct the book
+is. **Before you change anything, find out whether the person may replace the book**: have them sign in, and try the upload with
+`--update --accept-agreements --dry-run`, as in the skill [upload-to-bloom-library](../upload-to-bloom-library/SKILL.md). It uploads
+nothing, so the person agrees to nothing yet. If Bloom refuses, tell them why, and stop.
+
+The book keeps its branding, its languages and its front and back pages, so that only your correction changes. Correct the book
 there, and upload it from there. Never put it in another collection or under the settings of one, which would change those.
 
 ## Translating

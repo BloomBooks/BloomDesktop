@@ -56,6 +56,33 @@ namespace BloomTests.WebLibraryIntegration
         }
 
         /// <summary>
+        /// A collection that was made to correct a book on the site needs no subscription for that, but it
+        /// does when the site does not have the book.
+        /// </summary>
+        [Test]
+        public void GetReasonSubscriptionIsNotEnough_DownloadedForEditing_OnlyNeededForNewBook()
+        {
+            var subscription = Subscription.FromCollectionSettingsInfo(
+                "",
+                "Default",
+                editingABlorgBook: true
+            );
+            Assert.That(subscription.Tier, Is.EqualTo(SubscriptionTier.Basic), "sanity check");
+
+            Assert.That(
+                CommandLineBookUploader.GetReasonSubscriptionIsNotEnough(subscription),
+                Is.Null
+            );
+            Assert.That(
+                CommandLineBookUploader.GetReasonSubscriptionIsNotEnough(
+                    subscription,
+                    isKnownToBeNew: true
+                ),
+                Does.Contain("the book is not there now")
+            );
+        }
+
+        /// <summary>
         /// Only a book's own folder counts as a book, whatever stray files the folders above it have.
         /// </summary>
         [Test]

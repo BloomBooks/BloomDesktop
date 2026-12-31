@@ -62,14 +62,24 @@ namespace Bloom.WebLibraryIntegration
         /// Returns null if the subscription allows uploading a single book from the command line (see
         /// FeatureName.CommandLineBookUpload), and otherwise says what is wrong with it.
         /// </summary>
-        internal static string GetReasonSubscriptionIsNotEnough(Subscription subscription)
+        /// <param name="isKnownToBeNew">true once we have found out that the site does not have the book</param>
+        internal static string GetReasonSubscriptionIsNotEnough(
+            Subscription subscription,
+            bool isKnownToBeNew = false
+        )
         {
+            // The collection was made to correct a book that is already on the site, which itself
+            // checks who may replace a book.
+            if (subscription.EditingBlorgBook && !isKnownToBeNew)
+                return null;
             var featureStatus = FeatureStatus.GetFeatureStatus(
                 subscription,
                 FeatureName.CommandLineBookUpload
             );
             if (featureStatus.Enabled)
                 return null;
+            if (subscription.EditingBlorgBook)
+                return "This collection was made to correct a book that is on Bloom Library, but the book is not there now. To upload it as a new book, put it in a collection that has a subscription.";
             var requirement =
                 $"Uploading a book from the command line requires a Bloom subscription tier of at least \"{featureStatus.SubscriptionTier}\"";
             if (string.IsNullOrWhiteSpace(subscription.Code))
@@ -183,11 +193,16 @@ namespace Bloom.WebLibraryIntegration
             {
                 return Refuse(e.Message);
             }
-            problem = BloomLibraryPublishModel.GetReasonCannotReplaceExistingBook(
-                existingBook,
-                options.Update,
-                options.UploadUser
-            );
+            problem =
+                GetReasonSubscriptionIsNotEnough(
+                    book.CollectionSettings.Subscription,
+                    isKnownToBeNew: existingBook == null
+                )
+                ?? BloomLibraryPublishModel.GetReasonCannotReplaceExistingBook(
+                    existingBook,
+                    options.Update,
+                    options.UploadUser
+                );
             if (problem != null)
                 return Refuse(problem);
 
