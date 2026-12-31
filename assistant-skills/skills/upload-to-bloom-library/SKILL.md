@@ -29,8 +29,14 @@ Bloom.exe upload "<book or collection>" -u <email> -d production --dry-run
   that replaces a book that is already on the site.
 - A whole collection needs an Enterprise subscription, and a default bookshelf, which the person chooses in the
   collection's Settings > Bloom Library. It skips books that `.lastUploadInfo` calls unchanged.
-- The person signs in first, in the Publish tab or, with Bloom closed, by `Bloom.exe login -d production`, which opens the
-  browser. `-d dev` goes to a test site with accounts of its own.
+- **The person has to be signed in.** Do not send them to look for the button. Once they have asked for the upload, tell them
+  that the sign-in page will open in their browser, and run `node <package>/tools/bloom/bloom.mjs sign-in`. It waits for them, and
+  says who is signed in and to which site: use those for `-u` and `-d`. With Bloom closed, `Bloom.exe login -d production`
+  does the same.
+- `-d dev` goes to a test site with accounts of its own. A test version of Bloom can be set to sign in there. If the person wants
+  the real site, they turn off "Use dev.BloomLibrary.org" in Bloom's menu, Bloom starts again, and you run `sign-in` again.
+- **Upload a book with the settings and the subscription of its own collection.** If Bloom refuses, for example because that
+  subscription has expired, tell the person. Do not borrow those of another collection to get past it.
 
 We have not tried these commands for this page.
 

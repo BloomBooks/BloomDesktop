@@ -15,6 +15,7 @@ import {
     refusalMessage,
     runningBlooms,
     select,
+    signIn,
 } from "./bloom.mjs";
 
 test("the Assistant's own Bloom is asked, and others are looked for only when it does not have the collection open", async (t) => {
@@ -89,6 +90,67 @@ for (const isInCollectionTab of [true, false])
         assert.deepEqual(asked, ["dog-id"]);
         assert.equal(exitCode, 0);
         assert.equal(result.isSelected, isInCollectionTab);
+    });
+
+for (const { name, before, after, opensPage, exitCode } of [
+    {
+        name: "already signed in",
+        before: "a@b.c",
+        after: "a@b.c",
+        opensPage: false,
+        exitCode: 0,
+    },
+    {
+        name: "signs in",
+        before: "",
+        after: "a@b.c",
+        opensPage: true,
+        exitCode: 0,
+    },
+    {
+        name: "does not sign in",
+        before: "",
+        after: "",
+        opensPage: true,
+        exitCode: 2,
+    },
+])
+    test(`sign-in opens the page only when needed, and waits (${name})`, async (t) => {
+        let pagesOpened = 0;
+        const bloom = http.createServer((request, response) => {
+            if (request.url.includes("account/login")) {
+                assert.equal(request.method, "POST");
+                pagesOpened++;
+                response.end("OK");
+                return;
+            }
+            response.end(
+                JSON.stringify(
+                    request.url.includes("account/status")
+                        ? {
+                              email: pagesOpened ? after : before,
+                              destination: "production",
+                          }
+                        : {
+                              editableCollectionFolder: "C:/books/Cats",
+                              executablePath: process.execPath,
+                          },
+                ),
+            );
+        });
+        await new Promise((resolve) => bloom.listen(0, "localhost", resolve));
+        process.env.BLOOM_ASSISTANT_HOST = `http://localhost:${bloom.address().port}`;
+        t.after(() => {
+            delete process.env.BLOOM_ASSISTANT_HOST;
+            bloom.close();
+        });
+        const done = await signIn([], {}, 100, 10);
+        assert.equal(pagesOpened, opensPage ? 1 : 0);
+        assert.equal(done.exitCode, exitCode);
+        assert.deepEqual(done.result, {
+            email: after,
+            destination: "production",
+        });
     });
 
 const pictures = [
