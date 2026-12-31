@@ -78,7 +78,9 @@ export function isCanvasGamePage(page: HTMLElement): boolean {
 export function playsWithRestOfBook(page: HTMLElement): boolean {
     return (
         page.hasAttribute("data-game-script") ||
-        !!page.querySelector('[data-href^="#"], .bloom-editable a[href^="#"]')
+        !!page.querySelector(
+            '[data-href^="#"], [data-game-button], .bloom-editable a[href^="#"]',
+        )
     );
 }
 

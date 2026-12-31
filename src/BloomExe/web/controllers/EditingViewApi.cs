@@ -14,6 +14,7 @@ using Bloom.Properties;
 using Bloom.SafeXml;
 using Bloom.Utils;
 using L10NSharp;
+using Newtonsoft.Json.Linq;
 using SIL.IO;
 using SIL.Progress;
 using SIL.Windows.Forms.Miscellaneous;
@@ -177,6 +178,7 @@ namespace Bloom.web.controllers
                 HandleGetDataBookValue,
                 true
             );
+            apiHandler.RegisterEndpointHandler("editView/games", HandleGames, true);
             apiHandler.RegisterEndpointHandler(
                 "editView/frameSources",
                 HandleGetFrameSources,
@@ -235,6 +237,63 @@ namespace Bloom.web.controllers
                 throw new ArgumentException("editView/frameSources only supports GET");
 
             request.ReplyWithJson(View.GetEditFrameSources());
+        }
+
+        /// <summary>
+        /// GET: the games of the book, and what there is to know of each page to tell which game it is in, as the book
+        /// was last saved. POST: replace the games, and put pages into a game or, with "", take them out of theirs. The
+        /// page being edited is the front end's to change (gamesOfBook.ts).
+        /// </summary>
+        private void HandleGames(ApiRequest request)
+        {
+            var book = View.Model.CurrentBook;
+            var pages = book.OurHtmlDom.GetPageElements().ToList();
+            if (request.HttpMethod == HttpMethods.Get)
+            {
+                var reply = new JObject
+                {
+                    ["games"] = GamesOfBook.Read(book.BookData),
+                    ["pages"] = new JArray(
+                        pages.Select(page => new JObject
+                        {
+                            ["id"] = page.GetAttribute("id"),
+                            ["game"] = page.GetAttribute(GamesOfBook.kGameAttribute),
+                            ["activity"] = page.GetAttribute("data-activity"),
+                            ["kind"] = page.GetAttribute(GamesOfBook.kKindOfPageAttribute),
+                            ["isPlayedByScript"] = page.HasAttribute(
+                                GamesOfBook.kPlayedByScriptAttribute
+                            ),
+                            // The levels that the page and its buttons start.
+                            ["levels"] = new JArray(
+                                page.SafeSelectNodes(
+                                        $"descendant-or-self::*[@{GamesOfBook.kLevelAttribute}]"
+                                    )
+                                    .Cast<SafeXmlElement>()
+                                    .Select(e => e.GetAttribute(GamesOfBook.kLevelAttribute))
+                            ),
+                        })
+                    ),
+                };
+                request.ReplyWithJson(reply.ToString());
+                return;
+            }
+
+            var change = JObject.Parse(request.RequiredPostJson());
+            var games = (JObject)change["games"];
+            GamesOfBook.Write(book.BookData, games);
+            foreach (var pageAndGame in ((JObject)change["gameOfPages"]).Properties())
+            {
+                var page = pages.First(p => p.GetAttribute("id") == pageAndGame.Name);
+                var game = (string)pageAndGame.Value;
+                if (string.IsNullOrEmpty(game))
+                    page.RemoveAttribute(GamesOfBook.kGameAttribute);
+                else
+                    page.SetAttribute(GamesOfBook.kGameAttribute, game);
+            }
+            GamesOfBook.WriteThemesOnPages(pages, games);
+            book.Save();
+            View.Model.EditModelSocketServer.SendEvent("pageThumbnailList", "gamesChanged");
+            request.PostSucceeded();
         }
 
         private void HandleGetDataBookValue(ApiRequest request)

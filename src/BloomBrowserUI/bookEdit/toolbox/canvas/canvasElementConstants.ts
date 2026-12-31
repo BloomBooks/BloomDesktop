@@ -20,6 +20,16 @@ export function isInCanvasElementOutsideTableCell(element: Element): boolean {
         ?.matches(kCanvasElementSelector);
 }
 
+// On a canvas element with a picture: the name of the value that says how often play shows the picture, and
+// the value or number of which that is a part. See repeatedPictures.ts.
+export const kRepeatAttribute = "data-repeat";
+export const kRepeatOfAttribute = "data-repeat-of";
+
+/** Whether play repeats the picture. The box of such an element may have any shape, not just the picture's. */
+export function isRepeatedPicture(canvasElement: Element): boolean {
+    return canvasElement.hasAttribute(kRepeatAttribute);
+}
+
 export const kHasCanvasElementClass = "bloom-has-canvas-element";
 // The requestPageContent delay id held for the whole conversion of an old-style background
 // image (an img directly in the bloom-canvas) into a background canvas element, cleanup

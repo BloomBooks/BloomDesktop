@@ -4,6 +4,7 @@ import {
 } from "../bloomImages";
 import { getOwnCanvasElementContent } from "../../toolbox/canvas/canvasElementDomUtils";
 import {
+    isRepeatedPicture,
     kBackgroundImageClass,
     kBloomButtonClass,
     kBloomCanvasSelector,
@@ -514,7 +515,11 @@ export class CanvasElementHandleDragInteractions {
             newTop = this.oldTop + this.oldHeight - newHeight;
         }
 
-        if (slope && !activeElement.classList.contains(kBloomButtonClass)) {
+        if (
+            slope &&
+            !activeElement.classList.contains(kBloomButtonClass) &&
+            !isRepeatedPicture(activeElement)
+        ) {
             let adjustX = newLeft;
             let adjustY = newTop;
             let originX = this.oldLeft;
@@ -625,7 +630,7 @@ export class CanvasElementHandleDragInteractions {
         this.oldHeight = activeElement.clientHeight;
         this.oldTop = activeElement.offsetTop;
         this.oldLeft = activeElement.offsetLeft;
-        if (img) {
+        if (img && !isRepeatedPicture(activeElement)) {
             this.oldImageLeft = img.offsetLeft;
             this.oldImageTop = img.offsetTop;
             // A side drag never writes the picture's own size, so these hold for the whole drag.
@@ -756,6 +761,48 @@ export class CanvasElementHandleDragInteractions {
         this.guideProvider.duringDrag(activeElement);
     }
 
+    // Moves one side of the box of a repeated picture. Nothing is cropped: the pictures get the size that fits.
+    private continueRepeatedPictureResize(
+        event: MouseEvent,
+        activeElement: HTMLElement,
+    ) {
+        const { x, y } = this.getUnrotatedDelta(
+            activeElement,
+            event.clientX - this.startSideDragX,
+            event.clientY - this.startSideDragY,
+        );
+        const side = this.currentDragSide;
+        let newLeft = this.oldLeft;
+        let newTop = this.oldTop;
+        if (side === "e" || side === "w") {
+            const width = Math.max(
+                this.snapProvider.getSnappedX(
+                    this.oldWidth + (side === "e" ? x : -x),
+                    event,
+                ),
+                this.host.getMinWidth(),
+            );
+            if (side === "w") newLeft += this.oldWidth - width;
+            activeElement.style.width = `${width}px`;
+        } else {
+            const height = Math.max(
+                this.snapProvider.getSnappedY(
+                    this.oldHeight + (side === "s" ? y : -y),
+                    event,
+                ),
+                this.host.getMinHeight(),
+            );
+            if (side === "n") newTop += this.oldHeight - height;
+            activeElement.style.height = `${height}px`;
+        }
+        activeElement.style.left = `${newLeft}px`;
+        activeElement.style.top = `${newTop}px`;
+        this.compensateForRotationDuringResize(activeElement, newLeft, newTop);
+        this.host.adjustTarget(activeElement);
+        this.host.alignControlFrameWithActiveElement();
+        this.guideProvider.duringDrag(activeElement);
+    }
+
     private continueSideDrag = (event: MouseEvent) => {
         // Side-drag flow handles two cases:
         // - text-box resize (n/e/s/w handles adjust canvas element bounds),
@@ -780,6 +827,10 @@ export class CanvasElementHandleDragInteractions {
         }
         event.preventDefault();
         event.stopPropagation();
+        if (isRepeatedPicture(activeElement)) {
+            this.continueRepeatedPictureResize(event, activeElement);
+            return;
+        }
         const unrotatedDelta = this.getUnrotatedDelta(
             activeElement,
             event.clientX - this.startSideDragX,

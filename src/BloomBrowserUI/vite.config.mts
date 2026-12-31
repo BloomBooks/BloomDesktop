@@ -20,6 +20,12 @@ import { playwright } from "@vitest/browser-playwright";
 import { compilePugFiles } from "./scripts/compilePug.mjs";
 import { compileLessFiles } from "./scripts/compileLess.mjs";
 import { createCssInjector } from "./scripts/cssInjector.mjs";
+import {
+    getLibrary,
+    parseWithValue,
+    readWithValuesOfWorktree,
+    resolveCheckoutDir,
+} from "./scripts/devLibraries.mjs";
 
 // Custom plugin to compile Pug files to HTML
 // There are a couple of npm packages for pug, but as of October 2025, they are experimental
@@ -562,6 +568,19 @@ export default defineConfig(async ({ command }) => {
         const eq = pair.indexOf("=");
         if (eq > 0) {
             linkedLibs[pair.slice(0, eq)] = pair.slice(eq + 1);
+        }
+    }
+    // A dev server reads go.user itself too. Vite restarts when this config changes, so a library can be
+    // linked into a Bloom that is already running.
+    if (command === "serve" && !process.env.VITEST) {
+        const repoRoot = path.resolve(__dirname, "../..");
+        for (const value of readWithValuesOfWorktree(repoRoot)) {
+            const { name, checkoutPath } = parseWithValue(value);
+            const library = getLibrary(name);
+            if (library?.kind !== "bundled" || linkedLibs[name]) continue;
+            const dir = resolveCheckoutDir(library, repoRoot, checkoutPath);
+            if (!dir) throw new Error(`go.user: no checkout for "${value}".`);
+            linkedLibs[name] = path.resolve(dir, library.aliasTo);
         }
     }
 

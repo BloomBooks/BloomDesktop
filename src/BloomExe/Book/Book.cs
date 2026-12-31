@@ -593,6 +593,8 @@ namespace Bloom.Book
                 Storage.GetFileLocator()
             );
             UpdateMultilingualSettings(pageDom);
+            foreach (var pageDiv in pageDom.GetPageElements())
+                GamesOfBook.PreparePageForEditing(pageDiv, _bookData);
 
             if (IsSuitableForMakingShells && !page.IsXMatter)
             {
@@ -2124,6 +2126,8 @@ namespace Bloom.Book
             }
 
             progress.WriteStatus("Updating Front/Back Matter...");
+            GamesOfBook.PutPagesInGames(OurHtmlDom, _bookData);
+            GamesOfBook.RemoveGamesWithoutPages(OurHtmlDom, _bookData);
             BringXmatterHtmlUpToDate(OurHtmlDom);
             RepairBrokenSmallCoverCredits(OurHtmlDom);
             RepairCoverImageDescriptions(OurHtmlDom);
@@ -3859,7 +3863,6 @@ namespace Bloom.Book
             HtmlDom.MakePageWithTemplateStatus(IsSuitableForMakingShells, newPageDiv);
             var elementOfPageBefore = FindPageDiv(pageBefore);
 
-            CopyGameScriptIfNeeded(newPageDiv, templatePage.Book?.FolderPath);
             stylesChanged |= CopyGameThemeIfNeeded(newPageDiv, templatePage.Book?.FolderPath);
 
             // This is the only part that needs repeating if we're adding multiple pages at a time.
@@ -3878,6 +3881,13 @@ namespace Bloom.Book
                 CopyWidgetFilesIfNeeded(clonedDiv, templatePage.Book.FolderPath);
                 // Copying of image files is handled below.
                 ApplyWaterMarkIfNeeded(clonedDiv);
+                GamesOfBook.PageWasCopied(
+                    clonedDiv,
+                    templatePage.Book?.BookData ?? _bookData,
+                    _bookData,
+                    script => CopyGameScriptIfNeeded(script, templatePage.Book?.FolderPath)
+                );
+                GamesOfBook.JoinGameOfNearestPage(clonedDiv, OurHtmlDom, _bookData);
             }
 
             OrderOrNumberOfPagesChanged();
@@ -4017,21 +4027,20 @@ namespace Bloom.Book
         }
 
         /// <summary>
-        /// If the page is a game that a script plays (data-game-script), make sure that this book has the
-        /// script. If this book has another file of that name, the script gets a new name on the page.
+        /// Make sure that this book has the script of a game that comes from another book. If this book has another file
+        /// of that name, the script gets a new name.
         /// </summary>
-        private void CopyGameScriptIfNeeded(SafeXmlElement newPageDiv, string sourceBookFolder)
+        /// <param name="fileName">The plain name of a file beside the book's HTML, not URL-encoded</param>
+        /// <returns>The name of the script in this book</returns>
+        private string CopyGameScriptIfNeeded(string fileName, string sourceBookFolder)
         {
-            const string kScriptAttribute = "data-game-script";
-            // The plain name of a file beside the book's HTML, not URL-encoded.
-            var fileName = newPageDiv.GetAttribute(kScriptAttribute);
             if (string.IsNullOrEmpty(fileName) || fileName != Path.GetFileName(fileName))
-                return;
+                return fileName;
             if (sourceBookFolder == null || sourceBookFolder == FolderPath)
-                return;
+                return fileName;
             var sourcePath = Path.Combine(sourceBookFolder, fileName);
             if (!RobustFile.Exists(sourcePath))
-                return;
+                return fileName;
 
             var script = RobustFile.ReadAllBytes(sourcePath);
             var newName = GetNameWithSameContentOrFree(
@@ -4048,7 +4057,7 @@ namespace Bloom.Book
             var newFileName = newName + Path.GetExtension(fileName);
             if (isFree)
                 RobustFile.Copy(sourcePath, Path.Combine(FolderPath, newFileName));
-            newPageDiv.SetAttribute(kScriptAttribute, newFileName);
+            return newFileName;
         }
 
         /// <summary>
@@ -4782,6 +4791,8 @@ namespace Bloom.Book
                         CollectionSettings,
                         UpdateImageMetadataAttributes
                     );
+                    // Another program may have added game pages.
+                    GamesOfBook.PutPagesInGames(OurHtmlDom, _bookData);
                 }
             );
             InvokeContentsChanged(null);

@@ -108,6 +108,9 @@ namespace BloomTests.Book
             return destination.GetPage(id).GetDivNodeForThisPage();
         }
 
+        private static string ScriptOf(Bloom.SafeXml.SafeXmlElement page, Bloom.Book.Book book) =>
+            (string)GamesOfBook.Read(book.BookData)[page.GetAttribute("data-game")]["script"];
+
         private static string ThemeOf(Bloom.SafeXml.SafeXmlElement page) =>
             page.GetClasses()
                 .Single(c => c.StartsWith("game-theme-", System.StringComparison.Ordinal));
@@ -121,7 +124,7 @@ namespace BloomTests.Book
 
             var page = CopyPage(source, destination);
 
-            Assert.That(page.GetAttribute("data-game-script"), Is.EqualTo("my-game.js"));
+            Assert.That(ScriptOf(page, destination), Is.EqualTo("my-game.js"));
             Assert.That(Read(destination, "my-game.js"), Is.EqualTo("one"));
         }
 
@@ -135,7 +138,7 @@ namespace BloomTests.Book
 
             var page = CopyPage(source, destination);
 
-            Assert.That(page.GetAttribute("data-game-script"), Is.EqualTo("my-game.js"));
+            Assert.That(ScriptOf(page, destination), Is.EqualTo("my-game.js"));
             Assert.That(Directory.GetFiles(destination.FolderPath, "*.js").Length, Is.EqualTo(1));
         }
 
@@ -150,8 +153,8 @@ namespace BloomTests.Book
             var page = CopyPage(source, destination);
             var secondPage = CopyPage(source, destination);
 
-            Assert.That(page.GetAttribute("data-game-script"), Is.EqualTo("my-game-2.js"));
-            Assert.That(secondPage.GetAttribute("data-game-script"), Is.EqualTo("my-game-2.js"));
+            Assert.That(ScriptOf(page, destination), Is.EqualTo("my-game-2.js"));
+            Assert.That(ScriptOf(secondPage, destination), Is.EqualTo("my-game-2.js"));
             Assert.That(Read(destination, "my-game.js"), Is.EqualTo("another"));
             Assert.That(Read(destination, "my-game-2.js"), Is.EqualTo("one"));
             Assert.That(Directory.GetFiles(destination.FolderPath, "*.js").Length, Is.EqualTo(2));

@@ -239,7 +239,7 @@ export function renderContextMenuItems(
                         }
                         return (
                             <LocalizableMenuItem
-                                key={subOption.l10nId}
+                                key={subOption.l10nId ?? subIndex}
                                 {...subOption}
                                 onClick={subOption.onClick}
                                 leaveSpaceForShortcut={subMenuHasShortcuts}

@@ -865,6 +865,10 @@ namespace Bloom.Book
             return -1;
         }
 
+        /// <summary>XPath condition: the element, or one that it is in, gets its content from the data of the book.</summary>
+        internal const string kIsFilledFromBookData =
+            "ancestor-or-self::*[@data-book or @data-library or @data-collection]";
+
         private static void PrepareElementsOnPageOneLanguage(SafeXmlNode pageDiv, string langTag)
         {
             foreach (
@@ -896,9 +900,11 @@ namespace Bloom.Book
                 element.SetAttribute("lang", langTag);
             }
 
+            // Clear placeholders such as {copyright}. They are only in elements that Bloom fills from the data of the
+            // book. Elsewhere, an author can type {round} on the page of a game, to show a value of the game.
             foreach (
                 SafeXmlElement e in pageDiv.SafeSelectNodes(
-                    "descendant-or-self::*[starts-with(text(),'{')]"
+                    $"descendant-or-self::*[starts-with(text(),'{{') and {kIsFilledFromBookData}]"
                 )
             )
             {

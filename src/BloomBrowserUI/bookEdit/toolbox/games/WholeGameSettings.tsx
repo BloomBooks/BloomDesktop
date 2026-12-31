@@ -1,0 +1,357 @@
+import { css } from "@emotion/react";
+import EditIcon from "@mui/icons-material/Edit";
+import { IconButton, MenuItem } from "@mui/material";
+import * as React from "react";
+import { useEffect, useState } from "react";
+import { Div } from "../../../react_components/l10nComponents";
+import { useL10n } from "../../../react_components/l10nHooks";
+import { getEditablePageBundleExports } from "../../js/workspaceFrames";
+import {
+    ToolInput,
+    ToolSelect,
+    ToolSetting,
+    ToolSettingsGroup,
+} from "../ToolSettings";
+import { GamePageAdvancedSettings } from "./GamePageAdvancedSettings";
+import {
+    changeGame,
+    changeGamesOfBook,
+    findLevel,
+    GameOfBook,
+    GamesOfBook,
+    getGamesOfBook,
+    isMenuPage,
+    isScorePage,
+    kGameAttribute,
+    kLevelAttribute,
+    loadGamesOfBook,
+    PageInfo,
+} from "./gamesOfBook";
+import { EditRoundsButton, ScriptedGameInfo } from "./ScriptedGameInfo";
+import { useLevelLabel } from "./useLevelLabel";
+
+const kNew = "new";
+const kId = "EditTab.Toolbox.GameTool.WholeGame";
+
+/**
+ * The settings on the Start tab of a game page, from what is about the most to what is about the least: the whole game that
+ * the page is in, the page, and what is selected on it. What belongs to the game shows the same on each of its pages. A
+ * game of one page has no headings, because there is nothing to tell apart.
+ */
+export const WholeGameSettings: React.FunctionComponent<{
+    page: HTMLElement;
+    // The settings that the script of a scripted game uses. Undefined for a game without a script.
+    whatScriptUses?: string[];
+    themeChooser: React.ReactNode;
+    // The settings of the page. In a game of one page, those of the game are among them.
+    pageSettings: (part: "page" | undefined) => React.ReactNode;
+    selectionSettings: React.ReactNode;
+}> = (props) => {
+    const { page, whatScriptUses } = props;
+    const isForMenu = isMenuPage(page);
+    // Such a page belongs to a game, and is not itself played.
+    const isUnplayed = isForMenu || isScorePage(page);
+    const [pages, setPages] = useState<PageInfo[]>();
+    useEffect(() => {
+        void loadGamesOfBook().then(setPages);
+    }, []);
+
+    // Something else on the page can need what only the frame of the page knows.
+    const afterChange = async () => {
+        getEditablePageBundleExports()?.showGamesOfBook(getGamesOfBook());
+        setPages(await loadGamesOfBook());
+    };
+    const chooseGame = async (chosen: string) => {
+        const oldId = page.getAttribute(kGameAttribute)!;
+        const newId = chosen === kNew ? crypto.randomUUID() : chosen;
+        if (newId === oldId) return;
+        page.setAttribute(kGameAttribute, newId);
+        await changeGamesOfBook(
+            (games) => movePageToGame(games, oldId, newId, !!whatScriptUses),
+            { [page.id]: newId },
+        );
+        // Bloom gives the class of the theme to the pages that are not being edited.
+        const theme = getGamesOfBook()[newId].theme;
+        if (theme) {
+            page.classList.remove(
+                ...Array.from(page.classList).filter((name) =>
+                    name.startsWith("game-theme-"),
+                ),
+            );
+            page.classList.add("game-theme-" + theme);
+        }
+        await afterChange();
+    };
+
+    // The controls read the settings of the game, so they wait for the games.
+    if (!pages) return null;
+    const gameId = page.getAttribute(kGameAttribute) ?? "";
+    const games = getGamesOfBook();
+    const game = games[gameId];
+    // A page that Bloom has yet to put in a game.
+    if (!game) {
+        if (isUnplayed) {
+            return (
+                <GameChooser
+                    gameId=""
+                    games={games}
+                    hasLabel={true}
+                    canBeNew={false}
+                    onChoose={(id) => void chooseGame(id)}
+                    onRename={() => {}}
+                />
+            );
+        }
+        return (
+            <>
+                {props.themeChooser}
+                {props.pageSettings(undefined)}
+                {props.selectionSettings}
+            </>
+        );
+    }
+    const hasOtherPages = pages.some(
+        (other) => other.id !== page.id && other.game === gameId,
+    );
+    const hasHeadings = hasOtherPages || isUnplayed;
+    // The page with the score is not played by the script, but shows the settings of its game as the others do.
+    const whatGameUses =
+        isUnplayed && game.script
+            ? (game.scriptUses ?? "").split(/\s+/)
+            : whatScriptUses;
+    const pagePart = (
+        <>
+            {whatScriptUses && (game.levels?.length ?? 0) > 1 && (
+                <LevelOfPage page={page} game={game} />
+            )}
+            {props.pageSettings(hasHeadings ? "page" : undefined)}
+        </>
+    );
+    return (
+        <>
+            <ToolSettingsGroup
+                testId="whole-game"
+                heading="Game"
+                headingL10nKey={hasHeadings ? kId : undefined}
+            >
+                <GameChooser
+                    key={gameId}
+                    gameId={gameId}
+                    // A page cannot be played by the script of another game.
+                    games={Object.fromEntries(
+                        Object.entries(games).filter(
+                            ([, other]) =>
+                                !whatScriptUses ||
+                                !other.script ||
+                                other.script === game.script,
+                        ),
+                    )}
+                    hasLabel={!hasHeadings}
+                    canBeNew={!isUnplayed}
+                    onChoose={(id) => void chooseGame(id)}
+                    onRename={(name) =>
+                        void changeGame(gameId, (old) => ({
+                            ...old,
+                            name,
+                        })).then(afterChange)
+                    }
+                />
+                <React.Fragment key={"theme " + gameId}>
+                    {props.themeChooser}
+                </React.Fragment>
+                {hasHeadings && (
+                    <GamePageAdvancedSettings
+                        key={"settings " + gameId}
+                        page={page}
+                        choosePage={() => {}}
+                        only={
+                            whatGameUses && [
+                                ...whatGameUses,
+                                // Never for the script to say.
+                                "keepPlayerOnPageUntilFinished",
+                            ]
+                        }
+                        part="game"
+                    />
+                )}
+                {whatGameUses?.includes("rounds") && <EditRoundsButton />}
+                {whatGameUses && <ScriptedGameInfo />}
+            </ToolSettingsGroup>
+            {/* A menu has no settings of its own. */}
+            {hasHeadings && !isForMenu && (
+                <>
+                    <Divider />
+                    <ToolSettingsGroup
+                        testId="this-page"
+                        heading={isUnplayed ? "Score Page" : "Page"}
+                        headingL10nKey={
+                            isUnplayed
+                                ? "EditTab.Toolbox.GameTool.ScorePage"
+                                : "EditTab.Toolbox.GameTool.ThisPage"
+                        }
+                    >
+                        {pagePart}
+                    </ToolSettingsGroup>
+                </>
+            )}
+            {!hasHeadings && pagePart}
+            {props.selectionSettings && (
+                <>
+                    <Divider />
+                    {props.selectionSettings}
+                </>
+            )}
+        </>
+    );
+};
+
+// The level that plays when the reader comes to the page without a button that says which. The page shows it while it is
+// edited, too. It has no label, because "Level 1" says it.
+const LevelOfPage: React.FunctionComponent<{
+    page: HTMLElement;
+    game: GameOfBook;
+}> = (props) => {
+    const getLabel = useLevelLabel();
+    const label = useL10n("Level", "EditTab.Toolbox.GameTool.LevelOfPage");
+    const [levelId, setLevelId] = useState(
+        findLevel(props.game, props.page.getAttribute(kLevelAttribute))!.id,
+    );
+    return (
+        <div className="tool-setting" data-testid="level-of-page">
+            <ToolSelect
+                value={levelId}
+                inputProps={{ "aria-label": label }}
+                onChange={(event) => {
+                    const id = event.target.value as string;
+                    props.page.setAttribute(kLevelAttribute, id);
+                    setLevelId(id);
+                    // Such as the number of pictures.
+                    getEditablePageBundleExports()?.showGamesOfBook(
+                        getGamesOfBook(),
+                    );
+                }}
+            >
+                {props.game.levels!.map((level, i) => (
+                    <MenuItem key={level.id} value={level.id}>
+                        <div>{getLabel(i + 1)}</div>
+                    </MenuItem>
+                ))}
+            </ToolSelect>
+        </div>
+    );
+};
+
+const Divider: React.FunctionComponent = () => (
+    <div
+        css={css`
+            border-top: 1px solid #5a5a5a;
+        `}
+    />
+);
+
+// Which game the page is in, with a button to change its name.
+const GameChooser: React.FunctionComponent<{
+    gameId: string;
+    games: GamesOfBook;
+    hasLabel: boolean;
+    // Whether the menu offers to make a new game.
+    canBeNew: boolean;
+    onChoose: (id: string) => void;
+    onRename: (name: string) => void;
+}> = (props) => {
+    const [newName, setNewName] = useState<string>();
+    const rename = useL10n("Rename", kId + ".Rename");
+    // "" for a page that is in no game yet.
+    const oldName = props.games[props.gameId]?.name ?? "";
+    const finish = () => {
+        const trimmed = newName?.trim();
+        setNewName(undefined);
+        if (trimmed && trimmed !== oldName) props.onRename(trimmed);
+    };
+    const chooser =
+        newName === undefined ? (
+            <div className="tool-setting-row">
+                <ToolSelect
+                    value={props.gameId}
+                    onChange={(event) =>
+                        props.onChoose(event.target.value as string)
+                    }
+                >
+                    {Object.entries(props.games).map(([id, { name }]) => (
+                        <MenuItem key={id} value={id}>
+                            <div>{name}</div>
+                        </MenuItem>
+                    ))}
+                    {props.canBeNew && (
+                        <MenuItem value={kNew}>
+                            <Div l10nKey={kId + ".New"}>New game</Div>
+                        </MenuItem>
+                    )}
+                </ToolSelect>
+                <IconButton
+                    disabled={!props.gameId}
+                    size="small"
+                    aria-label={rename}
+                    title={rename}
+                    data-testid="rename-game"
+                    onClick={() => setNewName(oldName)}
+                    css={css`
+                        color: white !important;
+                        flex-shrink: 0;
+                        // What is drawn of it ends where the dropdowns below do.
+                        padding: 2px;
+                        margin-right: -4px;
+                    `}
+                >
+                    <EditIcon fontSize="small" />
+                </IconButton>
+            </div>
+        ) : (
+            <ToolInput
+                type="text"
+                autoFocus={true}
+                data-testid="game-name"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                onBlur={finish}
+                onKeyDown={(e) => {
+                    if (e.key === "Enter") finish();
+                    if (e.key === "Escape") setNewName(undefined);
+                }}
+            />
+        );
+    return props.hasLabel ? (
+        <ToolSetting label="Game" l10nKey={kId + ".Game"}>
+            {chooser}
+        </ToolSetting>
+    ) : (
+        <div className="tool-setting">{chooser}</div>
+    );
+};
+
+/**
+ * The games after a page has gone from one to another. A game that is not there yet is made like the one that the page
+ * leaves. A game without a script gets the script and the levels when a page comes that needs them.
+ */
+export function movePageToGame(
+    games: GamesOfBook,
+    oldId: string,
+    newId: string,
+    needsScript: boolean,
+): GamesOfBook {
+    const old = games[oldId];
+    const target = games[newId];
+    if (!target) {
+        return { ...games, [newId]: { ...old, name: makeUnusedName(games) } };
+    }
+    if (!needsScript || target.script) return games;
+    const { script, scriptUses, levels } = old;
+    return { ...games, [newId]: { ...target, script, scriptUses, levels } };
+}
+
+function makeUnusedName(games: GamesOfBook): string {
+    const names = Object.values(games).map((game) => game.name);
+    let number = 1;
+    while (names.includes(`Game ${number}`)) number++;
+    return `Game ${number}`;
+}

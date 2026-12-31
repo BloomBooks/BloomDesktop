@@ -26,6 +26,9 @@ import {
     setGeneratedDraggableId,
 } from "../canvas/CanvasElementItem";
 import { getBloomPageElement } from "../../../utils/shared";
+import { isMenuPage, isScorePage } from "./gamesOfBook";
+import { MenuPagePalette } from "./MenuPageControls";
+import { NumberOfScorePictures, ScorePagePalette } from "./ScorePageControls";
 import {
     adjustDraggablesForLanguage,
     classSetter,
@@ -92,7 +95,7 @@ import { kCanvasElementSelector } from "../canvas/canvasElementConstants";
 import { copyContentToTargetAndCleanup } from "../../js/dragActivityRuntimeUtils";
 import { ThemeChooser } from "./ThemeChooser";
 import { GamePageAdvancedSettings } from "./GamePageAdvancedSettings";
-import { ScriptedGameInfo } from "./ScriptedGameInfo";
+import { WholeGameSettings } from "./WholeGameSettings";
 import { getWhatGameScriptUses, isScriptedGamePage } from "./scriptedGames";
 import { DrawerControls } from "./DrawerControls";
 import { GameMarkControls } from "./GameMarkControls";
@@ -1234,6 +1237,150 @@ const DragActivityControls: React.FunctionComponent<{
     const legacyGame =
         activityType === "simple-dom-choice" ||
         activityType === "simple-checkbox-quiz";
+    // The older kinds of game pages have none of the settings that a game has.
+    const isInGamePossible = anyFixedInPlace || isMultipleChoice;
+    const themeChooser = (!isScripted || whatScriptUses.includes("theme")) && (
+        <ThemeChooser pageGeneration={props.pageGeneration} />
+    );
+    // What belongs to the page. With no part given, it has the settings of its game too.
+    const getPageSettings = (part: "page" | undefined) => (
+        <>
+            {isMultipleChoice && (
+                <MultipleChoiceOptions
+                    choiceMode={choiceMode}
+                    onChoiceModeChanged={changeChoiceMode}
+                    showChoiceMarkers={showChoiceMarkers}
+                    onToggleShowChoiceMarkers={toggleShowChoiceMarkers}
+                />
+            )}
+            {legacyGame && (
+                <>
+                    <SoundControls
+                        soundType="correct"
+                        whenTheAnswerIsSubKey="CorrectSound"
+                        soundOptions={correctSoundOptions}
+                        currentSound={correctSoundId}
+                        onSoundItemChosen={onSoundItemChosen}
+                    />
+                    <SoundControls
+                        soundType="wrong"
+                        whenTheAnswerIsSubKey="WrongSound"
+                        soundOptions={wrongSoundOptions}
+                        currentSound={wrongSoundId}
+                        onSoundItemChosen={onSoundItemChosen}
+                    />
+                </>
+            )}
+            {anyOptions && (
+                <ToolSettingsGroup headingL10nKey="EditTab.Toolbox.DragActivity.Options">
+                    <div className="tool-settings-pictures">
+                        <BloomTooltip
+                            id="sameSize"
+                            placement="top-end"
+                            tip={
+                                <Div l10nKey="EditTab.Toolbox.DragActivity.TargetsSameSize"></Div>
+                            }
+                        >
+                            <div
+                                css={css`
+                                    ${optionCss(allItemsSameSize)}
+                                `}
+                                onClick={toggleAllSameSize}
+                            >
+                                <img src="images/uniform sized targets.svg"></img>
+                            </div>
+                        </BloomTooltip>
+                        <BloomTooltip
+                            id="sameSize"
+                            placement="top-end"
+                            tip={
+                                <Div l10nKey="EditTab.Toolbox.DragActivity.ShowTargetsPlay"></Div>
+                            }
+                        >
+                            <div
+                                css={css`
+                                    ${optionCss(showTargetsDuringPlay)}
+                                `}
+                                onClick={toggleShowTargetsDuringPlay}
+                            >
+                                <img src="images/Show Targets During Play.svg"></img>
+                            </div>
+                        </BloomTooltip>
+
+                        <BloomTooltip
+                            id="showAnswersInTargets"
+                            placement="top"
+                            tip={
+                                <Div l10nKey="EditTab.Toolbox.DragActivity.ShowAnswersInTargets"></Div>
+                            }
+                        >
+                            <div
+                                css={css`
+                                    ${optionCss(showAnswersInTargets)}
+                                `}
+                                onClick={toggleShowAnswersInTargets}
+                            >
+                                <img src="images/Show answers on targets.svg"></img>
+                            </div>
+                        </BloomTooltip>
+                    </div>
+                </ToolSettingsGroup>
+            )}
+            {(anyFixedInPlace || isMultipleChoice) && (
+                <GamePageAdvancedSettings
+                    part={part}
+                    // Each page has its own settings.
+                    key={page?.id}
+                    page={page}
+                    only={isScripted ? whatScriptUses : undefined}
+                    choosePage={(currentLink, onChosen) =>
+                        getWorkspaceBundleExports().showLinkTargetChooserDialog(
+                            currentLink,
+                            onChosen,
+                        )
+                    }
+                >
+                    {anyDraggables && currentCanvasElementTargetId && (
+                        <GameMarkControls
+                            piece={currentCanvasElement!}
+                            onAddAnotherPiece={makeAnotherPieceForSameTarget}
+                            onAddInterchangeablePieceAndTarget={
+                                makeInterchangeablePieceAndTarget
+                            }
+                        />
+                    )}
+                </GamePageAdvancedSettings>
+            )}
+        </>
+    );
+    if (page && (isScorePage(page) || isMenuPage(page))) {
+        return (
+            <RequiresSubscriptionOverlayWrapper
+                featureName={kGameToolId as string}
+            >
+                {isMenuPage(page) ? (
+                    <MenuPagePalette key={page.id} page={page} />
+                ) : (
+                    <ScorePagePalette />
+                )}
+                <ToolSettings>
+                    <WholeGameSettings
+                        key={page.id}
+                        page={page}
+                        themeChooser={
+                            <ThemeChooser
+                                pageGeneration={props.pageGeneration}
+                            />
+                        }
+                        pageSettings={() => (
+                            <NumberOfScorePictures page={page} />
+                        )}
+                        selectionSettings={undefined}
+                    />
+                </ToolSettings>
+            </RequiresSubscriptionOverlayWrapper>
+        );
+    }
     return (
         <RequiresSubscriptionOverlayWrapper featureName={kGameToolId as string}>
             {props.activeTab === startTabIndex && (
@@ -1372,125 +1519,33 @@ const DragActivityControls: React.FunctionComponent<{
             )}
             {props.activeTab === startTabIndex && (
                 <ToolSettings>
-                    {isScripted ? (
-                        <ScriptedGameInfo page={page!} />
-                    ) : (
+                    {!isScripted && (
                         <GameIntroText
                             gameType={getGameType(activityType, page)}
                         />
                     )}
-                    {(!isScripted || whatScriptUses.includes("theme")) && (
-                        <ThemeChooser pageGeneration={props.pageGeneration} />
-                    )}
-                    {currentCanvasElement && (
-                        <DrawerControls element={currentCanvasElement} />
-                    )}
-                    {isMultipleChoice && (
-                        <MultipleChoiceOptions
-                            choiceMode={choiceMode}
-                            onChoiceModeChanged={changeChoiceMode}
-                            showChoiceMarkers={showChoiceMarkers}
-                            onToggleShowChoiceMarkers={toggleShowChoiceMarkers}
-                        />
-                    )}
-                    {legacyGame && (
-                        <>
-                            <SoundControls
-                                soundType="correct"
-                                whenTheAnswerIsSubKey="CorrectSound"
-                                soundOptions={correctSoundOptions}
-                                currentSound={correctSoundId}
-                                onSoundItemChosen={onSoundItemChosen}
-                            />
-                            <SoundControls
-                                soundType="wrong"
-                                whenTheAnswerIsSubKey="WrongSound"
-                                soundOptions={wrongSoundOptions}
-                                currentSound={wrongSoundId}
-                                onSoundItemChosen={onSoundItemChosen}
-                            />
-                        </>
-                    )}
-                    {anyOptions && (
-                        <ToolSettingsGroup headingL10nKey="EditTab.Toolbox.DragActivity.Options">
-                            <div className="tool-settings-pictures">
-                                <BloomTooltip
-                                    id="sameSize"
-                                    placement="top-end"
-                                    tip={
-                                        <Div l10nKey="EditTab.Toolbox.DragActivity.TargetsSameSize"></Div>
-                                    }
-                                >
-                                    <div
-                                        css={css`
-                                            ${optionCss(allItemsSameSize)}
-                                        `}
-                                        onClick={toggleAllSameSize}
-                                    >
-                                        <img src="images/uniform sized targets.svg"></img>
-                                    </div>
-                                </BloomTooltip>
-                                <BloomTooltip
-                                    id="sameSize"
-                                    placement="top-end"
-                                    tip={
-                                        <Div l10nKey="EditTab.Toolbox.DragActivity.ShowTargetsPlay"></Div>
-                                    }
-                                >
-                                    <div
-                                        css={css`
-                                            ${optionCss(showTargetsDuringPlay)}
-                                        `}
-                                        onClick={toggleShowTargetsDuringPlay}
-                                    >
-                                        <img src="images/Show Targets During Play.svg"></img>
-                                    </div>
-                                </BloomTooltip>
-
-                                <BloomTooltip
-                                    id="showAnswersInTargets"
-                                    placement="top"
-                                    tip={
-                                        <Div l10nKey="EditTab.Toolbox.DragActivity.ShowAnswersInTargets"></Div>
-                                    }
-                                >
-                                    <div
-                                        css={css`
-                                            ${optionCss(showAnswersInTargets)}
-                                        `}
-                                        onClick={toggleShowAnswersInTargets}
-                                    >
-                                        <img src="images/Show answers on targets.svg"></img>
-                                    </div>
-                                </BloomTooltip>
-                            </div>
-                        </ToolSettingsGroup>
-                    )}
-                    {(anyFixedInPlace || isMultipleChoice) && (
-                        <GamePageAdvancedSettings
-                            // Each page has its own settings.
-                            key={page?.id}
+                    {isInGamePossible && page ? (
+                        <WholeGameSettings
+                            key={page.id}
                             page={page}
-                            only={isScripted ? whatScriptUses : undefined}
-                            choosePage={(currentLink, onChosen) =>
-                                getWorkspaceBundleExports().showLinkTargetChooserDialog(
-                                    currentLink,
-                                    onChosen,
+                            whatScriptUses={
+                                isScripted ? whatScriptUses : undefined
+                            }
+                            themeChooser={themeChooser}
+                            pageSettings={getPageSettings}
+                            selectionSettings={
+                                currentCanvasElement && (
+                                    <DrawerControls
+                                        element={currentCanvasElement}
+                                    />
                                 )
                             }
-                        >
-                            {anyDraggables && currentCanvasElementTargetId && (
-                                <GameMarkControls
-                                    piece={currentCanvasElement!}
-                                    onAddAnotherPiece={
-                                        makeAnotherPieceForSameTarget
-                                    }
-                                    onAddInterchangeablePieceAndTarget={
-                                        makeInterchangeablePieceAndTarget
-                                    }
-                                />
-                            )}
-                        </GamePageAdvancedSettings>
+                        />
+                    ) : (
+                        <>
+                            {themeChooser}
+                            {getPageSettings(undefined)}
+                        </>
                     )}
                 </ToolSettings>
             )}

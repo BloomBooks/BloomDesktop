@@ -1272,7 +1272,8 @@ namespace Bloom.Book
                 // drag game and may judge it wrongly, but the book stays readable there (design
                 // section 9.2), so it is asked for no version.
                 BloomPlayerMinVersion = "1.0",
-                XPath = "//div[@data-game-script]",
+                XPath =
+                    "//div[@data-game-script or @data-game-page or (@data-book='games' and contains(text(), '\"script\"'))]",
                 IsGames2027 = true,
             },
         }

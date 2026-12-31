@@ -13,7 +13,9 @@
 //
 // Keep rule objects behavior-focused and side-effect free.
 import { AvailabilityRulesMap } from "./canvasControlTypes";
+import { isRepeatedPicture } from "./canvasElementConstants";
 import { pageAllowsCanvasElements } from "./canvasElementDomUtils";
+import { playsWithRestOfBook } from "../games/GameInfo";
 
 export const imageAvailabilityRules: AvailabilityRulesMap = {
     chooseImage: {
@@ -114,6 +116,18 @@ export const videoAvailabilityRules: AvailabilityRulesMap = {
 export const audioAvailabilityRules: AvailabilityRulesMap = {
     chooseAudio: {
         visible: (ctx) => ctx.canChooseAudioForElement,
+    },
+    // The values that it offers come from a game, so it is only on a page that is part of one.
+    gameValue: {
+        visible: (ctx) =>
+            ctx.hasImage &&
+            !ctx.isBackgroundImage &&
+            !ctx.isButton &&
+            !ctx.hasDraggableId &&
+            !!ctx.page &&
+            (isRepeatedPicture(ctx.canvasElement) ||
+                playsWithRestOfBook(ctx.page)),
+        enabled: (ctx) => ctx.hasRealImage,
     },
 };
 

@@ -819,6 +819,27 @@ the script or from this setting, stops the one playing. A tap on an element with
 plays its sound as on any page. [Open: whether the player can replay the instruction without a
 script, by tapping its text box.]
 
+4.18b. **The game is a thing of its own, which pages refer to.** [Agreed with John, 30 December 2026] The book owns its
+pages and its games. A page names its game (`data-game`). The game has its name, script, theme and settings, and owns its
+levels; a level owns its rounds, and knows nothing of pages. A button names the level that it starts on a page, and a page names
+the one that it plays when no button has. A game names its script and its theme, so two games
+can share one. A game without pages goes when the book is next opened (not at once, because of Undo). Where this document says
+that the page has the script, the table of tasks or one of those settings, that is how a page starts and how older books are:
+Bloom moves them into a game when it reads the book (`GamesOfBook.cs`), and bloom-player reads both forms.
+`assistant-skills/skills/games-scripted/game-record.md` has the format.
+
+4.18a. **Scoring, and values that a page shows.** [Agreed with John, 30 December 2026]
+- *What earns a point is a rule of the game*, the page setting `scoring`: a right answer on any try (the default, and
+  what older games do), only on the first try, or fewer points for each try. A script can score by itself
+  (`scoresItself`). It is on each page until a game has a place of its own for what its pages share.
+- *The record is apart from the score.* `TaskRecord` holds what the player did in each round: wrong tries, wrong answers,
+  time. The score is made from it to encourage the player. A report to a platform for results would be made from the record,
+  and need not agree with the score. Each round has an `id` for that. Nothing is sent anywhere yet.
+- *A value has a name, and a page shows it* as text, by its name in braces, or as a repeated picture (`data-repeat`,
+  `data-repeat-of`). The names are the score's, the round's, those of the values in the table, and the script's own
+  (`gameValues.ts` in bloom-player). A page after the game shows the score of the game played last.
+- *Recordings:* a text would be recorded in pieces around its values, and each value would bring its own recording. Not built.
+
 4.19. **Pages that add to one score.** [Decided by John: a task with its own pictures, text,
 recordings or video is a page of its own, and the pages add to one score. Everything below in
 this section is proposed, not decided.] The pages whose settings name one `addScoreTo` are the

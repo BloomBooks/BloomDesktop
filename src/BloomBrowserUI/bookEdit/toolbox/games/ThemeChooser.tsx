@@ -12,6 +12,7 @@ import { ToolSelect, ToolSetting, ToolSettingsGroup } from "../ToolSettings";
 import EditIcon from "@mui/icons-material/Edit";
 import IconButton from "@mui/material/IconButton";
 import { getAsync } from "../../../utils/bloomApi";
+import { changeGame, getGameOfPage, kGameAttribute } from "./gamesOfBook";
 import { useMountEffect } from "../../../utils/useMountEffect";
 import {
     showGameThemeEditor,
@@ -41,6 +42,16 @@ function getThemeLabel(themeName: string): string {
         .split("-")
         .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
         .join(" ");
+}
+
+// The theme belongs to the game that the page is in. Bloom gives its other pages the class.
+function saveThemeOfGame(page: HTMLElement, theme: string): void {
+    const game = getGameOfPage(page);
+    if (!game || game.theme === theme) return;
+    void changeGame(page.getAttribute(kGameAttribute)!, (old) => ({
+        ...old,
+        theme,
+    }));
 }
 
 export const ThemeChooser: React.FunctionComponent<{
@@ -194,6 +205,7 @@ export const ThemeChooser: React.FunctionComponent<{
                 page.removeAttribute(kMissingThemeDataAttribute);
                 page.classList.add(`${gameThemePrefix}${newTheme}`);
                 setCurrentTheme(newTheme);
+                saveThemeOfGame(page, newTheme);
             }
         }
     };
@@ -217,8 +229,11 @@ export const ThemeChooser: React.FunctionComponent<{
             // Instead of updating our control, update the page to match
             // the theme of the page we were on previously.
             page.classList.add(`${gameThemePrefix}${currentTheme}`);
+            saveThemeOfGame(page, currentTheme);
         } else {
             setCurrentTheme(pageThemeName || kDefaultTheme);
+            // The theme editor puts a theme that was just made or renamed on the page.
+            if (pageThemeName) saveThemeOfGame(page, pageThemeName);
         }
 
         // Figure out the values for the theme menu. We do this by finding ALL the style

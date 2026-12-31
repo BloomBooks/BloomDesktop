@@ -612,6 +612,7 @@ const CanvasElementBaseTextItem: React.FunctionComponent<{
     contentL10nKey?: string;
     hintL10nKey?: string;
     hide?: boolean; // If true, we don't want this item at all.
+    extraAction?: (top: HTMLElement) => void;
     userDefinedStyleName?: string;
     defaultStyleProps?: StyleDefnProps;
 }> = (props) => {
@@ -635,7 +636,7 @@ const CanvasElementBaseTextItem: React.FunctionComponent<{
                     props.addClasses,
                     props.contentL10nKey,
                     props.hintL10nKey,
-                    undefined,
+                    props.extraAction,
                     props.userDefinedStyleName,
                     props.defaultStyleProps,
                 )
@@ -652,6 +653,7 @@ export const CanvasElementTextItem: React.FunctionComponent<{
     contentL10nKey?: string;
     hintL10nKey?: string;
     hide?: boolean; // If true, we don't want this item at all.
+    extraAction?: (top: HTMLElement) => void;
     userDefinedStyleName?: string;
     defaultStyleProps?: StyleDefnProps;
 }> = (props) => {

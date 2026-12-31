@@ -15,6 +15,8 @@ import { stageAiImageEditorForDefault } from "./aiImageEditorBuild.mjs";
 import {
     getLibrary,
     libraryNames,
+    parseWithValue,
+    readWithValuesOfWorktree,
     resolveCheckoutDir,
 } from "./devLibraries.mjs";
 import {
@@ -120,16 +122,6 @@ const parseRequiredPortValue = (optionName, value) => {
     return parsed;
 };
 
-// Parse a `--with` value of the form "name" or "name=path". The name may itself contain
-// no "=" (package names like "@sillsdev/config-r" don't), so we split on the first "=".
-const parseWithValue = (value) => {
-    const eq = value.indexOf("=");
-    if (eq === -1) {
-        return { name: value, checkoutPath: undefined };
-    }
-    return { name: value.slice(0, eq), checkoutPath: value.slice(eq + 1) };
-};
-
 const addWithLib = (options, value) => {
     const { name, checkoutPath } = parseWithValue(value);
     if (!getLibrary(name)) {
@@ -138,6 +130,16 @@ const addWithLib = (options, value) => {
         );
     }
     options.withLibs.push({ name, checkoutPath });
+};
+
+// Adds what the file go.user asks for. A library named on the command line is taken from there instead.
+const addWithLibsOfWorktree = (options) => {
+    for (const value of readWithValuesOfWorktree(repoRoot)) {
+        const { name } = parseWithValue(value);
+        if (options.withLibs.some((lib) => lib.name === name)) continue;
+        addWithLib(options, value);
+        console.log(`[go] From go.user: --with ${value}`);
+    }
 };
 
 const parseArgs = () => {
@@ -201,6 +203,7 @@ const parseArgs = () => {
         }
     }
 
+    addWithLibsOfWorktree(options);
     return options;
 };
 

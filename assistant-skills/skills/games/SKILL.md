@@ -28,6 +28,8 @@ Read this page to its end, and then the one skill for your job.
 **When the book is in a language that others translate from**, such as English, Spanish or French, or is meant to be translated, read [translating.md](translating.md) before you make or change a game: some
 hold only in one language. Tell the person once, and offer another way. It is their choice. For a book in a small language of its own, say nothing.
 
+**For non-readers**: [few-words.md](few-words.md).
+
 ## Making a game page
 
 1. **Start from Bloom's own page**, because a game has buttons, sounds and hidden parts: `node <package>/tools/pages/add-page.mjs "<book>"
@@ -55,7 +57,7 @@ They stand together in `data-game-settings` on the page, such as `data-game-sett
 | `"shuffleOptions": true` | answers or pieces start in another order each time |
 | `"offerShowAnswer": false` | no Show Answer after a wrong answer |
 | `"tryAgainKeepsPlayersWork": true` | Try Again leaves the answer as it was |
-| `"keepPlayerOnPageUntilFinished": true` | the reader cannot turn the page before the end |
+| `"keepPlayerOnPageUntilFinished": true` | keeps the reader. An X (52 px), upper left |
 | `"addScoreTo": "<name>"` | pages with the same name share a score |
 | `"goToPageWhenFinished": "<page id>"` | where Next goes |
 

@@ -1,13 +1,29 @@
+import { css } from "@emotion/react";
 import * as React from "react";
 import { useState } from "react";
+import { MenuItem } from "@mui/material";
 import { getButtonsOf, kButtonsAttentionAttribute } from "bloom-player";
 import { Div } from "../../../react_components/l10nComponents";
 import { BloomCheckbox } from "../../../react_components/BloomCheckBox";
 import { useL10n } from "../../../react_components/l10nHooks";
 import { TriangleCollapse } from "../../../react_components/TriangleCollapse";
-import { ToolInput, ToolSetting, ToolSettingsGroup } from "../ToolSettings";
+import {
+    ToolInput,
+    ToolSelect,
+    ToolSetting,
+    ToolSettingsGroup,
+} from "../ToolSettings";
 import { parseNavigationURL } from "../../../react_components/LinkTargetChooser/parseNavigationURL";
 import { WayToGetAttentionSetting } from "./WayToGetAttentionSetting";
+import { getEditablePageBundleExports } from "../../js/workspaceFrames";
+import {
+    changeGame,
+    getGameOfPage,
+    getGamesOfBook,
+    isSettingOfGame,
+    kGameAttribute,
+    setGamesInThisFrame,
+} from "./gamesOfBook";
 import {
     readWritableGamePageSettings,
     setGamePageSetting,
@@ -32,6 +48,8 @@ export const GamePageAdvancedSettings: React.FunctionComponent<{
     page: HTMLElement | null | undefined;
     choosePage: (currentLink: string, onChosen: (link: string) => void) => void;
     only?: string[];
+    // Which settings to show: those of the game that the page is in, or the page's own. Without it, both.
+    part?: "game" | "page";
     children?: React.ReactNode;
 }> = (props) =>
     props.page ? (
@@ -39,20 +57,30 @@ export const GamePageAdvancedSettings: React.FunctionComponent<{
             page={props.page}
             choosePage={props.choosePage}
             only={props.only}
+            part={props.part}
         >
             {props.children}
         </SettingsOfPage>
     ) : null;
+
+// What a right answer gives the reader (bloom-player's getPointsFor).
+const kWaysToScore = [
+    { value: "anyTry", english: "1, on any try" },
+    { value: "firstTry", english: "1, on the first try only" },
+    { value: "fewerEachTry", english: "3 on first try, then 2, then 1" },
+];
 
 // The controls, for a page that is there.
 const SettingsOfPage: React.FunctionComponent<{
     page: HTMLElement;
     choosePage: (currentLink: string, onChosen: (link: string) => void) => void;
     only?: string[];
+    part?: "game" | "page";
     children?: React.ReactNode;
 }> = (props) => {
     const shows = (name: keyof WritableGamePageSettings) =>
-        !props.only || props.only.includes(name);
+        (!props.only || props.only.includes(name)) &&
+        (!props.part || isSettingOfGame(name) === (props.part === "game"));
     const [settings, setSettings] = useState<WritableGamePageSettings>(() =>
         readWritableGamePageSettings(props.page),
     );
@@ -64,7 +92,27 @@ const SettingsOfPage: React.FunctionComponent<{
         name: K,
         value: WritableGamePageSettings[K],
     ) => {
-        setGamePageSetting(props.page, name, value);
+        const game = getGameOfPage(props.page);
+        if (game && isSettingOfGame(name)) {
+            const saveIn = (old: typeof game) => ({
+                ...old,
+                settings: { ...old.settings, [name]: value },
+            });
+            const id = props.page.getAttribute(kGameAttribute)!;
+            void changeGame(id, saveIn).then(() =>
+                // Other things in the page's frame go by the settings of the game, such as the X.
+                getEditablePageBundleExports()?.showGamesOfBook(
+                    getGamesOfBook(),
+                ),
+            );
+            // The controls need not wait for that.
+            setGamesInThisFrame({
+                ...getGamesOfBook(),
+                [id]: saveIn(game),
+            });
+        } else {
+            setGamePageSetting(props.page, name, value);
+        }
         // Read back what the page now has: a write can also drop a value that could not be read,
         // which changes what the other controls should show.
         setSettings(readWritableGamePageSettings(props.page));
@@ -107,6 +155,47 @@ const SettingsOfPage: React.FunctionComponent<{
                         />
                     </ToolSetting>
                 )}
+                {shows("scoring") && (
+                    <ToolSetting
+                        testId="game-setting-scoring"
+                        label="Points for a right answer"
+                        l10nKey="EditTab.Toolbox.DragActivity.Scoring"
+                    >
+                        <ToolSelect
+                            css={css`
+                                // The longest choice needs two lines, where a dropdown has one.
+                                && {
+                                    height: auto;
+                                    min-height: 30px;
+                                }
+                                && .MuiSelect-select.MuiSelect-select {
+                                    padding-top: 4px;
+                                    padding-bottom: 4px;
+                                }
+                                && .MuiSelect-select.MuiSelect-select,
+                                && .MuiSelect-select.MuiSelect-select > * {
+                                    height: auto;
+                                    white-space: normal !important;
+                                    line-height: 17px;
+                                }
+                            `}
+                            value={settings.scoring}
+                            onChange={(event) =>
+                                change("scoring", event.target.value as string)
+                            }
+                        >
+                            {kWaysToScore.map((way) => (
+                                <MenuItem key={way.value} value={way.value}>
+                                    <Div
+                                        l10nKey={`EditTab.Toolbox.DragActivity.Scoring.${way.value}`}
+                                    >
+                                        {way.english}
+                                    </Div>
+                                </MenuItem>
+                            ))}
+                        </ToolSelect>
+                    </ToolSetting>
+                )}
                 {kCheckboxSettings
                     .filter(
                         (checkbox) =>
@@ -122,8 +211,10 @@ const SettingsOfPage: React.FunctionComponent<{
                             data-testid={`game-setting-${checkbox.setting}`}
                         >
                             <BloomCheckbox
-                                label={checkbox.label}
-                                l10nKey={`EditTab.Toolbox.DragActivity.${checkbox.l10nId}`}
+                                {...getWordsOfCheckbox(
+                                    checkbox,
+                                    props.part === "game",
+                                )}
                                 checked={settings[checkbox.setting]}
                                 onCheckChanged={(checked) =>
                                     change(checkbox.setting, !!checked)
@@ -214,29 +305,30 @@ const SettingsOfPage: React.FunctionComponent<{
                     </ToolSetting>
                 )}
                 {/* Only a page that offers Next has something to point to. */}
-                {getButtonsOf(props.page, "correct").includes("next") && (
-                    <WayToGetAttentionSetting
-                        testId="game-setting-buttonsAttention"
-                        label="Next gets attention"
-                        l10nKey="EditTab.Toolbox.DragActivity.NextGetsAttention"
-                        value={attention}
-                        // A hand would cover the button.
-                        isOffered={(way) => !!way.isMovement}
-                        onChange={(value) => {
-                            if (value) {
-                                props.page.setAttribute(
-                                    kButtonsAttentionAttribute,
-                                    value,
-                                );
-                            } else {
-                                props.page.removeAttribute(
-                                    kButtonsAttentionAttribute,
-                                );
-                            }
-                            setAttention(value ?? null);
-                        }}
-                    />
-                )}
+                {props.part !== "game" &&
+                    getButtonsOf(props.page, "correct").includes("next") && (
+                        <WayToGetAttentionSetting
+                            testId="game-setting-buttonsAttention"
+                            label="Next gets attention"
+                            l10nKey="EditTab.Toolbox.DragActivity.NextGetsAttention"
+                            value={attention}
+                            // A hand would cover the button.
+                            isOffered={(way) => !!way.isMovement}
+                            onChange={(value) => {
+                                if (value) {
+                                    props.page.setAttribute(
+                                        kButtonsAttentionAttribute,
+                                        value,
+                                    );
+                                } else {
+                                    props.page.removeAttribute(
+                                        kButtonsAttentionAttribute,
+                                    );
+                                }
+                                setAttention(value ?? null);
+                            }}
+                        />
+                    )}
             </ToolSettingsGroup>
         </>
     );
@@ -297,6 +389,23 @@ const kCheckboxSettings: {
         l10nId: "KeepPlayerOnPageUntilFinished",
     },
 ];
+
+// The setting that names "this page" says something else for a whole game.
+function getWordsOfCheckbox(
+    checkbox: (typeof kCheckboxSettings)[number],
+    isForGame: boolean,
+): { label: string; l10nKey: string } {
+    if (isForGame && checkbox.setting === "keepPlayerOnPageUntilFinished") {
+        return {
+            label: "Keep the player on each page until it is finished",
+            l10nKey: "EditTab.Toolbox.GameTool.WholeGame.KeepPlayerOnPages",
+        };
+    }
+    return {
+        label: checkbox.label,
+        l10nKey: `EditTab.Toolbox.DragActivity.${checkbox.l10nId}`,
+    };
+}
 
 // An Order Words page shuffles its words whatever its settings.
 const isOrderWordsPage = (page: HTMLElement) =>

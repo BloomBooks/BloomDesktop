@@ -8,7 +8,7 @@ vi.mock("../../../utils/bloomApi", async (importOriginal) => ({
 }));
 vi.mock("../../workspaceRoot", () => ({ ShowEditViewDialog: vi.fn() }));
 
-import { EditRoundsDialog } from "./EditRoundsDialog";
+import { EditRoundsDialog, moveRound } from "./EditRoundsDialog";
 import {
     isItemValid,
     makeRoundsColumns,
@@ -16,8 +16,20 @@ import {
     RoundsColumn,
     RoundsDescription,
 } from "./gameRounds";
+import type { LevelOfGame } from "./gamesOfBook";
 
-// The dialog in which the author edits the rounds of a scripted game, and what it writes to the page.
+// The dialog in which the author edits the levels of a scripted game and their rounds, and what it saves.
+
+// What the dialog has saved, or else what it started from.
+let levels: LevelOfGame[] = [];
+
+// The workspace around the page, which the dialog has covered while it is open.
+let isRestCovered = false;
+Object.assign(window, {
+    workspaceBundle: {
+        coverAllButPage: (isCovered: boolean) => (isRestCovered = isCovered),
+    },
+});
 
 let container: HTMLDivElement | undefined;
 afterEach(() => {
@@ -28,13 +40,20 @@ afterEach(() => {
     }
 });
 
-function makePage(rows: object[], settings?: object): HTMLElement {
+// A page with one level of these rounds.
+function makePage(
+    rounds: object[],
+    settings?: Partial<LevelOfGame>,
+): HTMLElement {
     const page = document.createElement("div");
-    page.setAttribute("data-game-script", "game.js");
-    page.setAttribute("data-game-tasks", JSON.stringify(rows));
-    if (settings) {
-        page.setAttribute("data-game-settings", JSON.stringify(settings));
-    }
+    page.id = "page";
+    levels = [
+        {
+            id: "one",
+            rounds: rounds as LevelOfGame["rounds"],
+            ...settings,
+        },
+    ];
     return page;
 }
 
@@ -72,7 +91,9 @@ function open(page: HTMLElement, script = timesTable): void {
     act(() =>
         renderRoot(
             <EditRoundsDialog
-                page={page}
+                usedLevels={["one"]}
+                levels={levels}
+                onSave={(saved) => (levels = saved)}
                 columns={makeRoundsColumns(script, page, "en")}
                 dialogEnvironment={{
                     initiallyOpen: true,
@@ -103,20 +124,32 @@ function type(input: HTMLInputElement, value: string) {
         input.dispatchEvent(new Event("input", { bubbles: true }));
     });
 }
-const readTasks = (page: HTMLElement) =>
-    JSON.parse(page.getAttribute("data-game-tasks")!);
-const readSettings = (page: HTMLElement) =>
-    JSON.parse(page.getAttribute("data-game-settings") ?? "{}");
+// The rounds of a level, without the ids that they get when they are saved.
+const readRounds = (level = levels[0]) =>
+    level.rounds.map((round) => {
+        const { id: _, ...rest } = round as { id?: string };
+        return rest;
+    });
+// MUI's dropdown keeps its value in an input that nobody sees, and listens to it.
+const choose = (dropdown: HTMLInputElement, value: string) =>
+    type(dropdown, value);
 
 describe("EditRoundsDialog", () => {
-    test("OK without a change leaves the page as it was", () => {
+    test("OK without a change leaves the level as it was", () => {
         const rows = [twoByFive, { ...threeByFive, allowTries: 2, skip: true }];
-        const settings = { shuffleTasks: true, stopAfterTasks: 1 };
+        const settings = { shuffleRounds: true, stopAfterRounds: 1 };
         const page = makePage(rows, settings);
         open(page);
         click(okButton());
-        expect(readTasks(page)).toEqual(rows);
-        expect(readSettings(page)).toEqual(settings);
+        expect(readRounds()).toEqual(rows);
+        expect(levels[0]).toMatchObject({ id: "one", ...settings });
+    });
+
+    test("the rest of the workspace is covered until the dialog closes", () => {
+        open(makePage([twoByFive]));
+        expect(isRestCovered).toBe(true);
+        click(okButton());
+        expect(isRestCovered).toBe(false);
     });
 
     test("an unchecked round stays in the table and is skipped", () => {
@@ -124,7 +157,7 @@ describe("EditRoundsDialog", () => {
         open(page);
         click(rounds()[1].querySelector('input[type="checkbox"]')!);
         click(okButton());
-        expect(readTasks(page)).toEqual([
+        expect(readRounds()).toEqual([
             twoByFive,
             { ...threeByFive, skip: true },
         ]);
@@ -145,11 +178,9 @@ describe("EditRoundsDialog", () => {
         const page = makePage([twoByFive]);
         open(page);
         type(numberFields(rounds()[0])[1], "7");
-        expect(readTasks(page), "nothing is saved before OK").toEqual([
-            twoByFive,
-        ]);
+        expect(readRounds(), "nothing is saved before OK").toEqual([twoByFive]);
         click(okButton());
-        expect(readTasks(page)).toEqual([{ values: { first: 2, second: 7 } }]);
+        expect(readRounds()).toEqual([{ values: { first: 2, second: 7 } }]);
     });
 
     test("a number that the script does not allow shows the limits and disables OK", () => {
@@ -167,25 +198,83 @@ describe("EditRoundsDialog", () => {
         type(numberFields(rounds()[2])[0], "4");
         click(rounds()[0].querySelector("button")!);
         click(okButton());
-        expect(readTasks(page)).toEqual([
+        expect(readRounds()).toEqual([
             threeByFive,
             { values: { first: 4, second: 5 } },
         ]);
     });
 
-    test("the shuffle and the number of rounds to play are saved with the page's other settings", () => {
-        const page = makePage([twoByFive], { allowTriesPerTask: 2 });
+    test("a round keeps the id that it gets when it is first saved", () => {
+        const page = makePage([twoByFive]);
         open(page);
-        click(find("shuffle-rounds").querySelector("input")!);
+        click(okButton());
+        const { id } = levels[0].rounds[0] as { id?: string };
+        expect(id).toBeTruthy();
+        unmountRoot(container!);
+        open(page);
+        click(okButton());
+        expect(levels[0].rounds[0]).toMatchObject({ id });
+    });
+
+    test("the way to play is saved with the level", () => {
+        open(makePage([twoByFive, threeByFive]));
+        const play = () => find<HTMLInputElement>("play");
+        expect(play().value).toBe("inOrder");
+        expect(find("play-only")).toBeNull();
+        choose(play(), "random");
         type(find<HTMLInputElement>("play-only"), "0");
         expect(okButton().disabled).toBe(true);
         type(find<HTMLInputElement>("play-only"), "10");
         click(okButton());
-        expect(readSettings(page)).toEqual({
-            allowTriesPerTask: 2,
-            shuffleTasks: true,
-            stopAfterTasks: 10,
+        expect(levels[0]).toMatchObject({
+            shuffleRounds: true,
+            stopAfterRounds: 10,
         });
+    });
+
+    test("all rounds in order needs neither a shuffle nor a number", () => {
+        open(
+            makePage([twoByFive], { shuffleRounds: true, stopAfterRounds: 1 }),
+        );
+        choose(find<HTMLInputElement>("play"), "inOrder");
+        click(okButton());
+        expect(Object.keys(levels[0])).toEqual(["id", "rounds"]);
+    });
+
+    test("a level can be added and edited without a change to the other", () => {
+        open(makePage([twoByFive, threeByFive]));
+        click(find("add-level"));
+        expect(document.querySelectorAll('[data-testid="level"]')).toHaveLength(
+            2,
+        );
+        type(numberFields(rounds()[2])[0], "9");
+        click(okButton());
+        expect(readRounds(levels[0])).toEqual([twoByFive, threeByFive]);
+        expect(readRounds(levels[1])).toEqual([
+            { values: { first: 9, second: 5 } },
+        ]);
+    });
+
+    test("deleting a level that something starts says so", () => {
+        const page = makePage([twoByFive]);
+        levels = [levels[0], { ...levels[0], id: "two" }];
+        open(page);
+        click(
+            document.querySelectorAll<HTMLElement>(
+                '[data-testid="delete-level"]',
+            )[1],
+        );
+        expect(find("used-level-deleted"), "nothing starts it").toBeNull();
+        click(find("add-level"));
+        click(
+            document.querySelectorAll<HTMLElement>(
+                '[data-testid="delete-level"]',
+            )[0],
+        );
+        expect(find("used-level-deleted")).toBeTruthy();
+        click(okButton());
+        expect(levels).toHaveLength(1);
+        expect(levels[0].id).not.toBe("one");
     });
 
     test("rounds have a handle to drag them by, except when they are shuffled or there is only one", () => {
@@ -193,10 +282,9 @@ describe("EditRoundsDialog", () => {
             document.querySelectorAll('[data-testid="move-round"]').length;
         open(makePage([twoByFive, threeByFive]));
         expect(countHandles()).toBe(2);
-        const shuffle = find("shuffle-rounds").querySelector("input")!;
-        click(shuffle);
+        choose(find<HTMLInputElement>("play"), "shuffled");
         expect(countHandles()).toBe(0);
-        click(shuffle);
+        choose(find<HTMLInputElement>("play"), "inOrder");
         expect(countHandles()).toBe(2);
         click(find("delete-round"));
         expect(countHandles()).toBe(0);
@@ -223,20 +311,39 @@ describe("EditRoundsDialog", () => {
         const buttons = rounds()[0].querySelectorAll("button");
         expect(buttons[0].disabled, "a list keeps one item").toBe(true);
         click(buttons[1]);
-        const second = rounds()[0].querySelectorAll("select")[1];
-        act(() => {
-            second.value = "r";
-            second.dispatchEvent(new Event("change", { bubbles: true }));
-        });
+        choose(
+            rounds()[0].querySelectorAll<HTMLInputElement>(
+                '[data-testid="choice"]',
+            )[1],
+            "r",
+        );
         click(
             rounds()[0].querySelectorAll<HTMLElement>(
                 'input[type="checkbox"]',
             )[1],
         );
         click(okButton());
-        expect(readTasks(page)).toEqual([
+        expect(readRounds()).toEqual([
             { values: { moves: ["u", "r"], again: true } },
         ]);
+    });
+});
+
+describe("moveRound", () => {
+    const make = (...levels: number[][]) =>
+        levels.map((keys) => ({ rounds: keys.map((key) => ({ key })) }));
+    const move = (levels: ReturnType<typeof make>, key: number, over: number) =>
+        moveRound(levels, key, over).map((level) =>
+            level.rounds.map((round) => round.key),
+        );
+
+    test("moves a round within its level, or to its place in another", () => {
+        expect(move(make([1, 2, 3], [4]), 1, 3)).toEqual([[2, 3, 1], [4]]);
+        expect(move(make([1, 2], [3, 4]), 1, 4)).toEqual([[2], [3, 1, 4]]);
+    });
+
+    test("leaves a level its last round", () => {
+        expect(move(make([1], [2]), 1, 2)).toEqual([[1], [2]]);
     });
 });
 

@@ -5,6 +5,8 @@ import {
     kBloomButtonClass,
     kComicalGeneratedClass,
     kImageFitModeAttribute,
+    kRepeatAttribute,
+    kRepeatOfAttribute,
 } from "../../toolbox/canvas/canvasElementConstants";
 import { createValidXhtmlUniqueId } from "../xhtmlIdUtils";
 import { postData, postJson } from "../../../utils/bloomApi";
@@ -197,6 +199,12 @@ export class CanvasElementDuplication {
             );
         }
 
+        [kRepeatAttribute, kRepeatOfAttribute].forEach((name) => {
+            const value = sourceElement.getAttribute(name);
+            if (value !== null) {
+                patriarchDuplicateElement.setAttribute(name, value);
+            }
+        });
         // copy any data-sound
         const sourceDataSound = sourceElement.getAttribute("data-sound");
         if (sourceDataSound) {

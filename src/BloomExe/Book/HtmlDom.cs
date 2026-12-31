@@ -2399,6 +2399,11 @@ namespace Bloom.Book
                 "data-missing-game-theme",
                 // The options of a multiple-choice game page (multipleChoiceAuthoring.ts).
                 "data-choice-mode",
+                // The game that the page is part of (GamesOfBook.cs).
+                GamesOfBook.kGameAttribute,
+                GamesOfBook.kPlayedByScriptAttribute,
+                GamesOfBook.kKindOfPageAttribute,
+                GamesOfBook.kLevelAttribute,
                 "data-show-choice-markers",
                 // The game script (an ES module in the book's folder) that plays a game page.
                 "data-game-script",
@@ -2421,6 +2426,7 @@ namespace Bloom.Book
                 else
                     destinationPageDiv.SetAttribute(attr, value);
             }
+            GamesOfBook.RemoveWhatGameHolds(destinationPageDiv);
             // These attributes are of use only for template pages being displayed in the Add Pages
             // dialog, or possibly similar temporary UI purposes.
             string[] attrsToRemove = new[] { "data-ui-mark-bilingual" };

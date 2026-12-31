@@ -304,6 +304,17 @@ namespace Bloom.web.controllers
                         source
                     );
                 }
+                else if (
+                    !Path.IsPathRooted(source)
+                    && Path.GetExtension(source).ToLowerInvariant() == ".svg"
+                )
+                {
+                    // One of the pictures that the Game Tool puts on a page.
+                    source = Path.Combine(
+                        BloomFileLocator.GetFactoryBookTemplateDirectory("Games"),
+                        source
+                    );
+                }
                 RobustFile.Copy(source, dest, true);
             }
             catch (Exception e)

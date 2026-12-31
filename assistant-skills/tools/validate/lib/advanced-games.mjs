@@ -23,6 +23,7 @@ const whatScriptCanUse = new Set([
     "theme",
     // The button "Edit Rounds".
     "rounds",
+    "scoring",
     "allowTriesPerTask",
     "shuffleOptions",
     "tryAgainKeepsPlayersWork",
@@ -33,6 +34,7 @@ const whatScriptCanUse = new Set([
     // No setting: the page has no buttons.
     "judges-nothing",
 ]);
+const waysToScore = ["anyTry", "firstTry", "fewerEachTry"];
 const isObject = (value) =>
     value !== null && typeof value === "object" && !Array.isArray(value);
 const positiveInteger = (value) => Number.isInteger(value) && value >= 1;
@@ -40,6 +42,7 @@ const knownSettings = new Set([
     ...booleanSettings,
     ...stringSettings,
     ...countSettings,
+    "scoring",
 ]);
 
 /** Task values are numbers, words, booleans, or lists of numbers or element ids. */
@@ -87,6 +90,8 @@ export function checkGameConfiguration(page, pageIds, add) {
                     (typeof settings[key] !== "string" || !settings[key].length)
                 )
                     say(`${key} must be a non-empty string.`);
+            if ("scoring" in settings && !waysToScore.includes(settings.scoring))
+                say(`scoring must be one of ${waysToScore.join(", ")}.`);
             for (const key of countSettings)
                 if (key in settings && !positiveInteger(settings[key]))
                     say(`${key} must be a positive whole number.`);

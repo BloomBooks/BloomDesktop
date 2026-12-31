@@ -290,6 +290,36 @@
         <note>ID: EditTab.Image.Flip</note>
         <note>Command on the menu for a picture in the Edit tab. It opens a submenu with the two items "Flip horizontal" and "Flip vertical". "Flip" here means to mirror the picture, as a mirror reverses what it shows.</note>
       </trans-unit>
+      <trans-unit id="EditTab.Image.GameValue" translate="no">
+        <source xml:lang="en">Game value</source>
+        <note>ID: EditTab.Image.GameValue</note>
+        <note>On the menu for a picture on a game page. It opens a submenu of the values of the game that the picture can show by being repeated, such as the score as a row of stars.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Image.GameValue.None" translate="no">
+        <source xml:lang="en">None</source>
+        <note>ID: EditTab.Image.GameValue.None</note>
+        <note>In the submenu "Game value" of a picture on a game page: the picture shows no value of the game, and is an ordinary picture.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Image.GameValue.ScoreOutOf3" translate="no">
+        <source xml:lang="en">Score, out of 3 pictures</source>
+        <note>ID: EditTab.Image.GameValue.ScoreOutOf3</note>
+        <note>In the submenu "Game value" of a picture on a game page: three pictures, such as stars, with more of them in color the better the reader's score is.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Image.GameValue.ScoreOutOf5" translate="no">
+        <source xml:lang="en">Score, out of 5 pictures</source>
+        <note>ID: EditTab.Image.GameValue.ScoreOutOf5</note>
+        <note>In the submenu "Game value" of a picture on a game page: five pictures, such as stars, with more of them in color the better the reader's score is.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Image.GameValue.EachPoint" translate="no">
+        <source xml:lang="en">Score, one picture for each point</source>
+        <note>ID: EditTab.Image.GameValue.EachPoint</note>
+        <note>In the submenu "Game value" of a picture on a game page: as many pictures as there are points to get, with one in color for each point that the reader got.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Image.GameValue.Round" translate="no">
+        <source xml:lang="en">Round</source>
+        <note>ID: EditTab.Image.GameValue.Round</note>
+        <note>In the submenu "Game value" of a picture on a game page: as many pictures as the game has rounds, with those in color that the reader has reached. A round is one turn of the game, such as one sum to solve.</note>
+      </trans-unit>
       <trans-unit id="EditTab.Image.FlipHorizontal" translate="no">
         <source xml:lang="en">Flip horizontal</source>
         <note>ID: EditTab.Image.FlipHorizontal</note>
@@ -837,31 +867,212 @@
       <trans-unit id="EditTab.Toolbox.GameTool.ScriptedGame" translate="no">
         <source xml:lang="en">Scripted Game</source>
         <note>ID: EditTab.Toolbox.GameTool.ScriptedGame</note>
+        <note>Obsolete as of 6.6</note>
         <note>Heading in the Game Tool for a game page whose rules are in a small computer program. Here "script" means a program, not a writing system.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.ScriptedGameInfo" translate="no">
         <source xml:lang="en">This game has its own rules. You can change its words, recordings and pictures, rearrange it, and add your own objects.</source>
         <note>ID: EditTab.Toolbox.GameTool.ScriptedGameInfo</note>
+        <note>Obsolete as of 6.6</note>
         <note>Shown in the Game Tool under the heading "Scripted Game".</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.ScriptedGameAskAssistant" translate="no">
         <source xml:lang="en">To change how it plays, ask the Assistant.</source>
         <note>ID: EditTab.Toolbox.GameTool.ScriptedGameAskAssistant</note>
+        <note>Obsolete as of 6.6</note>
         <note>Shown in the Game Tool for a scripted game. The Assistant is Bloom's AI helper.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.AskTheAssistant" translate="no">
         <source xml:lang="en">Ask the Assistant</source>
         <note>ID: EditTab.Toolbox.GameTool.AskTheAssistant</note>
+        <note>Obsolete as of 6.6</note>
         <note>Button that opens the Assistant, which is Bloom's AI helper.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScorePage" translate="no">
+        <source xml:lang="en">Score Page</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScorePage</note>
+        <note>In the Game Tool. Heading above the settings of a page that shows the score at the end of a game.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScorePage.Picture" translate="no">
+        <source xml:lang="en">Score</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScorePage.Picture</note>
+        <note>In the Game Tool. Name under a star that the author drags onto the page: a picture that is repeated to show the score.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScorePage.Words" translate="no">
+        <source xml:lang="en">Score in words</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScorePage.Words</note>
+        <note>In the Game Tool. Name under a piece of text that the author drags onto the page, which says the score, such as "3 out of 5".</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScorePage.WordsExample" translate="no">
+        <source xml:lang="en">3 out of 5</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScorePage.WordsExample</note>
+        <note>In the Game Tool. An example of the text that says the score: three right answers of five.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScorePage.WordsText" translate="no">
+        <source xml:lang="en">{right} out of {total}</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScorePage.WordsText</note>
+        <note>The text that is put on the page of the book when the author drags "Score in words" there. {right} becomes the number of right answers, and {total} the number of questions. Do not translate the words in braces.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScorePage.Menu" translate="no">
+        <source xml:lang="en">Menu</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScorePage.Menu</note>
+        <note>In the Game Tool. Name under a button with a house that the author drags onto the page. It takes the reader back to the menu of the game.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScorePage.Pictures" translate="no">
+        <source xml:lang="en">Pictures</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScorePage.Pictures</note>
+        <note>In the Game Tool. Label of a menu: how many pictures, such as stars, show the score.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScorePage.Pictures.EachPoint" translate="no">
+        <source xml:lang="en">One for each point</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScorePage.Pictures.EachPoint</note>
+        <note>In the Game Tool, in the menu "Pictures": there are as many pictures as points to get. The other choices are 3 and 5.</note>
+      </trans-unit>
+      <trans-unit id="TemplateBooks.PageLabel.Game Menu" translate="no">
+        <source xml:lang="en">Game Menu</source>
+        <note>ID: TemplateBooks.PageLabel.Game Menu</note>
+        <note>In the Add Page dialog, the name of a page with a button for each level of a game.</note>
+      </trans-unit>
+      <trans-unit id="TemplateBooks.PageLabel.Score Page" translate="no">
+        <source xml:lang="en">Score Page</source>
+        <note>ID: TemplateBooks.PageLabel.Score Page</note>
+        <note>In the Add Page dialog, the name of a page that shows the score at the end of a game.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.WholeGame" translate="no">
+        <source xml:lang="en">Game</source>
+        <note>ID: EditTab.Toolbox.GameTool.WholeGame</note>
+        <note>In the Game Tool. Heading above the settings that are the same on all pages of a game, such as its menu and its levels.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.WholeGame.Game" translate="no">
+        <source xml:lang="en">Game</source>
+        <note>ID: EditTab.Toolbox.GameTool.WholeGame.Game</note>
+        <note>In the Game Tool. Label of a menu that says which game of the book this page is part of.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.WholeGame.New" translate="no">
+        <source xml:lang="en">New game</source>
+        <note>ID: EditTab.Toolbox.GameTool.WholeGame.New</note>
+        <note>In the Game Tool. In the menu "Game": makes a new game of this page and the pages that belong with it.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.WholeGame.KeepPlayerOnPages" translate="no">
+        <source xml:lang="en">Keep the player on each page until it is finished</source>
+        <note>ID: EditTab.Toolbox.GameTool.WholeGame.KeepPlayerOnPages</note>
+        <note>In the Game Tool, among the settings of the whole game. Checkbox: when on, the reader cannot turn away from a page of the game until it is answered.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.HasOwnRules" translate="no">
+        <source xml:lang="en">This game has its own rules.</source>
+        <note>ID: EditTab.Toolbox.GameTool.HasOwnRules</note>
+        <note>In the Game Tool, for a game that is played by a script of its own.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ChangeRulesWithAssistant" translate="no">
+        <source xml:lang="en">Change them with the Assistant</source>
+        <note>ID: EditTab.Toolbox.GameTool.ChangeRulesWithAssistant</note>
+        <note>In the Game Tool, a link below "This game has its own rules." It opens the Assistant, which is Bloom's AI helper.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.WholeGame.Rename" translate="no">
+        <source xml:lang="en">Rename</source>
+        <note>ID: EditTab.Toolbox.GameTool.WholeGame.Rename</note>
+        <note>In the Game Tool. Tooltip of a button that lets the author change the name of the game. The dialog Edit Rounds has it for the name of a level.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.LevelsAndRoundsButton" translate="no">
+        <source xml:lang="en">Levels and Rounds...</source>
+        <note>ID: EditTab.Toolbox.GameTool.LevelsAndRoundsButton</note>
+        <note>Button in the Game Tool. It opens a list of the levels of a game, each with its rounds. A round is one turn of the game, such as one sum to solve.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.LevelsAndRounds" translate="no">
+        <source xml:lang="en">Levels and Rounds</source>
+        <note>ID: EditTab.Toolbox.GameTool.LevelsAndRounds</note>
+        <note>Title of the dialog in which the author changes the levels of a game and their rounds. A round is one turn of the game, such as one sum to solve.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.LevelNumber" translate="no">
+        <source xml:lang="en">Level {0}</source>
+        <note>ID: EditTab.Toolbox.GameTool.LevelNumber</note>
+        <note>{0} is a number. A level of a game, such as an easy one and a hard one.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.LevelOfPage" translate="no">
+        <source xml:lang="en">Level</source>
+        <note>ID: EditTab.Toolbox.GameTool.LevelOfPage</note>
+        <note>What a screen reader says for a menu in the Game Tool with the levels of the game: the one that this page plays.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.Play" translate="no">
+        <source xml:lang="en">Play</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.Play</note>
+        <note>In the dialog Levels and Rounds. Label of a menu that says which rounds of a level a reader gets.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.Play.InOrder" translate="no">
+        <source xml:lang="en">All, in this order</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.Play.InOrder</note>
+        <note>In the dialog Levels and Rounds. In the menu "Play": the reader gets all rounds of the level, in the order of the list.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.Play.Shuffled" translate="no">
+        <source xml:lang="en">All, shuffled</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.Play.Shuffled</note>
+        <note>In the dialog Levels and Rounds. In the menu "Play": the reader gets all rounds of the level, in another order each time.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.Play.Random" translate="no">
+        <source xml:lang="en">Some, at random</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.Play.Random</note>
+        <note>In the dialog Levels and Rounds. In the menu "Play": the reader gets a few of the rounds, others each time. A box next to it says how many.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.Rounds" translate="no">
+        <source xml:lang="en">Rounds</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.Rounds</note>
+        <note>In the dialog Levels and Rounds. Label of the box that says how many rounds the reader gets.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.NewRound" translate="no">
+        <source xml:lang="en">Round</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.NewRound</note>
+        <note>In the dialog Levels and Rounds. Button with a plus sign that adds a round to a level.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.NewLevel" translate="no">
+        <source xml:lang="en">Level</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.NewLevel</note>
+        <note>In the dialog Levels and Rounds. Button with a plus sign that adds a level to the game.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.DeleteLevel" translate="no">
+        <source xml:lang="en">Delete this level</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.DeleteLevel</note>
+        <note>In the dialog Levels and Rounds. Tooltip of a button.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.UsedLevelDeleted" translate="no">
+        <source xml:lang="en">A page or a button starts a level that you deleted. It will start Level 1.</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.UsedLevelDeleted</note>
+        <note>In the dialog Levels and Rounds. A warning before the author presses OK.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ThisPage" translate="no">
+        <source xml:lang="en">Page</source>
+        <note>ID: EditTab.Toolbox.GameTool.ThisPage</note>
+        <note>In the Game Tool. Heading above the settings that belong to this page only, below those of the whole game.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Scoring" translate="no">
+        <source xml:lang="en">Points for a right answer</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Scoring</note>
+        <note>In the Game Tool. Label of a menu that says what the reader gets for each question that they answer right.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Scoring.anyTry" translate="no">
+        <source xml:lang="en">1, on any try</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Scoring.anyTry</note>
+        <note>In the menu "Points for a right answer" of the Game Tool: a point for each right answer, however many tries it took.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Scoring.firstTry" translate="no">
+        <source xml:lang="en">1, on the first try only</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Scoring.firstTry</note>
+        <note>In the menu "Points for a right answer" of the Game Tool: a point only when the first answer to the question is right.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Scoring.fewerEachTry" translate="no">
+        <source xml:lang="en">3 on first try, then 2, then 1</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Scoring.fewerEachTry</note>
+        <note>In the menu "Points for a right answer" of the Game Tool: 3 points when the first answer to the question is right, 2 on the second try, and 1 after that.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.EditRoundsButton" translate="no">
         <source xml:lang="en">Edit Rounds...</source>
         <note>ID: EditTab.Toolbox.GameTool.EditRoundsButton</note>
+        <note>Obsolete as of 6.6</note>
         <note>Button in the Game Tool. It opens a table of the rounds of a game. A round is one turn of the game, such as one sum to solve.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.EditRounds" translate="no">
         <source xml:lang="en">Edit Rounds</source>
         <note>ID: EditTab.Toolbox.GameTool.EditRounds</note>
+        <note>Obsolete as of 6.6</note>
         <note>Title of the dialog with a table of the rounds of a game. A round is one turn of the game, such as one sum to solve.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.PlayRound" translate="no">
@@ -882,6 +1093,7 @@
       <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.AddRound" translate="no">
         <source xml:lang="en">Add Round</source>
         <note>ID: EditTab.Toolbox.GameTool.EditRounds.AddRound</note>
+        <note>Obsolete as of 6.6</note>
         <note>In the "Edit Rounds" dialog of the Game Tool. Button that adds a round to the table.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.RemoveLast" translate="no">
@@ -897,16 +1109,19 @@
       <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.Shuffle" translate="no">
         <source xml:lang="en">Shuffle the rounds</source>
         <note>ID: EditTab.Toolbox.GameTool.EditRounds.Shuffle</note>
+        <note>Obsolete as of 6.6</note>
         <note>In the "Edit Rounds" dialog of the Game Tool. Check box. The rounds are then played in a random order.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.RoundsPerGame" translate="no">
         <source xml:lang="en">Rounds per game</source>
         <note>ID: EditTab.Toolbox.GameTool.EditRounds.RoundsPerGame</note>
+        <note>Obsolete as of 6.6</note>
         <note>In the "Edit Rounds" dialog of the Game Tool. Label of a field with a number: how many of the rounds that are checked the reader gets each time the game is played.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.AllRounds" translate="no">
         <source xml:lang="en">All checked</source>
         <note>ID: EditTab.Toolbox.GameTool.EditRounds.AllRounds</note>
+        <note>Obsolete as of 6.6</note>
         <note>In the "Edit Rounds" dialog of the Game Tool. Shown in the field "Rounds per game" while it is empty: the reader gets all of the rounds that are checked.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.NoneChecked" translate="no">

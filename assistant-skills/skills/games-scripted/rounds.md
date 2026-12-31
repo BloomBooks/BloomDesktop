@@ -1,6 +1,6 @@
 # Rounds that the person can edit
 
-A teacher may want only the sums that a class has learned. List `rounds` in `data-game-script-uses`, and the Game Tool has the button "Edit Rounds...": a table in which they choose, change, add and
+A teacher may want only the sums that a class has learned. List `rounds` in `data-game-script-uses`, and the Game Tool has the button "Levels and Rounds...": a table in which they choose, change, add and
 delete rounds, shuffle them, or play only some. Do this for every game with rounds. The script says what the table shows:
 
 ```js
@@ -27,4 +27,5 @@ export function describeRounds() {
 - **Kinds of value**: `number`, `boolean` (a check box), `choice` (a menu, with `choices`), `elementId` (an element of the page with `data-game-element-id`), and the lists `numbers`, `choices` and `elementIds`. A choice can have a `label`.
 - **`lowest` and `highest`**: every number between them must work, also in the layout. Numbers are whole, unless you say `allowsFractions: true`.
 - **Never ask for what the script can work out**, such as the right answer. Then nobody can enter a wrong one.
-- `"skip": true` in a row of `data-game-tasks` leaves the round in the table, unchecked. `shuffleTasks` and `stopAfterTasks` in `data-game-settings` are the shuffle and the number of rounds to play.
+- **In a book that Bloom has read, the rounds are in the levels of the game**: [game-record.md](game-record.md). On a new page they are `data-game-tasks`.
+- `"skip": true` in a round leaves the round in the table, unchecked. `shuffleTasks` and `stopAfterTasks` in the `data-game-settings` of a new page are the shuffle and the number of rounds to play.

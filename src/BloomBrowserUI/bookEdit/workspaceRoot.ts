@@ -46,6 +46,8 @@ export interface IWorkspaceExports {
         task: (toolboxFrameExports: IToolboxFrameExports) => unknown,
     ): void;
     getModalDialogContainer(): HTMLElement | null;
+    // See coverAllButPage.ts.
+    coverAllButPage(isCovered: boolean): void;
     ShowEditViewDialog(dialog: FunctionComponentElement<unknown>): void;
     processVideoAndShowProgressDialog(
         sourcePath: string,
@@ -64,7 +66,8 @@ export interface IWorkspaceExports {
     showEditViewTopicChooserDialog(): void;
     showLinkTargetChooserDialog(
         currentUrl: string,
-        onSetUrl: (url: string) => void,
+        onSetUrl: (url: string, levelId?: string) => void,
+        currentLevelId?: string,
     ): void;
     showBookGridSetupDialog(
         currentLinks: Link[],
@@ -115,6 +118,7 @@ export { showPageChooserDialog };
 // These two are launched from code that runs in the page iframe. They must be shown from here,
 // the workspace root, so that their modal backdrop covers the whole workspace including the
 // page list; rendered in the page iframe the backdrop covers only the book pane (BL-16809).
+import { coverAllButPage } from "./js/coverAllButPage";
 import { showLinkTargetChooserDialog } from "../react_components/LinkTargetChooser/LinkTargetChooserDialogLauncher";
 export { showLinkTargetChooserDialog };
 import { showBookGridSetupDialog } from "../react_components/BookGridSetup/BookGridSetupDialog";
@@ -597,6 +601,7 @@ interface WorkspaceBundleApi {
     doWhenToolboxLoaded: typeof doWhenToolboxLoaded;
     canUndo: typeof canUndo;
     getModalDialogContainer: typeof getModalDialogContainer;
+    coverAllButPage: typeof coverAllButPage;
     ShowEditViewDialog: typeof ShowEditViewDialog;
     processVideoAndShowProgressDialog: typeof processVideoAndShowProgressDialog;
     showConfirmDialog: typeof showConfirmDialog;
@@ -663,6 +668,7 @@ window.workspaceBundle = {
     doWhenToolboxLoaded,
     canUndo,
     getModalDialogContainer,
+    coverAllButPage,
     ShowEditViewDialog,
     processVideoAndShowProgressDialog: processVideoAndShowProgressDialog,
     showConfirmDialog,

@@ -1,13 +1,9 @@
-import {
-    GameScriptModule,
-    kGameScriptAttribute,
-    kGameTasksAttribute,
-    readTaskRows,
-    TaskRow,
-} from "bloom-player";
+import { GameScriptModule, kGameScriptAttribute, TaskRow } from "bloom-player";
+
+import { getGameOfPage } from "./gamesOfBook";
 
 // The rounds of a scripted game, for the dialog in which the author edits them (EditRoundsDialog.tsx).
-// The page keeps them in data-game-tasks: a row of values for each round, which bloom-player gives to the
+// Each level of the game has them (gamesOfBook.ts): a row of values for each round, which bloom-player gives to the
 // script one row at a time. The script says which values a row has (declareWhatGameNeeds), and here, for
 // the author, what to call them and what they may be (describeRounds).
 
@@ -71,7 +67,11 @@ export async function loadRoundsColumns(
     language: string,
 ): Promise<RoundsColumn[]> {
     const url = new URL(
-        encodeURIComponent(page.getAttribute(kGameScriptAttribute)!),
+        encodeURIComponent(
+            page.getAttribute(kGameScriptAttribute) ??
+                // A page of the game that its script does not play, such as the one with the score.
+                getGameOfPage(page)!.script!,
+        ),
         page.ownerDocument.baseURI,
     );
     url.searchParams.set("v", String(Date.now()));
@@ -175,10 +175,10 @@ export function pickWords(
 let lastKey = 0;
 
 export function readDraftRounds(
-    page: HTMLElement,
+    rows: TaskRow[],
     columns: RoundsColumn[],
 ): DraftRound[] {
-    return readTaskRows(page).map((row) => ({
+    return (rows.length ? rows : [{}]).map((row: TaskRow) => ({
         key: ++lastKey,
         isPlayed: !(row as TaskRow & { skip?: boolean }).skip,
         values: Object.fromEntries(
@@ -214,7 +214,8 @@ export function copyRound(
     columns
         .filter((column) => column.type === "text")
         .forEach((column) => (values[column.name] = {}));
-    return { ...round, key: ++lastKey, isPlayed: true, values };
+    const { id: _, ...row } = round.row as TaskRow & { id?: string };
+    return { ...round, key: ++lastKey, isPlayed: true, values, row };
 }
 
 // Whether one number or one choice, as it stands in its field, is one that the script allows.
@@ -249,13 +250,13 @@ export function isRoundValid(
     });
 }
 
-// Writes the rounds to the page. They must be valid.
-export function writeRounds(
-    page: HTMLElement,
+// The rounds as the game keeps them. They must be valid. Each gets an id that stays with it, so that a record of a
+// game can say which round was played.
+export function makeRows(
     rounds: DraftRound[],
     columns: RoundsColumn[],
-): void {
-    const rows = rounds.map((round) => {
+): TaskRow[] {
+    return rounds.map((round) => {
         const { skip: _, ...rest } = round.row as TaskRow & { skip?: boolean };
         const values = { ...rest.values };
         columns.forEach((column) => {
@@ -268,7 +269,11 @@ export function writeRounds(
                     : Number(value);
             }
         });
-        return { ...rest, values, ...(!round.isPlayed && { skip: true }) };
+        return {
+            id: crypto.randomUUID(),
+            ...rest,
+            values,
+            ...(!round.isPlayed && { skip: true }),
+        } as TaskRow;
     });
-    page.setAttribute(kGameTasksAttribute, JSON.stringify(rows));
 }

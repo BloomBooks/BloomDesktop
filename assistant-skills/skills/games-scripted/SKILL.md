@@ -23,6 +23,8 @@ alone: no imports, and no file that it names or loads by itself, because Bloom d
 The Game Tool hides its settings on such a page, because the script may ignore them. Name those that do work in `data-game-script-uses`, with spaces between,
 such as `"theme allowTriesPerTask"`. **Take the colors from the theme** (the skill [games-colors](../games-colors/SKILL.md)), and list `theme`. With `judgesAnswers: false`, also list `judges-nothing`: Bloom then shows no buttons.
 
+**Bloom moves the script, the rounds and some settings from a new page into the game**, which is in the book once. To change a game that is there, or to give it levels, read [game-record.md](game-record.md).
+
 ## The script
 
 This game is over when the reader taps the piece with the role "finish". Its page has `data-game-settings='{"showCheckButton":false,"offerShowAnswer":false}'`:
@@ -64,6 +66,7 @@ Keep counters and the like inside `startGame`, which runs again on replay. Liste
 - **Several rounds on one layout**: `data-game-tasks='[{"values":{"goal":2}},{"values":{"goal":4},"allowTries":2}]'` on the page, and
   `expectTaskValues: {goal: "number"}`. `startGame(page, host, task)` then gets the values of the round: `task.goal`. When the rounds need other
   words or pictures, separate pages are simpler. **Let the person edit the rounds**, in every game that has them: [rounds.md](rounds.md).
+- **A score, stars, or "question 3 of 10"**: [scores.md](scores.md).
 
 ## Check it
 

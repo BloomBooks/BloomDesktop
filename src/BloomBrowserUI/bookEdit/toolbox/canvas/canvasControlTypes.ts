@@ -50,6 +50,7 @@ export type ControlId =
     | "flipImage"
     | "expandToFillSpace"
     | "imageFieldType"
+    | "gameValue"
     | "becomeBackground"
     | "imageBackground"
     | "imageFillMode"

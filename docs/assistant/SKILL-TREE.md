@@ -21,14 +21,14 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 | remove-empty-panes | root, many-books | 7,345 | page-layout |
 | black-and-white | root, many-books | 7,095 | redraw-pictures-with-ai, page-size |
 | big-book | root, many-books | 6,758 | page-size, fonts-and-styles, redraw-pictures-with-ai |
-| games-from-widget | root, games | 5,987 |  |
-| games-colors | root, games | 5,951 |  |
-| games-scripted | root, games | 5,801 | games-quiz, games-drag, games-colors |
+| games-from-widget | root, games | 5,999 |  |
+| games-colors | root, games | 5,963 |  |
+| games-scripted | root, games | 5,882 | games-quiz, games-drag, games-colors |
 | many-books | root | 5,742 |  |
-| games-drag | root, games | 5,715 |  |
+| games-drag | root, games | 5,727 |  |
 | pictures | root | 5,708 | picture-bubbles-and-buttons, redraw-pictures-with-ai |
-| games-quiz | root, games | 5,386 | games-modernize |
-| games-modernize | root, games | 5,367 |  |
+| games-quiz | root, games | 5,398 | games-modernize |
+| games-modernize | root, games | 5,379 |  |
 | add-or-remove-pages | root | 5,266 | page-layout, check-before-publishing |
 | upload-to-bloom-library | root, check-before-publishing | 5,191 |  |
 | recordings | root | 5,182 |  |
@@ -37,9 +37,9 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 | page-layout | root | 5,052 | remove-empty-panes |
 | fonts-and-styles | root | 5,016 | games-colors, make-text-fit |
 | book-theme-and-colors | root | 4,895 | page-layout |
-| games-widget | root, games | 4,861 | games-from-widget |
+| games-widget | root, games | 4,873 | games-from-widget |
 | check-before-publishing | root | 4,633 |  |
-| games | root | 4,579 | add-or-remove-pages |
+| games | root | 4,591 | add-or-remove-pages |
 | front-and-back-matter | root | 4,529 | book-theme-and-colors, fonts-and-styles, pictures |
 | redraw-pictures-with-ai | root | 4,459 |  |
 | decodable-and-leveled-readers | root | 4,200 |  |

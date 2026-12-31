@@ -5,6 +5,8 @@ import {
     readGamePageSettings,
 } from "bloom-player";
 
+import { getGameOfPage } from "./gamesOfBook";
+
 // Reading and writing, for the Game tool, the settings that a game page carries for the code that
 // plays it (data-game-settings, read in play by bloom-player's readGamePageSettings). Every write
 // goes through setGamePageSetting, so that a change to how the settings are stored touches this
@@ -18,6 +20,8 @@ export type WritableGamePageSettings = Omit<
     // Whether the page has a Check button. Without it, each tap on a choice, or each piece dropped in a place, says at
     // once whether it is right. A bloom-player that does not know this setting shows the Check button.
     showCheckButton: boolean;
+    // What the reader gets for a question that took more than one try. bloom-player's readGamePageSettings explains each.
+    scoring: string;
     // The two that a scripted game's rounds have (EditRoundsDialog.tsx). bloom-player reads them with the rounds.
     shuffleTasks: boolean;
     // Undefined: every round is played.
@@ -27,6 +31,7 @@ export type WritableGamePageSettings = Omit<
 const kDefaultSettings = {
     ...kDefaultGamePageSettings,
     showCheckButton: true,
+    scoring: "anyTry",
     shuffleTasks: false,
     stopAfterTasks: undefined,
 };
@@ -44,10 +49,14 @@ export function readWritableGamePageSettings(
         settings = { ...kDefaultSettings };
     }
     const { pageSetsAnySetting: _, ...writable } = settings;
-    const named = readSettingsObject(page);
+    const named = {
+        ...readSettingsObject(page),
+        ...getGameOfPage(page)?.settings,
+    };
     return {
         ...writable,
         showCheckButton: named.showCheckButton !== false,
+        scoring: (named.scoring as string) ?? kDefaultSettings.scoring,
         shuffleTasks: named.shuffleTasks === true,
         stopAfterTasks: named.stopAfterTasks as number | undefined,
     };

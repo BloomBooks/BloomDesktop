@@ -27,6 +27,8 @@ export interface LinkTargetInfo {
 export const LinkTargetChooser: React.FunctionComponent<{
     currentURL: string;
     onURLChanged?: (url: string, hasError: boolean) => void;
+    // Shows below the pages.
+    belowPages?: React.ReactNode;
 }> = (props) => {
     const [selectedPageId, setSelectedPageId] = useState<string>();
     const [selectedBook, setSelectedBook] = useState<BookInfoForLinks>();
@@ -356,6 +358,7 @@ export const LinkTargetChooser: React.FunctionComponent<{
                             onPagesLoaded={handlePagesLoaded}
                         />
                     </Box>
+                    {props.belowPages}
                 </Box>
             </Box>
 

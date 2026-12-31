@@ -4,6 +4,7 @@ import {
     DragEndEvent,
     KeyboardSensor,
     PointerSensor,
+    UniqueIdentifier,
     useSensor,
     useSensors,
 } from "@dnd-kit/core";
@@ -19,7 +20,7 @@ import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
 import RemoveIcon from "@mui/icons-material/Remove";
-import { Checkbox, IconButton } from "@mui/material";
+import { Checkbox, IconButton, MenuItem } from "@mui/material";
 import $ from "jquery";
 import * as React from "react";
 import { useEffect, useRef, useState } from "react";
@@ -36,14 +37,19 @@ import {
 import { DialogCancelButton } from "../../../react_components/BloomDialog/commonDialogComponents";
 import { BloomCheckbox } from "../../../react_components/BloomCheckBox";
 import BloomButton from "../../../react_components/bloomButton";
+import BloomSelect from "../../../react_components/bloomSelect";
 import { Div, Span } from "../../../react_components/l10nComponents";
 import { useL10n } from "../../../react_components/l10nHooks";
 import theOneLocalizationManager from "../../../lib/localizationManager/localizationManager";
 import { postBoolean } from "../../../utils/bloomApi";
 import { useMountEffect } from "../../../utils/useMountEffect";
 import { renderRoot } from "../../../utils/reactRender";
-import { getToolboxBundleExports } from "../../js/workspaceFrames";
 import {
+    getToolboxBundleExports,
+    getWorkspaceBundleExports,
+} from "../../js/workspaceFrames";
+import {
+    Choice,
     copyRound,
     DraftRound,
     DraftValue,
@@ -53,12 +59,16 @@ import {
     readDraftRounds,
     RoundsColumn,
     TextByLanguage,
-    writeRounds,
+    makeRows,
 } from "./gameRounds";
 import {
-    readWritableGamePageSettings,
-    setGamePageSetting,
-} from "./gamePageSettingsWriter";
+    changeGame,
+    getGameOfPage,
+    kGameAttribute,
+    LevelOfGame,
+    loadGamesOfBook,
+} from "./gamesOfBook";
+import { useLevelLabel } from "./useLevelLabel";
 
 const kErrorColor = "#d32f2f";
 
@@ -87,12 +97,49 @@ const fieldCss = css`
     }
 `;
 
-// The table of a scripted game's rounds: which are played, and the values of each. The columns, their
-// names and what their values may be come from the game's script (gameRounds.ts). Nothing reaches the
-// page until OK.
+// How many of the rounds of a level a game has, and in which order.
+type WayToPlay = "inOrder" | "shuffled" | "random";
+
+// A level as the author edits it.
+type DraftLevel = {
+    id: string;
+    rounds: DraftRound[];
+    play: WayToPlay;
+    // For "random": how many rounds, as it stands in the field.
+    limit: string;
+};
+
+const kId = "EditTab.Toolbox.GameTool.EditRounds.";
+
+const countPlayed = (draft: DraftLevel) =>
+    draft.rounds.filter((round) => round.isPlayed).length;
+const isLimitValid = (draft: DraftLevel) =>
+    draft.play !== "random" || /^[1-9]\d*$/.test(draft.limit);
+
+function getWayToPlay(level: LevelOfGame): WayToPlay {
+    if (level.stopAfterRounds !== undefined) return "random";
+    return level.shuffleRounds ? "shuffled" : "inOrder";
+}
+
+// What shows only for the row that the mouse is in, or the button that has the focus.
+const kDeleteClass = "delete-in-row";
+const showDeleteOnHover = css`
+    .${kDeleteClass} {
+        opacity: 0;
+    }
+    &:hover .${kDeleteClass}, .${kDeleteClass}:focus-visible {
+        opacity: 1;
+    }
+`;
+
+// The levels of a scripted game, one below the other, each with its rounds: which are played, and the values of each. The
+// columns, their names and what their values may be come from the game's script (gameRounds.ts). Nothing is saved until OK.
 export const EditRoundsDialog: React.FunctionComponent<{
-    page: HTMLElement;
+    levels: LevelOfGame[];
+    // The ids of the levels that a page or a button starts.
+    usedLevels: string[];
     columns: RoundsColumn[];
+    onSave: (levels: LevelOfGame[]) => void;
     dialogEnvironment?: IBloomDialogEnvironmentParams;
 }> = (props) => {
     const { closeDialog, propsForBloomDialog } = useSetupBloomDialog(
@@ -102,69 +149,97 @@ export const EditRoundsDialog: React.FunctionComponent<{
     // It is an effect because Bloom must also hear when the dialog closes in some other way than by its buttons.
     useEffect(() => {
         postBoolean("editView/setModalState", propsForBloomDialog.open);
+        const workspace = getWorkspaceBundleExports();
+        workspace?.coverAllButPage(propsForBloomDialog.open);
+        return () => workspace?.coverAllButPage(false);
     }, [propsForBloomDialog.open]);
 
     const { columns } = props;
-    const [rounds, setRounds] = useState<DraftRound[]>(() =>
-        readDraftRounds(props.page, columns),
+    const [drafts, setDrafts] = useState<DraftLevel[]>(() =>
+        props.levels.map((level) => ({
+            id: level.id,
+            rounds: readDraftRounds(level.rounds, columns),
+            play: getWayToPlay(level),
+            limit: String(level.stopAfterRounds ?? ""),
+        })),
     );
-    const [isShuffled, setIsShuffled] = useState(
-        () => readWritableGamePageSettings(props.page).shuffleTasks,
-    );
-    const [limit, setLimit] = useState(() =>
-        String(readWritableGamePageSettings(props.page).stopAfterTasks ?? ""),
-    );
-    // The round just added, whose first field takes the focus.
-    const addedKey = useRef<number | undefined>(undefined);
-
-    const title = useL10n("Edit Rounds", "EditTab.Toolbox.GameTool.EditRounds");
-    const allRounds = useL10n(
-        "All checked",
-        "EditTab.Toolbox.GameTool.EditRounds.AllRounds",
-    );
-
-    const playedCount = rounds.filter((round) => round.isPlayed).length;
-    const isLimitValid = limit === "" || /^[1-9]\d*$/.test(limit);
-    const canSave =
-        playedCount > 0 &&
-        isLimitValid &&
-        rounds.every((round) => isRoundValid(round, columns));
-
-    const changeRound = (key: number, change: Partial<DraftRound>) =>
-        setRounds((old) =>
-            old.map((round) =>
-                round.key === key ? { ...round, ...change } : round,
+    const changeLevel = (id: string, change: Partial<DraftLevel>) =>
+        setDrafts((old) =>
+            old.map((draft) =>
+                draft.id === id ? { ...draft, ...change } : draft,
             ),
         );
+    // The round just added, whose first field takes the focus.
+    const addedKey = useRef<number | undefined>(undefined);
+    const addRound = (draft: DraftLevel) => {
+        const added = copyRound(draft.rounds[draft.rounds.length - 1], columns);
+        addedKey.current = added.key;
+        changeLevel(draft.id, { rounds: [...draft.rounds, added] });
+    };
+    const addLevel = () => {
+        const { rounds } = drafts[drafts.length - 1];
+        const added = copyRound(rounds[rounds.length - 1], columns);
+        addedKey.current = added.key;
+        setDrafts([
+            ...drafts,
+            {
+                id: crypto.randomUUID(),
+                rounds: [added],
+                play: "inOrder",
+                limit: "",
+            },
+        ]);
+    };
 
-    const [isMovingRound, setIsMovingRound] = useState(false);
+    const title = useL10n(
+        "Levels and Rounds",
+        "EditTab.Toolbox.GameTool.LevelsAndRounds",
+    );
+    const canSave = drafts.every(
+        (draft) =>
+            countPlayed(draft) > 0 &&
+            isLimitValid(draft) &&
+            draft.rounds.every((round) => isRoundValid(round, columns)),
+    );
+    const isUsedLevelDeleted = props.levels.some(
+        ({ id }) =>
+            props.usedLevels.includes(id) &&
+            !drafts.some((draft) => draft.id === id),
+    );
+
+    const [isMoving, setIsMoving] = useState(false);
     const sensors = useSensors(
         useSensor(PointerSensor),
         useSensor(KeyboardSensor, {
             coordinateGetter: sortableKeyboardCoordinates,
         }),
     );
-    const moveRound = (e: DragEndEvent) => {
-        setIsMovingRound(false);
+    const move = (e: DragEndEvent) => {
+        setIsMoving(false);
         const { active, over } = e;
         if (over) {
-            setRounds((old) =>
-                arrayMove(
-                    old,
-                    old.findIndex((round) => round.key === active.id),
-                    old.findIndex((round) => round.key === over.id),
-                ),
+            setDrafts((old) =>
+                isLevel(active.id)
+                    ? arrayMove(
+                          old,
+                          old.findIndex((draft) => draft.id === active.id),
+                          old.findIndex((draft) => draft.id === over.id),
+                      )
+                    : moveRound(old, active.id as number, over.id as number),
             );
         }
     };
 
     const save = () => {
-        writeRounds(props.page, rounds, columns);
-        setGamePageSetting(props.page, "shuffleTasks", isShuffled);
-        setGamePageSetting(
-            props.page,
-            "stopAfterTasks",
-            limit === "" ? undefined : Number(limit),
+        props.onSave(
+            drafts.map((draft) => ({
+                id: draft.id,
+                rounds: makeRows(draft.rounds, columns),
+                ...(draft.play !== "inOrder" && { shuffleRounds: true }),
+                ...(draft.play === "random" && {
+                    stopAfterRounds: Number(draft.limit),
+                }),
+            })),
         );
         closeDialog();
     };
@@ -173,8 +248,8 @@ export const EditRoundsDialog: React.FunctionComponent<{
         <BloomDialog
             {...propsForBloomDialog}
             onCancel={closeDialog}
-            // Escape while a round is being moved puts it back, and must not close the dialog.
-            disableEscapeKeyDown={isMovingRound}
+            // Escape while something is being moved puts it back, and must not close the dialog.
+            disableEscapeKeyDown={isMoving}
             maxWidth={false}
             // The size goes on the frame of the dialog: a css or className here would also reach the layer behind it.
             // The top left corner stays put while the author drags the bottom right one.
@@ -182,9 +257,9 @@ export const EditRoundsDialog: React.FunctionComponent<{
                 style: {
                     position: "absolute",
                     top: "4vh",
-                    left: "max(8px, calc(50% - 340px))",
-                    width: "min(680px, calc(100vw - 16px))",
-                    height: "min(600px, 88vh)",
+                    left: "max(8px, calc(50% - 300px))",
+                    width: "min(600px, calc(100vw - 16px))",
+                    height: "min(640px, 90vh)",
                     minWidth: 360,
                     minHeight: 320,
                     overflow: "hidden",
@@ -195,7 +270,7 @@ export const EditRoundsDialog: React.FunctionComponent<{
             <DialogTitle title={title} />
             <DialogMiddle
                 css={css`
-                    // Only the table scrolls.
+                    // Only the list scrolls.
                     overflow: hidden;
                     min-height: 0;
                 `}
@@ -204,166 +279,76 @@ export const EditRoundsDialog: React.FunctionComponent<{
                     css={css`
                         flex: 1 1 0;
                         min-height: 80px;
-                        // The boxes and the plus sign have space around them, inside; their drawings line up
-                        // with the text below.
-                        margin-inline-start: -6px;
                         overflow: auto;
+                        font-size: 14px;
                     `}
                 >
                     <DndContext
                         sensors={sensors}
-                        collisionDetection={closestCenter}
-                        onDragStart={() => setIsMovingRound(true)}
-                        onDragEnd={moveRound}
-                        onDragCancel={() => setIsMovingRound(false)}
+                        // A level goes among levels, and a round among rounds, also those of another level.
+                        collisionDetection={(args) =>
+                            closestCenter({
+                                ...args,
+                                droppableContainers:
+                                    args.droppableContainers.filter(
+                                        ({ id }) =>
+                                            isLevel(id) ===
+                                            isLevel(args.active.id),
+                                    ),
+                            })
+                        }
+                        onDragStart={() => setIsMoving(true)}
+                        onDragEnd={move}
+                        onDragCancel={() => setIsMoving(false)}
                     >
-                        <table
-                            css={css`
-                                border-collapse: collapse;
-                                // The page's own rules for tables reach this one.
-                                && {
-                                    // As wide as what is in it, so that the columns stay side by side.
-                                    width: max-content !important;
-                                }
-                                font-size: 14px;
-                                th {
-                                    position: sticky;
-                                    top: 0;
-                                    z-index: 2;
-                                    background: white;
-                                    text-align: start;
-                                    font-weight: 600;
-                                    padding: 0 12px 6px 0;
-                                }
-                                td {
-                                    padding: 3px 12px 3px 0;
-                                    vertical-align: top;
-                                }
-                            `}
+                        <SortableContext
+                            items={drafts.map((draft) => draft.id)}
+                            strategy={verticalListSortingStrategy}
                         >
-                            <thead>
-                                <tr>
-                                    <th />
-                                    <th />
-                                    {columns.map((column) => (
-                                        <th key={column.name}>
-                                            {column.label}
-                                        </th>
-                                    ))}
-                                    <th />
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <SortableContext
-                                    items={rounds.map((round) => round.key)}
-                                    strategy={verticalListSortingStrategy}
-                                >
-                                    {rounds.map((round) => (
-                                        <RoundRow
-                                            key={round.key}
-                                            round={round}
-                                            columns={columns}
-                                            canMove={
-                                                !isShuffled && rounds.length > 1
-                                            }
-                                            canDelete={rounds.length > 1}
-                                            takesFocus={
-                                                round.key === addedKey.current
-                                            }
-                                            onChange={(change) =>
-                                                changeRound(round.key, change)
-                                            }
-                                            onDelete={() =>
-                                                setRounds(
-                                                    rounds.filter(
-                                                        (r) =>
-                                                            r.key !== round.key,
-                                                    ),
-                                                )
-                                            }
-                                        />
-                                    ))}
-                                </SortableContext>
-                            </tbody>
-                        </table>
+                            {drafts.map((draft, i) => (
+                                <LevelBlock
+                                    key={draft.id}
+                                    draft={draft}
+                                    number={i + 1}
+                                    isOnlyLevel={drafts.length === 1}
+                                    columns={columns}
+                                    addedKey={addedKey.current}
+                                    onChange={(change) =>
+                                        changeLevel(draft.id, change)
+                                    }
+                                    onAddRound={() => addRound(draft)}
+                                    onDelete={() =>
+                                        setDrafts(
+                                            drafts.filter(
+                                                (other) => other !== draft,
+                                            ),
+                                        )
+                                    }
+                                />
+                            ))}
+                        </SortableContext>
                     </DndContext>
+                    <AddButton
+                        l10nKey={kId + "NewLevel"}
+                        english="Level"
+                        testId="add-level"
+                        onClick={addLevel}
+                    />
                 </div>
-                <div
-                    css={css`
-                        margin: 8px 0 0 -8px;
-                    `}
-                >
-                    <BloomButton
-                        l10nKey="EditTab.Toolbox.GameTool.EditRounds.AddRound"
-                        enabled={true}
-                        hasText={true}
-                        variant="text"
-                        iconBeforeText={<AddIcon />}
-                        data-testid="add-round"
-                        onClick={() => {
-                            const added = copyRound(
-                                rounds[rounds.length - 1],
-                                columns,
-                            );
-                            addedKey.current = added.key;
-                            setRounds([...rounds, added]);
-                        }}
+                {isUsedLevelDeleted && (
+                    <div
+                        css={css`
+                            margin-top: 8px;
+                            color: ${kErrorColor};
+                        `}
+                        data-testid="used-level-deleted"
                     >
-                        Add Round
-                    </BloomButton>
-                </div>
-                <div
-                    css={css`
-                        margin-top: 12px;
-                        display: flex;
-                        flex-direction: column;
-                        gap: 8px;
-                    `}
-                >
-                    <div data-testid="shuffle-rounds">
-                        <BloomCheckbox
-                            label="Shuffle the rounds"
-                            l10nKey="EditTab.Toolbox.GameTool.EditRounds.Shuffle"
-                            checked={isShuffled}
-                            onCheckChanged={(checked) =>
-                                setIsShuffled(!!checked)
-                            }
-                        />
-                    </div>
-                    <label>
-                        <Span l10nKey="EditTab.Toolbox.GameTool.EditRounds.RoundsPerGame">
-                            Rounds per game
-                        </Span>
-                        <input
-                            css={[
-                                fieldCss,
-                                css`
-                                    width: 110px;
-                                    margin-inline-start: 12px;
-                                `,
-                            ]}
-                            type="number"
-                            min={1}
-                            placeholder={allRounds}
-                            data-testid="play-only"
-                            aria-invalid={!isLimitValid}
-                            value={limit}
-                            onChange={(e) =>
-                                setLimit(readNumberField(e.target))
-                            }
-                        />
-                    </label>
-                    {playedCount === 0 && (
-                        <Div
-                            css={css`
-                                color: ${kErrorColor};
-                            `}
-                            l10nKey="EditTab.Toolbox.GameTool.EditRounds.NoneChecked"
-                        >
-                            Check at least one round to play.
+                        <Div l10nKey={kId + "UsedLevelDeleted"}>
+                            A page or a button starts a level that you deleted.
+                            It will start Level 1.
                         </Div>
-                    )}
-                </div>
+                    </div>
+                )}
             </DialogMiddle>
             <DialogBottomButtons>
                 <BloomButton
@@ -379,6 +364,357 @@ export const EditRoundsDialog: React.FunctionComponent<{
                 <DialogCancelButton onClick_DEPRECATED={closeDialog} />
             </DialogBottomButtons>
         </BloomDialog>
+    );
+};
+
+// A dropdown as Bloom's other dialogs have them, as high as the fields beside it.
+const Dropdown: React.FunctionComponent<{
+    // For screen readers.
+    label: string;
+    testId: string;
+    value: string;
+    choices: Choice[];
+    isInvalid?: boolean;
+    takesFocus?: boolean;
+    onChange: (value: string) => void;
+}> = (props) => (
+    <BloomSelect<string>
+        size="small"
+        error={props.isInvalid}
+        autoFocus={props.takesFocus}
+        value={props.value}
+        inputProps={{
+            "aria-label": props.label,
+            "data-testid": props.testId,
+        }}
+        css={css`
+            height: ${kLineHeight};
+            background: white;
+            font-size: 14px !important;
+        `}
+        onChange={(e) => props.onChange(e.target.value)}
+    >
+        {props.choices.map((choice) => (
+            <MenuItem key={choice.value} value={choice.value} dense={true}>
+                {choice.label}
+            </MenuItem>
+        ))}
+    </BloomSelect>
+);
+
+// Levels have texts for ids, and rounds have numbers (DraftRound.key).
+const isLevel = (id: UniqueIdentifier): boolean => typeof id === "string";
+
+/** The levels after a round has gone to the place of another. A level keeps its last round. */
+export function moveRound<T extends { rounds: { key: number }[] }>(
+    levels: T[],
+    key: number,
+    overKey: number,
+): T[] {
+    const has = (level: T, k: number) =>
+        level.rounds.some((round) => round.key === k);
+    const source = levels.find((level) => has(level, key))!;
+    const target = levels.find((level) => has(level, overKey))!;
+    if (source !== target && source.rounds.length === 1) return levels;
+    const round = source.rounds.find((r) => r.key === key)!;
+    const from = source.rounds.indexOf(round);
+    const to = target.rounds.findIndex((r) => r.key === overKey);
+    return levels.map((level) => {
+        if (level !== source && level !== target) return level;
+        if (source === target) {
+            return { ...level, rounds: arrayMove(level.rounds, from, to) };
+        }
+        return {
+            ...level,
+            rounds:
+                level === source
+                    ? level.rounds.filter((r) => r !== round)
+                    : [
+                          ...level.rounds.slice(0, to),
+                          round,
+                          ...level.rounds.slice(to),
+                      ],
+        };
+    });
+}
+
+const AddButton: React.FunctionComponent<{
+    l10nKey: string;
+    english: string;
+    testId: string;
+    onClick: () => void;
+}> = (props) => (
+    <BloomButton
+        l10nKey={props.l10nKey}
+        enabled={true}
+        hasText={true}
+        variant="text"
+        iconBeforeText={<AddIcon />}
+        data-testid={props.testId}
+        onClick={props.onClick}
+    >
+        {props.english}
+    </BloomButton>
+);
+
+// One level: the line with its number and how it is played, and then its rounds. The only level of a game has no number.
+const LevelBlock: React.FunctionComponent<{
+    draft: DraftLevel;
+    number: number;
+    isOnlyLevel: boolean;
+    columns: RoundsColumn[];
+    addedKey?: number;
+    onChange: (change: Partial<DraftLevel>) => void;
+    onAddRound: () => void;
+    onDelete: () => void;
+}> = (props) => {
+    const { draft, columns, onChange } = props;
+    const { rounds, play } = draft;
+    const {
+        attributes,
+        listeners,
+        setNodeRef,
+        setActivatorNodeRef,
+        transform,
+        transition,
+        isDragging,
+    } = useSortable({ id: draft.id, disabled: props.isOnlyLevel });
+    const levelLabel = useLevelLabel()(props.number);
+    const moveLabel = useL10n("Drag to change the order", kId + "MoveRound");
+    const deleteLabel = useL10n("Delete this level", kId + "DeleteLevel");
+    const playLabel = useL10n("Play", kId + "Play");
+    const playLabels: Record<WayToPlay, string> = {
+        inOrder: useL10n("All, in this order", kId + "Play.InOrder"),
+        shuffled: useL10n("All, shuffled", kId + "Play.Shuffled"),
+        random: useL10n("Some, at random", kId + "Play.Random"),
+    };
+    return (
+        <div
+            ref={setNodeRef}
+            data-testid="level"
+            style={{
+                transform: transform
+                    ? `translateY(${transform.y}px)`
+                    : undefined,
+                transition,
+            }}
+            css={css`
+                margin-bottom: 12px;
+                ${isDragging &&
+                `position: relative; z-index: 3; background: white; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);`}
+            `}
+        >
+            <div
+                css={[
+                    showDeleteOnHover,
+                    css`
+                        display: flex;
+                        align-items: center;
+                        gap: 8px;
+                        min-height: 44px;
+                        padding: 0 8px;
+                        background: #eef4f5;
+                    `,
+                ]}
+            >
+                {!props.isOnlyLevel && (
+                    <>
+                        <span
+                            ref={setActivatorNodeRef}
+                            {...attributes}
+                            {...listeners}
+                            data-testid="move-level"
+                            title={moveLabel}
+                            aria-label={moveLabel}
+                            css={css`
+                                display: flex;
+                                color: #808080;
+                                cursor: ${isDragging ? "grabbing" : "grab"};
+                                touch-action: none;
+                            `}
+                        >
+                            <DragIndicatorIcon fontSize="small" />
+                        </span>
+                        <span
+                            css={css`
+                                font-weight: 600;
+                            `}
+                        >
+                            {levelLabel}
+                        </span>
+                    </>
+                )}
+                <label
+                    css={css`
+                        display: flex;
+                        align-items: center;
+                        gap: 8px;
+                        margin-inline-start: ${props.isOnlyLevel ? 0 : "auto"};
+                    `}
+                >
+                    <span>{playLabel}</span>
+                    <Dropdown
+                        label={playLabel}
+                        testId="play"
+                        value={play}
+                        choices={(Object.keys(playLabels) as WayToPlay[]).map(
+                            (way) => ({ value: way, label: playLabels[way] }),
+                        )}
+                        onChange={(way) =>
+                            onChange({
+                                play: way as WayToPlay,
+                                limit:
+                                    draft.limit ||
+                                    String(
+                                        Math.max(
+                                            1,
+                                            Math.floor(countPlayed(draft) / 2),
+                                        ),
+                                    ),
+                            })
+                        }
+                    />
+                </label>
+                {play === "random" && (
+                    <label
+                        css={css`
+                            display: flex;
+                            align-items: center;
+                            gap: 8px;
+                            margin-inline-start: 8px;
+                        `}
+                    >
+                        <Span l10nKey={kId + "Rounds"}>Rounds</Span>
+                        <input
+                            css={[
+                                fieldCss,
+                                css`
+                                    width: 60px;
+                                `,
+                            ]}
+                            type="number"
+                            min={1}
+                            data-testid="play-only"
+                            aria-invalid={!isLimitValid(draft)}
+                            value={draft.limit}
+                            onChange={(e) =>
+                                onChange({ limit: readNumberField(e.target) })
+                            }
+                        />
+                    </label>
+                )}
+                {!props.isOnlyLevel && (
+                    <IconButton
+                        className={kDeleteClass}
+                        size="small"
+                        aria-label={deleteLabel}
+                        title={deleteLabel}
+                        data-testid="delete-level"
+                        onClick={props.onDelete}
+                    >
+                        <DeleteOutlineIcon fontSize="small" />
+                    </IconButton>
+                )}
+            </div>
+            <div
+                css={css`
+                    padding: 8px 0 0 26px;
+                `}
+            >
+                <table
+                    css={css`
+                        border-collapse: collapse;
+                        // The page's own rules for tables reach this one.
+                        && {
+                            // As wide as what is in it, so that the columns stay side by side.
+                            width: max-content !important;
+                        }
+                        font-size: 14px;
+                        th {
+                            text-align: start;
+                            font-weight: normal;
+                            color: #555;
+                            padding: 0 12px 4px 0;
+                        }
+                        td {
+                            padding: 3px 12px 3px 0;
+                            vertical-align: top;
+                        }
+                    `}
+                >
+                    <thead>
+                        <tr>
+                            <th />
+                            <th />
+                            {columns.map((column) => (
+                                <th key={column.name}>{column.label}</th>
+                            ))}
+                            <th />
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <SortableContext
+                            items={rounds.map((round) => round.key)}
+                            strategy={verticalListSortingStrategy}
+                        >
+                            {rounds.map((round) => (
+                                <RoundRow
+                                    key={round.key}
+                                    round={round}
+                                    columns={columns}
+                                    // Into another level, or to another place in one whose order matters.
+                                    canMove={
+                                        rounds.length > 1 &&
+                                        (play === "inOrder" ||
+                                            !props.isOnlyLevel)
+                                    }
+                                    canDelete={rounds.length > 1}
+                                    takesFocus={round.key === props.addedKey}
+                                    onChange={(change) =>
+                                        onChange({
+                                            rounds: rounds.map((other) =>
+                                                other === round
+                                                    ? { ...round, ...change }
+                                                    : other,
+                                            ),
+                                        })
+                                    }
+                                    onDelete={() =>
+                                        onChange({
+                                            rounds: rounds.filter(
+                                                (other) => other !== round,
+                                            ),
+                                        })
+                                    }
+                                />
+                            ))}
+                        </SortableContext>
+                    </tbody>
+                </table>
+                {countPlayed(draft) === 0 && (
+                    <Div
+                        css={css`
+                            color: ${kErrorColor};
+                        `}
+                        l10nKey={kId + "NoneChecked"}
+                    >
+                        Check at least one round to play.
+                    </Div>
+                )}
+                <div
+                    css={css`
+                        margin-inline-start: 20px;
+                    `}
+                >
+                    <AddButton
+                        l10nKey={kId + "NewRound"}
+                        english="Round"
+                        testId="add-round"
+                        onClick={props.onAddRound}
+                    />
+                </div>
+            </div>
+        </div>
     );
 };
 
@@ -426,15 +762,16 @@ const RoundRow: React.FunctionComponent<{
                     : undefined,
                 transition,
             }}
-            css={
+            css={[
+                showDeleteOnHover,
                 isDragging &&
-                css`
-                    position: relative;
-                    z-index: 1;
-                    background: white;
-                    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-                `
-            }
+                    css`
+                        position: relative;
+                        z-index: 1;
+                        background: white;
+                        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+                    `,
+            ]}
         >
             <td
                 css={css`
@@ -498,6 +835,7 @@ const RoundRow: React.FunctionComponent<{
             <td>
                 <div css={onFirstLine}>
                     <IconButton
+                        className={kDeleteClass}
                         size="small"
                         title={deleteLabel}
                         aria-label={deleteLabel}
@@ -741,22 +1079,19 @@ const ItemEditor: React.FunctionComponent<{
     const isValid = isItemValid(item, column);
     if (column.type === "choice") {
         return (
-            <select
-                css={fieldCss}
-                aria-label={column.label}
-                aria-invalid={!isValid}
-                autoFocus={props.takesFocus}
+            <Dropdown
+                label={column.label}
+                testId="choice"
+                isInvalid={!isValid}
+                takesFocus={props.takesFocus}
                 value={item}
-                onChange={(e) => props.onChange(e.target.value)}
-            >
-                {/* What the round has now, when the script no longer offers it. */}
-                {!isValid && <option value={item}>{item}</option>}
-                {column.choices.map((choice) => (
-                    <option key={choice.value} value={choice.value}>
-                        {choice.label}
-                    </option>
-                ))}
-            </select>
+                choices={[
+                    // What the round has now, when the script no longer offers it.
+                    ...(isValid ? [] : [{ value: item, label: item }]),
+                    ...column.choices,
+                ]}
+                onChange={props.onChange}
+            />
         );
     }
     return (
@@ -814,10 +1149,10 @@ function describeAllowedNumbers(column: RoundsColumn): string {
 // the toolbox, go through getEditablePageBundleExports().
 export async function showEditRoundsDialog(): Promise<void> {
     const page = document.querySelector<HTMLElement>(".bloom-page")!;
-    const columns = await loadRoundsColumns(
-        page,
-        theOneLocalizationManager.getCurrentUILocale(),
-    );
+    const [pages, columns] = await Promise.all([
+        loadGamesOfBook(),
+        loadRoundsColumns(page, theOneLocalizationManager.getCurrentUILocale()),
+    ]);
     let root = page.querySelector<HTMLElement>(".edit-rounds-root");
     if (!root) {
         root = document.createElement("div");
@@ -829,8 +1164,15 @@ export async function showEditRoundsDialog(): Promise<void> {
         <EditRoundsDialog
             // Each showing starts from what the page has.
             key={Date.now()}
-            page={page}
+            usedLevels={pages.flatMap((one) => one.levels)}
+            levels={getGameOfPage(page)!.levels!}
             columns={columns}
+            onSave={(levels) =>
+                void changeGame(page.getAttribute(kGameAttribute)!, (game) => ({
+                    ...game,
+                    levels,
+                }))
+            }
             dialogEnvironment={{
                 initiallyOpen: true,
                 dialogFrameProvidedExternally: false,

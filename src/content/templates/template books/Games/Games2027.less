@@ -781,6 +781,80 @@
     }
 }
 
+// Menu and Play again, which the author puts on a page such as the one with the score: a disk in the color of the other
+// buttons, with the shape of the picture in the color of their icons. Play again has the two colors the other way around.
+// An author can put another picture on them. (Publishing makes the picture the background of its container.)
+.bloom-canvas-element.bloom-canvas-button[data-game-button] {
+    --game-button-disk: var(--game-control-button-bg-color, #2c3e50);
+    --game-button-icon: var(--game-control-button-color, white);
+    border-radius: 50%;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    background-color: var(--game-button-disk);
+    > .bloom-imageContainer {
+        flex: 0 0 auto;
+        width: 62%;
+        height: 62%;
+    }
+    &[data-game-button="playAgain"] {
+        --game-button-disk: var(--game-control-button-color, white);
+        --game-button-icon: var(--game-control-button-bg-color, #2c3e50);
+        // Not a border, which the page being edited has no canvas element show.
+        box-shadow: inset 0 0 0 3px var(--game-button-icon);
+    }
+}
+// A button that starts a level of the game. It shows the number of the level until the author puts a picture on it.
+.bloom-canvas-element.bloom-canvas-button[data-level-number] {
+    border: none;
+    border-radius: 16px;
+    background-color: var(--game-control-button-color, white);
+    box-shadow: inset 0 0 0 3px var(--game-control-button-bg-color, #2c3e50);
+}
+@supports selector(:has(a)) {
+    .bloom-canvas-element[data-level-number]:has(img[src*="game-level.svg"]),
+    .bloom-canvas-element[data-level-number]:has(
+            > .bloom-imageContainer[style*="game-level.svg"]
+        ) {
+        container-type: size;
+        > .bloom-imageContainer {
+            opacity: 0;
+        }
+        &::before {
+            content: attr(data-level-number);
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: Andika, sans-serif;
+            font-weight: bold;
+            font-size: 55cqh;
+            line-height: 1;
+            color: var(--game-control-button-bg-color, #2c3e50);
+            pointer-events: none;
+        }
+    }
+}
+
+.game-button-picture(@file) {
+    @shape: data-uri("image/svg+xml;charset=UTF-8", @file);
+    > .bloom-imageContainer:has(> img[src*="@{file}"]),
+    > .bloom-imageContainer[style*="@{file}"] {
+        background: var(--game-button-icon) !important;
+        -webkit-mask: @shape center / contain no-repeat;
+        > img {
+            opacity: 0;
+        }
+    }
+}
+@supports selector(:has(a)) and (-webkit-mask-image: url("")) {
+    [data-game-button] {
+        .game-button-picture("game-menu.svg");
+        .game-button-picture("game-play-again.svg");
+    }
+}
+
 // The page-turn buttons are a red disk with a white arrow. The disk takes the color of the other buttons,
 // with a hole for the arrow, and through the hole one sees the color of their icons, which is a spot
 // on the button behind the picture.

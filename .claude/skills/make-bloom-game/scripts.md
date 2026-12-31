@@ -118,6 +118,8 @@ in front. Start from Drag Images to Targets with no pieces, which has a title ba
 
 ## What the page holds for its script
 
+- Bloom moves these attributes of a new page into the game that the page is in, which is in the book's data div:
+  `assistant-skills/skills/games-scripted/game-record.md`. Levels that differ only in their rounds share one page.
 - `data-game-tasks` on the page div: a JSON array with one row per task, `{"values": {...}, "allowTries": n, "skip": true}`.
   `allowTries` is optional and replaces the page's `allowTriesPerTask`. A row with `skip` is not played. With no attribute, the page has one
   task with no values.
@@ -169,7 +171,7 @@ object with any of these functions:
 | `playRecordingOf(textBox)` | Plays its recording. The promise resolves when the recording starts, not when it ends. It also works after the answer, until Next. |
 | `urlOfBookFile(name)` | The URL of a file in the book's folder. Encode the name first: `host.urlOfBookFile("audio/" + encodeURIComponent(name))`. |
 | `keepAcrossTasks()` | An object that lives while the page is open. Play again keeps what is in it, so empty it yourself when the first task starts. |
-| `addPoints(n)` | Adds to a number that nothing shows yet. |
+| `addPoints(n)`, `setValue(name, value)` | Points, and values of the script's own, that texts and repeated pictures can show. See the Assistant's skill `games-scripted`, `scores.md`, also for the page setting `scoring`. |
 | `finishPage()` | Finishes the page now. |
 | `goToNextPage()`, `goToContentsPage()`, `goToPage(id)` | Turns the page in bloom-player, except that `goToContentsPage` only writes a warning there. Each ends play in the Play tab. |
 

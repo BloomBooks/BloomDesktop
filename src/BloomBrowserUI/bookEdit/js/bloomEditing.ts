@@ -120,6 +120,9 @@ import {
     kExternalCaptureMaxWaitMs,
 } from "./pageContentCapturePolicy";
 import { setupDragActivityTabControl } from "../toolbox/games/GameTool";
+import { setupRepeatedPictures } from "./repeatedPictures";
+import { setupLevelButtons } from "./levelButtons";
+import { setupGameExitButton } from "./gameExitButton";
 import { addScrollbarsToPage, cleanupNiceScroll } from "bloom-player";
 import { removeNiceScrollArtifacts } from "./niceScrollCleanup";
 import { removeScrollOffsets, trackScrollOffsets } from "./scrollOffset";
@@ -1365,6 +1368,9 @@ function OneTimeSetup() {
     setupOrigami();
     hookupLinkHandler();
     setupDragActivityTabControl();
+    setupRepeatedPictures();
+    setupLevelButtons();
+    setupGameExitButton();
     setupPageLayoutMenu();
     offerTemplatePageLabelAbovePage();
     setupTextContextMenu();

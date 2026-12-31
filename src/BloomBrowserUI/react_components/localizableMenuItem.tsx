@@ -405,7 +405,8 @@ export const LocalizableNestedMenuItem: React.FunctionComponent<
         undefined,
         props.l10nParam0,
     );
-    const subLabel = useL10n("", props.subLabelL10nId ?? null);
+    const localizedSubLabel = useL10n("", props.subLabelL10nId ?? null);
+    const subLabel = props.generatedSubLabel ?? localizedSubLabel;
     // NestedMenuItem remembers that its submenu is open until the pointer leaves the row. Choosing
     // a submenu command shuts the menu with the pointer still inside the row (React counts the
     // submenu as part of it), so in a keepMounted menu the submenu would open again, already
@@ -496,7 +497,7 @@ export const LocalizableNestedMenuItem: React.FunctionComponent<
             >
                 {props.children}
             </NestedMenuItem>
-            {props.subLabelL10nId && (
+            {(props.subLabelL10nId || props.generatedSubLabel) && (
                 <div
                     css={css`
                         font-size: 0.75rem;

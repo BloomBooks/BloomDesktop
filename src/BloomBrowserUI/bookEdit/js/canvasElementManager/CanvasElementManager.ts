@@ -57,6 +57,7 @@ import BloomHintBubbles from "../BloomHintBubbles";
 import { renderCanvasElementContextControls } from "./CanvasElementContextControls";
 import { kBloomBlue } from "../../../bloomMaterialUITheme";
 import {
+    isRepeatedPicture,
     kBackgroundImageClass,
     kBloomButtonClass,
     kBloomCanvasClass,
@@ -1772,8 +1773,11 @@ export class CanvasElementManager {
             );
             return;
         }
-        if (canvasElement.classList.contains(kBloomButtonClass)) {
-            // Let image buttons keep their manually set size (BL-15738)
+        if (
+            canvasElement.classList.contains(kBloomButtonClass) ||
+            isRepeatedPicture(canvasElement)
+        ) {
+            // Let image buttons keep their manually set size (BL-15738), and the box of a repeated picture too
             // Enhance: refactor the whole method so we don't have to remember to call alignControlFrameWithActiveElement
             // separately on every return path
             this.alignControlFrameWithActiveElement();

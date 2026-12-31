@@ -9,10 +9,12 @@ vi.mock("../../../utils/bloomApi", async (importOriginal) => ({
     ...(await importOriginal<object>()),
     postBoolean: () => {},
 }));
+Object.assign(window.top!, { workspaceBundle: { coverAllButPage: () => {} } });
 vi.mock("../../workspaceRoot", () => ({ ShowEditViewDialog: () => {} }));
 
 import { EditRoundsDialog } from "./EditRoundsDialog";
 import { RoundsColumn } from "./gameRounds";
+import type { LevelOfGame } from "./gamesOfBook";
 
 const columns: RoundsColumn[] = [
     {
@@ -25,7 +27,7 @@ const columns: RoundsColumn[] = [
     },
 ];
 
-let page: HTMLElement;
+let saved: LevelOfGame[];
 let container: HTMLElement;
 let root: Root;
 const find = (testId: string) =>
@@ -40,17 +42,20 @@ const order = () =>
     );
 
 beforeEach(async () => {
-    page = document.createElement("div");
-    page.setAttribute(
-        "data-game-tasks",
-        JSON.stringify([1, 2, 3].map((count) => ({ values: { count } }))),
-    );
+    saved = [];
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
     root.render(
         React.createElement(EditRoundsDialog, {
-            page,
+            usedLevels: [],
+            levels: [
+                {
+                    id: "one",
+                    rounds: [1, 2, 3].map((count) => ({ values: { count } })),
+                },
+            ],
+            onSave: (levels) => (saved = levels),
             columns,
             dialogEnvironment: {
                 initiallyOpen: true,
@@ -68,9 +73,13 @@ afterEach(() => {
 it("saves the rounds in the order to which the author drags them", async () => {
     await userEvent.dragAndDrop(find("move-round")[0], find("move-round")[2]);
     await vi.waitFor(() => expect(order()).toEqual(["2", "3", "1"]));
-    await userEvent.click(find("dialog-ok")[0]);
-    expect(JSON.parse(page.getAttribute("data-game-tasks")!)).toEqual(
-        [2, 3, 1].map((count) => ({ values: { count } })),
+    // For a moment after a drag, dnd-kit swallows clicks, so that letting go does not click what is under the pointer.
+    await vi.waitFor(async () => {
+        await userEvent.click(find("dialog-ok")[0]);
+        expect(saved).toHaveLength(1);
+    });
+    expect(saved[0].rounds.map((round) => round.values)).toEqual(
+        [2, 3, 1].map((count) => ({ count })),
     );
 });
 

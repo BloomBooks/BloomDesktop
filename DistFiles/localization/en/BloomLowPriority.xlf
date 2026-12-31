@@ -84,6 +84,11 @@
         <note>ID: OpenCreateCloneControl.InvalidFileTypeMessage</note>
       </trans-unit>
       <!-- Link Target Chooser -->
+      <trans-unit id="LinkTargetChooser.GameLevel" translate="no">
+        <source xml:lang="en">{0} Level</source>
+        <note>ID: LinkTargetChooser.GameLevel</note>
+        <note>{0} is the name of a game, such as "Counting Game". Heading above the levels of that game, where the author chooses the one that a button starts.</note>
+      </trans-unit>
       <trans-unit id="LinkTargetChooser.Dialog.Title">
         <source xml:lang="en">Choose Link Target</source>
         <note>ID: LinkTargetChooser.Dialog.Title</note>
