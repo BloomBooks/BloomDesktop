@@ -21,6 +21,7 @@ import {
 } from "../fixtures/launchBloom";
 import { apiGet, apiGetJson, apiPost, getUiString } from "./api";
 import { copyFolder } from "./folders";
+import { sameRect } from "./geometry";
 import { FIRST_IMAGE } from "./images";
 import { realClick } from "./realClick";
 import { slowed } from "../fixtures/slowMode";
@@ -509,17 +510,36 @@ export async function openCollectionMenu(page: Page): Promise<void> {
     const name = (
         await apiGet(page, "collections/getCurrentEditableCollectionName")
     ).body;
-    // The name heading holds the triangle, the one button in it.
-    await realClick(
-        page
-            .locator("h1")
-            .filter({ has: page.getByText(name, { exact: true }) })
-            .getByRole("button"),
-    );
-    await page
-        .locator(kShowingBookMenuEntries)
-        .first()
-        .waitFor({ state: "visible", timeout: slowed(15000) });
+    // The name heading holds the triangle, the one button in it. The open menu hides the rest of
+    // the page from the accessibility tree (aria-hidden), so find the triangle by its tag, which
+    // still finds it to measure after a click that opened the menu.
+    const triangle = page
+        .locator("h1")
+        .filter({ has: page.getByText(name, { exact: true }) })
+        .locator("button");
+    const firstEntry = page.locator(kShowingBookMenuEntries).first();
+    // The Collections tab may still be laying itself out: when Bloom Library answers, the count of
+    // its books grows in above the collection's name and moves the triangle down 34 px over 0.6 s
+    // (BooksOnBlorgProgressBar). A press that starts on the triangle and is released after it moved
+    // is no click, and opens nothing (BL-17676). So when the triangle moved while it was clicked
+    // and the menu did not open, click it again where it is now.
+    const kMaxClicks = 5;
+    for (let click = 1; ; click++) {
+        const before = await triangle.boundingBox({ timeout: slowed(15000) });
+        await realClick(triangle);
+        const after = await triangle.boundingBox({ timeout: slowed(15000) });
+        const moved =
+            before && after ? !sameRect(before, after) : before !== after;
+        if (click === kMaxClicks || !moved) break;
+        const opened = await firstEntry
+            .waitFor({ state: "visible", timeout: slowed(3000) })
+            .then(
+                () => true,
+                () => false,
+            );
+        if (opened) return;
+    }
+    await firstEntry.waitFor({ state: "visible", timeout: slowed(15000) });
 }
 
 /**
