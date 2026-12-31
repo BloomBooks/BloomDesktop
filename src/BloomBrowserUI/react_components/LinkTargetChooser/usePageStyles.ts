@@ -30,7 +30,7 @@ export function usePageStyles(bookId?: string): string | undefined {
             // Without this, the area with the pictures and texts of a canvas page has no height.
             "/bloom/bookLayout/origami.css",
             // The colors of the themes of games.
-            "/bloom/templates/template books/Games/Games2027.css",
+            "/bloom/templates/template books/Games/Games4.css",
             `/bloom/api/collections/bookFile?book-id=${bookId}&file=appearance.css`,
             `/bloom/api/collections/bookFile?book-id=${bookId}&file=defaultLangStyles.css`,
         ];

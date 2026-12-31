@@ -138,7 +138,7 @@ class BookFiles {
                 .replace(/[^a-z0-9]+/g, "-")
                 .replace(/^-|-$/g, "") || "activity";
         for (let n = 1; ; n++) {
-            // Keep the complete template filename so Games2027.less can color the icon.
+            // Keep the complete template filename so Games4.less can color the icon.
             let name = `${stem}${extension}`;
             if (n > 1) {
                 name =

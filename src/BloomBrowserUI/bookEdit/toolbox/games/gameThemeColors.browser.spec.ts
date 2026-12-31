@@ -1,7 +1,7 @@
 // The colors of cards and drawers in a color theme: what the page shows (gamesThemes.less, gameDrawer.less), and what the Game Theme
 // Editor says and saves. It runs in a real browser because the browser works the colors out.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import gamesCss from "../../../../content/templates/template books/Games/Games2027.less?inline";
+import gamesCss from "../../../../content/templates/template books/Games/Games4.less?inline";
 import {
     type ColorChoice,
     type IGameThemeEditorHost,

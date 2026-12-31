@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import gamesCss from "../../../../content/templates/template books/Games/Games2027.less?inline";
+import gamesCss from "../../../../content/templates/template books/Games/Games4.less?inline";
 
 // The buttons at the bottom of a game take the theme's colors. In the browser project because which rule
 // wins comes from the real stylesheet.

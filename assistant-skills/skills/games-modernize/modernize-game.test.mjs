@@ -81,7 +81,7 @@ function setUp(t, ...pages) {
     );
     fs.mkdirSync(games, { recursive: true });
     fs.copyFileSync(kGames + "Games.html", path.join(games, "Games.html"));
-    fs.writeFileSync(path.join(games, "Games2027.css"), "");
+    fs.writeFileSync(path.join(games, "Games4.css"), "");
     const book = makeBook("Cat", {
         pages,
         head: kHead,

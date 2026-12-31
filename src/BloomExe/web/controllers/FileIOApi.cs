@@ -344,7 +344,7 @@ namespace Bloom.web.controllers
             var content = RobustFile.ReadAllBytes(source);
             for (var i = 1; ; i++)
             {
-                // The number comes first, because Games2027.less finds these pictures by the end of their names.
+                // The number comes first, because Games4.less finds these pictures by the end of their names.
                 var name = (i == 1 ? "" : i + "-") + Path.GetFileName(source);
                 var path = Path.Combine(folder, name);
                 if (!RobustFile.Exists(path))

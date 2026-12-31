@@ -97,7 +97,7 @@ const waitForEditor = () =>
 beforeEach(() => {
     // What gamesThemes.less does, for fewer colors.
     addStylesheet(
-        "Games2027.css",
+        "Games4.css",
         `.bloom-page[class*="game-theme-"] {
             --game-primary-color: black; --game-secondary-color: white;
             --game-text-color: var(--game-primary-color);

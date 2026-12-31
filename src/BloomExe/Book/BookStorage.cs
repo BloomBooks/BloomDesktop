@@ -123,7 +123,7 @@ namespace Bloom.Book
         void MigrateToLevel13SplitPaneMarginBoxes();
         void MigrateToLevel14CoverIsImageToCustomLayout(BookData bookData);
 
-        void MoveToGames2027Stylesheet();
+        void MoveToGames4Stylesheet();
 
         void DoBackMigrations();
 
@@ -3077,10 +3077,10 @@ namespace Bloom.Book
                     "origami.css",
                 }
             );
-            // MoveToGames2027Stylesheet() may have linked this one to a book that has no copy of it.
-            var usesGames2027Css =
+            // MoveToGames4Stylesheet() may have linked this one to a book that has no copy of it.
+            var usesGames4Css =
                 HasStylesheetLink(kGamesCssName) && !HasStylesheetLink(kOldGamesCssName);
-            if (usesGames2027Css)
+            if (usesGames4Css)
                 supportFilesToUpdate.Add(kGamesCssName);
 
             // Now we want to look for any other .css files already in the book folder and update them.
@@ -3122,7 +3122,7 @@ namespace Bloom.Book
                 if (
                     file.EndsWith("XMatter.css", StringComparison.Ordinal)
                     || file.StartsWith("basePage", StringComparison.Ordinal)
-                    || (usesGames2027Css && file == kOldGamesCssName)
+                    || (usesGames4Css && file == kOldGamesCssName)
                 )
                     RobustFile.Delete(path);
                 else
@@ -4979,20 +4979,21 @@ namespace Bloom.Book
         }
 
         // The stylesheet of our Games template, which every book with a game page links to.
-        internal const string kGamesCssName = "Games2027.css";
+        // The 4 is for the fourth generation of Bloom games.
+        internal const string kGamesCssName = "Games4.css";
 
         // What that stylesheet is called in Blooms that do not have the 2027 games.
         private const string kOldGamesCssName = "Games.css";
 
         /// <summary>
-        /// Makes a book that links to Games.css link to Games2027.css instead. UpdateSupportFiles()
+        /// Makes a book that links to Games.css link to Games4.css instead. UpdateSupportFiles()
         /// then puts the new file in the book folder and removes the old one. The two names keep a
         /// Bloom without the 2027 games, such as the harvester's, from replacing the book's copy with
         /// its own Games.css, which lacks the rules that those games need.
         /// This has no maintenance level, because such a Bloom links the book to Games.css again when
         /// the user adds a game page there.
         /// </summary>
-        public void MoveToGames2027Stylesheet()
+        public void MoveToGames4Stylesheet()
         {
             if (!HasStylesheetLink(kOldGamesCssName))
                 return;

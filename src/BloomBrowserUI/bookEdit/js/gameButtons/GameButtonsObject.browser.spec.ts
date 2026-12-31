@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import gamesCss from "../../../../content/templates/template books/Games/Games2027.less?inline";
+import gamesCss from "../../../../content/templates/template books/Games/Games4.less?inline";
 import editModeCss from "../../css/editMode.less?inline";
 import { theOneUndoStack } from "../../undo/UndoStack";
 import { GameButtonsObject } from "./GameButtonsObject";

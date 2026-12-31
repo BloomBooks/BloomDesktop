@@ -53,7 +53,7 @@ const classifyStylesheet = (
     if (!href) return "inline"; // an injected <style> (transient)
     if (href.includes("customCollectionStyles")) return "collection";
     if (href.includes("customBookStyles")) return "book";
-    return "factory"; // a shipped file such as Games2027.css
+    return "factory"; // a shipped file such as Games4.css
 };
 
 /** Which stylesheets currently define a theme slug. */

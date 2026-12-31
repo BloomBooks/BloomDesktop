@@ -1975,7 +1975,7 @@ namespace Bloom.Book
             Storage.MigrateToLevel13SplitPaneMarginBoxes();
             Storage.MigrateToLevel14CoverIsImageToCustomLayout(_bookData);
 
-            Storage.MoveToGames2027Stylesheet();
+            Storage.MoveToGames4Stylesheet();
 
             Storage.DoBackMigrations();
 
@@ -4164,7 +4164,7 @@ namespace Bloom.Book
             HtmlDom.CopyMissingStylesheetFiles(sourceDom, sourceFolder, destFolder);
 
             // A template that is updated only in memory (SourceCollectionsList) can link to a
-            // stylesheet that its folder does not have, because MoveToGames2027Stylesheet() changed
+            // stylesheet that its folder does not have, because MoveToGames4Stylesheet() changed
             // the link. Bloom has that file.
             foreach (var sheetName in sourceDom.GetTemplateStyleSheets())
             {

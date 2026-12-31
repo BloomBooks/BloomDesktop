@@ -179,9 +179,9 @@ namespace Bloom.web.controllers
                 {
                     var rule = WriteThemeToFile(path, theme);
                     // The .less source is what we just edited, but the live page does not load it: it
-                    // loads the book folder's own copy of the compiled Games2027.css (placed there by
+                    // loads the book folder's own copy of the compiled Games4.css (placed there by
                     // BookStorage.UpdateSupportFiles when the book was opened). The LESS watcher will
-                    // recompile output/.../Games2027.css, but that copy is only pulled into the book folder
+                    // recompile output/.../Games4.css, but that copy is only pulled into the book folder
                     // on the next book load, so without this the change vanishes the moment we navigate
                     // to another page. Upsert the same rule directly into the book's served copy so the
                     // change survives navigation. The next book load overwrites this with an identical

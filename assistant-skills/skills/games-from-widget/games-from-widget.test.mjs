@@ -925,7 +925,7 @@ function setUp(t, html, more = {}, morePages = []) {
     for (const entry of fs.readdirSync(kGames, { withFileTypes: true }))
         if (entry.isFile())
             fs.copyFileSync(kGames + entry.name, path.join(games, entry.name));
-    fs.writeFileSync(path.join(games, "Games2027.css"), "");
+    fs.writeFileSync(path.join(games, "Games4.css"), "");
     const book = makeBook("Cat", {
         pages: [widgetPage(1, "berries"), page(2, ""), ...morePages],
         head: '<meta name="maintenanceLevel" content="14"/><style title="userModifiedStyles">.a-style { color: red }</style>',

@@ -559,7 +559,7 @@ export function modernize(folder, { pages: wanted, check, write }) {
         const { edits, sheets } = headEdits(source, document, html);
         html = applyEdits(html, edits);
         document = parseBook(html, true);
-        // The words of a card take the color of the card (see Games2027.less).
+        // The words of a card take the color of the card (see Games4.less).
         const texts = [
             game.isWord ? undefined : game.question,
             ...(game.isQuiz ? game.choices.map((c) => c.words) : []),
