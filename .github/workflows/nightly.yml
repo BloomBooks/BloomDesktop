@@ -160,13 +160,15 @@ jobs:
               working-directory: src/BloomBrowserUI
               run: pnpm run build-prod
 
-            # Now and then the vitest process dies of a native access violation (exit code
-            # 3221225477) part way through, with no failing test and nothing in the log to say
-            # where (BL-17117). A minidump of the crashing node.exe has the stack that we need to
-            # find the cause, and Sysinternals ProcDump, attached to vitest by the next step, writes
-            # one. Windows Error Reporting cannot: libuv calls SetErrorMode(SEM_NOGPFAULTERRORBOX)
-            # as every node.exe starts, so WER never sees a node.exe crash, and its LocalDumps key
-            # writes nothing.
+            # A native crash of the vitest process (an access violation, exit code 3221225477)
+            # ends the run with no failing test and nothing in the log to say where. A minidump of
+            # the crashed node.exe has the stack, and Sysinternals ProcDump, attached to vitest by
+            # the next step, writes one. The test files run in child processes (pool "forks" in
+            # vite.config.mts), which ProcDump does not watch: when one of those dies, vitest stays
+            # up and names the file that it was running. Windows Error Reporting
+            # cannot write a dump: libuv calls SetErrorMode(SEM_NOGPFAULTERRORBOX) as every
+            # node.exe starts, so WER never sees a node.exe crash, and its LocalDumps key writes
+            # nothing.
             #
             # Without a ProcDump whose Microsoft signature checks out, the tests still run, without
             # dumps: a missing dump must never cost the night its test results.
