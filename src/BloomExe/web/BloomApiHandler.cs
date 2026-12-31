@@ -113,16 +113,16 @@ namespace Bloom.Api
 
         // How many times the project-level handlers have been cleared, that is, how many times a
         // collection has closed. Shared by all instances: the closing that matters is the one of
-        // the project that the queued work belongs to, whichever handler cleared it. It lives here
-        // because it has to change under the same lock as the handler table, so that an endpoint
-        // lookup never pairs an old project's handler with the new count.
+        // the project that the queued work belongs to, whichever handler cleared it.
         private static int s_projectClosings;
 
         /// <summary>
         /// How many times a collection has closed (project-level handlers cleared) since Bloom
-        /// started. Work queued for the UI thread records it when it is accepted and compares it
-        /// when it comes up, so that work belonging to a collection that has closed since is
-        /// dropped rather than run against a disposed project.
+        /// started. Work for the UI thread reads it before it is queued and compares it when it
+        /// comes up, so that work belonging to a collection that has closed since is dropped rather
+        /// than run against a disposed project. An API request reads it just before its handler is
+        /// queued, so a collection that closes earlier, while the request waits for an API lock,
+        /// does not stop that request.
         /// </summary>
         internal static int ProjectClosingCount => Volatile.Read(ref s_projectClosings);
 
@@ -409,27 +409,17 @@ namespace Bloom.Api
                     .Trim(new char[] { '/' });
                 BaseEndpointRegistration epRegistration;
                 int exactCount,
-                    appLevelCount,
-                    projectClosings;
+                    appLevelCount;
                 lock (_endpointRegistrationsLock)
                 {
                     _exactEndpointRegistrations.TryGetValue(endpointPath, out epRegistration);
                     exactCount = _exactEndpointRegistrations.Count;
                     appLevelCount = _applicationLevelRegistrationKeys.Count;
-                    // Read here, with the lookup, and not later: the request may now wait a long
-                    // time for the API lock, and a collection that closes meanwhile must count as
-                    // closing after the request was accepted.
-                    projectClosings = ProjectClosingCount;
                 }
 
                 if (epRegistration != null)
                 {
-                    return await ProcessRequestAsync(
-                        epRegistration,
-                        info,
-                        localPathLc,
-                        projectClosings
-                    );
+                    return await ProcessRequestAsync(epRegistration, info, localPathLc);
                 }
                 if (exactCount <= appLevelCount)
                 {
@@ -497,14 +487,12 @@ namespace Bloom.Api
 
         /// <summary>
         /// Handle a request whose endpoint has been found, noting it for the Freeze Doctor while it
-        /// runs. <paramref name="projectClosings"/> is <see cref="ProjectClosingCount"/> as it was
-        /// when the endpoint was looked up.
+        /// runs.
         /// </summary>
         private async Task<bool> ProcessRequestAsync(
             BaseEndpointRegistration endpointRegistration,
             IRequestInfo info,
-            string localPathLc,
-            int projectClosings
+            string localPathLc
         )
         {
             if (endpointRegistration.OnlyForBloomsPages && !PagePass.IsFromBloomsPage(info))
@@ -523,23 +511,19 @@ namespace Bloom.Api
                     endpointRegistration,
                     info,
                     localPathLc,
-                    activity,
-                    projectClosings
+                    activity
                 );
             }
         }
 
         /// <summary>
         /// Take whichever API lock the request needs, if any, and handle the request.
-        /// <paramref name="projectClosings"/> goes to the request; see
-        /// <see cref="ProjectClosingCount"/>.
         /// </summary>
         private async Task<bool> ProcessRequestInnerAsync(
             BaseEndpointRegistration endpointRegistration,
             IRequestInfo info,
             string localPathLc,
-            FreezeDoctor.ApiActivityTracker.ApiActivityScope activity,
-            int projectClosings
+            FreezeDoctor.ApiActivityTracker.ApiActivityScope activity
         )
         {
             if (endpointRegistration.RequiresSync)
@@ -604,8 +588,7 @@ namespace Bloom.Api
                         endpointRegistration,
                         info,
                         CurrentCollectionSettings,
-                        _bookSelection.CurrentSelection,
-                        projectClosings
+                        _bookSelection.CurrentSelection
                     );
 
                     // Even if ApiRequest.Handle() fails, return true to indicate that the request was processed and there
@@ -626,8 +609,7 @@ namespace Bloom.Api
                     endpointRegistration,
                     info,
                     CurrentCollectionSettings,
-                    _bookSelection.CurrentSelection,
-                    projectClosings
+                    _bookSelection.CurrentSelection
                 );
                 // Even if ApiRequest.Handle() fails, return true to indicate that the request was processed and there
                 // is no further need for the caller to continue trying to process the request as a filename.

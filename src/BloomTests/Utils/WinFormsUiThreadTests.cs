@@ -296,25 +296,6 @@ namespace BloomTests.Utils
         }
 
         [Test]
-        public void Timer_StopOnUiThreadAfterQueuedStartFromWorker_LeavesItStopped()
-        {
-            var ui = _loop.Ui;
-            var ticks = 0;
-            using var timer = ui.CreateTimer();
-            timer.Interval = 10;
-            timer.Tick += (sender, args) => ticks++;
-            // The UI thread's Stop runs at once, ahead of the Start that is waiting in its queue.
-            using (new UiThreadBlocker(ui, whenReleased: () => timer.Stop()))
-            {
-                timer.Start();
-                Assert.That(timer.Enabled, Is.True, "Sanity check: Start was requested.");
-            }
-
-            AssertTimerDoesNotTick(timer, () => ticks);
-            Assert.That(timer.Enabled, Is.False, "the Stop on the UI thread came last");
-        }
-
-        [Test]
         public void Timer_DisposedOnUiThreadAfterQueuedStartFromWorker_NeverTicks()
         {
             var ui = _loop.Ui;
@@ -332,6 +313,32 @@ namespace BloomTests.Utils
 
             AssertTimerDoesNotTick(timer, () => ticks);
             Assert.That(timer.Enabled, Is.False, "a disposed timer is not running");
+        }
+
+        /// <summary>
+        /// A worker's Dispose waits in the UI thread's queue, and a tick can be raised before the UI
+        /// thread gets to it. That tick must not reach the handlers of the disposed timer.
+        /// </summary>
+        [Test]
+        public void Timer_TickRaisedWhileDisposeFromWorkerIsQueued_DoesNotReachHandlers()
+        {
+            var ui = _loop.Ui;
+            var ticks = 0;
+            var timer = ui.CreateTimer();
+            timer.Tick += (sender, args) => ticks++;
+            var underlying = (System.Windows.Forms.Timer)ReflectionHelper.GetField(timer, "_timer");
+            Assert.That(underlying, Is.Not.Null, "SANITY: the WinForms Timer was not found");
+            Action raiseTick = () =>
+                ReflectionHelper.CallMethodWithThrow(underlying, "OnTick", EventArgs.Empty);
+            ui.Invoke(raiseTick);
+            Assert.That(ticks, Is.EqualTo(1), "SANITY: a tick reaches the handler before Dispose");
+
+            using (new UiThreadBlocker(ui, whenReleased: raiseTick))
+            {
+                timer.Dispose();
+            }
+
+            Assert.That(ui.Invoke(() => ticks), Is.EqualTo(1), "a disposed timer ticked");
         }
 
         /// <summary>
@@ -396,8 +403,8 @@ namespace BloomTests.Utils
         }
 
         /// <summary>
-        /// A debounce on a worker thread (EditingModel's developer file watcher, for one) calls Stop
-        /// and then Start to restart the wait for the next tick. With both calls queued, the UI
+        /// A debounce on a worker thread calls Stop and then Start to restart the wait for the next
+        /// tick. With both calls queued, the UI
         /// thread must apply both, in order: the WinForms Timer underneath is stopped and then
         /// started again, which is what restarts its wait. Applying only the state last requested
         /// would leave it running all along, with no restart.

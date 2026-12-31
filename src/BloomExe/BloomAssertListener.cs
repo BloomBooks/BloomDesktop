@@ -65,12 +65,15 @@ namespace Bloom
                 Debugger.Break();
                 return;
             }
+            // Nobody is there to answer a dialog under --e2e, and under --dont-disturb it would come up
+            // in front of whatever the person at the keyboard is doing. The flags are set while Main
+            // parses the arguments, so for an assert before that look at the command line itself.
+            var commandLineArgs = Environment.GetCommandLineArgs();
             if (
-                !ShouldShowDialog(
-                    Program.RunningE2eTests,
-                    Program.StartupDontDisturb,
-                    Environment.GetCommandLineArgs()
-                )
+                Program.RunningE2eTests
+                || Program.StartupDontDisturb
+                || commandLineArgs.Contains("--e2e")
+                || commandLineArgs.Contains("--dont-disturb")
             )
                 return;
 
@@ -100,28 +103,6 @@ namespace Bloom
                         Debugger.Break();
                     break;
             }
-        }
-
-        /// <summary>
-        /// Whether there is anyone to answer the assert dialog. Not under --e2e, whose runs have
-        /// nobody at the screen, nor under --dont-disturb, which means something other than the
-        /// person at the keyboard is driving this Bloom, so a dialog would come up in front of
-        /// whatever that person is doing. The flags are set during argument parsing, some way into
-        /// Main; the command line itself is there from the first instruction, so
-        /// <paramref name="commandLineArgs"/> is checked too, for an assert that fires during early
-        /// startup.
-        /// </summary>
-        internal static bool ShouldShowDialog(
-            bool runningE2eTests,
-            bool dontDisturb,
-            string[] commandLineArgs
-        )
-        {
-            if (runningE2eTests || commandLineArgs.Contains("--e2e"))
-                return false;
-            if (dontDisturb || commandLineArgs.Contains("--dont-disturb"))
-                return false;
-            return true;
         }
 
         /// <summary>

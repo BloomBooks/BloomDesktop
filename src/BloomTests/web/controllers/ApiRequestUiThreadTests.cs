@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Api;
@@ -235,11 +234,12 @@ namespace BloomTests.web.controllers
         }
 
         /// <summary>
-        /// A request accepted after a collection closed (as an application-level endpoint can be,
-        /// while the next collection opens) runs: only the closings after it was accepted count.
+        /// A request whose handler is queued after a collection closed (as an application-level
+        /// endpoint's can be, while the next collection opens) runs: only a closing while the handler
+        /// waits for the UI thread counts.
         /// </summary>
         [Test]
-        public void RunHandler_RequestAcceptedAfterCollectionClosed_RunsHandler()
+        public void RunHandler_HandlerQueuedAfterCollectionClosed_RunsHandler()
         {
             new BloomApiHandler(new BookSelection()).ClearProjectLevelHandlers();
             var info = MakeRequestInfo();
@@ -250,7 +250,7 @@ namespace BloomTests.web.controllers
             Assert.That(
                 handlerRan,
                 Is.True,
-                "a collection that closed before the request was accepted must not stop it"
+                "a collection that closed before the handler was queued must not stop it"
             );
             Assert.That(apiRequest.HasFailed, Is.False, "the request should not have failed");
         }
@@ -306,84 +306,6 @@ namespace BloomTests.web.controllers
                 );
             }
             return handlerRan;
-        }
-
-        /// <summary>
-        /// BloomApiHandler.ProcessRequestAsync reads the count of collection closings when it looks up
-        /// the endpoint, not when the request finally gets the API lock, and hands that to the
-        /// request. Under unit tests ApiRequest.Handle runs the handler directly rather than through
-        /// RunHandler, so this test checks the value the request carries; the tests above check what
-        /// RunHandler does with it.
-        /// </summary>
-        [Test]
-        public void ProcessRequestAsync_CollectionClosesWhileWaitingForApiLock_RequestCarriesCountFromLookup()
-        {
-            var apiHandler = new BloomApiHandler(new BookSelection());
-            var releaseBlocker = new TaskCompletionSource<bool>(
-                TaskCreationOptions.RunContinuationsAsynchronously
-            );
-            apiHandler.RegisterAsyncEndpointHandler(
-                "test/blocker",
-                async request =>
-                {
-                    await releaseBlocker.Task;
-                    request.PostSucceeded();
-                },
-                false
-            );
-            int? recordedCount = null;
-            apiHandler.RegisterEndpointHandler(
-                "test/recorder",
-                request =>
-                {
-                    recordedCount = request.ProjectClosingsWhenAccepted;
-                    request.PostSucceeded();
-                },
-                false
-            );
-
-            // The blocker takes the main API lock and keeps it until released.
-            var blocker = apiHandler.ProcessRequestAsync(
-                MakeRequestInfo("test/blocker"),
-                "api/test/blocker"
-            );
-            Assert.That(blocker.IsCompleted, Is.False, "SANITY: the blocker should hold the lock");
-
-            var countAtLookup = BloomApiHandler.ProjectClosingCount;
-            var recorder = Task.Run(() =>
-                apiHandler.ProcessRequestAsync(
-                    MakeRequestInfo("test/recorder"),
-                    "api/test/recorder"
-                )
-            );
-            Assert.That(
-                SpinWait.SpinUntil(
-                    () => IsWaitingForMainApiLock("api/test/recorder"),
-                    TimeSpan.FromSeconds(10)
-                ),
-                Is.True,
-                "the recorder request never started waiting for the main API lock"
-            );
-
-            apiHandler.ClearProjectLevelHandlers();
-            Assert.That(
-                BloomApiHandler.ProjectClosingCount,
-                Is.Not.EqualTo(countAtLookup),
-                "SANITY: clearing the project-level handlers should count as a collection closing"
-            );
-            releaseBlocker.SetResult(true);
-
-            Assert.That(
-                Task.WaitAll(new Task[] { blocker, recorder }, TimeSpan.FromSeconds(10)),
-                Is.True,
-                "both requests should finish once the blocker is released"
-            );
-            Assert.That(recordedCount, Is.Not.Null, "the recorder's handler never ran");
-            Assert.That(
-                recordedCount,
-                Is.EqualTo(countAtLookup),
-                "the request should carry the count from when its endpoint was looked up"
-            );
         }
 
         /// <summary>
@@ -465,27 +387,10 @@ namespace BloomTests.web.controllers
             Assert.That(ran, Is.EqualTo(!closes));
         }
 
-        /// <summary>
-        /// True if the request for <paramref name="urlPath"/> is, as the Freeze Doctor's tracker
-        /// records it, waiting for the main API lock.
-        /// </summary>
-        private static bool IsWaitingForMainApiLock(string urlPath)
-        {
-            // A negative threshold lists every request in flight, however new.
-            return Bloom
-                .FreezeDoctor.ApiActivityTracker.DescribeStuckRequests(
-                    TimeSpan.FromMilliseconds(-1)
-                )
-                .Any(line =>
-                    line.StartsWith(urlPath + " ", StringComparison.Ordinal)
-                    && line.Contains("waiting for the main API lock")
-                );
-        }
-
-        private static PretendRequestInfo MakeRequestInfo(string endpoint = "uiThreadTest")
+        private static PretendRequestInfo MakeRequestInfo()
         {
             return new PretendRequestInfo(
-                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/" + endpoint
+                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/uiThreadTest"
             );
         }
     }

@@ -743,15 +743,17 @@ namespace BloomTests.Utils
         }
 
         /// <summary>
-        /// Several workers call Start, Stop and set Interval on shared timers while they tick. Each
-        /// timer must end as the last call made on it left it: ticking after a last Start, silent
-        /// after a last Stop. Then workers dispose the timers while others still call Start on them;
-        /// once a Dispose has been applied on the UI thread, the timer must never tick again.
+        /// Each worker calls Start, Stop and sets Interval on timers of its own while all the workers'
+        /// timers tick. Each timer must end as the last call made on it left it: ticking after a last
+        /// Start, silent after a last Stop. Then each worker disposes its timers and goes on calling
+        /// Start on them; once a Dispose has been applied on the UI thread, the timer must never tick
+        /// again.
         /// </summary>
         [Test]
         public void Timers_ManyWorkersStartStopAndDispose_EachEndsAsItsLastCallLeftIt()
         {
-            const int timerCount = 6;
+            const int timersPerWorker = 3;
+            const int timerCount = kWorkers * timersPerWorker;
             const int opsPerWorker = 300;
             const int maxInterval = 15;
             using var loop = new WinFormsUiThreadLoop();
@@ -774,7 +776,7 @@ namespace BloomTests.Utils
                 })
                 .ToArray();
 
-            // Phase one: Start, Stop and Interval from every worker on every timer.
+            // Phase one: Start, Stop and Interval from every worker on its own timers.
             var workers = StartWorkers(
                 failures,
                 w =>
@@ -782,28 +784,22 @@ namespace BloomTests.Utils
                     var random = new Random(w);
                     for (var i = 0; i < opsPerWorker; i++)
                     {
-                        var t = timers[random.Next(timerCount)];
-                        var op = random.Next(3);
-                        // The lock makes "the last call made" well defined; the UI thread
-                        // applies the queued calls, and ticks, while other workers go on.
-                        lock (t.Lock)
+                        var t = timers[w * timersPerWorker + random.Next(timersPerWorker)];
+                        switch (random.Next(3))
                         {
-                            switch (op)
-                            {
-                                case 0:
-                                    t.Timer.Start();
-                                    t.LastCallWasStart = true;
-                                    break;
-                                case 1:
-                                    t.Timer.Stop();
-                                    t.LastCallWasStart = false;
-                                    break;
-                                default:
-                                    var interval = 1 + random.Next(maxInterval);
-                                    t.Timer.Interval = interval;
-                                    t.LastInterval = interval;
-                                    break;
-                            }
+                            case 0:
+                                t.Timer.Start();
+                                t.LastCallWasStart = true;
+                                break;
+                            case 1:
+                                t.Timer.Stop();
+                                t.LastCallWasStart = false;
+                                break;
+                            default:
+                                var interval = 1 + random.Next(maxInterval);
+                                t.Timer.Interval = interval;
+                                t.LastInterval = interval;
+                                break;
                         }
                     }
                 }
@@ -863,28 +859,25 @@ namespace BloomTests.Utils
                         $"timer {k}: its last call was Stop, but it ticked"
                     );
 
-            // Phase two: each timer is disposed by one worker while the others keep starting it.
-            var disposer = Enumerable.Range(0, timerCount).Select(k => k % kWorkers).ToArray();
+            // Phase two: each worker disposes its timers, one after another, while it keeps starting
+            // all of them.
+            const int opsPerDispose = opsPerWorker / timersPerWorker;
             workers = StartWorkers(
                 failures,
                 w =>
                 {
                     var random = new Random(100 + w);
-                    var disposeAt = Enumerable
-                        .Range(0, timerCount)
-                        .Where(k => disposer[k] == w)
-                        .ToDictionary(k => k, k => random.Next(opsPerWorker));
                     for (var i = 0; i < opsPerWorker; i++)
                     {
-                        foreach (var pair in disposeAt.Where(p => p.Value == i).ToList())
+                        if (i % opsPerDispose == opsPerDispose / 2)
                         {
-                            var toDispose = timers[pair.Key];
+                            var toDispose = timers[w * timersPerWorker + i / opsPerDispose];
                             toDispose.Timer.Dispose();
                             // The queue is first in, first out, so the Dispose ahead of
                             // this has been applied once it runs.
                             ui.Invoke(() => toDispose.DisposeApplied = true);
                         }
-                        var t = timers[random.Next(timerCount)];
+                        var t = timers[w * timersPerWorker + random.Next(timersPerWorker)];
                         if (random.Next(4) == 0)
                             t.Timer.Interval = 1 + random.Next(maxInterval);
                         else
@@ -1182,12 +1175,11 @@ namespace BloomTests.Utils
         }
 
         /// <summary>
-        /// A timer that workers share, and what the test knows about it.
+        /// A timer that one worker uses, and what the test knows about it.
         /// </summary>
         private sealed class TimerUnderTest
         {
             public IUiTimer Timer;
-            public readonly object Lock = new object();
             public bool LastCallWasStart;
             public int LastInterval;
             public readonly ManualResetEventSlim Ticked = new ManualResetEventSlim();

@@ -80,16 +80,22 @@ namespace Bloom.Utils
     /// A timer that raises <see cref="Tick"/> on the UI thread, made by
     /// <see cref="IUiThread.CreateTimer"/>. Like the WinForms Timer, a tick only happens while the UI
     /// thread is processing messages, and ticks do not pile up while it is busy.
-    /// Every member is safe to call from any thread. On the UI thread a change takes effect at once.
-    /// From another thread it is queued on the UI thread, in the order the calls were made, and the
-    /// call returns without waiting for it, so a worker never blocks on a busy UI thread. The getters
-    /// return the values that callers last set, whether or not a queued change has taken effect yet.
+    /// A timer may be used from any thread, but one timer must not be started and stopped from
+    /// different threads. On the UI thread a change takes effect at once, while from another thread it
+    /// is queued on the UI thread and the call returns without waiting for it, so a worker never
+    /// blocks on a busy UI thread. The changes that one thread makes take effect in the order it made
+    /// them, but a Stop on the UI thread overtakes a worker's Start that is still in the queue, and the
+    /// timer then runs. Dispose is the exception: whichever thread calls it, a disposed timer does not
+    /// start again. A Tick handler may also stop its timer, provided that no worker starts it again.
+    /// The getters return the values last set, by any thread, whether or not a queued change has taken
+    /// effect yet; so a worker can see Enabled false just after its own Stop and the timer can still
+    /// tick until the UI thread gets to the change.
     /// </summary>
     public interface IUiTimer : IDisposable
     {
         /// <summary>
-        /// Milliseconds between ticks. Must be greater than zero. Setting it on a running timer restarts
-        /// the wait for the next tick.
+        /// Milliseconds between ticks. Must be greater than zero. Setting a different value on a
+        /// running timer restarts the wait for the next tick.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">The value set is zero or less.</exception>
         int Interval { get; set; }

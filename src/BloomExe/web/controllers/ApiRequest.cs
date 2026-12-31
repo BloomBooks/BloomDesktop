@@ -87,34 +87,18 @@ namespace Bloom.Api
 
         /// <summary>
         /// Make a request for <paramref name="requestinfo"/>.
-        /// <paramref name="projectClosingsWhenAccepted"/> is
-        /// <see cref="BloomApiHandler.ProjectClosingCount"/> as it was when the request was
-        /// accepted; when it is null, the count as it is now is used.
         /// </summary>
         public ApiRequest(
             IRequestInfo requestinfo,
             CollectionSettings currentCollectionSettings,
-            Book.Book currentBook,
-            int? projectClosingsWhenAccepted = null
+            Book.Book currentBook
         )
         {
             _requestInfo = requestinfo;
             CurrentCollectionSettings = currentCollectionSettings;
             CurrentBook = currentBook;
             Parameters = requestinfo.GetQueryParameters();
-            ProjectClosingsWhenAccepted =
-                projectClosingsWhenAccepted ?? BloomApiHandler.ProjectClosingCount;
         }
-
-        /// <summary>
-        /// <see cref="BloomApiHandler.ProjectClosingCount"/> as it was when this request was
-        /// accepted. In Bloom only <see cref="Handle"/> makes a request, and it passes the count as
-        /// it was when the server looked up the request's endpoint; a test that makes a request
-        /// directly gets the count as it was when the request was made. A handler queued for the
-        /// UI thread does not run if the count has changed by the time it comes up, because the
-        /// collection it was meant for has closed.
-        /// </summary>
-        internal int ProjectClosingsWhenAccepted { get; }
 
         /// <summary>
         /// Get the actual local path that the server would retrieve given a Bloom URL
@@ -273,19 +257,16 @@ namespace Bloom.Api
 
         /// <summary>
         /// Run the endpoint's handler for the request and see that it replied. A failure is
-        /// reported and the request failed rather than thrown. <paramref name="projectClosings"/> is
-        /// <see cref="BloomApiHandler.ProjectClosingCount"/> as it was when the request's endpoint
-        /// was looked up.
+        /// reported and the request failed rather than thrown.
         /// </summary>
         public static async Task<bool> Handle(
             BaseEndpointRegistration endpointRegistration,
             IRequestInfo info,
             CollectionSettings collectionSettings,
-            Book.Book currentBook,
-            int projectClosings
+            Book.Book currentBook
         )
         {
-            var request = new ApiRequest(info, collectionSettings, currentBook, projectClosings);
+            var request = new ApiRequest(info, collectionSettings, currentBook);
             try
             {
                 if (Program.RunningUnitTests)
@@ -366,7 +347,8 @@ namespace Bloom.Api
         /// <summary>
         /// Run the endpoint's handler: on the UI thread, through <see cref="UiThread.Current"/>, when
         /// the endpoint asks for the UI thread and the caller is on some other thread; otherwise on
-        /// the calling thread.
+        /// the calling thread. If a collection closes while the handler waits for the UI thread, the
+        /// handler does not run and the request fails.
         /// </summary>
         internal static async Task RunHandler(
             BaseEndpointRegistration endpointRegistration,
@@ -393,6 +375,7 @@ namespace Bloom.Api
         )
         {
             Exception handlerException = null;
+            var projectClosings = BloomApiHandler.ProjectClosingCount;
 
             // The scope is what ends the reported block, and it has to be, for two reasons that both used
             // to bite here (BL-16612). First, the await below can resume on a different thread than the one
@@ -412,12 +395,8 @@ namespace Bloom.Api
                     {
                         // This runs on the UI thread, which is also where a collection closes, so
                         // the comparison cannot change before the handler starts. A collection that
-                        // closed while the request waited has disposed what the handler would use.
-                        if (
-                            BloomApiHandler.CollectionClosedSince(
-                                request.ProjectClosingsWhenAccepted
-                            )
-                        )
+                        // closed while the handler waited has disposed what the handler would use.
+                        if (BloomApiHandler.CollectionClosedSince(projectClosings))
                         {
                             request.Failed(
                                 "The collection closed before this API request could be handled"
