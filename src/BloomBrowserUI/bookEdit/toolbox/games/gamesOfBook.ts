@@ -3,7 +3,7 @@ import type { TaskRow } from "bloom-player";
 import { getAsync, postJsonAsync } from "../../../utils/bloomApi";
 
 // The games of the book. Each page of a game has the game's id in data-game, and the game itself is in the book once: its
-// name, settings, theme, script and levels. C# keeps them (GamesOfBook.cs). bloom-player's gamePageSettings.ts has the
+// name, settings, theme, script and levels. C# keeps them (GamesOfBook.cs). bloom-player's gamesOfBook.ts has the
 // same types, and says what each part is.
 //
 // The page's frame and the toolbox each have their own copy of this module, and of bloom-player, which reads the

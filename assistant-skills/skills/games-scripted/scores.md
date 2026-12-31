@@ -12,7 +12,7 @@
 
 **Tell the person what the game does, and that the others exist.** They are equals: one encourages a child to go on, another shows what the child knew. With `"anyTry"`, a game that lets the reader try until it is right gives everybody the full score.
 
-**Report every wrong try**, with the answer: `host.playerAnsweredWrong(6)`, or `host.playerMovedWrong(6)` when play goes on at once. Otherwise each answer looks like a first try.
+**Report every wrong try**: `host.playerAnsweredWrong()`, or `host.playerMovedWrong()` when play goes on at once. Otherwise each answer looks like a first try.
 
 **The game can score in its own way**, such as coins, or a point for each part of a question. Return `scoresItself: true` from `declareWhatGameNeeds`, leave `scoring` out, give points with `host.addPoints(n)`, and say how many there are to get with `host.setValue("mostPoints", n)`.
 
