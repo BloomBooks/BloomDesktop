@@ -917,15 +917,15 @@ export default defineConfig(async ({ command }) => {
             // and in Node 24 that teardown now and then crashes the whole process with an
             // access violation inside V8 (Heap::StartTearDown -> PagedSpaceBase::RefillFreeList
             // in a worker's Isolate::Deinit; BL-17117 has the dump). In a fork, such a crash can
-            // only end that one child.
+            // only end that one child. A fork costs more to start than a thread: if workers
+            // miss vitest's startup timeout ("Timeout starting forks runner") on a slow
+            // machine, lower maxWorkers rather than going back to threads.
             pool: "forks",
             // Limit concurrent workers. The heavy transform cost of some test files
             // (notably PrepareAppStepper.spec.tsx with its deep MUI import chain) saturates
             // the CPU while workers are starting, causing other workers to miss the
-            // hardcoded 5-second vitest startup timeout. 4 workers roughly halves the
-            // wall-clock collect time compared to 2.
+            // hardcoded 5-second vitest startup timeout.
             maxWorkers: 4,
-            minWorkers: 2,
             sourcemap: true, // Enable source maps for debugging test code
             server: {
                 deps: {
