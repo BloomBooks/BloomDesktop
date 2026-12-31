@@ -76,6 +76,7 @@ namespace BloomTests.AiChat
         [TestCase("Which?\n<!--check-->\n- A\n- B", 10, false, true)]
         [TestCase("Connect it first:\n<!--connect:OpenRouter-->", 10, false, true)]
         [TestCase("I get it:\n<!--correct:https://bloomlibrary.org/book/a1-->", 10, false, true)]
+        [TestCase("Here:\n<!--upload:C:\\My books\\The cat-->", 10, false, true)]
         [TestCase("Which?\n<!-- Choose -->\n- A\n- B", 10, false, true)]
         [TestCase("Which?\n<!--choose-->\n- A\n- B", 10, true, false)]
         [TestCase("Which?\n<!--choose-->\n- A\n- B", 40, false, false)]

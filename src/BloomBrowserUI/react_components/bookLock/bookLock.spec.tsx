@@ -114,9 +114,12 @@ describe("the bar over a book that an AI is changing", () => {
         expect(page.querySelector("button")!.textContent).toBe(testCase.label);
     });
 
-    it("offers nothing while Bloom undoes the change", () => {
-        const page = show({ ...lockedCat, lockedBy: "undo" });
-        expect(page.textContent).toContain("undoing");
+    it.each([
+        { lockedBy: "undo" as const, words: "undoing" },
+        { lockedBy: "upload" as const, words: "uploading" },
+    ])("offers nothing while Bloom itself is at work: $words", (testCase) => {
+        const page = show({ ...lockedCat, lockedBy: testCase.lockedBy });
+        expect(page.textContent).toContain(testCase.words);
         expect(page.querySelector("button")).toBeNull();
     });
 

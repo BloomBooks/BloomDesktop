@@ -1,6 +1,8 @@
+using Bloom;
 using Bloom.Properties;
 using Bloom.WebLibraryIntegration;
 using NUnit.Framework;
+using SIL.IO;
 using SIL.Progress;
 
 namespace BloomTests.WebLibraryIntegration
@@ -43,6 +45,55 @@ namespace BloomTests.WebLibraryIntegration
             Settings.Default.LastLoginUserId = _origLastLoginUserId;
             Settings.Default.LastLoginDest = _origLastLoginDest;
             Settings.Default.Save();
+        }
+
+        [Test]
+        public void SaveLogin_AnotherBloomSavedNoLogin_TheFileHasOursAgain()
+        {
+            _client.SetLoginData("ann@example.com", "annsId", "annsToken", "production");
+            // Another Bloom of the same version saves its settings, which have no login, in the same file.
+            var file = BloomSettingsProvider.GetUserConfigPath();
+            RobustFile.WriteAllText(
+                file,
+                RobustFile
+                    .ReadAllText(file)
+                    .Replace("annsToken", "")
+                    .Replace("annsId", "")
+                    .Replace("ann@example.com", "")
+            );
+            Assert.That(RobustFile.ReadAllText(file), Does.Not.Contain("annsToken"));
+
+            Assert.That(_client.SaveLogin(), Is.EqualTo("ann@example.com"));
+
+            Assert.That(
+                RobustFile.ReadAllText(file),
+                Does.Contain("annsToken").And.Contain("annsId").And.Contain("ann@example.com")
+            );
+        }
+
+        [Test]
+        public void SaveLogin_SettingsHaveAnotherLoginInMemory_OursIsSaved()
+        {
+            _client.SetLoginData("ann@example.com", "annsId", "annsToken", "production");
+            Settings.Default.WebUserId = "bob@example.com";
+            Settings.Default.LastLoginSessionToken = "";
+            Settings.Default.LastLoginDest = "dev";
+
+            Assert.That(_client.SaveLogin(), Is.EqualTo("ann@example.com"));
+
+            Assert.That(
+                new BloomLibraryBookApiClient().TryRestoreSavedLogin("production"),
+                Is.True
+            );
+            Assert.That(Settings.Default.WebUserId, Is.EqualTo("ann@example.com"));
+        }
+
+        [Test]
+        public void SaveLogin_NotSignedIn_SavesNothing()
+        {
+            Settings.Default.LastLoginSessionToken = "savedToken";
+            Assert.That(_client.SaveLogin(), Is.Null);
+            Assert.That(Settings.Default.LastLoginSessionToken, Is.EqualTo("savedToken"));
         }
 
         [Test]

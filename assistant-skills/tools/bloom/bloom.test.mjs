@@ -7,10 +7,12 @@ import test from "node:test";
 import { linkToPackage, runCli } from "../lib/testing.mjs";
 import {
     checkLines,
+    checkUpload,
     chooseBloom,
     estimateLines,
     madeLines,
     newBloomWithCollection,
+    PersonMustAct,
     picturesRequest,
     refusalMessage,
     runningBlooms,
@@ -159,6 +161,68 @@ for (const { name, before, after, again, opensPage, exitCode } of [
 test("sign-in asks for a newer Bloom when this one does not say which site it uses", async (t) => {
     await startBloom(t, () => ({ email: "a@b.c", loginId: "old" }));
     await assert.rejects(signIn([], {}, 100, 10), /too old/);
+});
+
+/** A collection with one book, in a scratch folder. Returns the folder of the book. */
+function makeBook(t) {
+    const collection = fs.mkdtempSync(path.join(os.tmpdir(), "bloom-book-"));
+    const book = path.join(collection, "Dog");
+    fs.mkdirSync(book);
+    fs.writeFileSync(path.join(collection, "Pets.bloomCollection"), "");
+    fs.writeFileSync(path.join(book, "Dog.htm"), "<html></html>");
+    fs.writeFileSync(path.join(book, "meta.json"), "{}");
+    t.after(() => fs.rmSync(collection, { recursive: true, force: true }));
+    return book;
+}
+
+for (const code of [0, 1])
+    test(`check-upload has Bloom save its login, and only starts a dry run (exit code ${code})`, async (t) => {
+        const asked = [];
+        await startBloom(t, (request) => {
+            asked.push(`${request.method} ${request.url.split("/api/")[1]}`);
+            return { email: "a@b.c", loginId: "x", destination: "production" };
+        });
+        const book = makeBook(t);
+        const { exitCode, lines } = await checkUpload(
+            [book],
+            {},
+            async (bloom, args) => {
+                // The settings must have the login before the program starts.
+                assert.deepEqual(asked, [
+                    "GET account/status",
+                    "POST account/saveLogin",
+                ]);
+                assert.equal(bloom.exe, process.execPath);
+                assert.deepEqual(args, [
+                    "upload",
+                    book,
+                    "-u",
+                    "a@b.c",
+                    "-d",
+                    "production",
+                    "--update",
+                    "--accept-agreements",
+                    "--dry-run",
+                ]);
+                return { code, stdout: "\r\nWould upload it.\r\n", stderr: "" };
+            },
+        );
+        assert.equal(exitCode, code);
+        assert.deepEqual(lines, ["Would upload it."]);
+    });
+
+test("check-upload starts nothing when nobody is signed in, or for anything but one book", async (t) => {
+    await startBloom(t, () => ({ email: "", destination: "production" }));
+    const book = makeBook(t);
+    const check = (...folders) =>
+        checkUpload(folders, {}, () => assert.fail("started a program"));
+    await assert.rejects(
+        check(book),
+        (e) => e instanceof PersonMustAct && /run "sign-in"/.test(e.message),
+    );
+    await assert.rejects(check(book, "--force"), /one book at a time/);
+    await assert.rejects(check("--force"), /no such folder/);
+    await assert.rejects(check(path.dirname(book)), /one book at a time/);
 });
 
 /** Start a pretended Bloom, for which we then work. `answerAccount` answers what is asked of its account API. */

@@ -13,8 +13,9 @@ export interface ISelectedBookInfo {
     isTemplate: boolean;
     lockedByAi: boolean; // an AI is changing the book's files, so it cannot be saved (see BookLocks.cs)
     // Who has it locked: the AI of the Assistant, which Bloom can stop; an AI somewhere else, such as in a
-    // terminal, which goes on by itself; or Bloom, which is undoing an AI's change and needs only a moment.
-    lockedBy?: "assistant" | "otherAi" | "undo" | null;
+    // terminal, which goes on by itself; or Bloom, which is undoing an AI's
+    // change or uploading the book.
+    lockedBy?: "assistant" | "otherAi" | "undo" | "upload" | null;
 }
 
 export const DefaultSelectedBookInfo: ISelectedBookInfo = {

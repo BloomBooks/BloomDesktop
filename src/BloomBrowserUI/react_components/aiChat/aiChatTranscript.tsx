@@ -154,6 +154,13 @@ async function describe(
                                         cancel)
                                     </div>
                                 );
+                            if (part.kind === "upload")
+                                return (
+                                    <div key={index} className="note">
+                                        (buttons to upload {part.folder}, or to
+                                        cancel)
+                                    </div>
+                                );
                             if (part.kind === "return")
                                 return (
                                     <div key={index} className="note">

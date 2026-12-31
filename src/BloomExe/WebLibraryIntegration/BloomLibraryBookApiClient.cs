@@ -68,6 +68,9 @@ namespace Bloom.WebLibraryIntegration
         protected string _authenticationToken = String.Empty;
         protected string _userId;
 
+        // The site of the login that we have. See UploadDestination.
+        private string _loginDestination;
+
         public BloomLibraryBookApiClient() { }
 
         private void LogApiError(
@@ -509,14 +512,29 @@ namespace Bloom.WebLibraryIntegration
         )
         {
             Account = account;
-            Settings.Default.WebUserId = account;
-            Settings.Default.LastLoginSessionToken = sessionToken;
-            Settings.Default.LastLoginDest = destination;
-            Settings.Default.LastLoginUserId = userId;
-            Settings.Default.Save();
             _userId = userId;
             _authenticationToken = sessionToken;
+            _loginDestination = destination;
+            SaveLogin();
             LoginDataChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>
+        /// Save the login that this Bloom has in the user settings, where a command such as "upload" finds it. Do this
+        /// right before starting one, because all Blooms of one version share the file of the settings, and another one
+        /// that runs can have saved its own login, or none, over ours.
+        /// </summary>
+        /// <returns>the email of the person, or null if nobody is signed in. Then nothing is saved.</returns>
+        public string SaveLogin()
+        {
+            if (!LoggedIn)
+                return null;
+            Settings.Default.WebUserId = Account;
+            Settings.Default.LastLoginSessionToken = _authenticationToken;
+            Settings.Default.LastLoginDest = _loginDestination;
+            Settings.Default.LastLoginUserId = _userId;
+            Settings.Default.Save();
+            return Account;
         }
 
         /// <summary>

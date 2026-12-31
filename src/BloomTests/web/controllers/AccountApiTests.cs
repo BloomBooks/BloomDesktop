@@ -1,4 +1,5 @@
 using Bloom.Api;
+using Bloom.Properties;
 using Bloom.TeamCollection;
 using Bloom.web.controllers;
 using Bloom.WebLibraryIntegration;
@@ -122,6 +123,41 @@ namespace BloomTests.web.controllers
                 Is.Not.EqualTo(first),
                 "logging in again, even as the same person, gives a new session token and so a new id"
             );
+        }
+
+        [TestCase("r:firstLogin")]
+        [TestCase(null)]
+        public void SaveLogin_SavesTheLoginThatBloomHas_AndNeverTellsTheToken(string sessionToken)
+        {
+            var tokenBefore = Settings.Default.LastLoginSessionToken;
+            var userBefore = Settings.Default.LastLoginUserId;
+            var emailBefore = Settings.Default.WebUserId;
+            var destinationBefore = Settings.Default.LastLoginDest;
+            try
+            {
+                Settings.Default.LastLoginSessionToken = "";
+                var api = MakeApi(isTeamCollection: false, sessionToken);
+                var info = new PretendRequestInfo(
+                    BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/account/saveLogin"
+                );
+
+                api.HandleSaveLogin(new ApiRequest(info, null, null));
+
+                Assert.That(Settings.Default.LastLoginSessionToken, Is.EqualTo(sessionToken ?? ""));
+                Assert.That(info.ReplyContents, Does.Not.Contain("firstLogin"));
+                Assert.That(
+                    (string)JObject.Parse(info.ReplyContents)["destination"],
+                    Is.EqualTo(BookUpload.Destination)
+                );
+            }
+            finally
+            {
+                Settings.Default.LastLoginSessionToken = tokenBefore;
+                Settings.Default.LastLoginUserId = userBefore;
+                Settings.Default.WebUserId = emailBefore;
+                Settings.Default.LastLoginDest = destinationBefore;
+                Settings.Default.Save();
+            }
         }
 
         [Test]

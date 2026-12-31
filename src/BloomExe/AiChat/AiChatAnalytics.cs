@@ -61,12 +61,12 @@ namespace Bloom.AiChat
 
         /// <summary>
         /// Whether what the AI says has the line for which the sidebar shows choices to click, check boxes, or a button to
-        /// connect a service or to get a book. See kLineBeforeList and kLineForButton in aiChatConversation.ts.
+        /// connect a service, or to get or upload a book. See kLineBeforeList and kLineForButton in aiChatConversation.ts.
         /// </summary>
         public static bool HasLineForAnswer(string text) =>
             Regex.IsMatch(
                 text,
-                @"<!--\s*(choose|check|connect\s*:\s*[\w-]+|correct\s*:\s*\S+?)\s*-->",
+                @"<!--\s*(choose|check|connect\s*:\s*[\w-]+|correct\s*:\s*\S+?|upload\s*:[^\n]+?)\s*-->",
                 RegexOptions.IgnoreCase
             );
 

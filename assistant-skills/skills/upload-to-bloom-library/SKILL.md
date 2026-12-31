@@ -14,17 +14,37 @@ there with the same `bookInstanceId`, for all readers.
 and upload them" at the start does not count as having seen them. Before that you can look for what a reader would trip
 over.
 
-When they ask, they can press the button in the Publish tab ("Web"), or you do it without a window, with Bloom's own command:
+**The person has to be signed in.** Do not send them to look for the button. Tell them that the sign-in page will open in their
+browser, and run `node <package>/tools/bloom/bloom.mjs sign-in`. It waits for them, and says who is signed in and to which site. If
+Bloom then says that the site did not accept the sign-in, it has expired: run `sign-in --again`.
+
+**Check each book first**: with Bloom open, `node <package>/tools/bloom/bloom.mjs check-upload "<book>"` says whether the person may
+upload it, and whether it replaces one that is there. It uploads nothing. If Bloom refuses, tell the person why.
+
+## One book, in Bloom's Assistant panel
+
+Bloom uploads the book itself. **Never run `Bloom.exe upload` for one book there.** When the person has seen the finished pages and the
+check went well, end your turn with this line, with the full path of the book's folder:
+
+```
+<!--upload:C:\Users\Ann\Documents\Bloom\Animals\The cat-->
+```
+
+The panel shows what the person agrees to by uploading, and the buttons "Upload to Bloom Library" and "Cancel". So do not ask about
+either in words. Bloom then uploads the book, shows how it went, and tells you, and you go on at once. Do not repeat what the panel
+has shown. If the book was not uploaded, do what you can about the reason, and end your turn with the line again. If you get back
+"Cancel", confirm that nothing was uploaded. Offer several books one after the other, each at the end of a turn.
+
+## A whole collection, or an AI outside of the panel
+
+The person can press the button in the Publish tab ("Web"), or you do it without a window, with Bloom's own command:
 
 ```
 Bloom.exe upload "<book or collection>" -u <email> -d production --dry-run
 ```
 
-- **The person closes Bloom first**, unless you are in its Assistant panel. The command brings the books on this computer up to
+- **The person closes Bloom first**, so in the Assistant panel they use the button in the Publish tab. The command brings the books on this computer up to
   date, and does not notice that a Bloom has the collection open. That Bloom could later save its older copy over them.
-- **In the Assistant panel, Bloom stays open**, and you upload one book at a time: run `bloom.mjs lock "<book>"`, then the upload, then
-  `bloom.mjs refresh "<book>"`, also if the upload failed. Do all three in one turn, because Bloom ends the lock when you end your
-  turn. A dry run of one book needs no lock, because it works on a copy.
 - `--dry-run` uploads nothing and says what would happen. For a collection it still brings the books on this computer up
   to date, so save a copy first.
 - One book needs a subscription, unless its collection was made with `download --for-edit`. It also needs `--accept-agreements`, which states that the person accepts the
@@ -32,16 +52,16 @@ Bloom.exe upload "<book or collection>" -u <email> -d production --dry-run
   that replaces a book that is already on the site.
 - A whole collection needs an Enterprise subscription, and a default bookshelf, which the person chooses in the
   collection's Settings > Bloom Library. It skips books that `.lastUploadInfo` calls unchanged.
-- **The person has to be signed in.** Do not send them to look for the button. Once they have asked for the upload, tell them
-  that the sign-in page will open in their browser, and run `node <package>/tools/bloom/bloom.mjs sign-in`. It waits for them, and
-  says who is signed in and to which site: use those for `-u` and `-d`. With Bloom closed, `Bloom.exe login -d production`
-  does the same. If Bloom then says that the site did not accept the sign-in, it has expired: run `sign-in --again`.
+- For `-u` and `-d`, use what `sign-in` said. With Bloom closed, `Bloom.exe login -d production` signs in instead.
 - `-d dev` goes to a test site with accounts of its own. A test version of Bloom can be set to sign in there. If the person wants
   the real site, they turn off "Use dev.BloomLibrary.org" in Bloom's menu, Bloom starts again, and you run `sign-in` again.
-- **Upload a book from its own collection, with the settings of that one.** Do not borrow those of another collection to get past a
-  refusal: tell the person what Bloom said. To correct a book that is on the site, give it a new collection from the settings that came
-  with it, even if its subscription has expired: "Correcting a book that is there" in
-  the skill [get-books-from-bloom-library](../get-books-from-bloom-library/SKILL.md#correcting-a-book-that-is-there-to-upload-it-again).
+
+## Which collection
+
+**Upload a book from its own collection, with the settings of that one.** Do not borrow those of another collection to get past a
+refusal: tell the person what Bloom said. To correct a book that is on the site, give it a new collection from the settings that came
+with it, even if its subscription has expired: "Correcting a book that is there" in the skill
+[get-books-from-bloom-library](../get-books-from-bloom-library/SKILL.md#correcting-a-book-that-is-there-to-upload-it-again).
 
 We have not tried these commands for this page.
 

@@ -259,7 +259,12 @@ namespace Bloom.AiChat
                 _bookLocks.WorkingChatId = BookLocks.kUndo;
                 try
                 {
-                    LockForUndo(ThatExist(bookFolders));
+                    LockForBloom(
+                        ThatExist(bookFolders),
+                        BookLocks.kUndo,
+                        "Nothing was undone",
+                        "one of the books"
+                    );
                     // Locking saves what the person typed in this moment, so it can refuse now.
                     bookFolders = Restore(dryRun: false);
                     if (bookFolders != null)
@@ -284,11 +289,46 @@ namespace Bloom.AiChat
         }
 
         /// <summary>
-        /// Lock the books that we are about to put back. Bloom can be busy for a moment, such as when it
+        /// Upload a book while neither the person nor an AI can change it, after saving what the person typed.
+        /// Afterwards, also when that fails, Bloom reads the book again.
+        /// </summary>
+        /// <param name="upload">gets the folder of the book, which can have another name after the saving</param>
+        public UploadResult UploadLocked(string bookFolder, Func<string, UploadResult> upload)
+        {
+            _bookLocks.WorkingChatId = BookLocks.kUpload;
+            try
+            {
+                var locked = LockForBloom(
+                    new List<string> { bookFolder },
+                    BookLocks.kUpload,
+                    "The book was not uploaded",
+                    "it"
+                );
+                return upload(locked.Single().folder);
+            }
+            finally
+            {
+                _bookLocks.WorkingChatId = null;
+                _bookLocks.ReleaseAllOf(BookLocks.kUpload);
+            }
+        }
+
+        /// <summary>
+        /// Lock the books that Bloom itself is about to change. Bloom can be busy for a moment, such as when it
         /// has just shown a page again, so we try for a while.
         /// </summary>
-        private void LockForUndo(List<string> bookFolders)
+        /// <param name="lockedBy">see BookLock.ChatId</param>
+        /// <param name="nothingWasDone">the beginning of what the person reads if that is not possible</param>
+        /// <param name="whichBook">what to call the books there</param>
+        /// <returns>see BookLockApi.LockBooks</returns>
+        private List<(string id, string asked, string folder)> LockForBloom(
+            List<string> bookFolders,
+            string lockedBy,
+            string nothingWasDone,
+            string whichBook
+        )
         {
+            List<(string id, string asked, string folder)> locked = null;
             var giveUpAt = DateTime.Now.AddSeconds(10);
             while (true)
             {
@@ -300,21 +340,21 @@ namespace Bloom.AiChat
                             () =>
                                 whyNot = _bookLockApi.LockBooks(
                                     bookFolders,
-                                    BookLocks.kUndo,
+                                    lockedBy,
                                     null,
-                                    out _
+                                    out locked
                                 )
                         )
                     );
                 if (whyNot == null)
-                    return;
+                    return locked;
                 if (whyNot.Contains(BookLockApi.kIsCopyOfSelected))
                     throw new ApplicationException(
-                        "Nothing was undone, because one of the books is a copy of the book that is selected in Bloom. Select another book, then try again."
+                        $"{nothingWasDone}, because {whichBook} is a copy of the book that is selected in Bloom. Select another book, then try again."
                     );
                 if (DateTime.Now > giveUpAt)
                     throw new ApplicationException(
-                        "Nothing was undone, because Bloom is busy with something else, such as a dialog that is open, or another AI is changing one of the books. Try again when that is finished."
+                        $"{nothingWasDone}, because Bloom is busy with something else, such as a dialog that is open, or another AI is changing {whichBook}. Try again when that is finished."
                     );
                 Thread.Sleep(500);
             }

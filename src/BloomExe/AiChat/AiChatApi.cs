@@ -20,6 +20,7 @@ using Bloom.SubscriptionAndFeatures;
 using Bloom.ToPalaso;
 using Bloom.Utils;
 using Bloom.web.controllers;
+using Bloom.WebLibraryIntegration;
 using Bloom.Workspace;
 using BloomTemp;
 using Newtonsoft.Json;
@@ -255,6 +256,17 @@ namespace Bloom.AiChat
         /// <summary>Takes the settings file of a collection, and the folder of the book to select there.</summary>
         internal Action<string, string> OpenCollection = OpenCollectionInBloom;
 
+        // Ends an upload when the collection closes.
+        private readonly CancellationTokenSource _closing = new CancellationTokenSource();
+
+        // Tests replace these two, which need the whole of Bloom and Bloom Library.
+
+        /// <summary>Takes the folder of a book. See BookToUpload.Upload.</summary>
+        internal Func<string, UploadResult> UploadBook;
+
+        /// <summary>See BloomLibraryBookApiClient.SaveLogin.</summary>
+        internal Func<string> SaveLogin;
+
         // The id of the book for which Bloom last chose a chat, see ShowChatForBook.
         private string _bookOfLatestChoice;
 
@@ -272,6 +284,7 @@ namespace Bloom.AiChat
             BookLocks bookLocks,
             BookLockApi bookLockApi,
             AiImagesApi aiImagesApi,
+            BloomLibraryBookApiClient bloomLibraryBookApiClient,
             BookSelection bookSelection,
             SelectedTabChangedEvent selectedTabChangedEvent
         )
@@ -298,6 +311,12 @@ namespace Bloom.AiChat
             // Tests have none.
             if (aiImagesApi != null)
                 aiImagesApi.PicturesMade = NotePicturesMade;
+            SaveLogin = () => bloomLibraryBookApiClient.SaveLogin();
+            UploadBook = folder =>
+                _bookChanges.UploadLocked(
+                    folder,
+                    lockedFolder => BookToUpload.Upload(lockedFolder, SaveLogin(), _closing.Token)
+                );
             GetBookTitle = id =>
                 _collectionModel.TheOneEditableCollection.GetBookInfoById(id)?.Title;
             _setup.Changed = HandleSetupChanged;
@@ -563,6 +582,14 @@ namespace Bloom.AiChat
             RegisterForAi("correctBook", HandleCorrectBook);
             // POST to switch back to the collection that this chat was in before correctBook.
             RegisterForAi("returnToCollection", HandleReturnToCollection);
+            // GET what the person agrees to by uploading a book: a list of sentences.
+            Register(
+                "uploadAgreements",
+                request => request.ReplyWithJson(CommandLineBookUploader.Agreements)
+            );
+            // POST {folder}, that of a book of this collection, to upload it to Bloom Library. Replies when that is over. The
+            // chat says how it went, and the AI goes on by itself.
+            RegisterForAi("uploadBook", HandleUploadBook);
             // POST to start a new conversation.
             RegisterForAi(
                 "start",
@@ -1298,6 +1325,72 @@ namespace Bloom.AiChat
             SwitchTo(collection, bookFolder, bookFolder);
         }
 
+        /// <summary>Upload a book, and tell the person and the AI how it went. See "uploadBook".</summary>
+        private void HandleUploadBook(ApiRequest request)
+        {
+            var asked = (string)JObject.Parse(request.RequiredPostJson())["folder"];
+            lock (_lock)
+                // The AI must not begin with something else meanwhile.
+                if (!BeginUndoing())
+                {
+                    request.ReplyWithBoolean(false);
+                    return;
+                }
+            UploadResult result;
+            try
+            {
+                var folder =
+                    BookToUpload.FindFolder(asked, _collectionSettings.FolderPath)
+                    ?? throw new ApplicationException(
+                        $"The book was not uploaded. {asked} is not a book of the collection that is open."
+                    );
+                if (SaveLogin() == null)
+                    throw new ApplicationException(
+                        "The book was not uploaded, because nobody is signed in to Bloom Library."
+                    );
+                result = UploadBook(folder);
+            }
+            catch (Exception e)
+            {
+                Logger.WriteError("AI chat could not upload a book", e);
+                result = new UploadResult(null, e.Message);
+            }
+            lock (_lock)
+                if (!_isDisposed)
+                    ReportUpload(result);
+            EndUndoing();
+            request.ReplyWithBoolean(result.Address != null);
+        }
+
+        /// <summary>
+        /// Say in the chat how an upload went. The AI gets that too when it can go on. Call it inside the lock.
+        /// </summary>
+        private void ReportUpload(UploadResult result)
+        {
+            var isDone = result.Address != null;
+            var message = new AiChatMessage
+            {
+                id = Guid.NewGuid().ToString(),
+                kind = isDone ? "note" : "problem",
+                text = isDone
+                    ? $"The book is on Bloom Library now: {result.Address}"
+                    : result.Problem,
+            };
+            _lastUsed = DateTime.UtcNow;
+            AddOrUpdate(message);
+            var whatHappened = isDone
+                ? "and Bloom has uploaded the book."
+                : "but the book was not uploaded.";
+            var details = result.Details == "" ? "" : $"\nAll that Bloom said:\n{result.Details}\n";
+            _waiting.Enqueue(
+                (
+                    $"[I clicked \"Upload to Bloom Library\", {whatHappened} The panel has told me this: {message.text}{details} Go on now.]",
+                    message,
+                    _uiState.BookIdInEditTab
+                )
+            );
+        }
+
         /// <summary>Go back to _cameFrom. See "returnToCollection".</summary>
         private void HandleReturnToCollection(ApiRequest request)
         {
@@ -1722,7 +1815,15 @@ namespace Bloom.AiChat
             _booksOfLatest.Clear();
             if (next.bookId != null)
                 _booksOfLatest.Add(next.bookId);
-            _requests.Begin(DescribeRequest(next.message.text, next.message.images.Count));
+            _requests.Begin(
+                DescribeRequest(
+                    // Not what Bloom itself said, such as why it could not upload a book. See AiChatAnalytics.
+                    next.message.kind == "person"
+                        ? next.message.text
+                        : "",
+                    next.message.images.Count
+                )
+            );
             _how = new AiHowRecorder(
                 new AiTotals
                 {
@@ -2679,6 +2780,7 @@ namespace Bloom.AiChat
             _selectedTabChangedEvent.Unsubscribe(OnTabChanged);
             ServiceKeyStore.KeyChanged -= HandleKeyChanged;
             _setup.Dispose();
+            _closing.Cancel();
             StopPictures(ChatId);
             _assistantTools.Dispose();
             _bookChanges.Dispose();

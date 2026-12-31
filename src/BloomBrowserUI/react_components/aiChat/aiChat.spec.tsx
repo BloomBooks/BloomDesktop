@@ -271,11 +271,18 @@ describe("splitIntoParts", () => {
         ]);
     });
 
-    it("reads the lines to correct a book and to return", () => {
+    it("reads the lines to correct a book, to upload one and to return", () => {
         const address = "https://bloomlibrary.org/book/o6ey7DCHpP";
         expect(splitIntoParts(`I get it.\n<!--correct:${address}-->`)).toEqual([
             { kind: "words", text: "I get it." },
             { kind: "correct", address },
+        ]);
+        // An AI may mark the line as code.
+        expect(
+            splitIntoParts("Here.\n`<!-- upload: C:\\My books\\A -- B -->`"),
+        ).toEqual([
+            { kind: "words", text: "Here." },
+            { kind: "upload", folder: "C:\\My books\\A -- B" },
         ]);
         expect(splitIntoParts("Done.\n<!--return-->")).toEqual([
             { kind: "words", text: "Done." },
@@ -286,6 +293,7 @@ describe("splitIntoParts", () => {
     it.each([
         ["<!--connect:OpenRouter-->", "<!--co"],
         ["<!--correct:https://bloomlibrary.org/book/o6ey7DCHpP-->", "<!--co"],
+        ["<!--upload:C:/My books/The cat-->", "<!--u"],
         ["<!--return-->", "<!--r"],
     ])("shows nothing of the line %s while it arrives", (line, start) => {
         const text = "Connect it:\n" + line;
@@ -1596,6 +1604,127 @@ describe("a button to connect a service", () => {
         const page = showMessages([kAsk, say("b", "assistant", "Hello")]);
         expect(findConnect()).toBeUndefined();
         expect(page.textContent).toContain("OpenRouter");
+    });
+});
+
+describe("uploading a book", () => {
+    const kFolder = "C:\\My books\\The cat";
+    const say = (
+        id: string,
+        kind: IAiChatMessage["kind"],
+        text: string,
+    ): IAiChatMessage => ({ id, kind, text, images: [] });
+    const kOffer = say(
+        "offer",
+        "assistant",
+        `Here it is.\n<!--upload:${kFolder}-->`,
+    );
+    const showMessages = (messages: IAiChatMessage[]) =>
+        show(
+            <AiChatMessages
+                conversation={{
+                    assistant: "claude",
+                    readiness: kReady,
+                    account: "",
+                    status: "idle",
+                    messages,
+                    usage: [],
+                    models: { models: [], model: "", thinking: "" },
+                    inTeamCollection: false,
+                }}
+            />,
+        );
+    const findButton = (label: string) =>
+        Array.from(getTestRoot().querySelectorAll("button")).find(
+            (b) => b.textContent === label,
+        );
+    const findUpload = () => findButton("Upload to Bloom Library");
+    let sendAgreements: (result: unknown) => void;
+
+    beforeEach(() => {
+        // jsdom has none.
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe = vi.fn();
+                disconnect = vi.fn();
+            },
+        );
+        vi.spyOn(bloomApi, "useApiData").mockImplementation(
+            (url, defaultValue) => {
+                expect(url).toBe("aiChat/uploadAgreements");
+                const [value, setValue] = React.useState(defaultValue);
+                sendAgreements = setValue as never;
+                return value;
+            },
+        );
+    });
+
+    it("shows what the person agrees to, with links, before they can upload", () => {
+        const page = showMessages([kOffer]);
+        expect(page.textContent).toContain("The cat");
+        expect(page.textContent).not.toContain("upload:");
+        expect(findUpload()!.disabled).toBe(true);
+
+        act(() =>
+            sendAgreements([
+                "I agree. (https://bloomlibrary.org/terms)",
+                "Two",
+            ]),
+        );
+
+        expect(
+            Array.from(page.querySelectorAll("li")).map((li) => li.textContent),
+        ).toEqual(["I agree. (https://bloomlibrary.org/terms)", "Two"]);
+        expect(page.querySelector("li a")!.getAttribute("href")).toBe(
+            "https://bloomlibrary.org/terms",
+        );
+        expect(findUpload()!.disabled).toBe(false);
+    });
+
+    it("gives Bloom the folder, and lets the person try again if the upload fails", async () => {
+        let reply: (result: unknown) => void = () => {};
+        const post = vi
+            .spyOn(bloomApi, "postJson")
+            .mockImplementation(
+                () => new Promise((resolve) => (reply = resolve)) as never,
+            );
+        const page = showMessages([kOffer]);
+        act(() => sendAgreements(["One"]));
+
+        act(() => findUpload()!.click());
+        expect(post.mock.calls).toEqual([
+            ["aiChat/uploadBook", { folder: kFolder }],
+        ]);
+        expect(page.querySelector("[role=progressbar]")).not.toBeNull();
+        expect(findUpload()!.disabled).toBe(true);
+        expect(findButton("Cancel")!.disabled).toBe(true);
+
+        await act(async () => reply({ data: false }));
+        expect(page.querySelector("[role=progressbar]")).toBeNull();
+        expect(findUpload()!.disabled).toBe(false);
+    });
+
+    it("tells the AI when the person cancels", async () => {
+        const post = vi
+            .spyOn(bloomApi, "postJson")
+            .mockResolvedValue({ data: true } as never);
+        showMessages([kOffer]);
+        act(() => sendAgreements(["One"]));
+        await act(async () => findButton("Cancel")!.click());
+        expect(post.mock.calls).toEqual([
+            ["aiChat/send", { text: "Cancel", images: [], keepUnsent: true }],
+        ]);
+        expect(findUpload()!.disabled).toBe(true);
+    });
+
+    it.each([
+        ["the upload failed", say("p", "problem", "No"), true],
+        ["the book is uploaded", say("n", "note", "It is there."), false],
+        ["the AI has gone on", say("b", "assistant", "Hello"), false],
+    ])("when %s, the buttons are there: %s", (_, after, areThere) => {
+        showMessages([kOffer, after as IAiChatMessage]);
+        expect(!!findUpload()).toBe(areThere);
     });
 });
 

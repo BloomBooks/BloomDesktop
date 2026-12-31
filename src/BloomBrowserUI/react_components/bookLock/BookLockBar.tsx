@@ -8,9 +8,9 @@ import {
 import { ISelectedBookInfo } from "../../app/selectedBook";
 import { postString } from "../../utils/bloomApi";
 
-// The line above a book that an AI is changing, which says why the person can't change it now, and gives
-// them a way to have it back. It is not localized, like the messages in ExternalApi.cs: only someone who
-// has a program work on their books sees it.
+// The line above a book that an AI is changing, or that Bloom is uploading for the person. It says why the
+// person can't change it now, and gives them a way to have it back from an AI. It is not localized, like the
+// messages in ExternalApi.cs: only someone who has a program work on their books sees it.
 export const BookLockBar: React.FunctionComponent<{
     bookId: string;
     lockedBy: ISelectedBookInfo["lockedBy"];
@@ -18,6 +18,7 @@ export const BookLockBar: React.FunctionComponent<{
     // Stopping the AI, or reading the book again, can take a moment, so show that we heard the click.
     const [isEnding, setIsEnding] = React.useState(false);
     const isUndoing = props.lockedBy === "undo";
+    const isUploading = props.lockedBy === "upload";
     const canStop = props.lockedBy === "assistant";
     return (
         <div
@@ -39,10 +40,10 @@ export const BookLockBar: React.FunctionComponent<{
             `}
         >
             <AutoAwesomeIcon />
-            {isUndoing
-                ? "Bloom is undoing what your AI did to this book."
-                : "Your AI is working on this book."}
-            {!isUndoing && (
+            {isUndoing && "Bloom is undoing what your AI did to this book."}
+            {isUploading && "Bloom is uploading this book."}
+            {!isUndoing && !isUploading && "Your AI is working on this book."}
+            {!isUndoing && !isUploading && (
                 <button
                     type="button"
                     disabled={isEnding}

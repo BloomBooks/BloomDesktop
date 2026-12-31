@@ -10,7 +10,7 @@ namespace Bloom.ExternalPrograms
     /// <param name="ProcessId">the AI's program, if we know it</param>
     /// <param name="ChatId">the conversation of the Assistant (see AiChatApi) that the AI belongs to, or null for an
     /// AI that runs somewhere else, such as in a terminal. We can stop only the first kind. It is BookLocks.kUndo while
-    /// Bloom itself undoes an AI's work.</param>
+    /// Bloom itself undoes an AI's work, and BookLocks.kUpload while it uploads the book.</param>
     public record BookLock(string Id, string FolderPath, int? ProcessId, string ChatId);
 
     /// <summary>
@@ -26,6 +26,12 @@ namespace Bloom.ExternalPrograms
     {
         /// <summary>See BookLock.ChatId.</summary>
         public const string kUndo = "undo";
+
+        /// <summary>See BookLock.ChatId.</summary>
+        public const string kUpload = "upload";
+
+        // Whether Bloom itself has put a lock on a book, and not an AI.
+        private static bool IsOfBloom(BookLock bookLock) => bookLock.ChatId is kUndo or kUpload;
 
         private readonly object _syncRoot = new object();
 
@@ -105,7 +111,8 @@ namespace Bloom.ExternalPrograms
 
         /// <summary>
         /// Who has the book with this id (null for no book) locked in the collection that is open: null for nobody,
-        /// "assistant" for the AI of the Assistant, "undo" for Bloom, which is undoing what that AI did, or "otherAi".
+        /// "assistant" for the AI of the Assistant, "undo" for Bloom, which is undoing what that AI did, "upload" for Bloom,
+        /// which is uploading the book, or "otherAi".
         /// </summary>
         public static string WhoLockedInOpenCollection(string id)
         {
@@ -114,7 +121,7 @@ namespace Bloom.ExternalPrograms
                 return null;
             if (bookLock.ChatId == null)
                 return "otherAi";
-            return bookLock.ChatId == kUndo ? "undo" : "assistant";
+            return IsOfBloom(bookLock) ? bookLock.ChatId : "assistant";
         }
 
         /// <summary>Whether an AI is changing the book with this id (null for no book).</summary>
@@ -190,7 +197,7 @@ namespace Bloom.ExternalPrograms
         /// Give a book back to the person, although an AI that we cannot stop may still be changing it. The
         /// caller must read the book again if this returns true. If it returns false, the lock has ended
         /// just now, because the AI finished its work, or it will end by itself, because we have told the
-        /// Assistant's AI to stop, or because Bloom is undoing something, which takes only a moment.
+        /// Assistant's AI to stop, or because Bloom is undoing something or uploading the book, and ends the lock when that is done.
         /// </summary>
         public bool TakeBack(string id)
         {
@@ -210,7 +217,7 @@ namespace Bloom.ExternalPrograms
                 Changed?.Invoke(id);
                 return true;
             }
-            if (bookLock.ChatId != kUndo)
+            if (!IsOfBloom(bookLock))
                 MustStop?.Invoke(bookLock.ChatId);
             return false;
         }

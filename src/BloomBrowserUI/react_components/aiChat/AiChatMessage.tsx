@@ -15,6 +15,7 @@ import { AiChatCheckBoxes } from "./AiChatCheckBoxes";
 import { AiChatChoices, PictureOrName } from "./AiChatChoices";
 import { AiChatConnect } from "./AiChatConnect";
 import { AiChatCorrect, AiChatReturn } from "./AiChatCorrect";
+import { AiChatUpload } from "./AiChatUpload";
 import { IAiChatMessage, openChat, splitIntoParts } from "./aiChatConversation";
 import { AiChatPlainWords, AiChatWords } from "./AiChatWords";
 
@@ -148,6 +149,16 @@ export const AiChatMessage = React.memo<{
                             <AiChatCorrect
                                 key={index}
                                 address={part.address}
+                                aiIsWaiting={props.aiIsWaiting}
+                            />
+                        )
+                    );
+                if (part.kind === "upload")
+                    return (
+                        props.isLatestMessage && (
+                            <AiChatUpload
+                                key={index}
+                                folder={part.folder}
                                 aiIsWaiting={props.aiIsWaiting}
                             />
                         )

@@ -49,6 +49,10 @@ const kUsage = `Asks Bloom about itself, and has it finish or check books and re
                                            and say who is signed in, and to which site. With --again,
                                            also when somebody is signed in: when an upload says that the
                                            sign-in was not accepted, or the person wants another account.
+  node bloom.mjs check-upload <book folder>
+                                           Whether Bloom Library would take this book from the person who is
+                                           signed in, as a new book or in place of the one that is there.
+                                           Uploads nothing.
   node bloom.mjs check <book folder>       Have Bloom publish a temporary copy, and say which pages and
                                            languages a reader would get. Changes nothing.
 
@@ -885,23 +889,36 @@ export async function select(folders) {
 }
 
 /**
- * What "bloom.mjs sign-in" does. The person signs in on the site's own page, which tells Bloom. We never see a password.
- * We stop waiting before the time is up that an AI program gives a command, often two minutes.
+ * The running Bloom whose Bloom Library account counts, and what it says about that. `whatToAsk` is what to ask of the person if
+ * there is not just one.
  */
-export async function signIn(_, options, timeToWait = 100000, pause = 1000) {
+async function bloomWithAccount(whatToAsk) {
     const [bloom, ...others] = (await runningBlooms()).filter(
         (b) => b.collectionFolder && b.isNewEnough,
     );
     if (!bloom || others.length)
         throw new PersonMustAct(
-            `${bloom ? "More than one Bloom is" : "No Bloom that can do this is"} running. Ask the person to sign in, in the Publish tab of their Bloom, under Web.`,
+            `${bloom ? "More than one Bloom is" : "No Bloom that can do this is"} running. ${whatToAsk}`,
         );
     const getStatus = () => ask(bloom.httpPort, "account/status");
-    let status = await getStatus();
+    const status = await getStatus();
     if (!status.destination)
         throw new PersonMustAct(
             `Bloom ${bloom.version} is too old to do this. ${kUpdate}`,
         );
+    return { bloom, getStatus, status };
+}
+
+/**
+ * What "bloom.mjs sign-in" does. The person signs in on the site's own page, which tells Bloom. We never see a password.
+ * We stop waiting before the time is up that an AI program gives a command, often two minutes.
+ */
+export async function signIn(_, options, timeToWait = 100000, pause = 1000) {
+    const found = await bloomWithAccount(
+        "Ask the person to sign in, in the Publish tab of their Bloom, under Web.",
+    );
+    const { bloom, getStatus } = found;
+    let { status } = found;
     // Each login has its own id, also when the same person signs in again.
     const oldLogin = options.again ? status.loginId : undefined;
     const isDone = () => status.email && status.loginId !== oldLogin;
@@ -927,6 +944,51 @@ export async function signIn(_, options, timeToWait = 100000, pause = 1000) {
                 ? `Signed in as ${email} to ${site}. For "Bloom.exe upload", that is -u ${email} -d ${destination}.`
                 : 'The sign-in page is open in the person\'s browser, and they have not signed in yet. Ask them to tell you when they have, then run "sign-in", without --again.',
         ],
+    };
+}
+
+const kNotSignedIn =
+    'Nobody is signed in to Bloom Library. Tell the person that the sign-in page will open in their browser, run "sign-in", and then this again.';
+
+/**
+ * What "bloom.mjs check-upload" does. It only ever starts a dry run: nothing that the caller gives us can take that away or add
+ * something. Tests replace `run`.
+ */
+export async function checkUpload(folders, _options, run = runBloom) {
+    if (folders.length > 1) throw new ToolError("Check one book at a time.");
+    const book = oneBook(folders[0]);
+    const { bloom, status } = await bloomWithAccount(
+        "Ask the person to have one Bloom open, and to sign in there, in the Publish tab, under Web.",
+    );
+    if (!status.email) throw new PersonMustAct(kNotSignedIn);
+    // The program that we start finds the login in the settings, where another Bloom can have put its own.
+    const { email, destination } = await ask(
+        bloom.httpPort,
+        "account/saveLogin",
+        {},
+    );
+    if (!email) throw new PersonMustAct(kNotSignedIn);
+    const { code, stdout } = await run(bloom, [
+        "upload",
+        book,
+        "-u",
+        email,
+        "-d",
+        destination,
+        "--update",
+        "--accept-agreements",
+        "--dry-run",
+    ]);
+    const lines = stdout
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean);
+    return {
+        exitCode: code === 0 ? 0 : 1,
+        result: { wouldUpload: code === 0, email, destination, lines },
+        lines: lines.length
+            ? lines
+            : [`Bloom stopped with exit code ${code}, and did not say why.`],
     };
 }
 
@@ -1403,6 +1465,7 @@ async function main(args) {
         refresh,
         select,
         "sign-in": signIn,
+        "check-upload": checkUpload,
         check,
         "picture-tools": pictureTools,
         "estimate-pictures": estimatePictures,

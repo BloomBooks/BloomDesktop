@@ -354,6 +354,8 @@ type AiChatPart =
     | { kind: "connect"; service: string }
     // address: that of the page of a book on Bloom Library.
     | { kind: "correct"; address: string }
+    // folder: that of a book of this collection.
+    | { kind: "upload"; folder: string }
     | { kind: "return" };
 
 // The words that Bloom starts the AI with (AssistantSkills.GetWordsForSidebar) tell it to show something
@@ -383,15 +385,18 @@ function readFile(line: string): IAiChatFile | undefined {
 }
 
 // With one of these lines, the AI has Bloom show a button. The first connects it to an online service (AiChatConnect.tsx). The
-// others get a book from Bloom Library into a new collection to correct it, and lead back afterwards (AiChatCorrect.tsx):
+// others get a book from Bloom Library into a new collection to correct it, upload a book (AiChatUpload.tsx), and lead back to
+// the earlier collection (AiChatCorrect.tsx):
 //     <!--connect:OpenRouter-->
 //     <!--correct:https://bloomlibrary.org/book/o6ey7DCHpP-->
+//     <!--upload:C:/My books/The cat-->
 //     <!--return-->
 const kLineForButton =
-    /`*<!--\s*(?:connect\s*:\s*([\w-]+)|correct\s*:\s*(\S+?)|return)\s*-->`*/i;
+    /`*<!--\s*(?:connect\s*:\s*([\w-]+)|correct\s*:\s*(\S+?)|upload\s*:\s*(\S.*?)|return)\s*-->`*/i;
 
-// The same while the AI is still writing it. AiChatAnalytics.RemoveLinesForBloom hides what comes before the "o" or the "r".
-const kStartOfLineForButton = /`*<!--\s*(?:co(?:$|[nr][^]*)|r(?:$|e[^]*))/i;
+// The same while the AI is still writing it. AiChatAnalytics.RemoveLinesForBloom hides what comes before the "o", the "u" or the "r".
+const kStartOfLineForButton =
+    /`*<!--\s*(?:co(?:$|[nr][^]*)|u(?:$|p[^]*)|r(?:$|e[^]*))/i;
 
 function splitIntoWordsAndFiles(text: string): AiChatPart[] {
     const parts: AiChatPart[] = [];
@@ -406,9 +411,10 @@ function splitIntoWordsAndFiles(text: string): AiChatPart[] {
         if (button) {
             words.push(line.replace(kLineForButton, ""));
             finishWords();
-            const [, service, address] = button;
+            const [, service, address, folder] = button;
             if (service) parts.push({ kind: "connect", service });
             else if (address) parts.push({ kind: "correct", address });
+            else if (folder) parts.push({ kind: "upload", folder });
             else parts.push({ kind: "return" });
             continue;
         }

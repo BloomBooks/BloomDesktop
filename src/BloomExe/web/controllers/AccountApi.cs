@@ -66,7 +66,7 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
-        /// Register the account/* endpoints: status (GET), login (POST), logout (POST),
+        /// Register the account/* endpoints: status (GET), login (POST), logout (POST), saveLogin (POST),
         /// signInInvitationNeeded (GET), signInInvitationShown (POST).
         /// </summary>
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
@@ -84,6 +84,11 @@ namespace Bloom.web.controllers
             apiHandler.RegisterEndpointHandler(
                 "account/logout",
                 HandleLogout,
+                handleOnUiThread: false
+            );
+            apiHandler.RegisterEndpointHandler(
+                "account/saveLogin",
+                HandleSaveLogin,
                 handleOnUiThread: false
             );
             apiHandler.RegisterEndpointHandler(
@@ -119,6 +124,16 @@ namespace Bloom.web.controllers
         {
             BloomLibraryAuthentication.LogIn();
             request.PostSucceeded();
+        }
+
+        // POST account/saveLogin before starting a command of Bloom that needs the login (the Assistant's bloom.mjs does).
+        // See BloomLibraryBookApiClient.SaveLogin. Replies {email, destination}, where the email is empty if nobody is
+        // signed in.
+        internal void HandleSaveLogin(ApiRequest request)
+        {
+            request.ReplyWithJson(
+                new { email = _client.SaveLogin() ?? "", destination = BookUpload.Destination }
+            );
         }
 
         private void HandleLogout(ApiRequest request)

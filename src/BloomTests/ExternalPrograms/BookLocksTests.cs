@@ -131,6 +131,7 @@ namespace BloomTests.ExternalPrograms
         [TestCase(null, true, false)]
         [TestCase("chat1", false, true)]
         [TestCase(BookLocks.kUndo, false, false)]
+        [TestCase(BookLocks.kUpload, false, false)]
         public void TakeBack_StopsOnlyTheAssistantsAi_WhichThenEndsTheLock(
             string chatId,
             bool isTaken,
@@ -152,6 +153,7 @@ namespace BloomTests.ExternalPrograms
         [TestCase(null, "otherAi")]
         [TestCase("chat1", "assistant")]
         [TestCase(BookLocks.kUndo, "undo")]
+        [TestCase(BookLocks.kUpload, "upload")]
         public void WhoLockedInOpenCollection_TellsThePages(string chatId, string expected)
         {
             BookLocks.Current = _locks;

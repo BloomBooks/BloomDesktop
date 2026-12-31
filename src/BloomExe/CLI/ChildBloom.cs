@@ -22,6 +22,16 @@ namespace Bloom.CLI
             public string Failure;
         }
 
+        /// <summary>How to run a command that takes one path. See ProcessExtra.GetHiddenStartInfo.</summary>
+        /// <param name="options">the other arguments, already quoted</param>
+        public static ProcessStartInfo GetStartInfo(string verb, string path, string options = "")
+        {
+            var start = ProcessExtra.GetHiddenStartInfo(Environment.ProcessPath);
+            start.Arguments =
+                $"{verb} {Program.QuoteArgument(path)} {options} {BloomSettingsProvider.CommandLineArgumentsForChildBloom}";
+            return start;
+        }
+
         /// <summary>
         /// Run a command that takes one path, and wait for it.
         /// </summary>
@@ -34,10 +44,7 @@ namespace Bloom.CLI
             CancellationToken stop = default
         )
         {
-            var start = ProcessExtra.GetHiddenStartInfo(Environment.ProcessPath);
-            start.Arguments =
-                $"{verb} {Program.QuoteArgument(path)} {BloomSettingsProvider.CommandLineArgumentsForChildBloom}";
-            using var process = Process.Start(start);
+            using var process = Process.Start(GetStartInfo(verb, path));
             using var stopping = stop.Register(() => ProcessExtra.KillIfRunning(process));
             // Both must be read, or Bloom would wait for room to write.
             var readingOutput = process.StandardOutput.ReadToEndAsync();

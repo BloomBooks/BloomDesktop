@@ -17,6 +17,7 @@ using Bloom.Properties;
 using Bloom.SubscriptionAndFeatures;
 using Bloom.TeamCollection;
 using Bloom.Utils;
+using Bloom.WebLibraryIntegration;
 using Bloom.Workspace;
 using BloomTemp;
 using Moq;
@@ -179,6 +180,7 @@ namespace BloomTests.AiChat
                 new BloomUIState(_tabSelection, new PageSelection(), _bookSelection),
                 _webSocketServer,
                 _bookLocks,
+                null,
                 null,
                 null,
                 _bookSelection,
@@ -3003,6 +3005,105 @@ namespace BloomTests.AiChat
                 await Ask("Try again");
                 Assert.That(_assistant.Asked.Last(), Does.Contain(why).And.EndWith("Try again"));
             });
+
+        /// <summary>
+        /// Have the AI offer to upload a book of the collection, and click "Upload to Bloom Library".
+        /// </summary>
+        /// <param name="upload">takes the place of the upload</param>
+        private async Task<string> ClickUpload(
+            string collection,
+            Func<string, UploadResult> upload,
+            string email = "ann@example.com"
+        )
+        {
+            var book = Path.Combine(collection, "The cat");
+            Directory.CreateDirectory(book);
+            File.WriteAllText(Path.Combine(book, "The cat.htm"), "<html/>");
+            File.WriteAllText(Path.Combine(book, "meta.json"), "{\"bookInstanceId\":\"cat\"}");
+            await AskAndAnswer("Upload the cat", $"Here it is.\n<!--upload:{book}-->");
+            _api.SaveLogin = () => email;
+            _api.UploadBook = upload;
+            return await Post("uploadBook", new { folder = book });
+        }
+
+        [Test]
+        public Task UploadBook_TheChatAndTheAiHearTheAddress_AndTheAiGoesOn() =>
+            WithSavedChats(async collection =>
+            {
+                const string kPage = "https://bloomlibrary.org/my-books/book/a1";
+                var uploaded = new List<string>();
+                string statusMeanwhile = null;
+
+                var reply = await ClickUpload(
+                    collection,
+                    folder =>
+                    {
+                        uploaded.Add(folder);
+                        statusMeanwhile = (string)GetConversation().Result["status"];
+                        return new UploadResult(kPage);
+                    }
+                );
+
+                Assert.That(reply, Is.EqualTo("true"));
+                Assert.That(uploaded, Is.EqualTo(new[] { Path.Combine(collection, "The cat") }));
+                Assert.That(statusMeanwhile, Is.EqualTo("undoing"), "the AI cannot start");
+                var message = (await GetMessages()).Last();
+                Assert.That((string)message["kind"], Is.EqualTo("note"));
+                Assert.That((string)message["text"], Does.Contain(kPage));
+                Assert.That(_assistant.Asked.Last(), Does.StartWith("send ").And.Contain(kPage));
+                Assert.That((string)(await GetConversation())["status"], Is.EqualTo("working"));
+            });
+
+        [TestCase("ann@example.com", "It has no title.")]
+        [TestCase(null, "nobody is signed in")]
+        public Task UploadBook_Fails_TheChatAndTheAiHearWhy_AndTheAiGoesOn(
+            string email,
+            string why
+        ) =>
+            WithSavedChats(async collection =>
+            {
+                var reply = await ClickUpload(
+                    collection,
+                    folder =>
+                        email == null
+                            ? throw new ApplicationException("began an upload")
+                            : new UploadResult(null, why, "All of it"),
+                    email
+                );
+
+                Assert.That(reply, Is.EqualTo("false"));
+                var message = (await GetMessages()).Last();
+                Assert.That((string)message["kind"], Is.EqualTo("problem"));
+                Assert.That((string)message["text"], Does.Contain(why));
+                Assert.That(_assistant.Asked.Last(), Does.StartWith("send ").And.Contain(why));
+                Assert.That((string)(await GetConversation())["status"], Is.EqualTo("working"));
+                _api.EndTurn(_assistant, null, kNoSnapshots, kNoBooks);
+                Assert.That(
+                    _events.Last(e => e.name == "Assistant Request").properties["request"],
+                    Is.Empty,
+                    "what Bloom said must not get into analytics"
+                );
+            });
+
+        [Test]
+        public Task UploadBook_WhileTheAiWorks_IsRefused() =>
+            WithSavedChats(async collection =>
+            {
+                await Ask("Make it blue");
+                _api.UploadBook = _ => throw new ApplicationException("began an upload");
+                Assert.That(
+                    await Post("uploadBook", new { folder = Path.Combine(collection, "cat") }),
+                    Is.EqualTo("false")
+                );
+                Assert.That(await GetTexts(), Is.EqualTo(new[] { "Make it blue" }));
+            });
+
+        [Test]
+        public async Task UploadAgreements_AreThoseOfTheUploadCommand() =>
+            Assert.That(
+                JArray.Parse(await Request("uploadAgreements", HttpMethods.Get)).Values<string>(),
+                Is.EqualTo(CommandLineBookUploader.Agreements)
+            );
 
         [TestCase(true)]
         [TestCase(false)]
