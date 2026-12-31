@@ -53,6 +53,7 @@ namespace Bloom.web.controllers
             _bookSelection = bookSelection;
         }
 
+        /// <summary>Register the endpoints of the game theme editor with the server.</summary>
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
         {
             apiHandler.RegisterEndpointHandler(

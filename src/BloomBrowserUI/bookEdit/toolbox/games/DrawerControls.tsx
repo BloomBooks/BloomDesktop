@@ -278,37 +278,35 @@ type Choice<T extends string> = {
 };
 
 // One setting with a list of choices.
-function Setting<T extends string>(props: {
+const Setting = <T extends string>(props: {
     setting: string;
     label: string;
     l10nId: string;
     value: T;
     choices: Choice<T>[];
     onChange: (value: T) => void;
-}): JSX.Element {
-    return (
-        <ToolSetting
-            testId={`drawer-setting-${props.setting}`}
-            label={props.label}
-            l10nKey={kIds + props.l10nId}
+}) => (
+    <ToolSetting
+        testId={`drawer-setting-${props.setting}`}
+        label={props.label}
+        l10nKey={kIds + props.l10nId}
+    >
+        <ToolSelect
+            value={props.value}
+            onChange={(event) => props.onChange(event.target.value as T)}
         >
-            <ToolSelect
-                value={props.value}
-                onChange={(event) => props.onChange(event.target.value as T)}
-            >
-                {props.choices.map((choice) => (
-                    <MenuItem
-                        key={choice.value}
-                        value={choice.value}
-                        disabled={choice.disabled}
-                    >
-                        <ChoiceLabel choice={choice} />
-                    </MenuItem>
-                ))}
-            </ToolSelect>
-        </ToolSetting>
-    );
-}
+            {props.choices.map((choice) => (
+                <MenuItem
+                    key={choice.value}
+                    value={choice.value}
+                    disabled={choice.disabled}
+                >
+                    <ChoiceLabel choice={choice} />
+                </MenuItem>
+            ))}
+        </ToolSelect>
+    </ToolSetting>
+);
 
 const ChoiceLabel: React.FunctionComponent<{ choice: Choice<string> }> = (
     props,

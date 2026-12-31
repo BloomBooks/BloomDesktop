@@ -55,7 +55,9 @@ beforeEach(async () => {
                     rounds: [1, 2, 3].map((count) => ({ values: { count } })),
                 },
             ],
-            onSave: (levels) => (saved = levels),
+            onSave: async (levels) => {
+                saved = levels;
+            },
             columns,
             dialogEnvironment: {
                 initiallyOpen: true,
@@ -93,12 +95,20 @@ it("moves a round with the keyboard, and Escape puts it back without closing the
         await userEvent.keyboard(" ");
         await vi.waitFor(() => expect(isLifted()).toBe(true));
     };
-    // The row under the lifted one makes room.
+    // dnd-kit tells screen readers when the lifted round gets over another one.
+    const isOverAnother = () =>
+        Array.from(document.querySelectorAll('[role="status"]')).some(
+            (status) => {
+                const [, lifted, under] =
+                    /item (\S+) was moved over droppable area (\d+)/.exec(
+                        status.textContent!,
+                    ) ?? [];
+                return lifted !== under;
+            },
+        );
     const moveDown = async () => {
         await userEvent.keyboard("{ArrowDown}");
-        await vi.waitFor(() =>
-            expect(find("round")[1].style.transform).toMatch(/-\d/),
-        );
+        await vi.waitFor(() => expect(isOverAnother()).toBe(true));
     };
     await lift();
     await moveDown();

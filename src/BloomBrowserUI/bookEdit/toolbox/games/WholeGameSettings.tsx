@@ -52,10 +52,9 @@ export const WholeGameSettings: React.FunctionComponent<{
     pageSettings: (part: "page" | undefined) => React.ReactNode;
     selectionSettings: React.ReactNode;
 }> = (props) => {
-    const { page, whatScriptUses } = props;
-    const isForMenu = isMenuPage(page);
+    const isForMenu = isMenuPage(props.page);
     // Such a page belongs to a game, and is not itself played.
-    const isUnplayed = isForMenu || isScorePage(page);
+    const isUnplayed = isForMenu || isScorePage(props.page);
     const [pages, setPages] = useState<PageInfo[]>();
     // The games are outside of React, and Edit Rounds changes them from the frame of the page.
     useMountEffect(() => {
@@ -71,24 +70,25 @@ export const WholeGameSettings: React.FunctionComponent<{
     const afterChange = () =>
         getEditablePageBundleExports()?.showGamesOfBook(getGamesOfBook());
     const chooseGame = async (chosen: string) => {
-        const oldId = page.getAttribute(kGameAttribute)!;
+        const oldId = props.page.getAttribute(kGameAttribute)!;
         const newId = chosen === kNew ? crypto.randomUUID() : chosen;
         if (newId === oldId) return;
-        page.setAttribute(kGameAttribute, newId);
+        props.page.setAttribute(kGameAttribute, newId);
         // Bloom gives the class of the theme to the pages that are not being edited. This one needs it before the
         // games change: ThemeChooser then gives the game the theme that it finds on the page.
         const theme = getGamesOfBook()[newId]?.theme;
-        if (theme) switchPageToTheme(page, theme);
+        if (theme) switchPageToTheme(props.page, theme);
         await changeGamesOfBook(
-            (games) => movePageToGame(games, oldId, newId, !!whatScriptUses),
-            { [page.id]: newId },
+            (games) =>
+                movePageToGame(games, oldId, newId, !!props.whatScriptUses),
+            { [props.page.id]: newId },
         );
         afterChange();
     };
 
     // The controls read the settings of the game, so they wait for the games.
     if (!pages) return null;
-    const gameId = page.getAttribute(kGameAttribute) ?? "";
+    const gameId = props.page.getAttribute(kGameAttribute) ?? "";
     const games = getGamesOfBook();
     const game = games[gameId];
     // A page that Bloom has yet to put in a game.
@@ -114,18 +114,18 @@ export const WholeGameSettings: React.FunctionComponent<{
         );
     }
     const hasOtherPages = pages.some(
-        (other) => other.id !== page.id && other.game === gameId,
+        (other) => other.id !== props.page.id && other.game === gameId,
     );
     const hasHeadings = hasOtherPages || isUnplayed;
     // The page with the score is not played by the script, but shows the settings of its game as the others do.
     const whatGameUses =
         isUnplayed && game.script
             ? parseWhatGameScriptUses(game.scriptUses)
-            : whatScriptUses;
+            : props.whatScriptUses;
     const pagePart = (
         <>
-            {whatScriptUses && (game.levels?.length ?? 0) > 1 && (
-                <LevelOfPage page={page} game={game} />
+            {props.whatScriptUses && (game.levels?.length ?? 0) > 1 && (
+                <LevelOfPage page={props.page} game={game} />
             )}
             {props.pageSettings(hasHeadings ? "page" : undefined)}
         </>
@@ -144,7 +144,7 @@ export const WholeGameSettings: React.FunctionComponent<{
                     games={Object.fromEntries(
                         Object.entries(games).filter(
                             ([, other]) =>
-                                !whatScriptUses ||
+                                !props.whatScriptUses ||
                                 !other.script ||
                                 other.script === game.script,
                         ),
@@ -165,7 +165,7 @@ export const WholeGameSettings: React.FunctionComponent<{
                 {hasHeadings && (
                     <GamePageAdvancedSettings
                         key={"settings " + gameId}
-                        page={page}
+                        page={props.page}
                         choosePage={() => {}}
                         only={
                             whatGameUses && [

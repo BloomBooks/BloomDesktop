@@ -1,6 +1,7 @@
 import { GameScriptModule, kGameScriptAttribute, TaskRow } from "bloom-player";
 
-import { getGameOfPage } from "./gamesOfBook";
+import { getAsync } from "../../../utils/bloomApi";
+import { getGameOfPage, getPagesOfBook, kGameAttribute } from "./gamesOfBook";
 
 // The rounds of a scripted game, for the dialog in which the author edits them (EditRoundsDialog.tsx).
 // Each level of the game has them (gamesOfBook.ts): a row of values for each round, which bloom-player gives to the
@@ -61,7 +62,8 @@ type ScriptWithRounds = GameScriptModule & {
 };
 
 // Imports the page's script and works out what its rounds look like. The fresh query is there because
-// the browser would otherwise give the script as it was when it was first imported.
+// the browser would otherwise give the script as it was when it was first imported. The page can also be one of the game
+// that its script does not play, such as the one with the score; this frame must then have loaded the games.
 export async function loadRoundsColumns(
     page: HTMLElement,
     language: string,
@@ -69,14 +71,30 @@ export async function loadRoundsColumns(
     const url = new URL(
         encodeURIComponent(
             page.getAttribute(kGameScriptAttribute) ??
-                // A page of the game that its script does not play, such as the one with the score.
                 getGameOfPage(page)!.script!,
         ),
         page.ownerDocument.baseURI,
     );
     url.searchParams.set("v", String(Date.now()));
     const script: ScriptWithRounds = await import(/* @vite-ignore */ url.href);
-    return makeRoundsColumns(script, page, language);
+    return makeRoundsColumns(script, await getPlayedPage(page), language);
+}
+
+// The page of the game that its script plays, which has the elements that a round can name: this page, or else the first
+// such page of its game, as it was last saved.
+async function getPlayedPage(page: HTMLElement): Promise<HTMLElement> {
+    if (page.hasAttribute(kGameScriptAttribute)) return page;
+    const played = getPagesOfBook().find(
+        (other) =>
+            other.isPlayedByScript &&
+            other.game === page.getAttribute(kGameAttribute),
+    );
+    if (!played) return page;
+    const { data } = await getAsync(
+        `pageList/pageContent?page-id=${encodeURIComponent(played.id)}`,
+    );
+    // The pictures of a document made this way do not load.
+    return new DOMParser().parseFromString(data.content, "text/html").body;
 }
 
 export function makeRoundsColumns(

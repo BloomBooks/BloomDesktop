@@ -35,13 +35,12 @@ import {
     useSetupBloomDialog,
 } from "../../../react_components/BloomDialog/BloomDialogPlumbing";
 import { DialogCancelButton } from "../../../react_components/BloomDialog/commonDialogComponents";
-import { BloomCheckbox } from "../../../react_components/BloomCheckBox";
 import BloomButton from "../../../react_components/bloomButton";
 import BloomSelect from "../../../react_components/bloomSelect";
 import { Div, Span } from "../../../react_components/l10nComponents";
 import { useL10n } from "../../../react_components/l10nHooks";
 import theOneLocalizationManager from "../../../lib/localizationManager/localizationManager";
-import { postBoolean } from "../../../utils/bloomApi";
+import { postBoolean, wrapAxios } from "../../../utils/bloomApi";
 import { useMountEffect } from "../../../utils/useMountEffect";
 import { renderRoot } from "../../../utils/reactRender";
 import {
@@ -139,7 +138,8 @@ export const EditRoundsDialog: React.FunctionComponent<{
     // The ids of the levels that a page or a button starts.
     usedLevels: string[];
     columns: RoundsColumn[];
-    onSave: (levels: LevelOfGame[]) => void;
+    // The dialog stays until this is done. When it fails, the author sees the error and the dialog stays open.
+    onSave: (levels: LevelOfGame[]) => Promise<void>;
     dialogEnvironment?: IBloomDialogEnvironmentParams;
 }> = (props) => {
     const { closeDialog, propsForBloomDialog } = useSetupBloomDialog(
@@ -154,11 +154,10 @@ export const EditRoundsDialog: React.FunctionComponent<{
         return () => workspace?.coverAllButPage(false);
     }, [propsForBloomDialog.open]);
 
-    const { columns } = props;
     const [drafts, setDrafts] = useState<DraftLevel[]>(() =>
         props.levels.map((level) => ({
             id: level.id,
-            rounds: readDraftRounds(level.rounds, columns),
+            rounds: readDraftRounds(level.rounds, props.columns),
             play: getWayToPlay(level),
             limit: String(level.stopAfterRounds ?? ""),
         })),
@@ -172,13 +171,16 @@ export const EditRoundsDialog: React.FunctionComponent<{
     // The round just added, whose first field takes the focus.
     const addedKey = useRef<number | undefined>(undefined);
     const addRound = (draft: DraftLevel) => {
-        const added = copyRound(draft.rounds[draft.rounds.length - 1], columns);
+        const added = copyRound(
+            draft.rounds[draft.rounds.length - 1],
+            props.columns,
+        );
         addedKey.current = added.key;
         changeLevel(draft.id, { rounds: [...draft.rounds, added] });
     };
     const addLevel = () => {
         const { rounds } = drafts[drafts.length - 1];
-        const added = copyRound(rounds[rounds.length - 1], columns);
+        const added = copyRound(rounds[rounds.length - 1], props.columns);
         addedKey.current = added.key;
         setDrafts([
             ...drafts,
@@ -199,7 +201,7 @@ export const EditRoundsDialog: React.FunctionComponent<{
         (draft) =>
             countPlayed(draft) > 0 &&
             isLimitValid(draft) &&
-            draft.rounds.every((round) => isRoundValid(round, columns)),
+            draft.rounds.every((round) => isRoundValid(round, props.columns)),
     );
     const isUsedLevelDeleted = props.levels.some(
         ({ id }) =>
@@ -230,24 +232,37 @@ export const EditRoundsDialog: React.FunctionComponent<{
         }
     };
 
-    const save = () => {
-        props.onSave(
+    const [isSaving, setIsSaving] = useState(false);
+    const cancel = () => {
+        if (!isSaving) closeDialog();
+    };
+    const save = async () => {
+        setIsSaving(true);
+        const saving = props.onSave(
             drafts.map((draft) => ({
                 id: draft.id,
-                rounds: makeRows(draft.rounds, columns),
+                rounds: makeRows(draft.rounds, props.columns),
                 ...(draft.play !== "inOrder" && { shuffleRounds: true }),
                 ...(draft.play === "random" && {
                     stopAfterRounds: Number(draft.limit),
                 }),
             })),
         );
+        // This only shows the error.
+        void wrapAxios(saving, true, "editView/games");
+        try {
+            await saving;
+        } catch {
+            setIsSaving(false);
+            return;
+        }
         closeDialog();
     };
 
     return (
         <BloomDialog
             {...propsForBloomDialog}
-            onCancel={closeDialog}
+            onCancel={cancel}
             // Escape while something is being moved puts it back, and must not close the dialog.
             disableEscapeKeyDown={isMoving}
             maxWidth={false}
@@ -267,7 +282,7 @@ export const EditRoundsDialog: React.FunctionComponent<{
                 },
             }}
         >
-            <DialogTitle title={title} />
+            <DialogTitle title={title} preventCloseButton={isSaving} />
             <DialogMiddle
                 css={css`
                     // Only the list scrolls.
@@ -311,7 +326,7 @@ export const EditRoundsDialog: React.FunctionComponent<{
                                     draft={draft}
                                     number={i + 1}
                                     isOnlyLevel={drafts.length === 1}
-                                    columns={columns}
+                                    columns={props.columns}
                                     addedKey={addedKey.current}
                                     onChange={(change) =>
                                         changeLevel(draft.id, change)
@@ -355,13 +370,13 @@ export const EditRoundsDialog: React.FunctionComponent<{
                     l10nKey="Common.OK"
                     hasText={true}
                     data-testid="dialog-ok"
-                    enabled={canSave}
+                    enabled={canSave && !isSaving}
                     variant="contained"
-                    onClick={save}
+                    onClick={() => void save()}
                 >
                     OK
                 </BloomButton>
-                <DialogCancelButton onClick_DEPRECATED={closeDialog} />
+                <DialogCancelButton enabled={!isSaving} />
             </DialogBottomButtons>
         </BloomDialog>
     );
@@ -468,8 +483,7 @@ const LevelBlock: React.FunctionComponent<{
     onAddRound: () => void;
     onDelete: () => void;
 }> = (props) => {
-    const { draft, columns, onChange } = props;
-    const { rounds, play } = draft;
+    const { rounds, play } = props.draft;
     const {
         attributes,
         listeners,
@@ -478,7 +492,7 @@ const LevelBlock: React.FunctionComponent<{
         transform,
         transition,
         isDragging,
-    } = useSortable({ id: draft.id, disabled: props.isOnlyLevel });
+    } = useSortable({ id: props.draft.id, disabled: props.isOnlyLevel });
     const levelLabel = useLevelLabel()(props.number);
     const moveLabel = useL10n("Drag to change the order", kId + "MoveRound");
     const deleteLabel = useL10n("Delete this level", kId + "DeleteLevel");
@@ -561,14 +575,16 @@ const LevelBlock: React.FunctionComponent<{
                             (way) => ({ value: way, label: playLabels[way] }),
                         )}
                         onChange={(way) =>
-                            onChange({
+                            props.onChange({
                                 play: way as WayToPlay,
                                 limit:
-                                    draft.limit ||
+                                    props.draft.limit ||
                                     String(
                                         Math.max(
                                             1,
-                                            Math.floor(countPlayed(draft) / 2),
+                                            Math.floor(
+                                                countPlayed(props.draft) / 2,
+                                            ),
                                         ),
                                     ),
                             })
@@ -595,10 +611,12 @@ const LevelBlock: React.FunctionComponent<{
                             type="number"
                             min={1}
                             data-testid="play-only"
-                            aria-invalid={!isLimitValid(draft)}
-                            value={draft.limit}
+                            aria-invalid={!isLimitValid(props.draft)}
+                            value={props.draft.limit}
                             onChange={(e) =>
-                                onChange({ limit: readNumberField(e.target) })
+                                props.onChange({
+                                    limit: readNumberField(e.target),
+                                })
                             }
                         />
                     </label>
@@ -646,7 +664,7 @@ const LevelBlock: React.FunctionComponent<{
                         <tr>
                             <th />
                             <th />
-                            {columns.map((column) => (
+                            {props.columns.map((column) => (
                                 <th key={column.name}>{column.label}</th>
                             ))}
                             <th />
@@ -661,7 +679,7 @@ const LevelBlock: React.FunctionComponent<{
                                 <RoundRow
                                     key={round.key}
                                     round={round}
-                                    columns={columns}
+                                    columns={props.columns}
                                     // Into another level, or to another place in one whose order matters.
                                     canMove={
                                         rounds.length > 1 &&
@@ -671,7 +689,7 @@ const LevelBlock: React.FunctionComponent<{
                                     canDelete={rounds.length > 1}
                                     takesFocus={round.key === props.addedKey}
                                     onChange={(change) =>
-                                        onChange({
+                                        props.onChange({
                                             rounds: rounds.map((other) =>
                                                 other === round
                                                     ? { ...round, ...change }
@@ -680,7 +698,7 @@ const LevelBlock: React.FunctionComponent<{
                                         })
                                     }
                                     onDelete={() =>
-                                        onChange({
+                                        props.onChange({
                                             rounds: rounds.filter(
                                                 (other) => other !== round,
                                             ),
@@ -691,7 +709,7 @@ const LevelBlock: React.FunctionComponent<{
                         </SortableContext>
                     </tbody>
                 </table>
-                {countPlayed(draft) === 0 && (
+                {countPlayed(props.draft) === 0 && (
                     <Div
                         css={css`
                             color: ${kErrorColor};
@@ -729,7 +747,6 @@ const RoundRow: React.FunctionComponent<{
     onChange: (change: Partial<DraftRound>) => void;
     onDelete: () => void;
 }> = (props) => {
-    const { round } = props;
     const {
         attributes,
         listeners,
@@ -738,7 +755,7 @@ const RoundRow: React.FunctionComponent<{
         transform,
         transition,
         isDragging,
-    } = useSortable({ id: round.key, disabled: !props.canMove });
+    } = useSortable({ id: props.round.key, disabled: !props.canMove });
     const playLabel = useL10n(
         "Play this round",
         "EditTab.Toolbox.GameTool.EditRounds.PlayRound",
@@ -810,7 +827,7 @@ const RoundRow: React.FunctionComponent<{
                 <div css={onFirstLine}>
                     <RoundCheckbox
                         label={playLabel}
-                        checked={round.isPlayed}
+                        checked={props.round.isPlayed}
                         onChange={(isPlayed) => props.onChange({ isPlayed })}
                     />
                 </div>
@@ -819,12 +836,12 @@ const RoundRow: React.FunctionComponent<{
                 <td key={column.name}>
                     <ValueEditor
                         column={column}
-                        value={round.values[column.name]}
+                        value={props.round.values[column.name]}
                         takesFocus={i === 0 && props.takesFocus}
                         onChange={(value) =>
                             props.onChange({
                                 values: {
-                                    ...round.values,
+                                    ...props.round.values,
                                     [column.name]: value,
                                 },
                             })
@@ -890,38 +907,38 @@ const ValueEditor: React.FunctionComponent<{
         "Add another",
         "EditTab.Toolbox.GameTool.EditRounds.AddAnother",
     );
-    const { value, column } = props;
-    if (column.type === "text") {
+    if (props.column.type === "text") {
         return (
             <TextEditor
-                column={column}
-                value={value as TextByLanguage}
+                column={props.column}
+                value={props.value as TextByLanguage}
                 takesFocus={props.takesFocus}
                 onChange={props.onChange}
             />
         );
     }
-    if (typeof value === "boolean") {
+    if (typeof props.value === "boolean") {
         return (
             <div css={onFirstLine}>
                 <RoundCheckbox
-                    label={column.label}
-                    checked={value}
+                    label={props.column.label}
+                    checked={props.value}
                     onChange={props.onChange}
                 />
             </div>
         );
     }
-    if (!Array.isArray(value)) {
+    if (!Array.isArray(props.value)) {
         return (
             <ItemEditor
-                column={column}
-                item={value as string}
+                column={props.column}
+                item={props.value as string}
                 takesFocus={props.takesFocus}
                 onChange={props.onChange}
             />
         );
     }
+    const items = props.value;
     return (
         <div
             css={css`
@@ -931,15 +948,15 @@ const ValueEditor: React.FunctionComponent<{
                 gap: 4px;
             `}
         >
-            {value.map((item, i) => (
+            {items.map((item, i) => (
                 <ItemEditor
                     key={i}
-                    column={column}
+                    column={props.column}
                     item={item}
                     takesFocus={props.takesFocus && i === 0}
                     onChange={(changed) =>
                         props.onChange(
-                            value.map((old, j) => (j === i ? changed : old)),
+                            items.map((old, j) => (j === i ? changed : old)),
                         )
                     }
                 />
@@ -948,8 +965,8 @@ const ValueEditor: React.FunctionComponent<{
                 size="small"
                 title={shorterLabel}
                 aria-label={shorterLabel}
-                disabled={value.length <= 1}
-                onClick={() => props.onChange(value.slice(0, -1))}
+                disabled={items.length <= 1}
+                onClick={() => props.onChange(items.slice(0, -1))}
             >
                 <RemoveIcon fontSize="small" />
             </IconButton>
@@ -959,9 +976,9 @@ const ValueEditor: React.FunctionComponent<{
                 aria-label={longerLabel}
                 onClick={() =>
                     props.onChange([
-                        ...value,
-                        value[value.length - 1] ??
-                            column.choices[0]?.value ??
+                        ...items,
+                        items[items.length - 1] ??
+                            props.column.choices[0]?.value ??
                             "",
                     ])
                 }
@@ -1075,20 +1092,21 @@ const ItemEditor: React.FunctionComponent<{
     takesFocus: boolean;
     onChange: (item: string) => void;
 }> = (props) => {
-    const { column, item } = props;
-    const isValid = isItemValid(item, column);
-    if (column.type === "choice") {
+    const isValid = isItemValid(props.item, props.column);
+    if (props.column.type === "choice") {
         return (
             <Dropdown
-                label={column.label}
+                label={props.column.label}
                 testId="choice"
                 isInvalid={!isValid}
                 takesFocus={props.takesFocus}
-                value={item}
+                value={props.item}
                 choices={[
                     // What the round has now, when the script no longer offers it.
-                    ...(isValid ? [] : [{ value: item, label: item }]),
-                    ...column.choices,
+                    ...(isValid
+                        ? []
+                        : [{ value: props.item, label: props.item }]),
+                    ...props.column.choices,
                 ]}
                 onChange={props.onChange}
             />
@@ -1110,13 +1128,13 @@ const ItemEditor: React.FunctionComponent<{
                     `,
                 ]}
                 type="number"
-                aria-label={column.label}
+                aria-label={props.column.label}
                 aria-invalid={!isValid}
-                min={column.lowest}
-                max={column.highest}
-                step={column.allowsFractions ? "any" : 1}
+                min={props.column.lowest}
+                max={props.column.highest}
+                step={props.column.allowsFractions ? "any" : 1}
                 autoFocus={props.takesFocus}
-                value={item}
+                value={props.item}
                 onChange={(e) => props.onChange(readNumberField(e.target))}
             />
             {!isValid && (
@@ -1127,7 +1145,7 @@ const ItemEditor: React.FunctionComponent<{
                         white-space: nowrap;
                     `}
                 >
-                    {describeAllowedNumbers(column)}
+                    {describeAllowedNumbers(props.column)}
                 </span>
             )}
         </span>
@@ -1149,10 +1167,11 @@ function describeAllowedNumbers(column: RoundsColumn): string {
 // the toolbox, go through getEditablePageBundleExports().
 export async function showEditRoundsDialog(): Promise<void> {
     const page = document.querySelector<HTMLElement>(".bloom-page")!;
-    const [pages, columns] = await Promise.all([
-        loadGamesOfBook(),
-        loadRoundsColumns(page, theOneLocalizationManager.getCurrentUILocale()),
-    ]);
+    const pages = await loadGamesOfBook();
+    const columns = await loadRoundsColumns(
+        page,
+        theOneLocalizationManager.getCurrentUILocale(),
+    );
     let root = page.querySelector<HTMLElement>(".edit-rounds-root");
     if (!root) {
         root = document.createElement("div");
@@ -1168,7 +1187,7 @@ export async function showEditRoundsDialog(): Promise<void> {
             levels={getGameOfPage(page)!.levels!}
             columns={columns}
             onSave={(levels) =>
-                void changeGame(page.getAttribute(kGameAttribute)!, (game) => ({
+                changeGame(page.getAttribute(kGameAttribute)!, (game) => ({
                     ...game,
                     levels,
                 }))

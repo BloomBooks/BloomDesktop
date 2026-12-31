@@ -1,7 +1,8 @@
 import { css } from "@emotion/react";
 import * as React from "react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { kBloomBlue } from "../../../bloomMaterialUITheme";
+import { useMountEffect } from "../../../utils/useMountEffect";
 import {
     CanvasElementItemRegion,
     CanvasElementSvgItem,
@@ -39,11 +40,11 @@ export const MenuPagePalette: React.FunctionComponent<{
     const getLabel = useLevelLabel();
     // The levels, and the game that the page is in, change while the palette shows.
     const [, setChanges] = useState(0);
-    useEffect(() => {
+    useMountEffect(() => {
         const stop = listenForGames(() => setChanges((old) => old + 1));
         void loadGamesOfBook();
         return stop;
-    }, []);
+    });
     const buttons = getLevelButtonsOfGame(
         props.page.getAttribute(kGameAttribute) ?? "",
     );

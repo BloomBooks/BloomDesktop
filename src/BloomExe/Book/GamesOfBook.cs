@@ -15,6 +15,7 @@ namespace Bloom.Book
     /// </summary>
     public static class GamesOfBook
     {
+        // On each page of a game: the id of the game.
         public const string kGameAttribute = "data-game";
 
         // On a page of a game that is not itself played: what it is for. "score" shows the score, and "menu" has a button for

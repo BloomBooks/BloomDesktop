@@ -127,8 +127,7 @@ export const RectangleIcon: React.FunctionComponent<{
 export const DrawerIcon: React.FunctionComponent<{
     color?: string;
 }> = (props) => {
-    const { color, ...rest } = props;
-    const c = color ?? "black";
+    const c = props.color ?? "black";
     return (
         <svg
             width="64"
@@ -136,7 +135,7 @@ export const DrawerIcon: React.FunctionComponent<{
             viewBox="0 0 64 50"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
-            {...rest}
+            {...props}
         >
             <rect
                 x="2"
@@ -164,8 +163,7 @@ export const DrawerIcon: React.FunctionComponent<{
 export const CardIcon: React.FunctionComponent<{
     color?: string;
 }> = (props) => {
-    const { color, ...rest } = props;
-    const c = color ?? "black";
+    const c = props.color ?? "black";
     return (
         <svg
             width="40"
@@ -173,7 +171,7 @@ export const CardIcon: React.FunctionComponent<{
             viewBox="0 0 40 40"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
-            {...rest}
+            {...props}
         >
             <rect
                 x="2"

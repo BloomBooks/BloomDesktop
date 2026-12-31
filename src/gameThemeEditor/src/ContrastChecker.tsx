@@ -73,8 +73,7 @@ const Sample: React.FunctionComponent<{
         background-color: ${props.bg};
         overflow: hidden;
     `;
-    const { kind, shape, sampleText, outlined, dashed } = props.check;
-    if (kind !== "graphic") {
+    if (props.check.kind !== "graphic") {
         return (
             <span css={stage}>
                 <span
@@ -84,13 +83,15 @@ const Sample: React.FunctionComponent<{
                         font-size: 15px;
                     `}
                 >
-                    {sampleText ?? "Aa"}
+                    {props.check.sampleText ?? "Aa"}
                 </span>
             </span>
         );
     }
     // Anything else is a button, a draggable chip or a drop target.
-    const [width, height, radius] = kShapeSizes[shape ?? ""] ?? [50, 20, 4];
+    const [width, height, radius] = kShapeSizes[props.check.shape ?? ""] ?? [
+        50, 20, 4,
+    ];
     return (
         <span css={stage}>
             <span
@@ -98,8 +99,8 @@ const Sample: React.FunctionComponent<{
                     width: ${width}px;
                     height: ${height}px;
                     border-radius: ${radius}px;
-                    ${outlined
-                        ? `border: 2px ${dashed ? "dashed" : "solid"} ${props.fg};`
+                    ${props.check.outlined
+                        ? `border: 2px ${props.check.dashed ? "dashed" : "solid"} ${props.fg};`
                         : `background-color: ${props.fg};`}
                     ${props.border ? `border: 2px solid ${props.border};` : ""}
                 `}

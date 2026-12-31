@@ -5,9 +5,11 @@ import { renderRoot, unmountRoot } from "../../../utils/reactRender";
 vi.mock("../../../utils/bloomApi", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../utils/bloomApi")>()),
     postBoolean: vi.fn(),
+    wrapAxios: vi.fn((call: Promise<unknown>) => call.catch(() => {})),
 }));
 vi.mock("../../workspaceRoot", () => ({ ShowEditViewDialog: vi.fn() }));
 
+import { wrapAxios } from "../../../utils/bloomApi";
 import { EditRoundsDialog, moveRound } from "./EditRoundsDialog";
 import {
     isItemValid,
@@ -84,7 +86,15 @@ const timesTable = makeScript(
 const twoByFive = { values: { first: 2, second: 5 } };
 const threeByFive = { values: { first: 3, second: 5 } };
 
-function open(page: HTMLElement, script = timesTable): void {
+const saveAtOnce = async (saved: LevelOfGame[]) => {
+    levels = saved;
+};
+
+function open(
+    page: HTMLElement,
+    script = timesTable,
+    onSave: (saved: LevelOfGame[]) => Promise<void> = saveAtOnce,
+): void {
     container = document.createElement("div");
     document.body.appendChild(container);
     const c = container;
@@ -93,7 +103,7 @@ function open(page: HTMLElement, script = timesTable): void {
             <EditRoundsDialog
                 usedLevels={["one"]}
                 levels={levels}
-                onSave={(saved) => (levels = saved)}
+                onSave={onSave}
                 columns={makeRoundsColumns(script, page, "en")}
                 dialogEnvironment={{
                     initiallyOpen: true,
@@ -110,6 +120,7 @@ const rounds = () =>
 const find = <T extends HTMLElement>(testId: string) =>
     document.querySelector<T>(`[data-testid="${testId}"]`)!;
 const okButton = () => find<HTMLButtonElement>("dialog-ok");
+const cancelButton = () => find<HTMLButtonElement>("dialog-cancel");
 const click = (element: HTMLElement) => act(() => element.click());
 const numberFields = (round: HTMLElement) =>
     Array.from(
@@ -145,10 +156,39 @@ describe("EditRoundsDialog", () => {
         expect(levels[0]).toMatchObject({ id: "one", ...settings });
     });
 
-    test("the rest of the workspace is covered until the dialog closes", () => {
-        open(makePage([twoByFive]));
+    test("the dialog stays, with the rest of the workspace covered, until the rounds are saved", async () => {
+        let finish = () => {};
+        const onSave = vi.fn(
+            () => new Promise<void>((resolve) => (finish = resolve)),
+        );
+        open(makePage([twoByFive]), timesTable, onSave);
         expect(isRestCovered).toBe(true);
+
         click(okButton());
+        expect(onSave).toHaveBeenCalledTimes(1);
+        expect(okButton().disabled).toBe(true);
+        expect(cancelButton().disabled).toBe(true);
+        act(() => {
+            okButton().dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+            );
+        });
+        expect(isRestCovered).toBe(true);
+
+        await act(async () => finish());
+        expect(isRestCovered).toBe(false);
+    });
+
+    test("when the rounds cannot be saved, the author sees the error and can try again or cancel", async () => {
+        const error = new Error("not saved");
+        open(makePage([twoByFive]), timesTable, () => Promise.reject(error));
+        await act(async () => okButton().click());
+
+        const reported = vi.mocked(wrapAxios).mock.lastCall![0];
+        await expect(reported).rejects.toBe(error);
+        expect(isRestCovered).toBe(true);
+        expect(okButton().disabled).toBe(false);
+        click(cancelButton());
         expect(isRestCovered).toBe(false);
     });
 
