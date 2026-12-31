@@ -25,11 +25,13 @@ import {
     getThemeOfPage,
     isFactoryThemeSlug,
     kDefaultTheme,
+    resolveThemeHeaderColors,
+} from "./gameThemeEditorHost";
+import {
     kGameThemePrefix,
     kMissingThemeAttribute,
-    resolveThemeHeaderColors,
     switchPageToTheme,
-} from "./gameThemeEditorHost";
+} from "./themeOfPage";
 
 // Sentinel values for the "New…" and "Customize…" items in the theme dropdown (not real themes).
 const kNewThemeValue = "__new_game_theme__";

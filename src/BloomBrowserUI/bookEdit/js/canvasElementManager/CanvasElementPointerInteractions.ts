@@ -503,6 +503,9 @@ export class CanvasElementPointerInteractions {
                 focused.blur();
                 window.getSelection()?.removeAllRanges();
             }
+            // Nor may the focus stay in another frame, such as the toolbox. A press on the page would
+            // bring it here, but we prevent the default of this one.
+            window.focus();
 
             this.mouseIsDown = true;
             this.clientXAtMouseDown = event.clientX;

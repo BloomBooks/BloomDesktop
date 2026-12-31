@@ -176,6 +176,10 @@ export function planH5p({ parts, folder }, work) {
                 name: own,
             });
         };
+        const addIfItPlays = (page) =>
+            page.whyNot
+                ? problems.push(`${name} HAS NO NEW PAGE: ${page.whyNot}`)
+                : add(page);
         const picture = fileOf(params.media?.type?.params?.file);
         if (params.media?.type?.library && !picture)
             problems.push(
@@ -257,13 +261,13 @@ export function planH5p({ parts, folder }, work) {
                     { mode: "single" },
                 );
         else if (kind === "DragQuestion")
-            add(
+            addIfItPlays(
                 layDragQuestion(params, fileOf, (text) =>
                     problems.push(`${name}: ${text}`),
                 ),
             );
         else
-            add(
+            addIfItPlays(
                 layGaps(kind, params, picture, (text) =>
                     problems.push(`${name}: ${text}`),
                 ),
@@ -336,7 +340,21 @@ function layChoices(title, answers, picture) {
     return items;
 }
 
-/** Things to drag onto a picture, which H5P places itself: in percent of the picture, and in letters of 16 of its pixels. */
+/** One box around these. */
+function boxAround(boxes) {
+    const [left, top] = [0, 1].map((i) => Math.min(...boxes.map((b) => b[i])));
+    const [right, bottom] = [0, 1].map((i) =>
+        Math.max(...boxes.map((b) => b[i] + b[i + 2])),
+    );
+    return [left, top, right - left, bottom - top];
+}
+const doOverlap = (a, b) =>
+    [0, 1].every((i) => a[i] < b[i] + b[i + 2] && b[i] < a[i] + a[i + 2]);
+
+/** The words of a gap or a distractor, without the tip and what H5P says after an answer: "word:tip\+Good\-No". */
+const answerIn = (inside) => inside.split(/:|\\[+-]/)[0].trim();
+
+/** Things to drag onto a picture, which H5P places itself: in percent of the picture, and in letters of 16 of its pixels. Returns { whyNot } when it would not play right. */
 function layDragQuestion({ question }, fileOf, say) {
     const { width, height } = question.settings.size;
     const title = plain(question.settings.questionTitle);
@@ -359,9 +377,36 @@ function layDragQuestion({ question }, fileOf, say) {
         : [];
     const { elements, dropZones } = question.task;
     const kinds = elements.map((_, i) => `p${i}`);
+    const rightsOf = (zone) =>
+        (zone.correctElements ?? []).map(Number).sort((a, b) => a - b);
+    // A piece that is right in any of more places than there are pieces gets one large place for all of them.
+    const largePlaces = new Map();
     for (const zone of dropZones) {
-        const rights = (zone.correctElements ?? []).map(Number);
-        for (const i of rights) kinds[i] = `p${Math.min(...rights)}`;
+        const rights = rightsOf(zone);
+        for (const i of rights) kinds[i] = `p${rights[0]}`;
+        const sharing = dropZones.filter((z) =>
+            rightsOf(z).some((i) => rights.includes(i)),
+        );
+        if (sharing.length < 2) continue;
+        if (sharing.some((z) => rightsOf(z).join() !== rights.join()))
+            return {
+                whyNot: "some of its places take a part of the same pieces, and Bloom cannot tell which are right",
+            };
+        if (rights.some((i) => elements[i]?.multiple))
+            return {
+                whyNot: "one of its pieces belongs in several places at once",
+            };
+        if (sharing.length <= rights.length) continue;
+        const whole = boxAround(sharing.map(box));
+        if (
+            dropZones.some(
+                (z) => !sharing.includes(z) && doOverlap(box(z), whole),
+            )
+        )
+            return {
+                whyNot: "one of its pieces is right in any of several places, and another place is between them",
+            };
+        largePlaces.set(zone, zone === sharing[0] && whole);
     }
     elements.forEach((e, i) => {
         const isPiece = e.dropZones?.length;
@@ -377,7 +422,8 @@ function layDragQuestion({ question }, fileOf, say) {
             });
     });
     dropZones.forEach((zone) => {
-        const rights = (zone.correctElements ?? []).map(Number);
+        const rights = rightsOf(zone);
+        const large = largePlaces.get(zone);
         const label = plain(zone.label);
         if (zone.showLabel && label)
             items.push({
@@ -389,17 +435,18 @@ function layDragQuestion({ question }, fileOf, say) {
             return say(
                 `nothing belongs to the place "${label}", which the new page does not have`,
             );
+        if (large === false) return;
         items.push({
-            box: box(zone),
+            box: large ?? box(zone),
             place: kinds[rights[0]],
             isOutlined: true,
-            ...(rights.length > 1 && { holds: "any" }),
+            ...((large || rights.length > 1) && { holds: "any" }),
         });
     });
     return { kind: "drag", name: title || undefined, items };
 }
 
-/** Sentences with gaps. Each stays whole, so that it can be translated, and the places for its words stand at its end. */
+/** Sentences with gaps. Each stays whole, so that it can be translated, and the places for its words stand at its end. Returns { whyNot } when there is no room. */
 function layGaps(kind, params, picture, say) {
     const isTyped = kind === "Blanks";
     const lines = (
@@ -425,6 +472,10 @@ function layGaps(kind, params, picture, say) {
     const most = Math.max(
         ...lines.map((line) => [...line.matchAll(each)].length),
     );
+    if (most > 5)
+        return {
+            whyNot: `a paragraph has ${most} gaps, and the new page has room for 5 beside it`,
+        };
     const wide = 190;
     const first = 1240 - most * (wide + 16);
     const room = Math.min(
@@ -444,8 +495,9 @@ function layGaps(kind, params, picture, say) {
             box: [40, top + i * room, first - 60, room - 10],
         });
         gaps.forEach(([, inside], g) => {
-            const [answers] = inside.split(":");
-            const [right, ...others] = answers.split("/").map((a) => a.trim());
+            const [right, ...others] = answerIn(inside)
+                .split("/")
+                .map((a) => a.trim());
             const box = [
                 first + g * (wide + 16),
                 top + i * room,
@@ -467,13 +519,19 @@ function layGaps(kind, params, picture, say) {
             }
         });
     });
-    if (picture) say("its picture has no room on the new page");
-    if (isTyped) return { kind: "type", items };
     for (const [, extra] of String(params.distractors ?? "").matchAll(each))
         words.push({
-            text: plain(extra.split(":")[0]),
+            text: plain(answerIn(extra)),
             piece: `x${words.length + 1}`,
         });
+    if (words.length > 15)
+        return {
+            whyNot: `it has ${words.length} words to drag, and the new page has room for 15`,
+        };
+    if (picture) say("its picture has no room on the new page");
+    if (lines.some((line) => /\\[+-]/.test(line)))
+        say("what it says about each answer is not on the new page");
+    if (isTyped) return { kind: "type", items };
     const across = Math.min(5, words.length);
     // In another order than the gaps stand in.
     const mixed = [...words].sort((a, b) => a.text.localeCompare(b.text));

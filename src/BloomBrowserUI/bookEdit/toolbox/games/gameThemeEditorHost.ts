@@ -18,14 +18,15 @@ import { getAsync, postJsonAsync } from "../../../utils/bloomApi";
 import { makeListeners } from "../../../utils/listeners";
 import { getBloomPageElement } from "../../../utils/shared";
 import { ToolBox } from "../toolbox";
+import {
+    kGameThemePrefix,
+    kMissingThemeAttribute,
+    switchPageToTheme,
+} from "./themeOfPage";
 
-export const kGameThemePrefix = "game-theme-";
 const kEditorContainerClass = "bloom-ui-game-theme-editor";
 // Live-preview <style> element: marked bloom-ui so Bloom never saves it into the book.
 const kPreviewStyleId = "gameThemeEditorPreviewStyle";
-
-// On a page whose theme the book does not have: the name of that theme. Its class is that of the default theme.
-export const kMissingThemeAttribute = "data-missing-game-theme";
 
 /** The theme of the page, also when it is missing. "" when it has none. */
 export const getThemeOfPage = (page: HTMLElement): string => {
@@ -141,14 +142,6 @@ const removeLiveThemeRule = (
 // The theme to fall back to when the current theme is deleted entirely. blue-on-white is a
 // built-in factory theme that always exists. It's also the base for a brand-"New" theme.
 export const kDefaultTheme = "blue-on-white";
-
-/** Give the page this theme instead of any that it has, and forget one that was missing. */
-export const switchPageToTheme = (page: HTMLElement, slug: string) => {
-    for (const c of Array.from(page.classList))
-        if (c.startsWith(kGameThemePrefix)) page.classList.remove(c);
-    page.removeAttribute(kMissingThemeAttribute);
-    page.classList.add(`${kGameThemePrefix}${slug}`);
-};
 
 // After deleting a theme from one location, if it no longer exists anywhere, clean up any
 // leftover live rule and move the page to the default theme so it isn't left referencing nothing.

@@ -31,7 +31,7 @@ import {
     PageInfo,
 } from "./gamesOfBook";
 import { EditRoundsButton, ScriptedGameInfo } from "./ScriptedGameInfo";
-import { switchPageToTheme } from "./gameThemeEditorHost";
+import { switchPageToTheme } from "./themeOfPage";
 import { parseWhatGameScriptUses } from "./scriptedGames";
 import { useLevelLabel } from "./useLevelLabel";
 

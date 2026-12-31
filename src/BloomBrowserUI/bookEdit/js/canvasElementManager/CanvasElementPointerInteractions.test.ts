@@ -23,6 +23,20 @@ vi.mock("./CanvasElementContextControls", () => ({
     renderCanvasElementContextControls: vi.fn(),
 }));
 
+// Comical wants a real <canvas>. All that matters here is which element a bubble is for.
+vi.mock("comicaljs", () => ({
+    Bubble: class {
+        constructor(public content: HTMLElement) {}
+        static getBubbleSpec() {
+            return { level: 1 };
+        }
+        getBubbleSpec() {
+            return { level: 1 };
+        }
+    },
+    Comical: { isDraggableNear: () => false },
+}));
+
 // This import deliberately comes after the vi.mock calls above.
 import {
     CanvasElementPointerInteractions,
@@ -52,10 +66,11 @@ function setUpCanvas(): {
     const interactions = new CanvasElementPointerInteractions(
         {
             getActiveElement: () => undefined,
+            setActiveElement: () => {},
             getCanvasElementWeAreTextEditing: () => undefined,
         } as unknown as ICanvasElementPointerInteractionsHost,
         {} as CanvasSnapProvider,
-        {} as CanvasGuideProvider,
+        { startDrag: () => {} } as unknown as CanvasGuideProvider,
     );
     interactions.setMouseDragHandlers(canvas);
     return {
@@ -77,6 +92,24 @@ beforeEach(() => {
 
 afterEach(() => {
     document.body.innerHTML = "";
+    vi.restoreAllMocks();
+});
+
+test("pressing a canvas element brings the focus to the page's frame, so that Delete reaches the element after a click in the toolbox", () => {
+    const { cell } = setUpCanvas();
+    // Where the press is, is measured from Comical's canvas.
+    document
+        .querySelector(".bloom-canvas")!
+        .appendChild(document.createElement("canvas"));
+    // jsdom lays nothing out; the press is over the cell.
+    document.elementsFromPoint = () => [cell];
+    const focusFrame = vi.spyOn(window, "focus").mockImplementation(() => {});
+
+    cell.dispatchEvent(
+        new MouseEvent("mousedown", { bubbles: true, button: 0 }),
+    );
+
+    expect(focusFrame).toHaveBeenCalled();
 });
 
 describe("the table resize cursor (BL-16741)", () => {

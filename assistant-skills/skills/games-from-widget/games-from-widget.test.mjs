@@ -1002,6 +1002,146 @@ test("each page of an H5P activity has a name of its own, also when questions sh
     assert.equal(new Set(names).size, 5, names.join(", "));
 });
 
+/** The plan of one question of H5P. */
+const planOne = (t, library, params) => {
+    const { file, folder } = h5pFile(t, library, params);
+    const { plan, problems } = planH5p(readH5p(file), folder);
+    return { items: plan.pages[0]?.items, problems };
+};
+/** The plan of a Drag Question with pieces A, B, … in these places, each { x, rights }. */
+const planDrag = (t, zones, multiple = false) =>
+    planOne(t, "H5P.DragQuestion 1.14", {
+        question: {
+            settings: { size: { width: 640, height: 320 } },
+            task: {
+                elements: ["A", "B", "C"].map((text, i) => ({
+                    x: i * 20,
+                    y: 80,
+                    width: 5,
+                    height: 2,
+                    multiple,
+                    dropZones: ["0", "1", "2"],
+                    type: { params: { text } },
+                })),
+                dropZones: zones.map(({ x, rights }) => ({
+                    x,
+                    y: 10,
+                    width: 5,
+                    height: 5,
+                    correctElements: rights.map(String),
+                })),
+            },
+        },
+    });
+
+test("pieces of H5P that belong in several places play right, or the question is left out", (t) => {
+    const placesOf = ({ items }) => items.filter((i) => i.place);
+    const pieceOf = ({ items }, text) =>
+        items.find((i) => i.text === text).piece;
+    // One piece, right in either of two places.
+    const either = planDrag(t, [
+        { x: 0, rights: [0] },
+        { x: 20, rights: [0] },
+        { x: 60, rights: [1] },
+    ]);
+    assert.deepEqual(either.problems, []);
+    const [large, usual] = placesOf(either);
+    assert.equal(placesOf(either).length, 2);
+    assert.deepEqual([large.place, large.holds], [pieceOf(either, "A"), "any"]);
+    assert.ok(large.box[2] > 2 * usual.box[2]);
+    assert.equal(usual.place, pieceOf(either, "B"));
+    // As many places as pieces.
+    const both = planDrag(t, [
+        { x: 0, rights: [0, 1] },
+        { x: 20, rights: [1, 0] },
+    ]);
+    assert.deepEqual(both.problems, []);
+    assert.equal(placesOf(both).length, 2);
+    assert.equal(pieceOf(both, "A"), pieceOf(both, "B"));
+
+    for (const [zones, multiple] of [
+        // They share a part of their pieces.
+        [
+            [
+                { x: 0, rights: [0, 1] },
+                { x: 20, rights: [1, 2] },
+            ],
+        ],
+        // Another place is between them.
+        [
+            [
+                { x: 0, rights: [0] },
+                { x: 40, rights: [0] },
+                { x: 20, rights: [1] },
+            ],
+        ],
+        // The piece is needed in both.
+        [
+            [
+                { x: 0, rights: [0] },
+                { x: 20, rights: [0] },
+            ],
+            true,
+        ],
+    ]) {
+        const { items, problems } = planDrag(t, zones, multiple);
+        assert.equal(items, undefined);
+        assert.equal(problems.length, 1);
+        assert.match(problems[0], /^question 1 HAS NO NEW PAGE: /);
+    }
+});
+
+test("gaps and words of H5P all stand on the page, or the question is left out", (t) => {
+    const gaps = (count) =>
+        Array.from({ length: count }, (_, i) => `*w${i}*`).join(" ");
+    const dragText = (textField) =>
+        planOne(t, "H5P.DragText 1.10", { taskDescription: "Go", textField });
+    const blanks = (text) =>
+        planOne(t, "H5P.Blanks 1.14", { text: "Go", questions: [text] });
+    for (const { items, problems } of [
+        dragText([gaps(5), gaps(5), gaps(5)].join("\n")),
+        blanks(gaps(5)),
+    ]) {
+        assert.deepEqual(problems, []);
+        for (const { box } of items) {
+            const [x, y, w, h] = box;
+            assert.ok(
+                x >= 0 && y >= 0 && w > 0 && x + w <= 1280 && y + h <= 720,
+                box.join(),
+            );
+        }
+    }
+    for (const { items, problems } of [
+        dragText(gaps(6)),
+        blanks(gaps(6)),
+        dragText([gaps(4), gaps(4), gaps(4), gaps(4)].join("\n")),
+    ]) {
+        assert.equal(items, undefined);
+        assert.match(problems.join(), /^question 1 HAS NO NEW PAGE: .*room/);
+    }
+});
+
+test("what H5P says after an answer, and its tip, are no part of the answer", (t) => {
+    const { items, problems } = planOne(t, "H5P.DragText 1.10", {
+        textField:
+            "It is *blue\\+Yes!\\-No*.\nIt is *red:a tip\\+Good*.\nIt is *dry\\-No:tip*.",
+        distractors: "*wet\\-Never*",
+    });
+    assert.deepEqual(
+        items.filter((i) => i.piece).map((i) => i.text),
+        ["blue", "dry", "red", "wet"],
+    );
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /what it says about each answer is not/);
+    const typed = planOne(t, "H5P.Blanks 1.14", {
+        questions: ["My *colour/color\\+Yes* is red."],
+    });
+    assert.equal(
+        typed.items.find((i) => i.role === "answer").value,
+        "colour|color",
+    );
+});
+
 // ---- The tool, on a book ----
 
 const kGames = fileURLToPath(

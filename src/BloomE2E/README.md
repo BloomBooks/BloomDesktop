@@ -174,15 +174,18 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
   selected: `selectLastWordIn`, `selectTextIn`, `toggleSelectionFormatting` (bold, italic, underline,
   superscript), `chooseSelectionTextColor`, and `getTextRunFormatting`, which reads how one run
   of a box's text is drawn.
-- `helpers/gamePlay.ts` — play a game page in the Play tab: `pressGameButton`, `expectGameState` (what
+- `helpers/gamePlay.ts` — play a game page in the Play tab, whether Bloom plays it in place or in Bloom
+  Player (`gamePageShown`): `pressGameButton`, `expectGameState` (what
   the page says of the answer, and which buttons it offers), `dragInPlay`, `expectPiecesOnTarget`.
   `helpers/games.ts` has the game tabs, and `helpers/multipleChoice.ts` the choices.
 - `helpers/gameAdvancedControls.ts` — the Advanced part of the Game tool: `setGamePageSettings` (tries,
   Try Again, Show Answer, the score, where Next goes), and the marks of a piece's target
   (`markTargetOfPiece`, `addPiecesForTarget`).
+- `helpers/gameRecords.ts` — a game as the book's file records it, once for all its pages:
+  `readSavedGameOfPage`, `changeSavedGameOfPage`.
 - `helpers/scriptedGames.ts` — a game page that a script plays: `addPictureForScript`,
-  `giveGamePageAScript`, `waitForScriptToStart`, and `readSavedPageForComparison`, which shows
-  whether play left anything in the book. `helpers/moneyGame.ts` plays the Ethiopian Money Game.
+  `giveGamePageAScript` (as the Assistant does, in the book's file), `waitForScriptToStart`, and
+  `readSavedPageForComparison`, which shows whether play left anything in the book. `helpers/moneyGame.ts` plays the Ethiopian Money Game.
 - `helpers/colorPicker.ts` — Bloom's color picker dialog: `readColorPicker` reads every control
   (hex box, sample, saturation box, hue and alpha sliders) so a test can check they agree;
   `clickPaletteSwatch`, `clickHueSlider`, `clickSaturationBox`, `clickAlphaSliderMiddle`,
