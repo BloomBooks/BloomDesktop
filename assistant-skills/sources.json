@@ -52,7 +52,8 @@
     ],
     "format/validation.md": [
         "src/BloomExe/Book/HtmlDom.cs#ValidateBook",
-        "src/BloomExe/Book/BookStorage.cs#kMaintenanceLevel"
+        "src/BloomExe/Book/BookStorage.cs#kMaintenanceLevel",
+        "src/BloomExe/Book/GamesOfBook.cs"
     ],
     "skills/add-or-remove-pages/SKILL.md": [
         "src/BloomExe/Book/Book.cs#InsertPageAfter",

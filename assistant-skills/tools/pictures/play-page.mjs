@@ -256,6 +256,11 @@ const buttonsOf = async (stage) =>
         .filter((o) => o.kind === "button" && o.state !== "off")
         .map((o) => o.name);
 
+/** Whether an answer was judged as it should be. Without Check, a wrong answer may only be marked, while play goes on. */
+export const isJudgedAs = (expected, state, hasCheck) =>
+    state === expected ||
+    (!hasCheck && expected === "wrong" && state === "playing");
+
 /** Plays a game page through its states. Returns whether each came out as it should. */
 async function playThrough(open, shoot, say) {
     let stage = await open();
@@ -277,9 +282,7 @@ async function playThrough(open, shoot, say) {
         await stage.wait(1);
         const state = await stateOf(stage);
         const tries = settings.allowTriesPerTask;
-        // Without Check, a wrong answer may only be marked.
-        const isAsExpected =
-            state === expected || (!hasCheck && expected === "wrong");
+        const isAsExpected = isJudgedAs(expected, state, hasCheck);
         if (!isAsExpected) isFine = false;
         say(
             `${name}: ${state}${isAsExpected ? "" : `, but it should be ${expected}`}. Buttons: ${(await buttonsOf(stage)).join(", ") || "none"}${tries && expected === "wrong" ? ` (tries: ${tries})` : ""}`,

@@ -8,7 +8,7 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { booksInCollection, checkBook, fileOfSrc } from "./lib/check-book.mjs";
-import { builtInGameThemes } from "./lib/advanced-games.mjs";
+import { attributesInPlay, builtInGameThemes } from "./lib/advanced-games.mjs";
 import { checkHtml, textChecksums } from "./lib/check-html.mjs";
 import { parseHtml, parseStyle } from "./lib/parse-html.mjs";
 import { RULES } from "./lib/rules.mjs";
@@ -1149,6 +1149,135 @@ describe("canvases", () => {
         configured(script + ' data-game-script-uses="themes"'),
         moduleFiles,
     );
+    // Pages whose game is in the book's record, as when Bloom has opened the book.
+    const kGame = {
+        id: "g1",
+        name: "Game 1",
+        settings: { allowTriesPerTask: 2 },
+        script: "play.js",
+        scriptUses: "theme rounds",
+        levels: [
+            {
+                id: "l1",
+                rounds: [{ values: { goal: 2, word: { en: "a <b> & c" } } }],
+                shuffleRounds: true,
+                stopAfterRounds: 1,
+            },
+            { id: "l2", rounds: [] },
+        ],
+    };
+    const kPlayed =
+        'data-game="g1" data-game-level="l2" data-played-by-script="true"';
+    const inGame = (changes, marks = kPlayed, content = thing("tool")) =>
+        withRecord(JSON.stringify([{ ...kGame, ...changes }]), marks, content);
+    const withRecord = (json, marks = kPlayed, content = thing("tool")) =>
+        change(configured(marks, content), [
+            '<div data-book="contentLanguage1"',
+            `<div data-book="games" lang="*">${json.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</div>
+      <div data-book="contentLanguage1"`,
+        ]);
+    allows("a page that the script of its game plays", inGame(), moduleFiles);
+    test("a page plays with the script, the settings and the rounds of its game", () => {
+        const inPlay = (level, own) => {
+            const attrs = attributesInPlay(
+                inGame(
+                    {},
+                    `data-game="g1" data-played-by-script="true" ${level} data-game-settings='${JSON.stringify(own)}'`,
+                ),
+                "page-1",
+            );
+            return {
+                script: attrs["data-game-script"],
+                settings: JSON.parse(attrs["data-game-settings"]),
+                rounds: JSON.parse(attrs["data-game-tasks"]),
+            };
+        };
+        // Of the settings of a game, what the page itself says does not count.
+        const own = { showCheckButton: false, scoring: "firstTry" };
+        const settings = { showCheckButton: false, allowTriesPerTask: 2 };
+        const first = {
+            script: "play.js",
+            settings: { ...settings, shuffleTasks: true, stopAfterTasks: 1 },
+            rounds: kGame.levels[0].rounds,
+        };
+        assert.deepEqual(inPlay("", own), first);
+        assert.deepEqual(inPlay('data-game-level="gone"', own), first);
+        assert.deepEqual(inPlay('data-game-level="l2"', own), {
+            script: "play.js",
+            settings: { ...settings, shuffleTasks: false },
+            rounds: [{}],
+        });
+    });
+    breaks("a missing script of a game", ["game/script-file"], inGame());
+    breaks(
+        "a script of a game that lacks an export",
+        ["game/script-file"],
+        inGame(),
+        { "play.js": "export const startGame = () => ({});" },
+    );
+    breaks(
+        "a script of a game on a page that plays as its own kind",
+        ["game/targets"],
+        inGame({}, 'data-game="g1"'),
+        moduleFiles,
+    );
+    for (const [name, changes] of [
+        ["a wrong setting", { settings: { allowTriesPerTask: 0 } }],
+        [
+            "a setting of a page",
+            { settings: { goToPageWhenFinished: "page-1" } },
+        ],
+        ["a wrong name of what the script uses", { scriptUses: "themes" }],
+        ["a round", { levels: [{ id: "l2", rounds: [{ allowTries: 0 }] }] }],
+        [
+            "only skipped rounds",
+            { levels: [{ id: "l2", rounds: [{ skip: true }] }] },
+        ],
+        [
+            "a wrong number of rounds",
+            { levels: [{ id: "l2", rounds: [{}], stopAfterRounds: 0 }] },
+        ],
+        ["no level that the page starts", { levels: kGame.levels.slice(0, 1) }],
+    ])
+        breaks(
+            `a game with ${name}`,
+            ["game/configuration"],
+            inGame(changes),
+            moduleFiles,
+        );
+    for (const [name, html] of [
+        ["a record of games that is no JSON", withRecord("[{")],
+        [
+            "a record of games that is no list",
+            withRecord(JSON.stringify({ g1: kGame })),
+        ],
+        ["a game without an id", withRecord('[{"name":"Game 1"}]', "")],
+        [
+            "a level without rounds",
+            inGame({ levels: [{ id: "l1" }, kGame.levels[1]] }),
+        ],
+        ["two games of one id", withRecord(JSON.stringify([kGame, kGame]))],
+        ["a page of a game that is not there", inGame({ id: "g2" })],
+        [
+            "a game without the script that is to play the page",
+            inGame({ script: undefined }),
+        ],
+    ])
+        breaks(
+            name,
+            ["game/record"],
+            html.replace(thing("tool"), thing("tool") + target("tool")),
+            moduleFiles,
+        );
+    test("game/configuration: a button that starts a level that is gone", () => {
+        const button = (level) =>
+            thing("tool") +
+            `<div class="bloom-canvas-element" data-href="#page-1" data-game-level="${level}"><div class="bloom-imageContainer">${IMG}</div></div>`;
+        const rules = (level) =>
+            rulesFor(inGame({}, kPlayed, button(level)), moduleFiles);
+        assert.deepEqual(rules("l1"), []);
+        assert.deepEqual(rules("gone"), ["game/configuration"]);
+    });
     // A page with a theme of its own, and where its rule is.
     const themed = game(drag, thing("tool"), "game-theme-night-sky").replace(
         "data-activity",
@@ -1500,8 +1629,27 @@ describe("canvases", () => {
     for (const [name, html] of [
         ["a hand on Next", pulsing({ allowTriesPerTask: 2 }, "tapping-hand")],
         ["a page that never shows Next", pulsing({ showCheckButton: false })],
+        [
+            "a page that shuffles, without Check, and never shows Next",
+            pulsing({ showCheckButton: false, shuffleOptions: true }),
+        ],
     ])
         breaks(name, ["game/buttons"], html);
+    const inGameWithNext = (settings) =>
+        inGame(
+            { settings },
+            'data-game="g1" data-game-buttons-attention="gentle-pulse"',
+            atRight + thing("tool") + target("tool"),
+        );
+    allows(
+        "Next that pulses because of a setting of the game",
+        inGameWithNext({ allowTriesPerTask: 2 }),
+    );
+    breaks(
+        "a page of a game whose settings bring no Next",
+        ["game/buttons"],
+        inGameWithNext({}),
+    );
     const spell = (letters, lang) =>
         game(drag, letters.map((l, i) => tile(`p${i}`, l, lang)).join(""));
     const forTranslators = (html) =>

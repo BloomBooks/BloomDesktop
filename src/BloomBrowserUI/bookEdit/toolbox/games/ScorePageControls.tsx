@@ -4,8 +4,9 @@ import * as React from "react";
 import { useState } from "react";
 import { kBloomBlue } from "../../../bloomMaterialUITheme";
 import { Div } from "../../../react_components/l10nComponents";
-import { postData, postJson } from "../../../utils/bloomApi";
+import { postJsonAsync } from "../../../utils/bloomApi";
 import { isGameValueChoiceOf, setGameValue } from "../../js/repeatedPictures";
+import { getEditablePageBundleExports } from "../../js/workspaceFrames";
 import {
     CanvasElementItemRegion,
     CanvasElementItemRow,
@@ -34,12 +35,13 @@ export const ScorePagePalette: React.FunctionComponent<{
                     size={`${kDisk}px`}
                     extraAction={(element) => {
                         element.style.width = element.style.height = "90px";
-                        void showPicture(element, "star.svg").then(() =>
+                        void holdSavesDuring(async () => {
+                            await showPicture(element, "star.svg");
                             setGameValue(
                                 element,
                                 getPictureChoice("mostPoints"),
-                            ),
-                        );
+                            );
+                        });
                     }}
                 >
                     <Icon path="M12 1.500l3.200 6.700 7.300 1-5.300 5.100 1.300 7.300L12 18.100l-6.500 3.500 1.300-7.300L1.500 9.200l7.300-1z" />
@@ -173,28 +175,36 @@ const GameButtonItem: React.FunctionComponent<{
     </PaletteItem>
 );
 
-// Shows one of the pictures that come with the Games template, which the book may not have yet.
-export async function showPicture(
+// The toolbox has its own copy of pageContentDelays.ts, which no save waits for, so this goes to that of the page.
+async function holdSavesDuring(work: () => Promise<void>): Promise<void> {
+    const page = getEditablePageBundleExports();
+    const delayId = "showPictureOfGamesTemplate";
+    page?.addRequestPageContentDelay(delayId);
+    try {
+        await work();
+    } finally {
+        page?.removeRequestPageContentDelay(delayId);
+    }
+}
+
+/** Shows one of the pictures that come with the Games template, which the book may not have yet. */
+export const showPicture = (
     element: HTMLElement,
     file: string,
-): Promise<void> {
-    const audioFolder = await postJson(
-        "fileIO/getSpecialLocation",
-        "CurrentBookAudioDirectory",
-    );
-    await postData("fileIO/copyFile", {
-        from: encodeURIComponent(file),
-        to: encodeURIComponent(`${audioFolder!.data}/../${file}`),
+): Promise<void> =>
+    holdSavesDuring(async () => {
+        const nameInBook = await postJsonAsync("fileIO/addGamePicture", {
+            file,
+        });
+        const img = element.querySelector<HTMLImageElement>(
+            ".bloom-imageContainer img",
+        )!;
+        img.setAttribute("src", nameInBook!.data);
+        await img.decode();
+        // Until then, Bloom may have said there that the picture is missing.
+        img.setAttribute("alt", "");
+        img.classList.remove("bloom-imageLoadError");
     });
-    const img = element.querySelector<HTMLImageElement>(
-        ".bloom-imageContainer img",
-    )!;
-    img.setAttribute("src", file);
-    await img.decode();
-    // Until then, Bloom may have said there that the picture is missing.
-    img.setAttribute("alt", "");
-    img.classList.remove("bloom-imageLoadError");
-}
 
 const getPictureChoice = (of: string) => ({ value: "points", of, label: "" });
 

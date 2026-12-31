@@ -12,7 +12,10 @@ import {
     checkForTranslators,
     checkAttention,
     checkGameConfiguration,
+    checkNamesOfGames,
     checkTargetMarks,
+    readGames,
+    writeGameOnPage,
 } from "./advanced-games.mjs";
 
 // The sizes a user can choose in Bloom (SizeAndOrientation.GetSizeAndOrientationChoices).
@@ -159,8 +162,8 @@ export class Findings {
  *   book's own stylesheets, where a named style may be defined. `collectionLanguages` holds the tags of the
  *   collection's first, second and third language, if known.
  * @returns {{findings: Findings, everything: El[], inDataDiv: Set<El>, pageOf: Function, metas: Map}} the findings, and
- *   what checking the files around the book needs: every element, those in the data div, a function that gives the
- *   page of an element ({el, position, number, id, isMatter}), and the content of the <meta> elements by name.
+ *   what checking the files around the book needs: every element (each page has the script and settings of its game
+ *   in its attributes), those in the data div, a function that gives the page of an element ({el, position, number, id, isMatter}), and the content of the <meta> elements by name.
  */
 export const checkHtml = (
     html,
@@ -224,8 +227,14 @@ export const checkHtml = (
     checkOrigami({ withClass, inDataDiv, pageOf, add });
     checkCanvases({ withClass, inDataDiv, pageOf, add, maintenanceLevel });
     const pageIds = new Set(pages.map((page) => page.id).filter(Boolean));
+    const pagesById = new Map(pageEls.map((el) => [el.attrs.id, el]));
+    const games = readGames(dataDivs[0], add);
     for (const page of pageEls) {
         checkGameConfiguration(page, pageIds, add);
+        if (games) {
+            checkNamesOfGames(page, pagesById, games, add);
+            writeGameOnPage(page, games);
+        }
         checkGame(page, add);
         checkAttention(page, add);
         checkButtons(page, add);

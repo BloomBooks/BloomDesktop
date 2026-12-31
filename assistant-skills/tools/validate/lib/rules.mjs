@@ -422,8 +422,15 @@ export const RULES = [
         id: "game/configuration",
         severity: "warning",
         page: "../skills/games/SKILL.md",
-        rule: "Page settings are a JSON object. Tries are positive integers, switches are booleans and a destination names a page. A scripted page may supply a non-empty array of task objects with named values. `data-game-script-uses` has only names that the Game Tool knows.",
+        rule: "Page settings are a JSON object. Tries are positive integers, switches are booleans and a destination names a page. A scripted page may supply a non-empty array of task objects with named values. `data-game-script-uses` has only names that the Game Tool knows. The same holds for the games in the book's record, and `data-game-level` names a level there.",
         why: "Malformed settings or tasks can prevent play or send readers to the wrong page. A choice that the Game Tool does not know does not show there.",
+    },
+    {
+        id: "game/record",
+        severity: "error",
+        page: "../skills/games-scripted/game-record.md",
+        rule: "The games of the book are a JSON list in the data div. The `data-game` of a page names one of them, and one with a script if the page has `data-played-by-script`.",
+        why: "Without its game, a page has no script, no rounds and none of the game's settings.",
     },
     {
         id: "game/theme",
@@ -436,7 +443,7 @@ export const RULES = [
         id: "game/script-file",
         severity: "error",
         page: "../skills/games-scripted/SKILL.md",
-        rule: "A page's `data-game-script` names a JavaScript module beside the book HTML. A standalone module exports `declareWhatGameNeeds` and `startGame`.",
+        rule: "The script of a page or of its game is a JavaScript module beside the book HTML. A standalone module exports `declareWhatGameNeeds` and `startGame`.",
         why: "Bloom imports this module when play starts.",
     },
     {

@@ -1,5 +1,6 @@
 import { pageMillimeters } from "../../lib/pictures.mjs";
 import { isTranslatedFrom } from "../../lib/source-languages.mjs";
+import { parseHtml } from "./parse-html.mjs";
 
 // The page settings and task rows read by bloom-player, and the marks written by Bloom's Game tool.
 const booleanSettings = [
@@ -34,24 +35,52 @@ const whatScriptCanUse = new Set([
     // No setting: the page has no buttons.
     "judges-nothing",
 ]);
+// These belong to the game that a page is in, and the book's record of its games holds them (kSettingsOfGame in bloom-player).
+const settingsOfGame = [
+    "scoring",
+    "allowTriesPerTask",
+    "tryAgainKeepsPlayersWork",
+    "offerShowAnswer",
+    "keepPlayerOnPageUntilFinished",
+];
 const waysToScore = ["anyTry", "firstTry", "fewerEachTry"];
 const isObject = (value) =>
     value !== null && typeof value === "object" && !Array.isArray(value);
 const positiveInteger = (value) => Number.isInteger(value) && value >= 1;
-const knownSettings = new Set([
+const knownSettings = [
     ...booleanSettings,
     ...stringSettings,
     ...countSettings,
     "scoring",
-]);
+];
 
-/** Task values are numbers, words, booleans, or lists of numbers or element ids. */
+// With any of these a finished page shows Next.
+const settingsThatOfferNext = [
+    ...settingsOfGame,
+    "addScoreTo",
+    "goToPageWhenFinished",
+    "shuffleOptions",
+];
+/**
+ * Whether the settings bring Next to a finished page without a script (pageSetsAnySetting in bloom-player). On a page
+ * without Check, shuffleOptions does not, because the older games shuffled too and had no Next.
+ */
+export const setsAnySetting = (settings) =>
+    settingsThatOfferNext.some(
+        (name) =>
+            settings[name] !== undefined &&
+            !(name === "shuffleOptions" && settings.showCheckButton === false),
+    );
+
+/** Task values are numbers, words, booleans, lists of numbers or element ids, or a text in each language. */
 function isTaskValue(value) {
     if (Array.isArray(value))
         return (
             value.every(Number.isFinite) ||
             value.every((item) => typeof item === "string")
         );
+    if (isObject(value))
+        return Object.values(value).every((text) => typeof text === "string");
     return (
         Number.isFinite(value) ||
         typeof value === "string" ||
@@ -70,7 +99,40 @@ function readJson(page, attribute, add) {
     }
 }
 
-/** Check page settings and task data without loading or executing the book's JavaScript. */
+/** Check settings, of which Bloom uses those in `known`. */
+function checkSettings(settings, known, say) {
+    for (const key of Object.keys(settings))
+        if (!known.includes(key))
+            say(`Bloom does not use the game setting "${key}" here.`);
+    for (const key of booleanSettings)
+        if (key in settings && typeof settings[key] !== "boolean")
+            say(`${key} must be true or false.`);
+    for (const key of stringSettings)
+        if (
+            key in settings &&
+            (typeof settings[key] !== "string" || !settings[key].length)
+        )
+            say(`${key} must be a non-empty string.`);
+    if ("scoring" in settings && !waysToScore.includes(settings.scoring))
+        say(`scoring must be one of ${waysToScore.join(", ")}.`);
+    for (const key of countSettings)
+        if (key in settings && !positiveInteger(settings[key]))
+            say(`${key} must be a positive whole number.`);
+}
+
+/** Check the names, with spaces between, of what the Game Tool is to show for a script. */
+function checkScriptUses(names, attribute, say) {
+    for (const name of (names ?? "").split(/\s+/))
+        if (name && !whatScriptCanUse.has(name))
+            say(
+                `${attribute} names "${name}", which the Game Tool does not know, so it shows nothing for it. It knows ${[...whatScriptCanUse].join(", ")}.`,
+            );
+}
+
+/**
+ * Check what a page itself says of its settings and tasks, without loading or executing the book's JavaScript. What its game
+ * says is checked once, in readGames.
+ */
 export function checkGameConfiguration(page, pageIds, add) {
     const say = (message) => add("game/configuration", message, page);
     const settings = readJson(page, "data-game-settings", add);
@@ -78,23 +140,7 @@ export function checkGameConfiguration(page, pageIds, add) {
         if (!isObject(settings))
             say("data-game-settings must be a JSON object.");
         else {
-            for (const key of Object.keys(settings))
-                if (!knownSettings.has(key))
-                    say(`Bloom does not use the game setting "${key}".`);
-            for (const key of booleanSettings)
-                if (key in settings && typeof settings[key] !== "boolean")
-                    say(`${key} must be true or false.`);
-            for (const key of stringSettings)
-                if (
-                    key in settings &&
-                    (typeof settings[key] !== "string" || !settings[key].length)
-                )
-                    say(`${key} must be a non-empty string.`);
-            if ("scoring" in settings && !waysToScore.includes(settings.scoring))
-                say(`scoring must be one of ${waysToScore.join(", ")}.`);
-            for (const key of countSettings)
-                if (key in settings && !positiveInteger(settings[key]))
-                    say(`${key} must be a positive whole number.`);
+            checkSettings(settings, knownSettings, say);
             if (
                 settings.goToPageWhenFinished &&
                 !pageIds.has(settings.goToPageWhenFinished)
@@ -104,11 +150,11 @@ export function checkGameConfiguration(page, pageIds, add) {
                 );
         }
     }
-    for (const name of (page.attrs["data-game-script-uses"] ?? "").split(/\s+/))
-        if (name && !whatScriptCanUse.has(name))
-            say(
-                `data-game-script-uses names "${name}", which the Game Tool does not know, so it shows nothing for it. It knows ${[...whatScriptCanUse].join(", ")}.`,
-            );
+    checkScriptUses(
+        page.attrs["data-game-script-uses"],
+        "data-game-script-uses",
+        say,
+    );
     const rows = readJson(page, "data-game-tasks", add);
     if (rows === undefined) return;
     if (!page.attrs["data-game-script"])
@@ -117,7 +163,12 @@ export function checkGameConfiguration(page, pageIds, add) {
         say("data-game-tasks needs an array with at least one task.");
         return;
     }
-    if (rows.every((row) => row?.skip === true))
+    checkRows(rows, say);
+}
+
+/** Check the tasks of a page, or the rounds of a level, which are the same. */
+function checkRows(rows, say) {
+    if (rows.length && rows.every((row) => row?.skip === true))
         say("Every task has skip, so the page has nothing to play.");
     rows.forEach((row, index) => {
         const label = `Task ${index + 1}`;
@@ -138,6 +189,163 @@ export function checkGameConfiguration(page, pageIds, add) {
             }
         }
     });
+}
+
+/**
+ * Read the games of the book by their ids, as the player does (gamesOfBook.ts in bloom-player), and check them. Returns undefined when
+ * the record of them in the data div cannot be read.
+ */
+export function readGames(dataDiv, add) {
+    const record = dataDiv?.children.find(
+        (el) => el.attrs["data-book"] === "games",
+    );
+    const games = new Map();
+    const json = record?.text();
+    if (!json) return games;
+    const sayBroken = (message) => add("game/record", message, record);
+    let list;
+    try {
+        list = JSON.parse(json);
+    } catch {
+        // What follows tells of it.
+    }
+    if (!Array.isArray(list)) {
+        sayBroken(
+            "The record of the book's games is not a JSON list, so none of them has its script, rounds and settings.",
+        );
+        return undefined;
+    }
+    for (const game of list) {
+        if (!isObject(game) || !game.id || typeof game.id !== "string") {
+            sayBroken("Each game is an object with an id.");
+            continue;
+        }
+        const label = `Game "${game.name ?? game.id}"`;
+        const say = (message) =>
+            add("game/configuration", `${label}: ${message}`, record);
+        const settings = isObject(game.settings) ? game.settings : {};
+        const isLevel = (x) => isObject(x) && x.id && Array.isArray(x.rounds);
+        const levels = [game.levels ?? []].flat().filter(isLevel);
+        const [script, scriptUses] = [game.script, game.scriptUses].map((x) =>
+            typeof x === "string" ? x : undefined,
+        );
+        if (games.has(game.id))
+            sayBroken(`Two games have the id "${game.id}".`);
+        if (
+            settings !== (game.settings ?? settings) ||
+            script !== game.script ||
+            scriptUses !== game.scriptUses ||
+            !Array.isArray(game.levels ?? []) ||
+            levels.length !== (game.levels ?? []).length
+        )
+            sayBroken(
+                `${label}: settings is an object, script and scriptUses are texts, and levels is a list of objects, each with an id and a list of rounds.`,
+            );
+        games.set(game.id, { settings, script, scriptUses, levels });
+        checkSettings(settings, settingsOfGame, say);
+        checkScriptUses(scriptUses, "scriptUses", say);
+        levels.forEach((level, index) => {
+            const sayOfLevel = (message) =>
+                say(`Level ${index + 1}: ${message}`);
+            if (levels.findIndex((x) => x.id === level.id) < index)
+                sayOfLevel(
+                    "An earlier level has the same id, so nothing starts this one.",
+                );
+            if (
+                "shuffleRounds" in level &&
+                typeof level.shuffleRounds !== "boolean"
+            )
+                sayOfLevel("shuffleRounds must be true or false.");
+            if (
+                "stopAfterRounds" in level &&
+                !positiveInteger(level.stopAfterRounds)
+            )
+                sayOfLevel("stopAfterRounds must be a positive whole number.");
+            checkRows(level.rounds, sayOfLevel);
+        });
+    }
+    return games;
+}
+
+/** Check that the games and levels that a page and its buttons name are there. `pagesById` has the pages of the book. */
+export function checkNamesOfGames(page, pagesById, games, add) {
+    const gameOf = (one) => games.get(one.attrs["data-game"]);
+    const id = page.attrs["data-game"];
+    if (id && !gameOf(page))
+        add("game/record", `The book has no game "${id}".`, page);
+    else if (
+        "data-played-by-script" in page.attrs &&
+        !gameOf(page)?.script &&
+        !page.attrs["data-game-script"]
+    )
+        add(
+            "game/record",
+            "The script of its game is to play this page, and there is none.",
+            page,
+        );
+    for (const e of [page, ...page.descendants()]) {
+        const level = e.attrs["data-game-level"];
+        if (!level) continue;
+        // A button starts a level of the page to which it leads.
+        const link = e.attrs["data-href"] ?? e.attrs.href ?? "";
+        const played = e === page ? page : pagesById.get(link.slice(1));
+        const game = played && gameOf(played);
+        if (game && !game.levels.some((one) => one.id === level))
+            add(
+                "game/configuration",
+                `The game has no level "${level}", so its first level plays.`,
+                e,
+            );
+    }
+}
+
+/**
+ * Write on a page what its game says of it: the script, the settings and the rounds with which it plays (writeScriptsOnPages,
+ * readSettingsObject and readTaskRows in bloom-player).
+ */
+export function writeGameOnPage(page, games) {
+    const game = games.get(page.attrs["data-game"]);
+    if (!game) return;
+    const isPlayedByScript = "data-played-by-script" in page.attrs;
+    if (game.script && isPlayedByScript) {
+        page.attrs["data-game-script"] = game.script;
+        page.attrs["data-game-script-uses"] = game.scriptUses ?? "";
+    }
+    const level =
+        isPlayedByScript &&
+        (game.levels.find((x) => x.id === page.attrs["data-game-level"]) ??
+            game.levels[0]);
+    if (level)
+        page.attrs["data-game-tasks"] = JSON.stringify(
+            level.rounds.length ? level.rounds : [{}],
+        );
+    let own;
+    try {
+        own = JSON.parse(page.attrs["data-game-settings"] || "{}");
+    } catch {
+        return; // Another rule tells of it.
+    }
+    const settings = { ...own };
+    for (const name of settingsOfGame) {
+        delete settings[name];
+        if (game.settings?.[name] !== undefined)
+            settings[name] = game.settings[name];
+    }
+    if (level) {
+        settings.shuffleTasks = level.shuffleRounds === true;
+        settings.stopAfterTasks = level.stopAfterRounds;
+    }
+    page.attrs["data-game-settings"] = JSON.stringify(settings);
+}
+
+/** The attributes of a page of a book, with what its game says of it. `html` is the text of the book's file. */
+export function attributesInPlay(html, pageId) {
+    const everything = [...parseHtml(html).root.descendants()];
+    const withId = (id) => everything.find((el) => el.attrs.id === id);
+    const page = withId(pageId);
+    const games = readGames(withId("bloomDataDiv"), () => {});
+    if (games) writeGameOnPage(page, games);
+    return page.attrs;
 }
 
 // The themes in Bloom's gamesThemes.less, for a book whose folder does not have Bloom's game stylesheet yet.
@@ -463,14 +671,12 @@ function checkButtonsAttention(page, parts, say) {
     } catch {
         return; // Another rule tells of it.
     }
-    const setsAny = Object.keys(settings).some(
-        (name) =>
-            name !== "showCheckButton" &&
-            !(name === "shuffleOptions" && settings.showCheckButton === false),
-    );
-    if (uses.includes("judges-nothing") || (!isScripted && !setsAny))
+    if (
+        uses.includes("judges-nothing") ||
+        (!isScripted && !setsAnySetting(settings))
+    )
         say(
-            "This page never shows Next, so nothing asks for attention. Next comes with a setting in data-game-settings, such as allowTriesPerTask, or with a script that judges the answers.",
+            "This page never shows Next, so nothing asks for attention. Next comes with a setting of the page or its game, such as allowTriesPerTask, or with a script that judges the answers.",
         );
 }
 

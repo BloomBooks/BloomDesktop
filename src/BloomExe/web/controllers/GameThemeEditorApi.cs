@@ -33,6 +33,14 @@ namespace Bloom.web.controllers
             /// <summary>When the user renamed a custom theme, the slug it had before, so we can
             /// remove the old rule (a rename, not a duplicate). Empty/null when creating.</summary>
             public string renameFrom;
+
+            /// <summary>The slug of the theme that the editor opened: the same theme, or for a new one
+            /// the theme that it is a copy of. What its rule has besides shownVariables is kept.</summary>
+            public string basedOn;
+
+            /// <summary>The CSS custom properties that the editor shows. One of them that is not in
+            /// variables is not part of the theme.</summary>
+            public string[] shownVariables;
         }
 
         // Called by Autofac, which creates the one instance and registers it with the server.
@@ -90,6 +98,10 @@ namespace Bloom.web.controllers
         private string CustomCollectionStylesPath =>
             Path.Combine(_collectionSettings.FolderPath, "customCollectionStyles.css");
 
+        /// <summary>The book's own copy of the stylesheet that has the factory themes.</summary>
+        private string BookGamesCssPath =>
+            Path.Combine(_bookSelection.CurrentSelection.FolderPath, BookStorage.kGamesCssName);
+
         /// <summary>The factory theme source file in the developer's source tree, or null when not
         /// running from source (in which case the file does not exist beside the running app).</summary>
         private static string FactoryThemesSourcePathOrNull()
@@ -108,34 +120,51 @@ namespace Bloom.web.controllers
 
         private void HandleSaveToBook(ApiRequest request)
         {
-            var theme = request.RequiredPostObject<ThemeDto>();
-            try
+            // ThemeChooser.tsx does not offer to make or change a theme in such a book.
+            if (_bookSelection.CurrentSelection.BookInfo.AppearanceSettings.UsingLegacy)
             {
-                WriteThemeToFile(CustomBookStylesPath, theme);
-                UpdateStylesheetLinks();
-            }
-            catch (Exception e)
-            {
-                request.Failed(HttpStatusCode.InternalServerError, e.Message);
+                request.Failed(
+                    HttpStatusCode.BadRequest,
+                    "A book with the legacy look does not use customBookStyles2.css."
+                );
                 return;
             }
-            request.PostSucceeded();
+            SaveTheme(request, CustomBookStylesPath);
         }
 
         private void HandleSaveToCollection(ApiRequest request)
         {
+            SaveTheme(request, CustomCollectionStylesPath);
+        }
+
+        /// <summary>Save the posted theme to one of the book's custom stylesheets, and give a renamed theme its
+        /// new name in the whole book. Replies with the text of the theme's rule.</summary>
+        private void SaveTheme(ApiRequest request, string path)
+        {
             var theme = request.RequiredPostObject<ThemeDto>();
+            string rule;
             try
             {
-                WriteThemeToFile(CustomCollectionStylesPath, theme);
+                rule = WriteThemeToFile(path, theme);
                 UpdateStylesheetLinks();
+                if (IsRename(theme))
+                {
+                    var book = _bookSelection.CurrentSelection;
+                    GamesOfBook.RenameTheme(
+                        book.OurHtmlDom,
+                        book.BookData,
+                        theme.renameFrom,
+                        theme.slug
+                    );
+                    book.Save();
+                }
             }
             catch (Exception e)
             {
                 request.Failed(HttpStatusCode.InternalServerError, e.Message);
                 return;
             }
-            request.PostSucceeded();
+            request.ReplyWithText(rule);
         }
 
         private void HandleSaveToFactorySource(ApiRequest request)
@@ -150,9 +179,10 @@ namespace Bloom.web.controllers
                 );
                 return;
             }
+            string rule;
             try
             {
-                WriteThemeToFile(path, theme);
+                rule = WriteThemeToFile(path, theme);
                 // The .less source is what we just edited, but the live page does not load it: it
                 // loads the book folder's own copy of the compiled Games2027.css (placed there by
                 // BookStorage.UpdateSupportFiles when the book was opened). The LESS watcher will
@@ -161,37 +191,62 @@ namespace Bloom.web.controllers
                 // to another page. Upsert the same rule directly into the book's served copy so the
                 // change survives navigation. The next book load overwrites this with an identical
                 // recompiled-from-source version, so the two stay consistent.
-                var bookGamesCss = Path.Combine(
-                    _bookSelection.CurrentSelection.FolderPath,
-                    "Games2027.css"
-                );
-                if (RobustFile.Exists(bookGamesCss))
-                    WriteThemeToFile(bookGamesCss, theme);
+                if (RobustFile.Exists(BookGamesCssPath))
+                    WriteThemeToFile(BookGamesCssPath, theme);
             }
             catch (Exception e)
             {
                 request.Failed(HttpStatusCode.InternalServerError, e.Message);
                 return;
             }
-            request.PostSucceeded();
+            request.ReplyWithText(rule);
         }
 
         /// <summary>Upsert the theme's rule into the file at <paramref name="path"/>, and—when the
         /// theme was renamed—remove the rule for its previous slug so a rename does not leave a
         /// duplicate behind.</summary>
-        private static void WriteThemeToFile(string path, ThemeDto theme)
+        /// <returns>The text of the rule</returns>
+        private string WriteThemeToFile(string path, ThemeDto theme)
         {
-            var existing = RobustFile.Exists(path) ? RobustFile.ReadAllText(path) : "";
-            var updated = GameThemeRules.Upsert(
-                existing,
-                theme.slug,
-                (theme.variables ?? new Dictionary<string, string>())
-                    .OrderBy(v => v.Key, StringComparer.Ordinal)
-                    .Select(v => v.Key + ": " + v.Value)
-            );
-            if (!string.IsNullOrEmpty(theme.renameFrom) && theme.renameFrom != theme.slug)
+            var declarations = theme
+                .variables.OrderBy(v => v.Key, StringComparer.Ordinal)
+                .Select(v => v.Key + ": " + v.Value)
+                .Concat(GetDeclarationsThatEditorDoesNotShow(path, theme))
+                .ToList();
+            var updated = GameThemeRules.Upsert(ReadFile(path), theme.slug, declarations);
+            if (IsRename(theme))
                 updated = GameThemeRules.Remove(updated, theme.renameFrom);
             RobustFile.WriteAllText(path, updated);
+            return GameThemeRules.MakeRule(theme.slug, declarations);
+        }
+
+        private static string ReadFile(string path) =>
+            RobustFile.Exists(path) ? RobustFile.ReadAllText(path) : "";
+
+        private static bool IsRename(ThemeDto theme) =>
+            !string.IsNullOrEmpty(theme.renameFrom) && theme.renameFrom != theme.slug;
+
+        /// <summary>What the rule of the theme that the editor opened has besides the variables that the editor
+        /// shows. The rule is in the file at <paramref name="path"/>, or else in another of the book's stylesheets.</summary>
+        private IEnumerable<string> GetDeclarationsThatEditorDoesNotShow(
+            string path,
+            ThemeDto theme
+        )
+        {
+            if (theme.basedOn == null)
+                return Enumerable.Empty<string>();
+            var declarations = new[]
+            {
+                path,
+                CustomBookStylesPath,
+                CustomCollectionStylesPath,
+                BookGamesCssPath,
+            }
+                .Select(p => GameThemeRules.GetDeclarations(ReadFile(p), theme.basedOn))
+                .FirstOrDefault(d => d != null);
+            return (declarations ?? new List<string>()).Where(d =>
+                !theme.shownVariables.Contains(d.Split(':')[0])
+            );
         }
 
         /// <summary>Make the book notice that one of its custom stylesheets may have just been created

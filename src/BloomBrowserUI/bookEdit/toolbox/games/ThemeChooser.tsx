@@ -14,12 +14,14 @@ import IconButton from "@mui/material/IconButton";
 import { getAsync } from "../../../utils/bloomApi";
 import { changeGame, getGameOfPage, kGameAttribute } from "./gamesOfBook";
 import { useMountEffect } from "../../../utils/useMountEffect";
+import { isLegacyThemeCssLoaded } from "../../bookAndPageSettings/appearanceThemeUtils";
 import {
     showGameThemeEditor,
     showNewGameThemeEditor,
     showCustomizeGameThemeEditor,
     isGameThemeEditorOpen,
     subscribeGameThemeEditorOpen,
+    getThemeSourceForSlug,
     isFactoryThemeSlug,
     resolveThemeHeaderColors,
 } from "./gameThemeEditorHost";
@@ -30,6 +32,9 @@ const kCustomizeThemeValue = "__customize_game_theme__";
 
 const kMissingThemeDataAttribute = "data-missing-game-theme";
 const kDefaultTheme = "blue-on-white";
+
+// The theme of the game page that the person was on last. There is a new ThemeChooser for each page, so it is here.
+let themeOfLastGamePage = "";
 
 const isMissingTheme = (themeName: string): boolean => {
     const page = getBloomPageElement();
@@ -64,7 +69,11 @@ export const ThemeChooser: React.FunctionComponent<{
     // The theme of the current page, derived from any class on the .bloom-page that starts with
     // gameThemePrefix, or "default" if there is none (but migration code and this tool makes sure
     // that game pages always do).
-    const [currentTheme, setCurrentTheme] = useState("");
+    const [currentTheme, setCurrentThemeState] = useState("");
+    const setCurrentTheme = (theme: string) => {
+        themeOfLastGamePage = theme;
+        setCurrentThemeState(theme);
+    };
     // While the floating theme editor is open it owns theme changes, so we disable the
     // dropdown to avoid switching themes out from under it. The editor can be closed from
     // its own controls, so we track its open state via the host's subscription.
@@ -99,6 +108,12 @@ export const ThemeChooser: React.FunctionComponent<{
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [currentTheme, props.pageGeneration],
     );
+    // A book with the legacy look does not use customBookStyles2.css, where the editor saves a theme.
+    const canMakeThemes = React.useMemo(() => {
+        const page = getBloomPageElement();
+        return !!page && !isLegacyThemeCssLoaded(page.ownerDocument);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [props.pageGeneration]);
     // Each dropdown item previews its theme by using that theme's header colors (the menu
     // items only render while the dropdown is open, so this styling shows only then).
     const headerColors = React.useMemo(() => {
@@ -221,15 +236,16 @@ export const ThemeChooser: React.FunctionComponent<{
                 .find((c) => c.startsWith(gameThemePrefix))
                 ?.substring(gameThemePrefix.length);
         if (
-            currentTheme &&
             !pageThemeName &&
-            page.getAttribute("data-tool-id") === "game"
+            page.getAttribute("data-tool-id") === "game" &&
+            // The last game page can have been in another book, with themes of its own.
+            getThemeSourceForSlug(themeOfLastGamePage) !== "none"
         ) {
             // it's a new game page and we've been on a game page this session.
-            // Instead of updating our control, update the page to match
-            // the theme of the page we were on previously.
-            page.classList.add(`${gameThemePrefix}${currentTheme}`);
-            saveThemeOfGame(page, currentTheme);
+            // Update the page to match the theme of the page we were on previously.
+            page.classList.add(`${gameThemePrefix}${themeOfLastGamePage}`);
+            setCurrentTheme(themeOfLastGamePage);
+            saveThemeOfGame(page, themeOfLastGamePage);
         } else {
             setCurrentTheme(pageThemeName || kDefaultTheme);
             // The theme editor puts a theme that was just made or renamed on the page.
@@ -288,7 +304,6 @@ export const ThemeChooser: React.FunctionComponent<{
         // that's already in the list (except just possibly when pageGeneration changes). We also
         // re-run when the editor closes (themesRefreshKey), since a save/rename may have changed
         // the set of themes.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [props.pageGeneration, themesRefreshKey]);
     return (
         <ToolSettingsGroup>
@@ -356,7 +371,11 @@ export const ThemeChooser: React.FunctionComponent<{
                         <Divider />
                         {/* Not themes: "New…" starts from Blue On White; "Customize…" copies the
                         current theme. Both open the editor on a new, unsaved theme. */}
-                        <MenuItem value={kNewThemeValue} key={kNewThemeValue}>
+                        <MenuItem
+                            value={kNewThemeValue}
+                            key={kNewThemeValue}
+                            disabled={!canMakeThemes}
+                        >
                             <Div l10nKey="EditTab.Toolbox.Games.NewTheme">
                                 New…
                             </Div>
@@ -364,6 +383,7 @@ export const ThemeChooser: React.FunctionComponent<{
                         <MenuItem
                             value={kCustomizeThemeValue}
                             key={kCustomizeThemeValue}
+                            disabled={!canMakeThemes}
                         >
                             <Div l10nKey="EditTab.Toolbox.Games.CustomizeTheme">
                                 Customize…
@@ -373,7 +393,7 @@ export const ThemeChooser: React.FunctionComponent<{
                     </ToolSelect>
                     {/* Non-developers can't change factory themes, so don't offer the edit button
                     for them on a factory theme (they can still use "New…" to make a copy). */}
-                    {(isDeveloper || !currentThemeIsFactory) && (
+                    {(currentThemeIsFactory ? isDeveloper : canMakeThemes) && (
                         <IconButton
                             id="game-theme-edit-button"
                             size="small"

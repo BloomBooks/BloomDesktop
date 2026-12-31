@@ -56,20 +56,37 @@ In a language that others translate from, a line with ~ says what a translator c
 It knows ActivePresenter's own kinds of question, and the usual ones of H5P. For any other activity, write a plan: see plan.md.
 Exit code: 0 done, 3 something of the activity is not on the new pages, 1 could not work.`;
 
-/** Programs whose files show what they are, and whether Bloom has nothing that their work could become. */
+/**
+ * Programs whose files show what they are, and whether Bloom has nothing that their work could become. The words of the
+ * activity itself are searched too, so no sign may be a word, or a part of one, that a story could have.
+ */
 const kOthers = [
-    [/phet/i, "a PhET simulation", true],
-    [/c[23]runtime|construct ?[23]/i, "a game made with Construct", true],
     [
-        /unityweb|UnityLoader|createUnityInstance/i,
+        /\bPhET\b|phet\.colorado|\bphet-(io|core|lib|brand)|window\.phet\b/,
+        "a PhET simulation",
+        true,
+    ],
+    [
+        /\bc[23]runtime|Scirra|content=["']Construct\b/i,
+        "a game made with Construct",
+        true,
+    ],
+    [
+        /(?<![a-z])unity(web|loader)|createUnityInstance/i,
         "a game made with Unity",
         true,
     ],
     [/turbowarp|scratch-(vm|render)|scratch\.mit/i, "a Scratch project", true],
     [/geogebra|ggbApplet/i, "a GeoGebra sheet", true],
-    [/story_content|articulate/i, "an activity made with Articulate Storyline"],
-    [/CPM\.js|Captivate/i, "an activity made with Adobe Captivate"],
-    [/iSpring/i, "an activity made with iSpring"],
+    [
+        /story_content|articulate\.com|\bArticulate (Storyline|Rise|Studio)/i,
+        "an activity made with Articulate Storyline",
+    ],
+    [
+        /\bCPM\.js|Adobe Captivate|captivate\.css/i,
+        "an activity made with Adobe Captivate",
+    ],
+    [/\biSpring/i, "an activity made with iSpring"],
     [/learningapps/i, "an activity from LearningApps"],
 ];
 
@@ -303,6 +320,29 @@ function gather(problems) {
     });
 }
 
+/** The page whose activity the plan in a folder is of. Undefined without a plan, or when it does not say. */
+function pageOfPlan(folder) {
+    const file = path.join(folder, "plan.json");
+    return fs.existsSync(file)
+        ? JSON.parse(readText(file)).activityPage
+        : undefined;
+}
+
+/**
+ * The folder for the plan of this page. It is the work folder, unless the plan there is of another page or several
+ * pages are converted. Then the page has a folder of its own in it.
+ */
+function planFolderOf(work, page, isOneOfSeveral) {
+    if (pageOfPlan(work) === page.id) return work;
+    const own = path.join(work, page.id);
+    if (isOneOfSeveral || pageOfPlan(own) === page.id) return own;
+    if (!fs.existsSync(path.join(work, "plan.json"))) return work;
+    console.log(
+        `The plan in ${work} is not of page ${page.number}, so it stays, and this page gets a folder of its own there.`,
+    );
+    return own;
+}
+
 /** Converts the activity of one page, and says what it did. Returns how many things are not as they were. */
 function convert(folder, page, options, work) {
     const known = recognize(page.file);
@@ -311,13 +351,18 @@ function convert(folder, page, options, work) {
         : path.join(work, "plan.json");
     let plan;
     let problems = [];
-    if (options.plan) plan = JSON.parse(readText(planFile));
-    else {
+    if (options.plan) {
+        plan = JSON.parse(readText(planFile));
+        if (plan.activityPage && plan.activityPage !== page.id)
+            throw new ToolError(
+                `This plan is of another page (${plan.activityPage}), and would replace the pages made from that. For page ${page.number}, use a copy without its "activityPage" and "id"s.`,
+            );
+    } else {
         checkOutputPlace(planFile);
         fs.mkdirSync(work, { recursive: true });
         // An earlier run may have built pages, whose place the new ones take.
         const before =
-            fs.existsSync(planFile) && JSON.parse(readText(planFile));
+            pageOfPlan(work) === page.id && JSON.parse(readText(planFile));
         if (known.kind === "presenter")
             ({ plan, problems } = planPresenter(
                 known.show,
@@ -335,6 +380,7 @@ function convert(folder, page, options, work) {
         for (const p of plan.pages)
             p.id = before?.pages?.find((q) => q.name === p.name)?.id;
     }
+    plan.activityPage = page.id;
     if (options.lang) plan.lang = options.lang;
     if (options["letters-in-order"]) plan.lettersInOrder = true;
     if (options["plain-results"]) plan.plainResults = true;
@@ -381,13 +427,10 @@ function main([given, ...others], options) {
             throw new ToolError(
                 `Page ${name} has no activity from another program. --list shows which have.`,
             );
-        const work = path.resolve(options.work ?? ".");
-        left += convert(
-            folder,
-            page,
-            options,
-            wanted.length > 1 ? path.join(work, page.id) : work,
-        );
+        const work = options.plan
+            ? undefined
+            : planFolderOf(path.resolve(options.work), page, wanted.length > 1);
+        left += convert(folder, page, options, work);
     }
     if (!options.write)
         console.log("Nothing was written to the book. Add --write to do it.");

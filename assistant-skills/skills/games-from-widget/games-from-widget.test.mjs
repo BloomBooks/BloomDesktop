@@ -15,6 +15,8 @@ import {
     runCli,
 } from "../../tools/lib/testing.mjs";
 import { checkBook } from "../../tools/validate/lib/check-book.mjs";
+import { withBrowser } from "../../tools/pictures/browser.mjs";
+import { kPlayOptions, openWidget } from "../../tools/pictures/player.mjs";
 import { recognize } from "./convert-widget.mjs";
 import { fitResults, withoutBoard } from "./fit-words.mjs";
 import {
@@ -524,6 +526,42 @@ test("the game of tapping the picture of a word keeps the order of the words, an
     assert.match(page.sounds.wrong, /res_11/);
     assert.equal(only(planned, (i) => i.drawer).length, 0);
 });
+test("in the game of tapping pictures, these go after the last word and no earlier, also when the page does not have its tasks", async (t) => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "bloom-tap-"));
+    t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+    fs.copyFileSync(
+        fileURLToPath(new URL("./tap-picture.js", import.meta.url)),
+        path.join(folder, "tap-picture.js"),
+    );
+    fs.writeFileSync(
+        path.join(folder, "index.html"),
+        `<div class="bloom-page">${["word-1", "word-2", "word-box", "play"].map((role) => `<div data-game-role="${role}">${role}</div>`).join("")}${[1, 2].map((n) => `<div data-game-role="choice" data-game-value="${n}">choice</div>`).join("")}</div>
+        <script type="module">
+        import { startGame } from "./tap-picture.js";
+        const page = document.querySelector(".bloom-page");
+        const kept = {};
+        const host = new Proxy({ keepAcrossTasks: () => kept }, { get: (own, name) => own[name] || (() => "") });
+        window.answer = (word) => {
+            const game = startGame(page, host, { word });
+            page.querySelector('[data-game-role="play"]').click();
+            page.querySelector('[data-game-value="' + word + '"]').click();
+            game.stopGame();
+            return page.querySelectorAll("[data-tap-over]").length;
+        };
+        </script>`,
+    );
+    await withBrowser(async (browser) => {
+        const stage = await openWidget(
+            browser,
+            path.join(folder, "index.html"),
+        );
+        const answer = (word) => stage.tab.run((n) => window.answer(n), word);
+        assert.equal(await answer(1), 0);
+        assert.equal(await answer(2), 2);
+        await stage.close();
+    }, kPlayOptions);
+});
+
 test("pictures that run off the slide stand in a drawer", (t) => {
     const planned = plan(t, tapGame(500));
     const [drawer] = only(planned, (i) => i.drawer);
@@ -949,6 +987,26 @@ test("the questions of an H5P quiz become pages, and what is not known is named"
     assert.match(problems[0], /question 5 HAS NO NEW PAGE: MemoryGame/);
 });
 
+test("each page of an H5P activity has a name of its own, also when questions share a title or have none", (t) => {
+    const drag = (questionTitle) => ({
+        library: "H5P.DragQuestion 1.14",
+        params: {
+            question: {
+                settings: { size: { width: 600, height: 300 }, questionTitle },
+                task: { elements: [], dropZones: [] },
+            },
+        },
+    });
+    const { file, folder } = h5pFile(t, "H5P.QuestionSet 1.20", {
+        questions: ["Farm", "Farm", "", undefined, "question 3"].map(drag),
+    });
+    const names = planH5p(readH5p(file), folder).plan.pages.map((p) => p.name);
+    assert.equal(names[0], "Farm");
+    assert.equal(names[2], "question 3");
+    assert.ok(names.every(Boolean));
+    assert.equal(new Set(names).size, 5, names.join(", "));
+});
+
 // ---- The tool, on a book ----
 
 const kGames = fileURLToPath(
@@ -966,7 +1024,7 @@ const widgetPage = (number, folder) =>
         },
     ).replace("A5Portrait", "Device16x9Landscape");
 
-function setUp(t, html, more = {}) {
+function setUp(t, html, more = {}, morePages = []) {
     const { root, makeBook } = makeCollection(t);
     const games = path.join(
         root,
@@ -978,7 +1036,7 @@ function setUp(t, html, more = {}) {
             fs.copyFileSync(kGames + entry.name, path.join(games, entry.name));
     fs.writeFileSync(path.join(games, "Games2027.css"), "");
     const book = makeBook("Cat", {
-        pages: [widgetPage(1, "berries"), page(2, "")],
+        pages: [widgetPage(1, "berries"), page(2, ""), ...morePages],
         head: '<meta name="maintenanceLevel" content="14"/><style title="userModifiedStyles">.a-style { color: red }</style>',
         files: { "activities/berries/index.html": html, ...more },
     });
@@ -1006,6 +1064,129 @@ test("a simulation is declined, and a page made by hand is left to the AI", (t) 
         recognize(path.join(book, "activities/none/index.html")).kind,
         "missing",
     );
+});
+
+test("words of an activity do not make it one of another program", (t) => {
+    const { book } = setUp(t, "");
+    const file = path.join(book, "activities/berries/index.html");
+    const nameFor = (html) => {
+        fs.writeFileSync(file, html);
+        return recognize(file);
+    };
+    for (const words of [
+        "The prophet Elijah",
+        "Construct 3 sentences",
+        "Our community website: communityweb.org",
+        "Articulate each sound, and see the particulates",
+        "The captivated crowd",
+        "Taxispringen",
+    ]) {
+        const { name, isHopeless } = nameFor(`<html><p>${words}</p></html>`);
+        assert.match(name, /^a web page made by hand/, words);
+        assert.equal(isHopeless, undefined, words);
+    }
+    for (const [html, program] of [
+        ["<script>window.phet = {}</script>", "PhET"],
+        ['<a href="https://phet.colorado.edu">', "PhET"],
+        ['<script src="scripts/c3runtime.js">', "Construct"],
+        ['<meta name="generator" content="Construct 3">', "Construct"],
+        ['<script src="Build/UnityLoader.js">', "Unity"],
+        ['dataUrl: "Build/web.data.unityweb"', "Unity"],
+        [
+            "<!-- Created using Storyline 360 - http://www.articulate.com -->",
+            "Storyline",
+        ],
+        ['<script src="assets/js/CPM.js">', "Captivate"],
+        ["<script>iSpringPlayer.start()</script>", "iSpring"],
+    ])
+        assert.ok(nameFor(html).name.includes(program), html);
+});
+
+test("a second widget page with the same work folder gets a plan of its own, and the pages of the first stay", (t) => {
+    const quiz = h5pFile(t, "H5P.QuestionSet 1.20", {
+        questions: kQuiz.questions.slice(0, 1),
+    }).file;
+    const html = fs.readFileSync(quiz, "utf8");
+    const { book, work, read, run } = setUp(
+        t,
+        html,
+        { "activities/plums/index.html": html.replace("Blue", "Purple") },
+        [widgetPage(3, "plums")],
+    );
+    const convert = (number) => {
+        const { code, out, err } = run(
+            "--page",
+            number,
+            "--work",
+            work,
+            "--write",
+        );
+        assert.equal(code, 0, err);
+        return out;
+    };
+    const pages = () =>
+        all(parseBook(read()), (n) => has(n, "bloom-page")).map((n) => [
+            attr(n, "id"),
+            rawText(n),
+        ]);
+    convert("1");
+    // The person changes a word.
+    const file = path.join(book, "Cat.htm");
+    fs.writeFileSync(file, read().replace(">Blue<", ">Azure<"));
+    const before = pages();
+    assert.ok(before[1][1].includes("Azure"));
+
+    assert.match(convert("page-3"), /not of page \d+, so it stays/);
+    const after = pages();
+    assert.equal(after.length, before.length + 1);
+    assert.deepEqual(after.slice(0, before.length), before);
+    assert.ok(after.at(-1)[1].includes("Purple"));
+
+    // Each is built again in its place, from its own plan.
+    assert.doesNotMatch(convert("page-3"), /so it stays/);
+    convert("page-1");
+    assert.deepEqual(
+        pages().map(([id]) => id),
+        after.map(([id]) => id),
+    );
+
+    const plan = path.join(work, "plan.json");
+    const wrong = run("--page", "page-3", "--plan", plan, "--write");
+    assert.equal(wrong.code, 1);
+    assert.match(wrong.err, /This plan is of another page/);
+});
+
+test("a text with another sound in the plan plays that one when the page is built again", (t) => {
+    const { book, work, read, run } = setUp(t, "<html></html>");
+    const plan = path.join(work, "plan.json");
+    const soundAfterBuilding = (sound) => {
+        const made = fs.existsSync(plan)
+            ? JSON.parse(fs.readFileSync(plan, "utf8"))
+            : {
+                  from: [1280, 720],
+                  pages: [
+                      {
+                          name: "one",
+                          kind: "page",
+                          items: [{ text: "Hello", box: [0, 0, 300, 60] }],
+                      },
+                  ],
+              };
+        made.pages[0].items[0].sound = sound;
+        fs.writeFileSync(plan, JSON.stringify(made));
+        const { code, err } = run("--page", "1", "--plan", plan, "--write");
+        assert.equal(code, 0, err);
+        const [text] = all(parseBook(read()), (n) => has(n, "audio-sentence"));
+        return fs.readFileSync(
+            path.join(book, "audio", `${attr(text, "id")}.mp3`),
+            "utf8",
+        );
+    };
+    fs.writeFileSync(path.join(work, "a.mp3"), "first");
+    fs.writeFileSync(path.join(work, "b.mp3"), "second");
+    assert.equal(soundAfterBuilding("a.mp3"), "first");
+    assert.equal(soundAfterBuilding("b.mp3"), "second");
+    assert.equal(soundAfterBuilding("a.mp3"), "first");
 });
 
 test("the new pages come after the old one, which stays as it is, and building again replaces them", (t) => {
@@ -1528,6 +1709,21 @@ test("Next asks for attention only on a page that shows it", (t) => {
     );
     assert.equal(
         mark({ kind: "choose", settings: { showCheckButton: false } }),
+        undefined,
+    );
+    assert.equal(
+        mark({ kind: "choose", settings: { shuffleOptions: true } }),
+        "gentle-pulse",
+    );
+    assert.equal(
+        mark({
+            kind: "choose",
+            settings: { showCheckButton: false, shuffleOptions: true },
+        }),
+        undefined,
+    );
+    assert.equal(
+        mark({ kind: "page", settings: { goToPageWhenFinished: "page-2" } }),
         undefined,
     );
     assert.equal(mark({ kind: "page" }), undefined);

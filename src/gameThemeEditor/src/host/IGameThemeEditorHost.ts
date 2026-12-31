@@ -20,7 +20,10 @@ export interface Theme {
 }
 
 export interface IGameThemeEditorHost {
-    /** The slug of the theme currently applied to the page when the editor opens. */
+    /**
+     * The slug of the theme that the page shows when the editor opens: the page's own, or in "new"
+     * mode the one that the new theme starts from.
+     */
     getCurrentThemeName(): string;
 
     /**

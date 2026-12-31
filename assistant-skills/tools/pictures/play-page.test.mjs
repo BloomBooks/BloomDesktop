@@ -3,9 +3,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { checkUsage, makeCollection, page, runCli } from "../lib/testing.mjs";
-import { findPages } from "./play-page.mjs";
+import { findPages, isJudgedAs } from "./play-page.mjs";
 
 const kWidget = `<!DOCTYPE html><style>div{width:90px;height:40px}</style>
 <button onclick="this.textContent = 'Tapped ' + (window.n = (window.n || 0) + 1)">Start</button>
@@ -14,7 +16,7 @@ const kWidget = `<!DOCTYPE html><style>div{width:90px;height:40px}</style>
 <div id="slider" style="cursor:grab" onmousedown="document.onmousemove = (e) => (this.textContent = e.clientX > 300 ? 'far' : 'near'), document.onmouseup = () => (document.onmousemove = null)">slider</div>
 <input aria-label="name" oninput="document.title = this.value; this.nextElementSibling.textContent = 'Hello ' + this.value"><p>Who?</p>`;
 
-function setUp(t) {
+function setUp(t, { data, attributes } = {}) {
     const { root, makeBook } = makeCollection(t);
     const book = makeBook("Cat", {
         pages: [
@@ -22,8 +24,9 @@ function setUp(t) {
                 1,
                 '<div class="bloom-widgetContainer"><iframe src="activities/my%20game/index.html"></iframe></div>',
             ),
-            page(2, ""),
+            page(2, "", { attributes }),
         ],
+        data,
         files: { "activities/my game/index.html": kWidget },
     });
     const play = (steps, name = "a", ...more) =>
@@ -79,6 +82,59 @@ test("it taps a button that pulses until somebody taps it", (t) => {
     const { code, out, err } = play("tap Play; list");
     assert.equal(code, 0, out + err);
     assert.match(out, /Going/);
+});
+
+test("without Check, a wrong answer may only be marked, but must not count as right", () => {
+    assert.equal(isJudgedAs("wrong", "playing", false), true);
+    assert.equal(isJudgedAs("wrong", "wrong", false), true);
+    assert.equal(isJudgedAs("wrong", "right", false), false);
+    assert.equal(isJudgedAs("wrong", "playing", true), false);
+    assert.equal(isJudgedAs("right", "playing", false), false);
+});
+
+/** Plays page 2 in a player that shows only this. */
+function playIn(html, { root, book }) {
+    const player = path.join(root, "bloom/browser/bloom-player/dist");
+    fs.mkdirSync(player, { recursive: true });
+    fs.writeFileSync(
+        path.join(player, "bloomplayer.htm"),
+        `<div class="swiper-slide-active"><div>${html}</div></div>`,
+    );
+    const tool = fileURLToPath(new URL("./play-page.mjs", import.meta.url));
+    return spawnSync(
+        process.execPath,
+        [tool, book, "--page", "2", "--out", path.join(root, "a")],
+        {
+            encoding: "utf8",
+            env: { ...process.env, BLOOM_FOLDER: path.join(root, "bloom") },
+            timeout: 60000,
+        },
+    );
+}
+
+test("the settings of a game count, which the book has and the page does not", (t) => {
+    const game = { id: "g", settings: { allowTriesPerTask: 2 } };
+    const attributes = `data-activity="multiple-choice" data-game="g" data-game-settings='{"showCheckButton":false}'`;
+    const { stdout, stderr } = playIn(
+        `<div class="bloom-page" id="page-2" ${attributes} style="width:400px;height:400px"><button class="game-choice">a</button><button class="game-choice game-choice-correct">b</button></div>`,
+        setUp(t, {
+            attributes,
+            data: `<div data-book="games" lang="*">${JSON.stringify([game])}</div>`,
+        }),
+    );
+    assert.match(stdout, /^wrong: .*\(tries: 2\)$/m, stderr);
+    assert.match(stdout, /^last-wrong: /m);
+});
+
+test("the tool ends when a page does not open", (t) => {
+    // As when the player leaves the page out, and shows another.
+    const { status, stdout, error } = playIn(
+        '<div class="bloom-page" id="another">Another</div>',
+        setUp(t),
+    );
+    assert.equal(error, undefined);
+    assert.match(stdout, /STOPPED: The player leaves this page out/);
+    assert.equal(status, 3);
 });
 
 test("a thing that is not there stops it, with the names of those that are", (t) => {

@@ -163,8 +163,8 @@ export function startGame(page, host, task) {
             // After the sound for a right answer.
             later(() => host.playRecordingOf(sentence), 1100);
         }
-        const tasks = JSON.parse(page.getAttribute("data-game-tasks") || "[]");
-        if (task.word === tasks.length)
+        // The tasks are not on the page once Bloom has put it in a game, so the words say which is the last.
+        if (!byRole("word-" + (task.word + 1)))
             choices
                 .concat(Array.from(page.querySelectorAll(".game-drawer")))
                 .forEach((e) => e.setAttribute("data-tap-over", ""));

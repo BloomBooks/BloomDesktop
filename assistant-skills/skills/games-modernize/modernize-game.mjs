@@ -33,6 +33,7 @@ import {
     orientationOf,
     readTemplatePages,
 } from "../../tools/pages/add-page.mjs";
+import { setsAnySetting } from "../../tools/validate/lib/advanced-games.mjs";
 
 const kGap = 10;
 const kUsage = `Turns older game pages into the kind that Bloom makes now, on which everything can be moved, resized and added to.
@@ -353,12 +354,10 @@ function makePage(html, page, game, source, places, { check }) {
         "data-game-settings": Object.keys(settings).length
             ? JSON.stringify(settings)
             : undefined,
-        // With another setting than that of Check, the page shows Next at its end, which then asks for a tap.
+        // Where the page shows Next at its end, that asks for a tap.
         "data-game-buttons-attention":
             attr(page, "data-game-buttons-attention") ??
-            (Object.keys(settings).some((name) => name !== "showCheckButton")
-                ? "gentle-pulse"
-                : undefined),
+            (setsAnySetting(settings) ? "gentle-pulse" : undefined),
     };
     const startTagText = applyEdits(
         html.slice(tag.startOffset, tag.endOffset),

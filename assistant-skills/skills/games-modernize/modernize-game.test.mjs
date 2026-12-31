@@ -189,15 +189,22 @@ test("Choose Word from Image keeps the crop, the credit and the description of i
         "bloom-translationGroup",
         "bloom-translationGroup bloom-imageDescription",
     );
-    const { run, pageOf } = setUp(t, wordFromImage(1, kCropped, description));
+    const { book, run, pageOf } = setUp(
+        t,
+        wordFromImage(1, kCropped, description),
+    );
     assert.equal(run("--pages", "1", "--write").code, 0);
     const page = pageOf(1);
     const [img] = all(page, (n) => attr(n, "src") === "cat.png");
     assert.equal(attr(img, "style"), "width: 300px; left: -20px; top: -10px;");
     assert.equal(attr(img, "data-creator"), "Ana");
     assert.equal(attr(page, "data-show-choice-markers"), "false");
-    // It shows Next at its end, and a quiz does not.
-    assert.equal(attr(page, "data-game-buttons-attention"), "gentle-pulse");
+    // Without Check it shows no Next at its end, although it shuffles.
+    assert.equal(attr(page, "data-game-buttons-attention"), undefined);
+    assert.deepEqual(
+        checkBook(book).findings.filter((f) => f.rule === "game/buttons"),
+        [],
+    );
     assert.deepEqual(
         choicesOf(page).map((c) => textIn(c, "en")),
         ["cat", "dog"],
@@ -220,6 +227,15 @@ test("Choose Image from Word turns each picture into an answer, but not an empty
             ["cat.png", true],
             ["dog.png", false],
         ],
+    );
+});
+
+test("a page that shuffles and has Check shows Next at its end, which asks for a tap", (t) => {
+    const { run, pageOf } = setUp(t, wordFromImage(1));
+    run("--pages", "1", "--check-button", "--write");
+    assert.equal(
+        attr(pageOf(1), "data-game-buttons-attention"),
+        "gentle-pulse",
     );
 });
 

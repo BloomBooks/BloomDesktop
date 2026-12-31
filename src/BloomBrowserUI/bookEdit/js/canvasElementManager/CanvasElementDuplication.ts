@@ -1,4 +1,9 @@
 import { Bubble, BubbleSpec, Comical, TailSpec } from "comicaljs";
+import {
+    kCardClass,
+    kGetAttentionAttribute,
+    kShowAsCardAttribute,
+} from "bloom-player";
 import { Point, PointScaling } from "../point";
 import {
     kBackgroundImageClass,
@@ -8,6 +13,11 @@ import {
     kRepeatAttribute,
     kRepeatOfAttribute,
 } from "../../toolbox/canvas/canvasElementConstants";
+import {
+    kGameButtonAttribute,
+    kLevelAttribute,
+    kLevelNumberAttribute,
+} from "../../toolbox/games/gamesOfBook";
 import { createValidXhtmlUniqueId } from "../xhtmlIdUtils";
 import { postData, postJson } from "../../../utils/bloomApi";
 import { cloneCanvasElementHtmlStructure } from "./canvasElementCloneCleanup";
@@ -187,6 +197,9 @@ export class CanvasElementDuplication {
             patriarchDuplicateElement.classList.add("bloom-gif");
         if (sourceElement.classList.contains(kBloomButtonClass))
             patriarchDuplicateElement.classList.add(kBloomButtonClass);
+        // A picture can have this without the attribute, when it was in a drawer that shows cards.
+        if (sourceElement.classList.contains(kCardClass))
+            patriarchDuplicateElement.classList.add(kCardClass);
         const imageFitMode = sourceElement.getAttribute(kImageFitModeAttribute);
         // Could just copy it unconditionally, but we're using the absence of the
         // attribute to represent the default state, so that would introduce a
@@ -199,7 +212,17 @@ export class CanvasElementDuplication {
             );
         }
 
-        [kRepeatAttribute, kRepeatOfAttribute].forEach((name) => {
+        [
+            kRepeatAttribute,
+            kRepeatOfAttribute,
+            kShowAsCardAttribute,
+            kGetAttentionAttribute,
+            kGameButtonAttribute,
+            kLevelAttribute,
+            kLevelNumberAttribute,
+            // Where a button leads.
+            "data-href",
+        ].forEach((name) => {
             const value = sourceElement.getAttribute(name);
             if (value !== null) {
                 patriarchDuplicateElement.setAttribute(name, value);

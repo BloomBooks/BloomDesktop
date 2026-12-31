@@ -89,9 +89,10 @@ export const GameThemeEditorPanel: React.FunctionComponent<{
         ? { inCollection: false, inBook: false }
         : host.getThemeLocations();
 
-    const [displayName, setDisplayName] = useState(
-        isNewTheme ? newThemeName : slugToDisplayName(startingSlug || "custom"),
-    );
+    const startingName = isNewTheme
+        ? newThemeName
+        : slugToDisplayName(startingSlug || "custom");
+    const [displayName, setDisplayName] = useState(startingName);
     // Effective color of every variable (seeded from the live page's computed style).
     const [values, setValues] = useState<Record<string, string>>(() =>
         host.readAppliedVariables(),
@@ -224,7 +225,12 @@ export const GameThemeEditorPanel: React.FunctionComponent<{
         explicit.forEach((name) => {
             variables[name] = values[name];
         });
-        return { slug: slugify(displayName), displayName, variables };
+        // A theme whose name was not touched is not renamed, whatever characters somebody gave its class.
+        const slug =
+            renameFromSlug && displayName === startingName
+                ? renameFromSlug
+                : slugify(displayName, host.themeExists);
+        return { slug, displayName, variables };
     };
 
     const del = async (where: "collection" | "book") => {

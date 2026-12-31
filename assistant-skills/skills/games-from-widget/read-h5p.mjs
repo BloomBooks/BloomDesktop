@@ -163,16 +163,19 @@ export function planH5p({ parts, folder }, work) {
             );
             continue;
         }
-        const add = (page) =>
+        const add = (page) => {
+            const wished = page.name ?? name;
+            const isTaken = (one) => pages.some((p) => p.name === one);
+            let own = wished;
+            for (let n = pages.length; isTaken(own); n++)
+                own = `${wished}-${n}`;
             pages.push({
-                name:
-                    pages.length && pages.some((p) => p.name === name)
-                        ? `${name}-${pages.length}`
-                        : name,
                 settings: settingsOf(params),
                 sounds: { right: "none", wrong: "none" },
                 ...page,
+                name: own,
             });
+        };
         const picture = fileOf(params.media?.type?.params?.file);
         if (params.media?.type?.library && !picture)
             problems.push(

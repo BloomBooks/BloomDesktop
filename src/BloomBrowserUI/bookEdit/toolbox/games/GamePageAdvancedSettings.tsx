@@ -22,7 +22,6 @@ import {
     getGamesOfBook,
     isSettingOfGame,
     kGameAttribute,
-    setGamesInThisFrame,
 } from "./gamesOfBook";
 import {
     readWritableGamePageSettings,
@@ -92,24 +91,17 @@ const SettingsOfPage: React.FunctionComponent<{
         name: K,
         value: WritableGamePageSettings[K],
     ) => {
-        const game = getGameOfPage(props.page);
-        if (game && isSettingOfGame(name)) {
-            const saveIn = (old: typeof game) => ({
+        if (getGameOfPage(props.page) && isSettingOfGame(name)) {
+            const id = props.page.getAttribute(kGameAttribute)!;
+            void changeGame(id, (old) => ({
                 ...old,
                 settings: { ...old.settings, [name]: value },
-            });
-            const id = props.page.getAttribute(kGameAttribute)!;
-            void changeGame(id, saveIn).then(() =>
+            })).then(() =>
                 // Other things in the page's frame go by the settings of the game, such as the X.
                 getEditablePageBundleExports()?.showGamesOfBook(
                     getGamesOfBook(),
                 ),
             );
-            // The controls need not wait for that.
-            setGamesInThisFrame({
-                ...getGamesOfBook(),
-                [id]: saveIn(game),
-            });
         } else {
             setGamePageSetting(props.page, name, value);
         }

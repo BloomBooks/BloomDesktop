@@ -7,6 +7,7 @@ import {
     checkerboardBackground,
     colorToHsva,
     hsvToHex,
+    parseTypedColor,
     hsvaToColor,
     toCanonicalColor,
     type Hsva,
@@ -116,7 +117,11 @@ export const ColorPicker: React.FunctionComponent<{
         applyHsva({ ...hsva, a: fx });
     };
 
-    const commitHex = (text: string) => props.onChange(toCanonicalColor(text));
+    const commitHex = (text: string) => {
+        const color = parseTypedColor(text);
+        setHexText(color ?? valueColor);
+        if (color) props.onChange(color);
+    };
 
     const eyeDropperCtor = (
         props.ownerDocument.defaultView as unknown as {

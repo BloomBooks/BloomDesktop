@@ -275,5 +275,32 @@ namespace BloomTests.Book
                 Is.False
             );
         }
+
+        [Test]
+        public void Script_ChangedSinceAnEarlierPageOfTheGameWasCopied_PageGetsItsOwnGame()
+        {
+            var source = MakeSourceBook();
+            // Bloom does this when it opens a book.
+            GamesOfBook.PutPagesInGames(source.OurHtmlDom, source.BookData);
+            Write(source, "my-game.js", "one");
+            var destination = MakeDestinationBook();
+            Bloom.SafeXml.SafeXmlElement Copy() =>
+                destination
+                    .GetPage(
+                        destination.InsertPageAfter(
+                            destination.GetPages().First(),
+                            source.GetPages().First()
+                        )
+                    )
+                    .GetDivNodeForThisPage();
+            var page = Copy();
+            Write(source, "my-game.js", "two");
+
+            var laterPage = Copy();
+
+            Assert.That(ScriptOf(page, destination), Is.EqualTo("my-game.js"));
+            Assert.That(ScriptOf(laterPage, destination), Is.EqualTo("my-game-2.js"));
+            Assert.That(Read(destination, "my-game-2.js"), Is.EqualTo("two"));
+        }
     }
 }

@@ -318,5 +318,124 @@ namespace BloomTests.Book
 
             Assert.That(GamesOfBook.Read(data).ToString(), Is.EqualTo(before));
         }
+
+        private const string kGameInTwoBooks =
+            @"{'name':'G','script':'count.js','theme':'blue','settings':{'scoring':'firstTry'},'levels':[
+                {'id':'l1','rounds':[{'values':{'howMany':1}}]},{'id':'l2','rounds':[{'values':{'howMany':2}}]}]}";
+
+        /// <summary>
+        /// Copy a page of the game "g" from a book that has it as kGameInTwoBooks to a book that has it as given.
+        /// </summary>
+        private static (
+            Bloom.SafeXml.SafeXmlElement copy,
+            BookData from,
+            BookData to
+        ) CopyToBookWithGame(string gameThere, string copiedPage)
+        {
+            var from = OpenBook(MakeBook("g"));
+            GamesOfBook.Write(from, new JObject { ["g"] = JObject.Parse(kGameInTwoBooks) });
+            var toDom = new HtmlDom(
+                $"<html><head></head><body><div id='bloomDataDiv'></div>{copiedPage}</body></html>"
+            );
+            var to = OpenBook(toDom);
+            GamesOfBook.Write(to, new JObject { ["g"] = JObject.Parse(gameThere) });
+            var copy = toDom.GetPageElements().First();
+            GamesOfBook.PageWasCopied(copy, from, to, name => name);
+            return (copy, from, to);
+        }
+
+        private const string kPageOfLevel2 =
+            "<div class='bloom-page game-theme-blue' data-game='g' data-played-by-script='true' data-game-level='l2'></div>";
+
+        [TestCase("'howMany':2", "'howMany':20", TestName = "OtherRounds")]
+        [TestCase("'firstTry'", "'everyTry'", TestName = "OtherSettings")]
+        [TestCase("'count.js'", "'count-2.js'", TestName = "OtherScript")]
+        public void PageWasCopied_GameOfThatIdPlaysDifferentlyThere_PagesGetOneGameOfTheirOwn(
+            string old,
+            string changed
+        )
+        {
+            var gameThere = kGameInTwoBooks.Replace(old, changed);
+            Assert.That(gameThere, Is.Not.EqualTo(kGameInTwoBooks), "sanity check");
+
+            var (copy, from, to) = CopyToBookWithGame(gameThere, kPageOfLevel2);
+            var secondCopy = (Bloom.SafeXml.SafeXmlElement)copy.CloneNode(true);
+            secondCopy.SetAttribute("data-game", "g");
+            GamesOfBook.PageWasCopied(secondCopy, from, to, name => name);
+
+            var games = GamesOfBook.Read(to);
+            Assert.That(games.Count, Is.EqualTo(2));
+            Assert.That(games["g"], Is.EqualTo(JObject.Parse(gameThere)));
+            var id = copy.GetAttribute("data-game");
+            Assert.That(id, Is.Not.EqualTo("g"));
+            Assert.That(secondCopy.GetAttribute("data-game"), Is.EqualTo(id));
+            var original = JObject.Parse(kGameInTwoBooks);
+            foreach (var part in new[] { "script", "settings", "levels" })
+                Assert.That(games[id][part], Is.EqualTo(original[part]), part);
+        }
+
+        [TestCase(kPageOfLevel2, "l2")]
+        [TestCase(
+            "<div class='bloom-page' data-game='g' data-game-page='menu'><div data-game-level='l1'></div><div data-game-level='l2'></div></div>",
+            "l2"
+        )]
+        // This plays the first level of its game, which is another one here.
+        [TestCase(
+            "<div class='bloom-page' data-game='g' data-played-by-script='true'></div>",
+            "l1"
+        )]
+        public void PageWasCopied_GameThereLacksALevelThatThePageStarts_GetsIt(
+            string page,
+            string missing
+        )
+        {
+            var gameThere = JObject.Parse(kGameInTwoBooks);
+            gameThere["name"] = "Renamed";
+            gameThere["theme"] = "green";
+            var missingLevel = gameThere["levels"].First(level => (string)level["id"] == missing);
+            missingLevel.Remove();
+
+            var (copy, _, to) = CopyToBookWithGame(gameThere.ToString(), page);
+
+            var games = GamesOfBook.Read(to);
+            Assert.That(games.Count, Is.EqualTo(1));
+            Assert.That(copy.GetAttribute("data-game"), Is.EqualTo("g"));
+            ((JArray)gameThere["levels"]).Add(missingLevel);
+            Assert.That(games["g"], Is.EqualTo(gameThere));
+            Assert.That(copy.GetClasses(), Has.Member("game-theme-green"));
+            if (copy.HasAttribute("data-played-by-script"))
+                Assert.That(copy.GetAttribute("data-game-level"), Is.EqualTo(missing));
+        }
+
+        [TestCase("", new string[0])]
+        [TestCase("<div data-level-number='1' data-href='#x'></div>", new[] { "#x" })]
+        [TestCase(
+            "<div data-level-number='1' data-href='#x'></div><div data-level-number='2' data-href='#y'></div>",
+            new[] { "#x", "#y" }
+        )]
+        public void JoinGameOfNearestPage_CopyOfAMenuInNoGame_KeepsItsButtons(
+            string buttons,
+            string[] links
+        )
+        {
+            var dom = new HtmlDom(
+                $@"<html><head></head><body><div id='bloomDataDiv'></div>
+                <div class='bloom-page' id='menu' data-game-page='menu'>{buttons}</div>
+                <div class='bloom-page' id='quiz' data-game='g' data-activity='multiple-choice'></div></body></html>"
+            );
+            var data = OpenBook(dom);
+            GamesOfBook.Write(data, JObject.Parse("{'g':{'name':'G'}}"));
+            var menu = dom.GetPageElements().First();
+
+            GamesOfBook.JoinGameOfNearestPage(menu, dom, data);
+
+            Assert.That(menu.GetAttribute("data-game"), Is.EqualTo("g"));
+            Assert.That(
+                menu.SafeSelectNodes(".//div[@data-level-number]")
+                    .Cast<Bloom.SafeXml.SafeXmlElement>()
+                    .Select(b => b.GetAttribute("data-href")),
+                Is.EqualTo(links)
+            );
+        }
     }
 }

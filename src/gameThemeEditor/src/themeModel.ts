@@ -264,12 +264,24 @@ export const slugToDisplayName = (slug: string): string =>
         .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
         .join(" ");
 
-/** Turn a display name into a url-safe slug. */
-export const slugify = (text: string): string =>
-    text
-        .toLowerCase()
-        .replace(/\s+/g, "-")
-        .replace(/[^\w-]+/g, "")
+/**
+ * Turn a display name into a slug of a-z, 0-9 and hyphens. Letters lose their accents. A name with other letters, such
+ * as one in Thai, gets the first of theme-1, theme-2 and so on that is not taken. "" for a name without letters or digits.
+ */
+export const slugify = (
+    text: string,
+    isTaken: (slug: string) => boolean,
+): string => {
+    const name = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    if (/(?![a-z0-9])[\p{L}\p{N}]/u.test(name)) {
+        let number = 1;
+        while (isTaken(`theme-${number}`)) number++;
+        return `theme-${number}`;
+    }
+    return name
+        .replace(/[\s_]+/g, "-")
+        .replace(/[^a-z0-9-]+/g, "")
         .replace(/--+/g, "-")
         .replace(/^-+/, "")
         .replace(/-+$/, "");
+};

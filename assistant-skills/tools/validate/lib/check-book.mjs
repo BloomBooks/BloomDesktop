@@ -210,7 +210,7 @@ const checkMedia = (folder, book, findings) => {
             )
                 findings.add(
                     "game/script-file",
-                    `data-game-script must name a file beside the book HTML. Found "${file}".`,
+                    `The script of this page must be a file beside the book HTML. Found "${file}".`,
                     { el, page },
                 );
             else {

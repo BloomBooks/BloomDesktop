@@ -34,30 +34,44 @@ namespace Bloom.Book
         /// </summary>
         public static List<string> GetDeclarations(string css, string slug)
         {
-            var match = GetRuleRegex(slug)
-                .Match(Regex.Replace(css, @"/\*.*?\*/", "", RegexOptions.Singleline));
+            var withoutComments = Regex.Replace(css, @"/\*.*?\*/", "", RegexOptions.Singleline);
+            // Bloom's own themes are in a .less file, which has comments of this kind too. Not the "//" of a URL.
+            withoutComments = Regex.Replace(
+                withoutComments,
+                @"(?<=^|[\s;{])//.*$",
+                "",
+                RegexOptions.Multiline
+            );
+            var match = GetRuleRegex(slug).Match(withoutComments);
             if (!match.Success)
                 return null;
-            return match
-                .Groups[1]
-                .Value.Split(';')
+            // A ";" in quotes or parentheses, as in url(data:image/png;base64,...), does not end a declaration.
+            return Regex
+                .Matches(match.Groups[1].Value, @"(?:""[^""]*""|'[^']*'|\([^)]*\)|[^;])+")
                 .Select(d =>
-                    Regex.Replace(Regex.Replace(d.Trim(), @"\s+", " "), @"^([^:]*?) ?: ?", "$1: ")
+                    Regex.Replace(
+                        Regex.Replace(d.Value.Trim(), @"\s+", " "),
+                        @"^([^:]*?) ?: ?",
+                        "$1: "
+                    )
                 )
                 .Where(d => d.Length > 0)
                 .ToList();
         }
 
+        /// <summary>The text of the rule of the theme with this slug.</summary>
+        public static string MakeRule(string slug, IEnumerable<string> declarations) =>
+            ".bloom-page."
+            + kThemeClassPrefix
+            + slug
+            + " {\n"
+            + string.Concat(declarations.Select(d => "    " + d + ";\n"))
+            + "}";
+
         /// <summary>Replace the theme's rule in the stylesheet, or append one if it has none.</summary>
         public static string Upsert(string css, string slug, IEnumerable<string> declarations)
         {
-            var rule =
-                ".bloom-page."
-                + kThemeClassPrefix
-                + slug
-                + " {\n"
-                + string.Concat(declarations.Select(d => "    " + d + ";\n"))
-                + "}";
+            var rule = MakeRule(slug, declarations);
             var regex = GetRuleRegex(slug);
             // Substitute via a MatchEvaluator rather than passing `rule` as a replacement string:
             // Regex.Replace treats "$" in a replacement as a substitution token ($1, $&, ...), so a

@@ -1,8 +1,10 @@
 using System.IO;
+using System.Linq;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.web.controllers;
 using BloomTests.Book;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
 namespace BloomTests.web.controllers
@@ -27,25 +29,11 @@ namespace BloomTests.web.controllers
                 .Dom(book.Storage.GetRelocatableCopyOfDom().RawDom)
                 .HasNoMatchForXpath(kLink);
 
-            var selection = new BookSelection();
-            selection.SelectBook(book);
-            var server = new BloomServer(selection);
-            try
-            {
-                new GameThemeEditorApi(_collectionSettings, selection).RegisterWithApiHandler(
-                    server.ApiHandler
-                );
-                ApiTest.PostString(
-                    server,
-                    "gameThemeEditor/saveToBook",
-                    "{\"slug\":\"my-theme\",\"displayName\":\"My Theme\",\"variables\":{\"--game-secondary-color\":\"white\",\"--game-primary-color\":\"#7a1fa2\"}}",
-                    ApiTest.ContentType.JSON
-                );
-            }
-            finally
-            {
-                RetiredTestServers.Retire(server);
-            }
+            Post(
+                book,
+                "saveToBook",
+                "{\"slug\":\"my-theme\",\"displayName\":\"My Theme\",\"variables\":{\"--game-secondary-color\":\"white\",\"--game-primary-color\":\"#7a1fa2\"}}"
+            );
 
             Assert.That(
                 File.ReadAllText(cssPath),
@@ -56,6 +44,160 @@ namespace BloomTests.web.controllers
             AssertThatXmlIn
                 .Dom(book.Storage.GetRelocatableCopyOfDom().RawDom)
                 .HasSpecifiedNumberOfMatchesForXpath(kLink, 1);
+        }
+
+        private string Post(Bloom.Book.Book book, string endpoint, string json)
+        {
+            var selection = new BookSelection();
+            selection.SelectBook(book);
+            var server = new BloomServer(selection);
+            try
+            {
+                new GameThemeEditorApi(_collectionSettings, selection).RegisterWithApiHandler(
+                    server.ApiHandler
+                );
+                return ApiTest.PostString(
+                    server,
+                    "gameThemeEditor/" + endpoint,
+                    json,
+                    ApiTest.ContentType.JSON
+                );
+            }
+            finally
+            {
+                RetiredTestServers.Retire(server);
+            }
+        }
+
+        // The editor shows some of what a theme's rule can have. "--page-background-color" is one that it shows and that the
+        // person has just reset.
+        [TestCase("night", "night", TestName = "SaveToBook_SameName_KeepsWhatEditorDoesNotShow")]
+        [TestCase("night", "dusk", TestName = "SaveToBook_NewName_KeepsWhatEditorDoesNotShow")]
+        [TestCase(
+            "",
+            "dusk",
+            TestName = "SaveToBook_NewThemeFromAnother_KeepsWhatEditorDoesNotShow"
+        )]
+        public void SaveToBook_KeepsWhatEditorDoesNotShow(string renameFrom, string slug)
+        {
+            var book = CreateBookWithPhysicalFile(
+                "<div class='bloom-page numberedPage' id='1'></div>"
+            );
+            var cssPath = Path.Combine(book.FolderPath, "customBookStyles2.css");
+            File.WriteAllText(
+                cssPath,
+                @".bloom-page.game-theme-night {
+    --game-primary-color: red; // not blue
+    --page-background-color: blue;
+    --game-own: 3px;
+    background-image: url(data:image/png;base64,AA//BB);
+}"
+            );
+
+            var reply = Post(
+                book,
+                "saveToBook",
+                $"{{\"slug\":\"{slug}\",\"renameFrom\":\"{renameFrom}\",\"basedOn\":\"night\",\"variables\":{{\"--game-primary-color\":\"white\"}},\"shownVariables\":[\"--game-primary-color\",\"--page-background-color\"]}}"
+            );
+
+            var css = File.ReadAllText(cssPath);
+            Assert.That(
+                GameThemeRules.GetDeclarations(css, slug),
+                Is.EqualTo(
+                    new[]
+                    {
+                        "--game-primary-color: white",
+                        "--game-own: 3px",
+                        "background-image: url(data:image/png;base64,AA//BB)",
+                    }
+                )
+            );
+            Assert.That(css, Does.Contain(reply), "the page shows the reply until it loads again");
+            Assert.That(
+                css.Contains("game-theme-night"),
+                Is.EqualTo(slug == "night" || renameFrom == "")
+            );
+        }
+
+        [Test]
+        public void SaveToBook_NewName_EveryGameAndPageWithTheThemeGetsIt()
+        {
+            var book = CreateBookWithPhysicalFile(
+                string.Concat(
+                    Enumerable
+                        .Range(1, 4)
+                        .Select(i => $"<div class='bloom-page numberedPage' id='{i}'></div>")
+                )
+            );
+            // Selecting the book would do this, and give the pages the classes of a template.
+            book.EnsureUpToDate();
+            var pages = book
+                .OurHtmlDom.GetPageElements()
+                .Where(p => p.HasClass("numberedPage"))
+                .ToList();
+            var themes = new[] { "night", "night", "blue-on-white", "night-sky" };
+            for (var i = 0; i < themes.Length; i++)
+                pages[i].AddClass("game-theme-" + themes[i]);
+            pages[2].SetAttribute("data-missing-game-theme", "night");
+            GamesOfBook.Write(
+                book.BookData,
+                JObject.Parse(
+                    "{'a':{'name':'A','theme':'night'},'b':{'name':'B','theme':'night'},'c':{'name':'C','theme':'night-sky'}}"
+                )
+            );
+
+            Post(
+                book,
+                "saveToBook",
+                "{\"slug\":\"dusk\",\"renameFrom\":\"night\",\"basedOn\":\"night\",\"variables\":{},\"shownVariables\":[]}"
+            );
+
+            Assert.That(
+                GamesOfBook.Read(book.BookData).Properties().Select(g => (string)g.Value["theme"]),
+                Is.EqualTo(new[] { "dusk", "dusk", "night-sky" })
+            );
+            Assert.That(
+                book.OurHtmlDom.GetPageElements()
+                    .SelectMany(p => p.GetClasses())
+                    .Where(c => c.StartsWith("game-theme-", System.StringComparison.Ordinal)),
+                Is.EqualTo(
+                    new[]
+                    {
+                        "game-theme-dusk",
+                        "game-theme-dusk",
+                        "game-theme-dusk",
+                        "game-theme-night-sky",
+                    }
+                )
+            );
+            Assert.That(
+                book.OurHtmlDom.SelectSingleNode("//div[@data-missing-game-theme]"),
+                Is.Null
+            );
+        }
+
+        [Test]
+        public void SaveToBook_BookHasLegacyLook_FailsAndWritesNothing()
+        {
+            var book = CreateBookWithPhysicalFile(
+                "<div class='bloom-page numberedPage' id='1'></div>"
+            );
+            // Selecting the book would do this, and choose a look.
+            book.EnsureUpToDate();
+            book.BookInfo.AppearanceSettings.CssThemeName = "legacy-5-6";
+
+            Assert.Throws<System.Net.Http.HttpRequestException>(() =>
+                Post(
+                    book,
+                    "saveToBook",
+                    "{\"slug\":\"my-theme\",\"variables\":{\"--game-primary-color\":\"red\"}}"
+                )
+            );
+
+            Assert.That(
+                File.Exists(Path.Combine(book.FolderPath, "customBookStyles2.css")),
+                Is.False
+            );
         }
     }
 }

@@ -36,6 +36,13 @@ namespace Bloom.Book
         private const string kRoundsAttribute = "data-game-tasks";
         private const string kSettingsAttribute = "data-game-settings";
 
+        // On a page whose theme the book does not have: the name of that theme (ThemeChooser.tsx).
+        private const string kMissingThemeAttribute = "data-missing-game-theme";
+
+        // In a game that came from another book, when this book had a game of the same id that plays differently: that id.
+        // The next page of the same game finds it by this.
+        private const string kCopyOf = "copyOf";
+
         // A page has these only while it is edited or played, or when it is from before there were games of a book.
         private static readonly string[] kAttributesOfGame =
         {
@@ -115,8 +122,9 @@ namespace Bloom.Book
 
         /// <summary>
         /// A page was copied, from this book or another. The copy is in the same game, and starts the same level. When this
-        /// book does not have the game, the game comes along. A page that is in no game yet, such as one
-        /// from a template, gets a new one.
+        /// book does not have the game, the game comes along. A game with the same id can play differently here, because the
+        /// books are copies of each other or an earlier page brought it. Then the page gets a game of its own. A page that is
+        /// in no game yet, such as one from a template, gets a new one.
         /// </summary>
         /// <param name="copyScript">Makes sure that this book has the script, and returns its name here</param>
         public static void PageWasCopied(
@@ -143,7 +151,7 @@ namespace Bloom.Book
                 Write(to, games);
                 return;
             }
-            if (games[id] != null)
+            if (from == to && games[id] != null)
                 return;
             var game = (JObject)source.DeepClone();
             if (game["script"] != null)
@@ -151,14 +159,88 @@ namespace Bloom.Book
             // The theme can have a new name in this book.
             if (GetTheme(copy) != null)
                 game["theme"] = GetTheme(copy);
+
+            var levelsToPlay = GetLevelsToPlay(copy, game);
+            var same = games
+                .Properties()
+                .FirstOrDefault(other =>
+                    (other.Name == id || (string)other.Value[kCopyOf] == id)
+                    && PlaysTheSame((JObject)other.Value, game)
+                );
+            if (same != null)
+            {
+                copy.SetAttribute(kGameAttribute, same.Name);
+                if (AddMissingLevels((JObject)same.Value, levelsToPlay))
+                    Write(to, games);
+                WriteThemesOnPages(new[] { copy }, games);
+                return;
+            }
+            if (games[id] != null)
+            {
+                game[kCopyOf] = id;
+                id = Guid.NewGuid().ToString();
+                copy.SetAttribute(kGameAttribute, id);
+            }
             games[id] = game;
             Write(to, games);
         }
 
+        private static IEnumerable<JObject> GetLevels(JObject game) =>
+            (game["levels"] as JArray ?? new JArray()).Cast<JObject>();
+
+        // The levels of the game that the page and its buttons name. A page that names none that exists plays the first level
+        // of its game. The first can be another one in the game that the page joins, so the page gets its name.
+        private static List<JObject> GetLevelsToPlay(SafeXmlElement page, JObject game)
+        {
+            var levels = GetLevels(game).ToList();
+            if (
+                levels.Any()
+                && page.HasAttribute(kPlayedByScriptAttribute)
+                && levels.All(level => (string)level["id"] != page.GetAttribute(kLevelAttribute))
+            )
+                page.SetAttribute(kLevelAttribute, (string)levels[0]["id"]);
+            var named = page.SafeSelectNodes($"descendant-or-self::*[@{kLevelAttribute}]")
+                .Cast<SafeXmlElement>()
+                .Select(e => e.GetAttribute(kLevelAttribute))
+                .ToHashSet();
+            return levels.Where(level => named.Contains((string)level["id"])).ToList();
+        }
+
+        // Whether two games have the same script and settings, and the same rounds in each level that both have. The name and
+        // the theme do not count.
+        private static bool PlaysTheSame(JObject one, JObject other)
+        {
+            var levels = GetLevels(one).ToDictionary(level => (string)level["id"]);
+            return (string)one["script"] == (string)other["script"]
+                && JToken.DeepEquals(
+                    one["settings"] ?? new JObject(),
+                    other["settings"] ?? new JObject()
+                )
+                && GetLevels(other)
+                    .All(level =>
+                        !levels.TryGetValue((string)level["id"], out var match)
+                        || JToken.DeepEquals(level, match)
+                    );
+        }
+
+        // Puts those of the levels that the game does not have after its own. Returns whether there were any.
+        private static bool AddMissingLevels(JObject game, List<JObject> levels)
+        {
+            var ids = GetLevels(game).Select(level => (string)level["id"]).ToHashSet();
+            var missing = levels.Where(level => !ids.Contains((string)level["id"])).ToList();
+            if (!missing.Any())
+                return false;
+            if (game["levels"] == null)
+                game["levels"] = new JArray();
+            missing.ForEach(((JArray)game["levels"]).Add);
+            return true;
+        }
+
         /// <summary>
-        /// A page with the score, or a menu, was added from the template: put it in the game of the nearest page before it, or
+        /// A page with the score, or a menu, that is in no game was added: put it in the game of the nearest page before it, or
         /// else after it, that is in one. A menu looks after it first. In a book without games it stays in none, until the
-        /// author chooses one. A menu gets a button for each level of the game.
+        /// author chooses one. A menu from the template gets a button for each level of the game. A copy of a menu keeps the
+        /// buttons that it has.
         /// </summary>
         public static void JoinGameOfNearestPage(SafeXmlElement added, HtmlDom dom, BookData data)
         {
@@ -193,8 +275,13 @@ namespace Bloom.Book
             List<SafeXmlElement> pages
         )
         {
-            var pattern = (SafeXmlElement)
-                menu.SelectSingleNode($".//div[@{kLevelNumberAttribute}]");
+            var buttons = menu.SafeSelectNodes($".//div[@{kLevelNumberAttribute}]")
+                .Cast<SafeXmlElement>()
+                .ToList();
+            // Only the template's button leads nowhere.
+            if (buttons.Count != 1 || buttons[0].HasAttribute("data-href"))
+                return;
+            var pattern = buttons[0];
             var levels = game?["levels"] as JArray;
             var playedPages = pages
                 .Where(page =>
@@ -345,9 +432,39 @@ namespace Bloom.Book
                 var theme = string.IsNullOrEmpty(id) ? null : (string)games[id]?["theme"];
                 if (theme == null || theme == GetTheme(page))
                     continue;
-                foreach (var name in page.GetClasses().Where(IsThemeClass).ToList())
-                    page.RemoveClass(name);
-                page.AddClass(GameThemeRules.kThemeClassPrefix + theme);
+                SetTheme(page, theme);
+            }
+        }
+
+        private static void SetTheme(SafeXmlElement page, string theme)
+        {
+            foreach (var name in page.GetClasses().Where(IsThemeClass).ToList())
+                page.RemoveClass(name);
+            page.AddClass(GameThemeRules.kThemeClassPrefix + theme);
+        }
+
+        /// <summary>
+        /// A theme got a new name: use it in each game and on each page that has the theme, also where the theme is missing.
+        /// </summary>
+        public static void RenameTheme(HtmlDom dom, BookData data, string oldName, string newName)
+        {
+            var games = Read(data);
+            var renamed = games
+                .Properties()
+                .Where(game => (string)game.Value["theme"] == oldName)
+                .ToList();
+            renamed.ForEach(game => game.Value["theme"] = newName);
+            if (renamed.Any())
+                Write(data, games);
+            foreach (var page in dom.GetPageElements())
+            {
+                if (
+                    GetTheme(page) != oldName
+                    && page.GetAttribute(kMissingThemeAttribute) != oldName
+                )
+                    continue;
+                page.RemoveAttribute(kMissingThemeAttribute);
+                SetTheme(page, newName);
             }
         }
 

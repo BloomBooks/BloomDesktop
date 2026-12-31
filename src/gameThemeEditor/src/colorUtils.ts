@@ -25,6 +25,24 @@ export const toCanonicalColor = (cssColor: string): string => {
     return a >= 1 ? base : base + h2(Math.round(a * 255));
 };
 
+/**
+ * The color that somebody typed: any CSS color, or hex digits without their "#". Undefined when the text is no color.
+ */
+export const parseTypedColor = (text: string): string | undefined => {
+    const trimmed = text.trim();
+    const color = /^([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(trimmed)
+        ? "#" + trimmed
+        : trimmed;
+    // A canvas ignores what is no color of its own, such as "inherit".
+    const context = document.createElement("canvas").getContext("2d")!;
+    const isColor = ["#000000", "#ffffff"].some((before) => {
+        context.fillStyle = before;
+        context.fillStyle = color;
+        return context.fillStyle !== before;
+    });
+    return isColor ? toCanonicalColor(color) : undefined;
+};
+
 // Two colors count as "the same to the eye" when every channel is within this many 0-255 steps
 // and their alpha within a small fraction. Used only to avoid listing near-identical swatches
 // twice; the values stored when a swatch is clicked are still the exact theme colors.

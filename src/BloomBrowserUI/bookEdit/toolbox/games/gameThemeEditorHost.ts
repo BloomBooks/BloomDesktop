@@ -12,10 +12,17 @@
 // Coupling to the editor is one-directional: we import its mount/unmount + types + the variable
 // name list, and we hand it a concrete IGameThemeEditorHost. The editor imports nothing from Bloom.
 
-import { mount, unmount, themeVariableNames } from "gameThemeEditor";
+import {
+    getValueWhenUnset,
+    mount,
+    themeVariableNames,
+    themeVariables,
+    unmount,
+} from "gameThemeEditor";
 import type { IGameThemeEditorHost, Theme } from "gameThemeEditor";
 import { getAsync, postJsonAsync } from "../../../utils/bloomApi";
 import { getBloomPageElement } from "../../../utils/shared";
+import { ToolBox } from "../toolbox";
 
 const kGameThemePrefix = "game-theme-";
 const kEditorContainerClass = "bloom-ui-game-theme-editor";
@@ -146,11 +153,6 @@ const removeLiveThemeRule = (
 // built-in factory theme that always exists. It's also the base for a brand-"New" theme.
 const kDefaultThemeSlug = "blue-on-white";
 
-// When the editor is opened on a NEW theme, we switch the live page to the base theme so the
-// editor reads its colors and previews it. This remembers the theme that was showing so we can
-// restore it if the user cancels; a successful save clears it (the saved theme is applied instead).
-let themeToRestoreOnClose: string | null = null;
-
 const switchPageToTheme = (page: HTMLElement, slug: string) => {
     for (const c of Array.from(page.classList))
         if (c.startsWith(kGameThemePrefix)) page.classList.remove(c);
@@ -169,28 +171,92 @@ const afterDelete = (page: HTMLElement, slug: string) => {
 };
 
 /**
- * Resolve a theme's header colors (background + text) so the chooser can preview each theme.
- * We measure them off a throwaway .bloom-page element carrying the theme's class, letting the
- * browser's real cascade derive the values exactly as it would on a real page.
+ * What a theme gives a CSS custom property. We measure it off a throwaway .bloom-page element
+ * carrying the theme's class, letting the browser's real cascade derive the value exactly as it
+ * would on a real page.
  */
-export const resolveThemeHeaderColors = (
+const resolveThemeVariable = (
+    doc: Document,
     slug: string,
-): { bg: string; color: string } => {
-    const page = getBloomPageElement();
-    if (!page || !slug) return { bg: "", color: "" };
-    const doc = page.ownerDocument;
+    name: string,
+): string => {
     const probe = doc.createElement("div");
     probe.className = `bloom-ui bloom-page ${kGameThemePrefix}${slug}`;
     probe.style.cssText =
         "position:absolute;left:-9999px;top:-9999px;width:0;height:0;visibility:hidden;";
     doc.body.appendChild(probe);
-    const cs = doc.defaultView!.getComputedStyle(probe);
-    const colors = {
-        bg: cs.getPropertyValue("--game-header-bg-color").trim(),
-        color: cs.getPropertyValue("--game-header-color").trim(),
-    };
+    const value = doc
+        .defaultView!.getComputedStyle(probe)
+        .getPropertyValue(name)
+        .trim();
     probe.remove();
-    return colors;
+    return value;
+};
+
+/** Resolve a theme's header colors (background + text) so the chooser can preview each theme. */
+export const resolveThemeHeaderColors = (
+    slug: string,
+): { bg: string; color: string } => {
+    const page = getBloomPageElement();
+    if (!page || !slug) return { bg: "", color: "" };
+    const resolve = (name: string) =>
+        resolveThemeVariable(page.ownerDocument, slug, name);
+    return {
+        bg: resolve("--game-header-bg-color"),
+        color: resolve("--game-header-color"),
+    };
+};
+
+/** The variables of the editor that the rule of a theme sets, as the page has loaded them. */
+const getThemeDefinition = (
+    doc: Document,
+    slug: string,
+): Record<string, string> => {
+    const result: Record<string, string> = {};
+    if (!slug) return result;
+    // Match the theme's own class but not a longer name that merely starts with it.
+    const re = new RegExp(`\\.${kGameThemePrefix}${slug}(?![\\w-])`);
+    // Scan the PAGE document's stylesheets (where Games2027.css and customCollectionStyles.css
+    // are loaded), not the toolbox's.
+    for (const sheet of Array.from(doc.styleSheets)) {
+        let rules: CSSRuleList;
+        try {
+            rules = sheet.cssRules;
+        } catch {
+            continue; // cross-origin stylesheet; skip
+        }
+        for (const rule of Array.from(rules)) {
+            // Duck-type rather than `instanceof CSSStyleRule`: rules come from the page
+            // document's realm, where instanceof against this realm's class fails.
+            const styleRule = rule as CSSStyleRule;
+            if (!styleRule.selectorText || !styleRule.style) continue;
+            if (!re.test(styleRule.selectorText)) continue;
+            for (const name of themeVariableNames) {
+                const value = styleRule.style.getPropertyValue(name).trim();
+                if (value) result[name] = value;
+            }
+        }
+    }
+    return result;
+};
+
+// The colors of the theme that a new one starts from, when the page has another theme. The page
+// shows them in the preview and keeps the class of its own theme, because the page can be saved at
+// any time and its class says what the theme of its game is.
+let previewBase: Record<string, string> = {};
+const makePreviewBase = (
+    doc: Document,
+    slug: string,
+): Record<string, string> => {
+    const definition = getThemeDefinition(doc, slug);
+    return Object.fromEntries(
+        themeVariables.map((variable) => [
+            variable.name,
+            definition[variable.name] ??
+                getValueWhenUnset(variable) ??
+                resolveThemeVariable(doc, slug, variable.name),
+        ]),
+    );
 };
 
 // Rebuild the live-preview style element from the current override map. We use !important on the
@@ -206,7 +272,7 @@ const applyPreview = (page: HTMLElement) => {
         style.className = "bloom-ui";
         doc.head.appendChild(style);
     }
-    const decls = Object.entries(previewOverrides)
+    const decls = Object.entries({ ...previewBase, ...previewOverrides })
         .map(([name, value]) => `  ${name}: ${value} !important;`)
         .join("\n");
     style.textContent = `.bloom-page {\n${decls}\n}`;
@@ -222,25 +288,17 @@ const clearPreviewOverrides = () => {
 
 const clearPreview = (page: HTMLElement) => {
     clearPreviewOverrides();
+    previewBase = {};
     const style = page.ownerDocument.getElementById(kPreviewStyleId);
     if (style) style.remove();
-};
-
-const generateRuleCss = (theme: Theme): string => {
-    const lines = [`.bloom-page.game-theme-${theme.slug} {`];
-    Object.keys(theme.variables)
-        .sort()
-        .forEach((name) => lines.push(`  ${name}: ${theme.variables[name]};`));
-    lines.push("}");
-    return lines.join("\n");
 };
 
 // Inject the saved theme's real rule as a bloom-ui <style> so the game-theme-<slug> class
 // resolves immediately (and the theme is discoverable by ThemeChooser) without a reload; the
 // authoritative copy is on disk. Then switch the page to that theme class and drop the preview.
-const applySavedTheme = (page: HTMLElement, theme: Theme) => {
+const applySavedTheme = (page: HTMLElement, slug: string, rule: string) => {
     const doc = page.ownerDocument;
-    const id = `gameThemeEditorSaved-${theme.slug}`;
+    const id = `gameThemeEditorSaved-${slug}`;
     let style = doc.getElementById(id) as HTMLStyleElement | null;
     if (!style) {
         style = doc.createElement("style");
@@ -248,26 +306,40 @@ const applySavedTheme = (page: HTMLElement, theme: Theme) => {
         style.className = "bloom-ui";
         doc.head.appendChild(style);
     }
-    style.textContent = generateRuleCss(theme);
-
-    for (const c of Array.from(page.classList))
-        if (c.startsWith(kGameThemePrefix)) page.classList.remove(c);
-    page.removeAttribute("data-missing-game-theme");
-    page.classList.add(`${kGameThemePrefix}${theme.slug}`);
-
+    style.textContent = rule;
+    switchPageToTheme(page, slug);
     clearPreview(page);
-    // The new theme is now applied, so there's nothing to restore on close.
-    themeToRestoreOnClose = null;
+};
+
+// Save the theme with one of the endpoints of GameThemeEditorApi.cs, and show it on the page.
+const saveTheme = async (
+    endpoint: "saveToBook" | "saveToCollection" | "saveToFactorySource",
+    page: HTMLElement,
+    basedOn: string,
+    theme: Theme,
+    renameFrom?: string,
+) => {
+    // This throws, and the editor says so, when C# could not save it.
+    const reply = (await postJsonAsync(`gameThemeEditor/${endpoint}`, {
+        ...theme,
+        renameFrom,
+        // C# keeps what else the rule of this theme has.
+        basedOn,
+        shownVariables: themeVariableNames,
+    })) as { data: string };
+    applySavedTheme(page, theme.slug, reply.data);
+    if (renameFrom && renameFrom !== theme.slug)
+        removeLiveThemeRule(page, renameFrom);
 };
 
 // opts.newName is set when the editor was opened via "New": the editor seeds its colors from
-// the current theme but presents this name, treats the theme as custom (renamable), and saves
+// the theme opts.baseSlug but presents this name, treats the theme as custom (renamable), and saves
 // under a new slug without deleting the original.
 const makeHost = (
     page: HTMLElement,
-    opts?: { newName?: string },
+    opts?: { newName: string; baseSlug: string },
 ): IGameThemeEditorHost => ({
-    getCurrentThemeName: () => getCurrentSlug(page),
+    getCurrentThemeName: () => opts?.baseSlug ?? getCurrentSlug(page),
 
     getNewThemeName: () => opts?.newName ?? null,
 
@@ -293,38 +365,8 @@ const makeHost = (
         return result;
     },
 
-    getThemeDefinition: (slug: string) => {
-        const result: Record<string, string> = {};
-        if (!slug) return result;
-        const needle = `${kGameThemePrefix}${slug}`;
-        // Scan the PAGE document's stylesheets (where Games2027.css and customCollectionStyles.css
-        // are loaded), not the toolbox's.
-        for (const sheet of Array.from(page.ownerDocument.styleSheets)) {
-            let rules: CSSRuleList;
-            try {
-                rules = sheet.cssRules;
-            } catch {
-                continue; // cross-origin stylesheet; skip
-            }
-            for (const rule of Array.from(rules)) {
-                // Duck-type rather than `instanceof CSSStyleRule`: rules come from the page
-                // document's realm, where instanceof against this realm's class fails.
-                const styleRule = rule as CSSStyleRule;
-                if (!styleRule.selectorText || !styleRule.style) continue;
-                // Match the theme's own class but not a longer name that merely starts with it.
-                const re = new RegExp(`\\.${needle}(?![\\w-])`);
-                if (!re.test(styleRule.selectorText)) continue;
-                for (let i = 0; i < styleRule.style.length; i++) {
-                    const prop = styleRule.style[i];
-                    if (prop.startsWith("--game"))
-                        result[prop] = styleRule.style
-                            .getPropertyValue(prop)
-                            .trim();
-                }
-            }
-        }
-        return result;
-    },
+    getThemeDefinition: (slug: string) =>
+        getThemeDefinition(page.ownerDocument, slug),
 
     setLiveVariable: (name: string, value: string | undefined) => {
         if (value === undefined) delete previewOverrides[name];
@@ -332,37 +374,37 @@ const makeHost = (
         applyPreview(page);
     },
 
-    clearLiveOverrides: () => clearPreview(page),
-
-    saveToBook: async (theme: Theme, renameFrom?: string) => {
-        await postJsonAsync("gameThemeEditor/saveToBook", {
-            ...theme,
-            renameFrom,
-        });
-        applySavedTheme(page, theme);
-        if (renameFrom && renameFrom !== theme.slug)
-            removeLiveThemeRule(page, renameFrom);
+    clearLiveOverrides: () => {
+        clearPreviewOverrides();
+        applyPreview(page);
     },
 
-    saveToCollection: async (theme: Theme, renameFrom?: string) => {
-        await postJsonAsync("gameThemeEditor/saveToCollection", {
-            ...theme,
+    saveToBook: (theme: Theme, renameFrom?: string) =>
+        saveTheme(
+            "saveToBook",
+            page,
+            opts?.baseSlug ?? getCurrentSlug(page),
+            theme,
             renameFrom,
-        });
-        applySavedTheme(page, theme);
-        if (renameFrom && renameFrom !== theme.slug)
-            removeLiveThemeRule(page, renameFrom);
-    },
+        ),
 
-    saveToFactorySource: async (theme: Theme, renameFrom?: string) => {
-        await postJsonAsync("gameThemeEditor/saveToFactorySource", {
-            ...theme,
+    saveToCollection: (theme: Theme, renameFrom?: string) =>
+        saveTheme(
+            "saveToCollection",
+            page,
+            opts?.baseSlug ?? getCurrentSlug(page),
+            theme,
             renameFrom,
-        });
-        applySavedTheme(page, theme);
-        if (renameFrom && renameFrom !== theme.slug)
-            removeLiveThemeRule(page, renameFrom);
-    },
+        ),
+
+    saveToFactorySource: (theme: Theme, renameFrom?: string) =>
+        saveTheme(
+            "saveToFactorySource",
+            page,
+            opts?.baseSlug ?? getCurrentSlug(page),
+            theme,
+            renameFrom,
+        ),
 
     themeExists: (slug: string) => {
         const l = getThemeLocationsForSlug(slug);
@@ -422,22 +464,19 @@ const getPanelDocument = (): Document => {
     return document;
 };
 
-// Open the editor over the live page; opts.newName starts it as a copy ("New") of the current
-// theme under that name. Shared by the normal and "New" entry points below.
-const openEditor = (opts?: { newName?: string; baseSlug?: string }): void => {
+// Open the editor over the live page; opts.newName starts it as a copy ("New") of the theme
+// opts.baseSlug under that name. Shared by the normal and "New" entry points below.
+const openEditor = (opts?: { newName: string; baseSlug: string }): void => {
     const page = getBloomPageElement();
     if (!page) return;
-    // For a NEW theme based on a specific theme, switch the live page to that base theme so the
-    // editor reads its colors and previews it. Remember the theme that was showing so we can put
-    // it back if the user cancels (a successful save applies the new theme instead).
-    if (
-        opts?.newName &&
-        opts.baseSlug &&
-        opts.baseSlug !== getCurrentSlug(page)
-    ) {
-        themeToRestoreOnClose = getCurrentSlug(page);
-        switchPageToTheme(page, opts.baseSlug);
+    // For a NEW theme based on a theme other than the page's, preview that one, so that the editor
+    // reads its colors.
+    if (opts && opts.baseSlug !== getCurrentSlug(page)) {
+        previewBase = makePreviewBase(page.ownerDocument, opts.baseSlug);
+        applyPreview(page);
     }
+    // The person can go to another page, or tab, while the editor is open. It is for this page only.
+    ToolBox.addWhenClosingToolTask(hideGameThemeEditor);
     const doc = getPanelDocument();
     let container = doc.getElementsByClassName(
         kEditorContainerClass,
@@ -482,15 +521,14 @@ export const showCustomizeGameThemeEditor = (newName: string): void => {
 
 /** Close the editor, removing its container and reverting any unsaved live overrides. */
 export const hideGameThemeEditor = (): void => {
+    if (!gameThemeEditorOpen) return;
     const page = getBloomPageElement();
-    if (page) {
-        clearPreview(page);
-        // If we switched to a base theme for a "New"/"Customize" theme and the user didn't save,
-        // put the originally-showing theme back.
-        if (themeToRestoreOnClose)
-            switchPageToTheme(page, themeToRestoreOnClose);
-    } else clearPreviewOverrides(); // page gone: at least forget overrides so they can't leak
-    themeToRestoreOnClose = null;
+    if (page) clearPreview(page);
+    else {
+        // page gone: at least forget the preview so it can't leak
+        clearPreviewOverrides();
+        previewBase = {};
+    }
     const container = getPanelDocument().getElementsByClassName(
         kEditorContainerClass,
     )[0] as HTMLElement;

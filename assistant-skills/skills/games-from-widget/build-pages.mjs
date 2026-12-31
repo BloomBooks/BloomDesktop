@@ -44,6 +44,7 @@ import {
     orientationOf,
     readTemplatePages,
 } from "../../tools/pages/add-page.mjs";
+import { setsAnySetting } from "../../tools/validate/lib/advanced-games.mjs";
 import { textChecksums } from "../../tools/validate/lib/check-html.mjs";
 import {
     kLonger,
@@ -384,12 +385,15 @@ function drawPage(
         if (item.sound && !item.piece) {
             const { bytes, seconds, isMp3 } = files.sound(item.sound);
             if (isMp3) {
-                // Each recording belongs to one text, which has its name.
-                const own = `i${crypto
+                // Each recording belongs to one text, whose id is the name of its file. The name has a number when a file with
+                // another recording has this one, as after a build with another sound.
+                const wished = `i${crypto
                     .createHash("md5")
                     .update(`${id} ${lines.map(plainOf).join(" ")} ${level}`)
                     .digest("hex")}`;
-                files.place("audio", `${own}.mp3`, bytes);
+                const own = path.parse(
+                    files.place("audio", `${wished}.mp3`, bytes),
+                ).name;
                 const duration = seconds.toFixed(2);
                 recording = ` id="${own}" data-audiorecordingmode="TextBox" data-duration="${duration}" recordingmd5="${textChecksums(lines.map(plainOf).join("\n"))[0]}"`;
                 names = " audio-sentence bloom-postAudioSplit";
@@ -712,10 +716,7 @@ function drawPage(
                     (describesRounds(from) ? " rounds" : ""),
             ...marksOf(page.places, size),
             // Next moves when it is the next thing to press. The player knows when.
-            "data-game-buttons-attention": offersNext(
-                settings,
-                script && !judgesNothing(from),
-            )
+            "data-game-buttons-attention": offersNext(settings, from)
                 ? "gentle-pulse"
                 : undefined,
             "data-game-tasks": page.tasks && JSON.stringify(page.tasks),
@@ -746,10 +747,9 @@ const nameOf = (item) =>
         ? "a place for a piece"
         : `"${plainOf([item.text ?? item.order ?? path.basename(item.image ?? item.video ?? (item.drawer ? "the drawer" : "a box"))].flat()[0])}"`;
 
-/** Whether a page shows Next at its end: with any setting but that of Check, or a script that judges. */
-const offersNext = (settings, isJudged) =>
-    isJudged ||
-    Object.keys(settings).some((name) => name !== "showCheckButton");
+/** Whether a page shows Next at its end: by its settings, or with a script that judges. */
+const offersNext = (settings, script) =>
+    script ? !judgesNothing(script) : setsAnySetting(settings);
 
 /** Makes the boxes of answers wide enough for longer words, up to what stands at their right. */
 function giveAnswersRoom(items, [width], buttons) {

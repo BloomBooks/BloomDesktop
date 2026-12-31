@@ -2,9 +2,10 @@ import { css } from "@emotion/react";
 import EditIcon from "@mui/icons-material/Edit";
 import { IconButton, MenuItem } from "@mui/material";
 import * as React from "react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Div } from "../../../react_components/l10nComponents";
 import { useL10n } from "../../../react_components/l10nHooks";
+import { useMountEffect } from "../../../utils/useMountEffect";
 import { getEditablePageBundleExports } from "../../js/workspaceFrames";
 import {
     ToolInput,
@@ -20,10 +21,12 @@ import {
     GameOfBook,
     GamesOfBook,
     getGamesOfBook,
+    getPagesOfBook,
     isMenuPage,
     isScorePage,
     kGameAttribute,
     kLevelAttribute,
+    listenForGames,
     loadGamesOfBook,
     PageInfo,
 } from "./gamesOfBook";
@@ -52,15 +55,19 @@ export const WholeGameSettings: React.FunctionComponent<{
     // Such a page belongs to a game, and is not itself played.
     const isUnplayed = isForMenu || isScorePage(page);
     const [pages, setPages] = useState<PageInfo[]>();
-    useEffect(() => {
+    // The games are outside of React, and Edit Rounds changes them from the frame of the page.
+    useMountEffect(() => {
+        const stop = listenForGames(() =>
+            // A new array, because the games can be other ones while the pages are the same.
+            setPages((old) => old && [...getPagesOfBook()]),
+        );
         void loadGamesOfBook().then(setPages);
-    }, []);
+        return stop;
+    });
 
     // Something else on the page can need what only the frame of the page knows.
-    const afterChange = async () => {
+    const afterChange = () =>
         getEditablePageBundleExports()?.showGamesOfBook(getGamesOfBook());
-        setPages(await loadGamesOfBook());
-    };
     const chooseGame = async (chosen: string) => {
         const oldId = page.getAttribute(kGameAttribute)!;
         const newId = chosen === kNew ? crypto.randomUUID() : chosen;
@@ -80,7 +87,7 @@ export const WholeGameSettings: React.FunctionComponent<{
             );
             page.classList.add("game-theme-" + theme);
         }
-        await afterChange();
+        afterChange();
     };
 
     // The controls read the settings of the game, so they wait for the games.
@@ -213,9 +220,12 @@ const LevelOfPage: React.FunctionComponent<{
 }> = (props) => {
     const getLabel = useLevelLabel();
     const label = useL10n("Level", "EditTab.Toolbox.GameTool.LevelOfPage");
-    const [levelId, setLevelId] = useState(
-        findLevel(props.game, props.page.getAttribute(kLevelAttribute))!.id,
-    );
+    // The page has the choice, and the game can lose that level or be another one while this shows.
+    const [, setChanges] = useState(0);
+    const levelId = findLevel(
+        props.game,
+        props.page.getAttribute(kLevelAttribute),
+    )!.id;
     return (
         <div className="tool-setting" data-testid="level-of-page">
             <ToolSelect
@@ -224,7 +234,7 @@ const LevelOfPage: React.FunctionComponent<{
                 onChange={(event) => {
                     const id = event.target.value as string;
                     props.page.setAttribute(kLevelAttribute, id);
-                    setLevelId(id);
+                    setChanges((old) => old + 1);
                     // Such as the number of pictures.
                     getEditablePageBundleExports()?.showGamesOfBook(
                         getGamesOfBook(),

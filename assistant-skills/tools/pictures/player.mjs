@@ -7,6 +7,7 @@ import path from "node:path";
 import { withAllSlides } from "../lib/active-presenter.mjs";
 import { ToolError } from "../lib/command.mjs";
 import { bloomFolders } from "../lib/installed-bloom.mjs";
+import { attributesInPlay } from "../validate/lib/advanced-games.mjs";
 
 /** How long the buttons of a game page ignore a press after they changed (400 ms), and a little more. */
 const kDeafSeconds = 0.5;
@@ -98,6 +99,8 @@ async function serve(folders, change) {
         server.once("error", reject);
         server.listen(0, "127.0.0.1", resolve);
     });
+    // When a page does not open, nobody gets the means to close this, and the program must still end.
+    server.unref();
     return {
         origin: `http://127.0.0.1:${server.address().port}`,
         close: () => {
@@ -620,6 +623,7 @@ export async function openGame(browser, htm, pageId, { seed = 1 } = {}) {
             return { x: r.x, y: r.y, width: r.width, height: r.height };
         }),
     );
+    stage.attributes = attributesInPlay(fs.readFileSync(htm, "utf8"), pageId);
     // The player holds its first page for a moment, and says nowhere when that ends.
     await stage.wait(1.5);
     const shown = await tab.run(
@@ -648,10 +652,10 @@ export const stateOf = (stage) =>
     });
 
 /** What a page needs for a right answer: { activity, script, settings, mode, rights, wrongs, places, pieces, words }, in the page's own words. */
-export const readAnswers = (stage) =>
-    stage.tab.run(() => {
+export async function readAnswers(stage) {
+    const found = await stage.tab.run(() => {
         const page = document.querySelector(".swiper-slide-active .bloom-page");
-        const { activity, gameScript, gameSettings, choiceMode } = page.dataset;
+        const { activity, choiceMode } = page.dataset;
         const all = (selector) => [...page.querySelectorAll(selector)];
         const middle = (e) => {
             const box = e.getBoundingClientRect();
@@ -667,8 +671,6 @@ export const readAnswers = (stage) =>
         }));
         return {
             activity,
-            script: gameScript,
-            settings: JSON.parse(gameSettings ?? "{}"),
             mode: choiceMode,
             // What the scripts of games-from-widget need.
             roles: all("[data-game-role]").map((e) => ({
@@ -676,7 +678,6 @@ export const readAnswers = (stage) =>
                 value: e.dataset.gameValue,
                 at: middle(e),
             })),
-            tasks: JSON.parse(page.dataset.gameTasks ?? "[]").length,
             rights: all(".game-choice-correct").map(middle),
             wrongs: all(".game-choice:not(.game-choice-correct)").map(middle),
             pieces,
@@ -696,3 +697,12 @@ export const readAnswers = (stage) =>
             }),
         };
     });
+    // The page in the player does not have what its game says.
+    const read = (name, usual) => JSON.parse(stage.attributes[name] || usual);
+    return {
+        ...found,
+        script: stage.attributes["data-game-script"],
+        settings: read("data-game-settings", "{}"),
+        tasks: read("data-game-tasks", "[]").length,
+    };
+}

@@ -1,13 +1,15 @@
 import * as bloomPlayer from "bloom-player";
 import type { TaskRow } from "bloom-player";
 import { getAsync, postJsonAsync } from "../../../utils/bloomApi";
+import WebSocketManager from "../../../utils/WebSocketManager";
 
 // The games of the book. Each page of a game has the game's id in data-game, and the game itself is in the book once: its
 // name, settings, theme, script and levels. C# keeps them (GamesOfBook.cs). bloom-player's gamesOfBook.ts has the
 // same types, and says what each part is.
 //
 // The page's frame and the toolbox each have their own copy of this module, and of bloom-player, which reads the
-// settings and the rounds of a page from its game. So each loads the games for itself.
+// settings and the rounds of a page from its game. So each loads the games for itself, and one that listens for them
+// loads them again when any frame has changed them.
 
 export const kGameAttribute = "data-game";
 
@@ -79,10 +81,31 @@ let games: GamesOfBook = {};
 let pages: PageInfo[] = [];
 const listeners = new Set<() => void>();
 
+type ChangeOfGames = (games: GamesOfBook) => GamesOfBook;
+
+// The changes made in this frame that the book does not have yet, the oldest first. They can be applied to games that have
+// them already.
+const unsavedChanges: ChangeOfGames[] = [];
+
+let isListeningToBloom = false;
+
 export const getGamesOfBook = (): GamesOfBook => games;
 
-/** Call this function whenever this frame gets other games. Returns a function that stops that. */
+/** The pages of the book as they were when this frame last loaded the games. */
+export const getPagesOfBook = (): PageInfo[] => pages;
+
+/**
+ * Call this function whenever this frame gets other games, also when another frame has changed them. Returns a function
+ * that stops that.
+ */
 export function listenForGames(listener: () => void): () => void {
+    if (!isListeningToBloom) {
+        isListeningToBloom = true;
+        // C# sends this to the page list when it has saved the games.
+        WebSocketManager.addListener("pageThumbnailList", (event) => {
+            if (event.id === "gamesChanged") void loadGamesOfBook();
+        });
+    }
     listeners.add(listener);
     return () => {
         listeners.delete(listener);
@@ -163,23 +186,42 @@ export function setGamesInThisFrame(
 }
 
 export async function loadGamesOfBook(): Promise<PageInfo[]> {
+    return (await loadBook()).pages;
+}
+
+// Loads what the book has, which this function returns, and shows it in this frame with the changes that are still to be saved.
+async function loadBook(): Promise<{ games: GamesOfBook; pages: PageInfo[] }> {
     const { data } = await getAsync("editView/games");
-    setGamesInThisFrame(data.games, data.pages);
-    return data.pages;
+    setGamesInThisFrame(
+        unsavedChanges.reduce((all, change) => change(all), data.games),
+        data.pages,
+    );
+    return data;
 }
 
 /**
- * Change the games of the book, starting from what the book has now, because the other frame can have changed them too.
- * gameOfPages gives the game that some pages are in from now on.
+ * Change the games of the book, starting from what the book has when it is this change's turn. This frame shows the change
+ * at once. gameOfPages gives the game that some pages are in from now on.
  */
 export async function changeGamesOfBook(
-    change: (games: GamesOfBook) => GamesOfBook,
+    change: ChangeOfGames,
     gameOfPages: Record<string, string> = {},
 ): Promise<void> {
-    await loadGamesOfBook();
-    const newGames = change(games);
-    setGamesInThisFrame(newGames);
-    await postJsonAsync("editView/games", { games: newGames, gameOfPages });
+    setGamesInThisFrame(change(games));
+    unsavedChanges.push(change);
+    try {
+        // A change that read the games before the one ahead of it was saved would write the old ones back. All frames
+        // share this lock, and a frame that goes away gives it up.
+        await navigator.locks.request("editView/games", async () => {
+            const book = await loadBook();
+            await postJsonAsync("editView/games", {
+                games: change(book.games),
+                gameOfPages,
+            });
+        });
+    } finally {
+        unsavedChanges.splice(unsavedChanges.indexOf(change), 1);
+    }
 }
 
 /** Change one game of the book. */

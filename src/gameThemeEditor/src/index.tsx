@@ -9,7 +9,11 @@ import type { IGameThemeEditorHost } from "./host/IGameThemeEditorHost";
 import { GameThemeEditorPanel } from "./GameThemeEditorPanel";
 
 export type { IGameThemeEditorHost, Theme } from "./host/IGameThemeEditorHost";
-export { themeVariableNames } from "./themeModel";
+export {
+    getValueWhenUnset,
+    themeVariableNames,
+    themeVariables,
+} from "./themeModel";
 
 // The React root and the Emotion cache are kept together: the cache owns the <style> elements
 // Emotion injects into the document head, so unmount() needs it to clean them up again.
