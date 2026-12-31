@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -165,14 +166,48 @@ test("a new version of a package of ours is found in the lock file", () => {
 });
 
 // The nightly run names the Bloom that it built. It takes a minute.
+//
+// The Blooms run under a profile of the test's own, so that the test can see whether one of them used the user.config
+// that every Bloom of a version shares (%LOCALAPPDATA%\SIL\Bloom\<version>), which the check must keep them away from.
 test(
     "the validator accepts what Bloom writes",
     { skip: !process.env.ASSISTANT_SKILLS_BLOOM_EXE },
     async () => {
-        const { problems } = await checkAssistantSkills(
-            process.env.ASSISTANT_SKILLS_BLOOM_EXE,
+        const profile = fs.mkdtempSync(
+            path.join(os.tmpdir(), "assistant-skills-profile-"),
         );
-        assert.equal(problems.join("\n\n"), "");
+        const localAppData = path.join(profile, "AppData", "Local");
+        const appData = path.join(profile, "AppData", "Roaming");
+        try {
+            fs.mkdirSync(localAppData, { recursive: true });
+            fs.mkdirSync(appData, { recursive: true });
+            const { problems } = await checkAssistantSkills(
+                process.env.ASSISTANT_SKILLS_BLOOM_EXE,
+                {
+                    env: {
+                        ...process.env,
+                        USERPROFILE: profile,
+                        LOCALAPPDATA: localAppData,
+                        APPDATA: appData,
+                    },
+                },
+            );
+            assert.equal(problems.join("\n\n"), "");
+            const blooms = path.join(localAppData, "SIL", "Bloom");
+            const shared = fs.existsSync(blooms)
+                ? fs
+                      .readdirSync(blooms)
+                      .map((folder) => path.join(blooms, folder, "user.config"))
+                      .filter((file) => fs.existsSync(file))
+                : [];
+            assert.deepEqual(
+                shared,
+                [],
+                "A Bloom that the check started used the user.config that every Bloom of its version shares.",
+            );
+        } finally {
+            fs.rmSync(profile, { recursive: true, force: true });
+        }
     },
 );
 
