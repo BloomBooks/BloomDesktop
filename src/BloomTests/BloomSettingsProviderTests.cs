@@ -162,6 +162,59 @@ namespace BloomTests
             );
         }
 
+        [Test]
+        public void GetPropertyValues_AnotherProcessHoldsUserConfigForAMoment_ReadsTheSettingsWhenItLetsGo()
+        {
+            // Another Bloom that saves its settings holds user.config for a moment, without sharing
+            // it. A Bloom that starts in that moment reads its settings then (BL-17680), and must
+            // wait for the file rather than crash with an IOException.
+            BloomSettingsProvider.SetUserSettingsFolder(_folder.Path);
+            var property = MakeStringProperty();
+            var context = MakeContext();
+            var writer = new BloomSettingsProvider();
+            writer.Initialize(null, null);
+            writer.SetPropertyValues(
+                context,
+                new SettingsPropertyValueCollection
+                {
+                    new SettingsPropertyValue(property) { SerializedValue = "fr" },
+                }
+            );
+            var userConfig = Path.Combine(_folder.Path, "user.config");
+
+            SettingsPropertyValueCollection values;
+            using (
+                var holder = new FileStream(
+                    userConfig,
+                    FileMode.Open,
+                    FileAccess.ReadWrite,
+                    FileShare.None
+                )
+            )
+            {
+                // The holder lets go after half a second, as a save does.
+                var release = System
+                    .Threading.Tasks.Task.Delay(500)
+                    .ContinueWith(_ => holder.Dispose());
+
+                var reader = new BloomSettingsProvider();
+                reader.Initialize(null, null);
+                try
+                {
+                    Assert.That(reader.CheckForErrorsInSettingsFile(), Is.Null);
+                    values = reader.GetPropertyValues(
+                        context,
+                        new SettingsPropertyCollection { property }
+                    );
+                }
+                finally
+                {
+                    release.Wait();
+                }
+            }
+            Assert.That(values["UserInterfaceLanguage"].SerializedValue, Is.EqualTo("fr"));
+        }
+
         private static SettingsProperty MakeStringProperty()
         {
             return new SettingsProperty("UserInterfaceLanguage")
