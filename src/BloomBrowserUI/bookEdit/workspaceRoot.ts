@@ -325,6 +325,26 @@ export function setToolboxEnabled(enabled: boolean): void {
     toolboxListeners.notify();
 }
 
+// Whether the check box shows the current book's saved visibility, which the Edit tab gets from
+// Bloom's answer to editView/frameSources each time it is activated. Until then the check box shows
+// only whatever it showed before: its default, or the last book's choice.
+let booksVisibilityApplied = false;
+
+// Only EditTabPane calls this, as it asks Bloom for editView/frameSources.
+export function noteBooksToolboxVisibilityPending(): void {
+    booksVisibilityApplied = false;
+}
+
+// Only EditTabPane calls this, with the visibility in Bloom's answer to editView/frameSources.
+export function applyBooksToolboxVisibility(showing: boolean): void {
+    setToolboxIsShowing(showing);
+    booksVisibilityApplied = true;
+}
+
+export function editTabHasAppliedTheBooksVisibility(): boolean {
+    return booksVisibilityApplied;
+}
+
 export function useToolboxIsShowing(): boolean {
     return React.useSyncExternalStore(
         toolboxListeners.listen,
@@ -586,6 +606,7 @@ interface WorkspaceBundleApi {
     closeDialog: typeof closeDialog;
     setEditingDisabled: typeof setEditingDisabled;
     toolboxIsShowing: typeof toolboxIsShowing;
+    editTabHasAppliedTheBooksVisibility: typeof editTabHasAppliedTheBooksVisibility;
     doWhenToolboxLoaded: typeof doWhenToolboxLoaded;
     canUndo: typeof canUndo;
     getModalDialogContainer: typeof getModalDialogContainer;
@@ -651,6 +672,7 @@ window.workspaceBundle = {
     updateAbovePageControls,
     showTemplatePageLabel,
     toolboxIsShowing,
+    editTabHasAppliedTheBooksVisibility,
     doWhenToolboxLoaded,
     canUndo,
     getModalDialogContainer,

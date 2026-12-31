@@ -16,6 +16,10 @@
 // editView/frameSources, while the checkbox still shows its default, "showing". The second test
 // holds that answer back to check that the toolbox does not then take the default for the person's
 // choice and have the book remember it.
+//
+// The third holds back the book's page as well, so that the toolbox restores the book's settings
+// while the Edit tab has applied that answer but the page frame is still blank, and checks that
+// an early click is kept then too.
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
@@ -29,30 +33,28 @@ import {
 import { clickBookTile, readBookId } from "../helpers/collection";
 import { holdNextRequest, type IHeldRequest } from "../helpers/heldRequest";
 import { getNarrationSentences } from "../helpers/talkingBook";
-import { isToolboxShowing, toolsTab } from "../helpers/toolbox";
+import {
+    isToolboxShowing,
+    nextVisibilityRememberedForBook,
+    toolsTab,
+} from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
 
 test.use({
     collectionSpec: { name: "toolbox-opened-early", languages: ["en"] },
 });
 
-const kTitle = "Toolbox Opened Early";
-const kTitleOfHiddenBook = "Toolbox Never Opened";
-
 test("a toolbox opened before its frame has loaded stays open and runs the Talking Book tool", async ({
     bloomApp,
     step,
 }) => {
     let page = bloomApp.page;
-    let bookFolder = "";
-    let bookId = "";
+    let book = { bookFolder: "", bookId: "" };
     await step("Make a book whose toolbox has never been opened", async () => {
-        await makeBookFromTemplate(page, "Basic Book");
-        await typeInGroup(page, ".bookTitle", "en", kTitle);
-        // Leaving the Edit tab saves the title.
-        await switchTab(page, "collection");
-        bookFolder = await findBookFolder(page, kTitle);
-        bookId = readBookId(bookFolder);
+        book = await makeBookThatNeverShowedItsToolbox(
+            page,
+            "Toolbox Opened Early",
+        );
     });
 
     let toolboxScript!: IHeldRequest;
@@ -67,7 +69,7 @@ test("a toolbox opened before its frame has loaded stays open and runs the Talki
     await step(
         "Open the toolbox with the Tools tab before the toolbox frame can hear it",
         async () => {
-            await clickBookTile(page, bookId);
+            await clickBookTile(page, book.bookId);
             await switchTab(page, "edit");
             // A click before the Edit tab applies Bloom's answer to editView/frameSources is a
             // different race (BL-17683); this test's click comes after it.
@@ -100,7 +102,7 @@ test("a toolbox opened before its frame has loaded stays open and runs the Talki
         "After another restart, the book opens with its toolbox showing",
         async () => {
             page = await bloomApp.restart();
-            await editBook(page, bookFolder);
+            await editBook(page, book.bookFolder);
             expect(
                 await isToolboxShowing(page),
                 "The book did not remember that the Tools tab opened its toolbox.",
@@ -116,14 +118,14 @@ test("a toolbox that loads before the Edit tab hears about its frames does not s
     let page = bloomApp.page;
     let bookId = "";
     await step("Make a book whose toolbox has never been opened", async () => {
-        await makeBookFromTemplate(page, "Basic Book");
-        await typeInGroup(page, ".bookTitle", "en", kTitleOfHiddenBook);
-        await switchTab(page, "collection");
-        bookId = readBookId(await findBookFolder(page, kTitleOfHiddenBook));
+        ({ bookId } = await makeBookThatNeverShowedItsToolbox(
+            page,
+            "Toolbox Never Opened",
+        ));
     });
 
     let frameSources!: IHeldRequest;
-    const visibilitySaves: string[] = [];
+    let visibilitySaved!: Promise<boolean>;
     await step(
         "Restart Bloom, holding back the Edit tab's request for its frames",
         async () => {
@@ -132,14 +134,9 @@ test("a toolbox that loads before the Edit tab hears about its frames does not s
                 page,
                 "**/editView/frameSources*",
             );
-            page.on("request", (request) => {
-                const body = request.postData() ?? "";
-                if (
-                    request.url().includes("editView/saveToolboxSetting") &&
-                    body.startsWith("visibility")
-                )
-                    visibilitySaves.push(body);
-            });
+            // The toolbox restores the book's saved settings once its tools are loaded, and in
+            // doing so has the book remember whether it shows.
+            visibilitySaved = nextVisibilityRememberedForBook(page);
         },
     );
 
@@ -149,19 +146,10 @@ test("a toolbox that loads before the Edit tab hears about its frames does not s
             await clickBookTile(page, bookId);
             await switchTab(page, "edit");
             await frameSources.requested;
-            // The toolbox restores the book's saved settings once its tools are loaded, and in
-            // doing so has the book remember whether it shows.
-            await expect
-                .poll(() => visibilitySaves.length, {
-                    timeout: slowed(30000),
-                    message:
-                        "The toolbox never had the book remember whether it shows, so it never restored the book's settings.",
-                })
-                .toBeGreaterThan(0);
             expect(
-                visibilitySaves[0],
+                await visibilitySaved,
                 "The toolbox had the book remember the checkbox's default as the person's choice.",
-            ).toBe("visibility\t");
+            ).toBe(false);
             await frameSources.release();
         },
     );
@@ -175,6 +163,81 @@ test("a toolbox that loads before the Edit tab hears about its frames does not s
     });
 });
 
+test("a toolbox opened before its frame has loaded stays open while the book's page is still loading", async ({
+    bloomApp,
+    step,
+}) => {
+    let page = bloomApp.page;
+    let bookId = "";
+    await step("Make a book whose toolbox has never been opened", async () => {
+        ({ bookId } = await makeBookThatNeverShowedItsToolbox(
+            page,
+            "Toolbox Opened While Page Loads",
+        ));
+    });
+
+    let toolboxScript!: IHeldRequest;
+    let bookPage!: IHeldRequest;
+    let visibilitySaved!: Promise<boolean>;
+    await step(
+        "Restart Bloom, holding back the toolbox frame's script and the book's page",
+        async () => {
+            page = await bloomApp.restart();
+            toolboxScript = await holdNextRequest(page, toolboxScriptUrl());
+            // The Edit tab asks for the page it shows with a navigation number (EditingModel's
+            // GetUrlForCurrentPage); holding it keeps the page frame at about:blank.
+            bookPage = await holdNextRequest(page, "**/*navigation=*");
+            visibilitySaved = nextVisibilityRememberedForBook(page);
+        },
+    );
+
+    await step(
+        "Open the toolbox once the Edit tab has the book's saved visibility, before the page or the toolbox frame has loaded",
+        async () => {
+            await clickBookTile(page, bookId);
+            await switchTab(page, "edit");
+            // The Edit tab points the page frame at the page only once it has applied Bloom's
+            // answer to editView/frameSources.
+            await bookPage.requested;
+            await toolboxScript.requested;
+            expect(
+                await isToolboxShowing(page),
+                'The Edit tab did not apply the book\'s saved "hidden".',
+            ).toBe(false);
+            await toolsTab(page).click();
+            await toolboxScript.release();
+            expect(
+                await visibilitySaved,
+                "The toolbox's restore, running while the book's page was still loading, did not keep the toolbox that the Tools tab opened.",
+            ).toBe(true);
+            await bookPage.release();
+        },
+    );
+
+    await step("The toolbox is still open", async () => {
+        await waitForFrameSourcesApplied(page);
+        expect(
+            await isToolboxShowing(page),
+            "The toolbox shut itself after the Tools tab opened it.",
+        ).toBe(true);
+    });
+});
+
+/**
+ * Make a Basic Book with the given title, which leaves its toolbox at the default for a new book
+ * (hidden), and return to the Collection tab, which saves the title.
+ */
+async function makeBookThatNeverShowedItsToolbox(
+    page: Page,
+    title: string,
+): Promise<{ bookFolder: string; bookId: string }> {
+    await makeBookFromTemplate(page, "Basic Book");
+    await typeInGroup(page, ".bookTitle", "en", title);
+    await switchTab(page, "collection");
+    const bookFolder = await findBookFolder(page, title);
+    return { bookFolder, bookId: readBookId(bookFolder) };
+}
+
 /**
  * The URL of the toolbox frame's script: the built bundle, or the module that a Vite dev server
  * serves in its place when BLOOM_E2E_VITE_PORT names one.
@@ -187,15 +250,26 @@ function toolboxScriptUrl(): string {
 
 /**
  * Wait until the Edit tab has applied Bloom's answer to editView/frameSources, which says whether
- * this book shows its toolbox. Until then the checkbox shows a default. The tab points the page
- * frame away from about:blank in the same update in which it takes the answer's visibility.
+ * this book shows its toolbox. Until then the checkbox shows a default.
  */
 async function waitForFrameSourcesApplied(page: Page): Promise<void> {
     await expect
-        .poll(() => page.frame({ name: "page" })?.url() ?? "", {
-            timeout: slowed(30000),
-            message:
-                "The Edit tab never pointed its page frame at a page, so it never had Bloom's answer to editView/frameSources.",
-        })
-        .not.toMatch(/^(about:blank)?$/);
+        .poll(
+            () =>
+                page.evaluate(() =>
+                    (
+                        window as unknown as {
+                            workspaceBundle: {
+                                editTabHasAppliedTheBooksVisibility(): boolean;
+                            };
+                        }
+                    ).workspaceBundle.editTabHasAppliedTheBooksVisibility(),
+                ),
+            {
+                timeout: slowed(30000),
+                message:
+                    "The Edit tab never applied Bloom's answer to editView/frameSources.",
+            },
+        )
+        .toBe(true);
 }
