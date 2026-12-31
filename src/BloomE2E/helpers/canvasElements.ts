@@ -281,21 +281,41 @@ export async function dispatchPaletteDrag(
             // The drop point must be on screen: elementsFromPoint finds nothing at a point outside
             // the viewport, so a drop there adds nothing and raises no error. On a short window
             // (CI's is about 680 pixels) the lower part of a portrait page is below the fold, so
-            // scroll the page frame to bring the point into view, as a person would.
+            // scroll the page frame to bring the point into view, as a person would. Likewise
+            // across: in a window too narrow for the page (the nightly's, for an A5 page beside
+            // the open toolbox), its right side is out of view. What is in view is the frame
+            // without its scroll bars (the root element's client size): a point under a scroll
+            // bar is inside the window, but elementsFromPoint finds no canvas there either.
             const pageWindow = pageDocument.defaultView;
             if (!pageWindow) return "The page has no window.";
+            const view = pageDocument.documentElement;
             let targetRect = target.getBoundingClientRect();
+            const wantedX = targetRect.left + targetRect.width * what.xFraction;
             const wantedY = targetRect.top + targetRect.height * what.yFraction;
-            if (wantedY < 0 || wantedY >= pageWindow.innerHeight) {
-                pageWindow.scrollBy(0, wantedY - pageWindow.innerHeight / 2);
+            const scrollX =
+                wantedX < 0 || wantedX >= view.clientWidth
+                    ? wantedX - view.clientWidth / 2
+                    : 0;
+            const scrollY =
+                wantedY < 0 || wantedY >= view.clientHeight
+                    ? wantedY - view.clientHeight / 2
+                    : 0;
+            if (scrollX || scrollY) {
+                pageWindow.scrollBy(scrollX, scrollY);
                 targetRect = target.getBoundingClientRect();
             }
             const x = targetRect.left + targetRect.width * what.xFraction;
             const y = targetRect.top + targetRect.height * what.yFraction;
-            if (y < 0 || y >= pageWindow.innerHeight)
+            if (
+                x < 0 ||
+                x >= view.clientWidth ||
+                y < 0 ||
+                y >= view.clientHeight
+            )
                 return (
-                    `The drop point is off screen (y ${Math.round(y)} in a window ` +
-                    `${pageWindow.innerHeight} high) even after scrolling the page.`
+                    `The drop point is off screen (${Math.round(x)}, ${Math.round(y)} in a ` +
+                    `view ${view.clientWidth} wide and ${view.clientHeight} high) even after ` +
+                    `scrolling the page.`
                 );
             fire(target, "dragover", x, y);
             fire(target, "drop", x, y);

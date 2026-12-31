@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Bloom.Api;
 using Bloom.MiscUI;
@@ -17,7 +18,10 @@ namespace Bloom.web.controllers
     /// "Edit with AI". Like the store, this knows nothing about any particular service -- a
     /// caller picks a name -- so a new service needs no change here.
     ///
-    /// Two endpoints, because there are two shapes of caller:
+    /// The part "Online services" of the Collection Settings uses the endpoints that are about one
+    /// <see cref="OnlineService"/>. They never give a key to the page.
+    ///
+    /// The other two endpoints do, because there are two shapes of caller that use keys themselves:
     ///
     /// serviceKeys/key handles ONE key by its full name, and its value is the bare string in
     /// both directions. That suits a feature with a single key, such as "Edit with AI".
@@ -29,10 +33,9 @@ namespace Bloom.web.controllers
     /// own provider ids and neither side changes when it gains a provider.
     ///
     /// These endpoints are registered application-wide rather than per collection, because a
-    /// key belongs to the Windows user and outlives any collection. They are not
-    /// authenticated, which is true of Bloom's whole localhost API; anything that can reach
-    /// the server can read the user's keys, and the server is only reachable from this
-    /// computer.
+    /// key belongs to the Windows user and outlives any collection. Only Bloom's own
+    /// pages may use them (see PagePass), whereas any program on this computer can use most of
+    /// Bloom's API.
     /// </summary>
     public class ServiceKeysApi
     {
@@ -47,9 +50,89 @@ namespace Bloom.web.controllers
         /// <summary>Wires up the endpoints. See the class comment.</summary>
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
         {
-            apiHandler.RegisterEndpointHandler("serviceKeys/key", HandleKey, false);
-            apiHandler.RegisterEndpointHandler("serviceKeys/keys", HandleNamespace, false);
+            void Register(string name, EndpointHandler handler)
+            {
+                var registration = apiHandler.RegisterEndpointHandler(name, handler, false);
+                registration.OnlyForBloomsPages = true;
+                // Or a key could get into a problem report.
+                registration.PostIsPrivate = true;
+            }
+            Register("serviceKeys/key", HandleKey);
+            Register("serviceKeys/keys", HandleNamespace);
+            Register("serviceKeys/services", HandleServices);
+            Register("serviceKeys/disconnect", HandleDisconnect);
+
+            // These wait for a service on the internet, so they must not hold up other requests.
+            void RegisterSlow(string name, Func<ApiRequest, Task> handler)
+            {
+                var registration = apiHandler.RegisterAsyncEndpointHandler(
+                    name,
+                    handler,
+                    handleOnUiThread: false,
+                    requiresSync: false
+                );
+                registration.OnlyForBloomsPages = true;
+                registration.PostIsPrivate = true;
+            }
+            RegisterSlow("serviceKeys/check", HandleCheck);
+            RegisterSlow("serviceKeys/connect", HandleConnect);
         }
+
+        /// <summary>
+        /// GET returns the services that a person can connect Bloom to, each an <see cref="OnlineService"/> with
+        /// isConnected, which tells whether Bloom has a key that it can read on this computer.
+        /// </summary>
+        private void HandleServices(ApiRequest request)
+        {
+            request.ReplyWithJson(
+                OnlineService
+                    .GetOffered(ApplicationUpdateSupport.IsDev)
+                    .Select(service =>
+                    {
+                        var description = JObject.FromObject(service);
+                        description["isConnected"] = ServiceKeyStore.CanRead(service.StoredName);
+                        return description;
+                    })
+            );
+        }
+
+        /// <summary>
+        /// GET ?service=id asks a service about the key that Bloom has. Returns a <see cref="ServiceKeyCheck"/>.
+        /// </summary>
+        private async Task HandleCheck(ApiRequest request)
+        {
+            var service = GetService(request.RequiredParam("service"));
+            request.ReplyWithJson(await service.Check(ServiceKeyStore.Get(service.StoredName)));
+        }
+
+        /// <summary>
+        /// POST {service, key}: if the service accepts the key, Bloom stores it. Returns what the service says about it, a
+        /// <see cref="ServiceKeyCheck"/>.
+        /// </summary>
+        private async Task HandleConnect(ApiRequest request)
+        {
+            var data = JObject.Parse(request.RequiredPostJson());
+            var service = GetService((string)data["service"]);
+            var key = ((string)data["key"]).Trim();
+            var check = await service.Check(key);
+            if (
+                check.problem == null
+                && !TrySave(request, () => ServiceKeyStore.Set(service.StoredName, key))
+            )
+                return;
+            request.ReplyWithJson(check);
+        }
+
+        /// <summary>POST the id of a service to remove the key that Bloom has for it.</summary>
+        private void HandleDisconnect(ApiRequest request)
+        {
+            var service = GetService(request.RequiredPostString());
+            if (TrySave(request, () => ServiceKeyStore.Set(service.StoredName, null)))
+                request.PostSucceeded();
+        }
+
+        private static OnlineService GetService(string id) =>
+            OnlineService.All.Single(service => service.id == id);
 
         /// <summary>
         /// GET returns the one key named by the "name" parameter as plain text, the same bare

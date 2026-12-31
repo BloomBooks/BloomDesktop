@@ -97,10 +97,10 @@ namespace Bloom.web.controllers
         /// need into the breakdown of picture sources that we do. Which is also why this lives in
         /// one place: the event has several call sites and would be worthless if they disagreed
         /// about the vocabulary. This is the one place for the routes that report from here -- a
-        /// paste, the image chooser, a file from disk. The AI image editor route reports from the
-        /// browser instead, because only the browser knows whether a picture on the page being
-        /// edited actually landed (see AiImageEditorApi.HandleCommit), so it uses the mirror of
-        /// this method: trackChangePicture in bloomApi.ts. Change the words here, change them
+        /// paste, the image chooser, a file from disk, and the aiImages command. The AI image
+        /// editor's window reports from the browser instead, because only the browser knows whether a picture on the page being
+        /// edited actually landed (see AiImageEditorApi.ApplyReplacements), so it uses the
+        /// mirror of this method: trackChangePicture in bloomApi.ts. Change the words here, change them
         /// there.
         /// </summary>
         /// <param name="source">Where the picture came from: an image-gallery ISearchProvider id

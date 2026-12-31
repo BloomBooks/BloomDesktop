@@ -38,8 +38,8 @@ namespace Bloom.Book
     }
 
     /// <summary>
-    /// Implementation of ISaveContext appropriate for TheOneEditableCollection when it is not
-    /// a team collection. As far as the collection is concerned, saving is always allowed.
+    /// Implementation of ISaveContext appropriate for a book that Bloom works on by itself, such as a
+    /// copy, or a book that a command changes. As far as the collection is concerned, saving is always allowed.
     /// </summary>
     class AlwaysEditSaveContext : ISaveContext
     {
@@ -52,10 +52,8 @@ namespace Bloom.Book
         {
             return true;
         }
-
-        public static readonly AlwaysEditSaveContext Singleton = new AlwaysEditSaveContext();
     }
 
-    // (The other implementations are kinds of TeamCollections, where changes can be saved
-    // only if the book is checked out.)
+    // (EditableCollectionSaveContext is the one for TheOneEditableCollection. The other implementations are
+    // kinds of TeamCollections, where changes can be saved only if the book is checked out.)
 }

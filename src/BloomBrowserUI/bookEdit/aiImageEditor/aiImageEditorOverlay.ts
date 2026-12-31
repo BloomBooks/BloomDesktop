@@ -37,13 +37,12 @@ import {
     trackEvent,
 } from "../../utils/bloomApi";
 import { getEditablePageBundleExports } from "../js/workspaceFrames";
+import { IDigitalScreen } from "../js/imageTargetResolution";
 import {
-    getSuggestedImageTargetForFraction,
-    IDigitalScreen,
-} from "../js/imageTargetResolution";
-import {
+    addSuggestedTargetsForPage,
     IAiImageEditorApplyOutcome,
     IAiImageEditorCommitResult,
+    IAiImageEditorSizedImage,
     IAiImageEditorTarget,
     isCurrentPageSwap,
 } from "./aiImageEditorShared";
@@ -93,30 +92,14 @@ function applyOnThePageBeingEdited(
 // `digitalScreen` is the book's BloomPUB image limit, which C# sends with the launch reply and
 // which decides how many pixels a slot on a screen-sized page is worth.
 function addSuggestedTargets(
-    bookImages: Array<{
-        fractionOfPage?: { width: number; height: number } | null;
-        suggestedTarget?: { width: number; height: number; memo: string };
-    }>,
+    bookImages: IAiImageEditorSizedImage[],
     digitalScreen: IDigitalScreen,
 ): void {
     try {
         const page =
             getEditablePageBundleExports()?.getAiImageEditorPageMetrics();
         if (!page) return;
-        bookImages.forEach((bookImage) => {
-            if (!bookImage.fractionOfPage) return;
-            const suggestion = getSuggestedImageTargetForFraction(
-                bookImage.fractionOfPage,
-                page,
-                digitalScreen,
-            );
-            if (!suggestion) return;
-            bookImage.suggestedTarget = {
-                width: suggestion.width,
-                height: suggestion.height,
-                memo: suggestion.memo,
-            };
-        });
+        addSuggestedTargetsForPage(bookImages, page, digitalScreen);
     } catch (e) {
         console.warn(
             "AI Image Editor: could not work out what size the images should be, so it will offer no automatic size: " +
@@ -139,30 +122,16 @@ export function openAiImageEditor(target: IAiImageEditorTarget): void {
             // match what the editor reads.
             uiLanguageId: string;
             book: { id: string; title: string };
-            bookImages?: Array<{
-                id: string;
-                src: string;
-                pageLabel?: string;
-                width?: number;
-                height?: number;
-                isPlaceholder?: boolean;
-                // How much of its page this slot covers, as C# read it out of the book's
-                // HTML. Normally always present, because launching this editor first puts the
-                // book through the per-page pass when it needs it (BL-16852); null only if that
-                // pass did not run or failed, and the slot then gets no "Auto" size.
-                fractionOfPage?: { width: number; height: number } | null;
-                // What size this slot would like its image to be, worked out below from
-                // fractionOfPage, how big the pages of this book are, and the book's
-                // digitalScreen limit. C# does no arithmetic here, because only a laid-out
-                // browser page knows the page size. (fractionOfPage itself, like
-                // digitalScreen, rides along to the editor in the ...launchData spread below;
-                // the editor ignores fields it does not know.)
-                suggestedTarget?: {
-                    width: number;
-                    height: number;
-                    memo: string;
-                };
-            }>;
+            bookImages?: Array<
+                IAiImageEditorSizedImage & {
+                    id: string;
+                    src: string;
+                    pageLabel?: string;
+                    width?: number;
+                    height?: number;
+                    isPlaceholder?: boolean;
+                }
+            >;
             // The screen a digital copy of this book is made for: the BloomPUB image limit
             // from Book Settings, which is what the publish step shrinks images to. Used for
             // the suggested targets above.

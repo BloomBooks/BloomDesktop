@@ -3,6 +3,8 @@ export const startTabIndex = 0;
 export const correctTabIndex = 1;
 export const wrongTabIndex = 2;
 export const playTabIndex = 3;
+// What we call them when we tell Bloom's C# side, and so the Assistant, which one is showing.
+export const gameTabNames = ["Start", "Correct", "Wrong", "Play"];
 
 // The data-activity of a multiple-choice game page: the reader taps canvas elements to choose
 // them, then taps Check.

@@ -1,7 +1,11 @@
 import { css } from "@emotion/react";
 import * as React from "react";
 import { DialogMiddle } from "./BloomDialog/BloomDialog";
-import { kBloomBlue, kDialogPadding } from "../bloomMaterialUITheme";
+import {
+    kBloomBlue,
+    kBloomBlueTextBackground,
+    kDialogPadding,
+} from "../bloomMaterialUITheme";
 
 // The Book Settings and Collection Settings dialogs share this size, so they feel like one family.
 const kConfigrDialogWidthPx = 900;
@@ -29,7 +33,8 @@ const kConfigrDescriptionColor = "#5f6368";
 export const kConfigrThemeOverrides = {
     // enhance: we'd like to just be passing `lightTheme` but at the moment that seems to clobber everything
     palette: {
-        primary: { main: kBloomBlue },
+        // Without "dark", a filled button turns to MUI's own blue under the mouse.
+        primary: { main: kBloomBlue, dark: kBloomBlueTextBackground },
         // Behind each search match.
         searchMatch: "#feeb5a",
     },

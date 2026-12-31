@@ -340,7 +340,7 @@ namespace Bloom.Publish.Video
         /// gathered during a recording says "no request in flight" for however many minutes it ran, and a
         /// crash in the middle of one would produce a card that never mentions the video.
         /// </summary>
-        private const string RecordingActivity = "recording a video";
+        internal const string RecordingActivity = "recording a video";
 
         public void StartFfmpegForVideoCapture()
         {

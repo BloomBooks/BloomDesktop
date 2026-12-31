@@ -12,6 +12,7 @@ using Bloom.Api;
 using Bloom.Collection;
 using Bloom.Edit;
 using Bloom.Utils;
+using Bloom.WebLibraryIntegration;
 using L10NSharp;
 using Newtonsoft.Json;
 using SIL.Code;
@@ -96,7 +97,31 @@ namespace Bloom.Book
             FixDefaultsIfAppropriate();
         }
 
-        public void UpdateFromDisk()
+        /// <summary>
+        /// Read meta.json, publish-settings.json and appearance.json again, in place of what we have in
+        /// memory, because something other than Bloom may have changed them.
+        /// </summary>
+        public void ReloadFromDisk()
+        {
+            // Reading the file into the present settings would keep one that the file no longer has.
+            AppearanceSettings.AllowLaterInstance(FolderPath);
+            AppearanceSettings = new AppearanceSettings();
+            UpdateFromDisk();
+        }
+
+        /// <summary>
+        /// The folder beside <paramref name="oldFolder"/> that now holds the book with this id, for when
+        /// the book is no longer in that folder. Null if there is none.
+        /// </summary>
+        internal static string FindRenamedFolder(string oldFolder, string bookId) =>
+            Directory
+                .EnumerateDirectories(Path.GetDirectoryName(oldFolder))
+                .FirstOrDefault(folder =>
+                    CommandLineBookUploader.IsBookFolder(folder)
+                    && BookMetaData.FromFolder(folder)?.Id == bookId
+                );
+
+        private void UpdateFromDisk()
         {
             _metadata = BookMetaData.FromFolder(FolderPath);
             if (_metadata == null)

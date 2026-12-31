@@ -79,16 +79,23 @@ Checks the `preflight` skill runs on this repo, in addition to its own.
     `src/BloomE2E/README.md`).
   - **Passes when** every test in those files passes. A failure here that does not show at your
     own window size is still a failure: the nightly will hit it.
+- **New for the Assistant?** If this PR adds or changes something a person can do in Bloom, or takes a new version of the
+  image editor or the image gallery, ask the developer with a mini-decider (the `decider` skill), naming what is new:
+  "The Assistant does not know about <what is new> yet. Update its skills in this PR?", with the buttons "Yes" and "No".
+  On "Yes", run the skill `update-assistant-skills` on this PR. Ask once per PR, and go on with the preflight while you
+  wait.
 
 # Terminal
 The vscode terminal often loses the first character sent from copilot agents. So if you send "cd" it might just say "bash: d: command not found". Try prefixing commands with a space.
 
 # Running Bloom
-- Do not run an already-built `Bloom.exe` directly, because it may be stale and miss local code changes.
+- Do not run an already-built `Bloom.exe` directly, because it may be stale and miss local code changes. The exception is Bloom's command-line verbs, such as `upload` and `login`: build first (`dotnet build src/BloomExe/BloomExe.csproj`), then run `output/Debug/AnyCPU/Bloom.exe <verb>`.
 - Use a source-aware launcher that picks up the current repo state. Right now the default launcher is `./go.sh` at the repo root. An agent starts it through the `run-bloom` skill (`launcherControl.mjs --ensure-running`), which passes `--dont-disturb` so Bloom never takes the developer's foreground or keyboard; an agent that runs `./go.sh` itself passes `--dont-disturb` too. A plain `./go.sh` is for a person testing by hand, and that Bloom behaves normally. If a build fails with errors like missing `PodcastUtilities`, `IDevice`, or other types/namespaces
   that "could not be found" (CS0246) in files such as `src/BloomExe/Publish/BloomPub/usb/AndroidDeviceUsbConnection.cs`, the problem is probably that this worktree has not got its dependencies yet. Fix that with `./init.sh`.
 
 - Do not launch Bloom with `dotnet run` or `node scripts/watchBloomExe.mjs` unless you are specifically working on the launcher scripts themselves or a better repo-supported source-aware launcher has been documented.
+
+- To put a book on Bloom Library, use `Bloom.exe upload`, not the Publish tab. The team skill `upload-bloom-book` has the steps; `src/BloomExe/CLI/UploadCommand.cs` has the options.
 
 If you create new files for temporary purposes (e.g. output or artifact or log files), be sure to clean them up when you're done and be careful not to accidentally commit them.
 
