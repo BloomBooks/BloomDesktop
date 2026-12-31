@@ -271,7 +271,7 @@ Bloom of this branch, open or closed.
 | A big book from a phone book | Copy, change the page size and text styles, then finish, then look at every page | Nothing |
 | Clean up scanned pictures | `bloom.mjs make-pictures` with the tool `improve_quality`, then `use-pictures` | Nothing found, but not run |
 | Change Myra's voice | Files: find her sentences, send each recording to ElevenLabs, keep the file names | Nothing found, but not run. Bloom ships `ffmpeg.exe` and `lame.exe` |
-| Add comprehension games | Files, from templates, then finish. The person plays the game to judge it | Nothing found, but not run. `format/games.md` says how, and `tools/pages/add-page.mjs` adds the page |
+| Add comprehension games | Files, from templates, then finish. The person plays the game to judge it | Nothing found, but not run. The skill `games` says how, and `tools/pages/add-page.mjs` adds the page |
 | Make the girl wave at the player | Files (the game's script), then play it over and over while adjusting | A format page for scripted games, from the games-2027 branch and its `make-bloom-game` skill, and a way for Claude to play the page and see it. Not sized |
 
 ## What to invest in, in this order

@@ -9,6 +9,22 @@ import { default as Check } from "@mui/icons-material/Check";
 import { kBloomDisabledOpacity } from "../utils/colorUtils";
 import { DisabledContext } from "./BloomToolTip";
 
+// Centers a box or an icon on the first line of the label, whatever the size of either. The invisible
+// character is a line of text in the label's font. The box is centered on it, and it stands on the same
+// baseline as the label (align-items: baseline in the element around both).
+const centeredOnFirstLine = css`
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    &::before {
+        content: "\\200b";
+        width: 0;
+        // Only the height of its capitals counts, since those are what the eye compares with the box. From
+        // Chrome 133; without it the box is centered on the whole line, about 1px lower.
+        text-box: trim-both cap alphabetic;
+    }
+`;
+
 // wrap up the complex material-ui checkbox in something simple and make it handle tristate
 export const BloomCheckbox: React.FunctionComponent<{
     className?: string;
@@ -69,69 +85,70 @@ export const BloomCheckbox: React.FunctionComponent<{
             css={css`
                 display: flex;
                 flex-direction: row;
-                align-items: start;
+                align-items: baseline;
             `}
         >
-            {props.hideBox || (
-                <Checkbox
-                    css={css`
-                        padding-top: 0; //  default is 9px, from somewhere (mui?)
-                        padding-bottom: 0;
-                        padding-left: 0;
-                        // this is a bit of a mystery, but it is needed to get rid of that extra 2 pixels on the left
-                        margin-left: -2px;
-                    `}
-                    className={props.className}
-                    disabled={disabled}
-                    checked={!!props.checked}
-                    indeterminate={props.checked == null}
-                    //enhance; I would like  it to show a square with a question mark inside: indeterminateIcon={"?"}
-                    onChange={(e, newState) => {
-                        if (!props.tristate) {
-                            props.onCheckChanged(newState);
-                        } else {
-                            let next: boolean | undefined = false;
-                            switch (previousTriState) {
-                                case null:
-                                    next = false;
-                                    break;
-                                case true:
-                                    next = undefined;
-                                    break;
-                                case false:
-                                    next = true;
-                                    break;
+            <div className="bloom-checkbox-box" css={centeredOnFirstLine}>
+                {props.hideBox || (
+                    <Checkbox
+                        css={css`
+                            padding-top: 0; //  default is 9px, from somewhere (mui?)
+                            padding-bottom: 0;
+                            padding-left: 0;
+                            // this is a bit of a mystery, but it is needed to get rid of that extra 2 pixels on the left
+                            margin-left: -2px;
+                        `}
+                        className={props.className}
+                        disabled={disabled}
+                        checked={!!props.checked}
+                        indeterminate={props.checked == null}
+                        //enhance; I would like  it to show a square with a question mark inside: indeterminateIcon={"?"}
+                        onChange={(e, newState) => {
+                            if (!props.tristate) {
+                                props.onCheckChanged(newState);
+                            } else {
+                                let next: boolean | undefined = false;
+                                switch (previousTriState) {
+                                    case null:
+                                        next = false;
+                                        break;
+                                    case true:
+                                        next = undefined;
+                                        break;
+                                    case false:
+                                        next = true;
+                                        break;
+                                }
+                                setPreviousTriState(next);
+                                props.onCheckChanged(next);
                             }
-                            setPreviousTriState(next);
-                            props.onCheckChanged(next);
-                        }
-                    }}
-                    color="primary"
-                    size={props.size}
-                />
-            )}
-            {props.hideBox && (
-                <div
-                    css={css`
-                        height: 0; // I don't understand this... in the devtools I can't tell why it has a larger height than its child, and I don't understand why this fixes it
-                        width: 28px; // align with the rows that have an actual checkbox
-                        color: ${theme.palette.primary.main};
-                        svg {
-                            transform: scale(0.8);
-                            margin-left: -2px; // move so it's centered in the box
-                        }
-                        visibility: ${props.checked ? "visible" : "hidden"};
-                    `}
-                >
-                    <Check />
-                </div>
-            )}
+                        }}
+                        color="primary"
+                        size={props.size}
+                    />
+                )}
+                {props.hideBox && (
+                    <div
+                        css={css`
+                            display: flex;
+                            width: 28px; // align with the rows that have an actual checkbox
+                            color: ${theme.palette.primary.main};
+                            svg {
+                                transform: scale(0.8);
+                                margin-left: -2px; // move so it's centered in the box
+                            }
+                            visibility: ${props.checked ? "visible" : "hidden"};
+                        `}
+                    >
+                        <Check />
+                    </div>
+                )}
+            </div>
 
             <div
                 css={css`
                     display: flex;
-                    //align-items: baseline;
-                    //padding-top: 10px;
+                    align-items: baseline;
                     ${props.icon && "margin-left: -8px;"}
                 `}
             >
@@ -188,15 +205,10 @@ const UniformInlineIcon: React.FunctionComponent<{
     return (
         <div
             css={css`
+                ${centeredOnFirstLine}
                 min-width: 20px;
                 max-width: 20px;
-                // the height here has to be about the same as the text or
-                // else it sticks up. I could not figure out how to use something
-                // that would grow to the right height when the label size changes
-                // (or better, just not be tied in any way to the label size).
                 height: 18px;
-                //border: solid 0.1px red;
-                display: flex;
                 justify-content: center;
                 margin-right: 4px;
                 svg {

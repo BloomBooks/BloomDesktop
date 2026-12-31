@@ -72,16 +72,18 @@ namespace BloomTests.AiChat
             Assert.That((string)status["output"], Does.Contain("node bloom.mjs find"));
         }
 
-        [Test]
-        public void Start_WritesOnlyInFolderOfChat()
+        [TestCase("pictures/page-pictures.mjs")]
+        [TestCase("pictures/play-page.mjs")]
+        public void Start_WritesOnlyInFolderOfChat(string tool)
         {
             var outside = Path.Combine(_folder.FolderPath, "elsewhere");
             Assert.That(
                 Start(
                     out var jobId,
                     kChat,
-                    "pictures/page-pictures.mjs",
-                    "no such book",
+                    tool,
+                    // Not a book, but there.
+                    _folder.FolderPath,
                     "--out",
                     outside
                 ),

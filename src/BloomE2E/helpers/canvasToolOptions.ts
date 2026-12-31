@@ -21,14 +21,14 @@ import { slowed } from "../fixtures/slowMode";
  * in the UI language, and that follows Windows' language on a machine with no Bloom settings.
  */
 const ELEMENT_TYPE_CHECK_BOXES =
-    '.MuiFormControl-root:has(#canvasElement-style-dropdown) input[type="checkbox"]';
+    '.tool-settings-group:has(#canvasElement-style-dropdown) input[type="checkbox"]';
 /**
  * The Element Type choice: MUI's Select, whose id is on its hidden input, and the list it opens
  * (CanvasToolControls.tsx gives the list's menu the class below). Each choice in the list carries
  * its value, a ComicalJS style name, as data-value; its label is in the UI language.
  */
 const ELEMENT_TYPE_INPUT = "#canvasElement-style-dropdown";
-const ELEMENT_TYPE_SELECT = `.MuiFormControl-root:has(${ELEMENT_TYPE_INPUT}) .MuiSelect-select`;
+const ELEMENT_TYPE_SELECT = `.tool-setting:has(${ELEMENT_TYPE_INPUT}) .MuiSelect-select`;
 const ELEMENT_TYPE_MENU = ".canvasElement-options-dropdown-menu";
 /** The Background Color bar: the input box beside its label (the ColorBar has no id of its own). */
 const BACKGROUND_COLOR_BAR = colorBar("background-color-bar");
@@ -308,9 +308,7 @@ export async function chooseOuterOutlineColor(
 ): Promise<void> {
     const toolbox = await openCanvasTool(page);
     await toolbox
-        .locator(
-            `.MuiFormControl-root:has(${OUTER_OUTLINE_INPUT}) .MuiSelect-select`,
-        )
+        .locator(`.tool-setting:has(${OUTER_OUTLINE_INPUT}) .MuiSelect-select`)
         .first()
         .click();
     const choice = toolbox.locator(

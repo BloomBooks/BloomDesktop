@@ -1,6 +1,6 @@
 import * as React from "react";
-import { css } from "@emotion/react";
 import { Div } from "../../../react_components/l10nComponents";
+import { ToolSettingsGroup } from "../ToolSettings";
 import { GameType } from "./GameInfo";
 
 const GameIntroText: React.FunctionComponent<{
@@ -74,22 +74,11 @@ const GameIntroText: React.FunctionComponent<{
             };
             break;
     }
+    if (!gameDetails.headingL10nKey) return null;
     return (
-        <>
-            {gameDetails.headingL10nKey && (
-                <Div
-                    css={css`
-                        margin-top: 10px;
-                        font-weight: bold;
-                        font-size: larger;
-                    `}
-                    l10nKey={gameDetails.headingL10nKey}
-                ></Div>
-            )}
-            {gameDetails.instructionsL10nKey && (
-                <Instructions l10nKey={gameDetails.instructionsL10nKey} />
-            )}
-        </>
+        <ToolSettingsGroup headingL10nKey={gameDetails.headingL10nKey}>
+            <Instructions l10nKey={gameDetails.instructionsL10nKey} />
+        </ToolSettingsGroup>
     );
 };
 
@@ -97,15 +86,7 @@ export const Instructions: React.FunctionComponent<{
     l10nKey: string;
     l10nTitleKey?: string;
 }> = (props) => {
-    return (
-        <Div
-            css={css`
-                margin-top: 5px;
-                font-style: italic;
-            `}
-            l10nKey={props.l10nKey}
-        ></Div>
-    );
+    return <Div className="tool-settings-text" l10nKey={props.l10nKey}></Div>;
 };
 
 export default GameIntroText;

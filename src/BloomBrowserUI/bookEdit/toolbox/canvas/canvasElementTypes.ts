@@ -8,6 +8,7 @@ export type CanvasElementType =
     | "video"
     | "sound"
     | "rectangle"
+    | "drawer"
     | "speech"
     | "caption"
     | "table"

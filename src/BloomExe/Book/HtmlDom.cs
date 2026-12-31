@@ -1009,6 +1009,8 @@ namespace Bloom.Book
                 TransferOrientation(classes, newPage.GetAttribute("class"))
             );
 
+            GamesOfBook.KeepPageInGame(page, newPage);
+
             //the leading '.'s here are needed because newPage is an element in a larger DOM, and we only want to search in this page
             // migrate text (between visible translation groups!)
             // enhance: I wish there was a better way to detect invisible translation groups than just knowing about one class
@@ -2399,6 +2401,10 @@ namespace Bloom.Book
                 "data-missing-game-theme",
                 // The options of a multiple-choice game page (multipleChoiceAuthoring.ts).
                 "data-choice-mode",
+                // The game that the page is part of (GamesOfBook.cs).
+                GamesOfBook.kGameAttribute,
+                GamesOfBook.kPlayedByScriptAttribute,
+                GamesOfBook.kLevelAttribute,
                 "data-show-choice-markers",
                 // The game script (an ES module in the book's folder) that plays a game page.
                 "data-game-script",
@@ -2407,6 +2413,11 @@ namespace Bloom.Book
                 "data-game-settings",
                 // The table of tasks of a scripted game page: one row of values per task.
                 "data-game-tasks",
+                // Where the author put the game's buttons (GameButtonsObject.ts), and how Next asks for attention.
+                "data-game-buttons",
+                "data-game-buttons-wrong",
+                "data-game-buttons-correct",
+                "data-next-button-animation",
             };
             foreach (var attr in attrsToCopy)
             {
@@ -2416,6 +2427,7 @@ namespace Bloom.Book
                 else
                     destinationPageDiv.SetAttribute(attr, value);
             }
+            GamesOfBook.RemoveWhatGameHolds(destinationPageDiv);
             // These attributes are of use only for template pages being displayed in the Add Pages
             // dialog, or possibly similar temporary UI purposes.
             string[] attrsToRemove = new[] { "data-ui-mark-bilingual" };

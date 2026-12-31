@@ -13,6 +13,8 @@ import {
 } from "../../../bloomMaterialUITheme";
 import { Div } from "../../../react_components/l10nComponents";
 import {
+    CanvasElementCardItem,
+    CanvasElementDrawerItem,
     CanvasElementGifItem,
     CanvasElementImageItem,
     CanvasElementItemRegion,
@@ -25,9 +27,23 @@ import {
 } from "../canvas/CanvasElementItem";
 import { getBloomPageElement } from "../../../utils/shared";
 import {
+    getGamesOfBook,
+    isPlayedPage,
+    kGameAttribute,
+    listenForGames,
+    loadGamesOfBook,
+} from "./gamesOfBook";
+import { LevelButtonItems } from "./MenuPageControls";
+import {
+    hasScorePictures,
+    NumberOfScorePictures,
+    ScoreItems,
+} from "./ScorePageControls";
+import {
     adjustDraggablesForLanguage,
     classSetter,
     getTarget,
+    isInSightInEditor,
     playInitialElements,
     shuffle,
 } from "bloom-player";
@@ -76,7 +92,12 @@ import { useL10n } from "../../../react_components/l10nHooks";
 import { BloomTooltip } from "../../../react_components/BloomToolTip";
 import { BubbleSpec } from "comicaljs";
 import { renderGamePromptDialog } from "./GamePromptDialog";
-import { kBackgroundImageClass } from "../canvas/canvasElementConstants";
+import {
+    kBackgroundImageClass,
+    kBloomCanvasSelector,
+} from "../canvas/canvasElementConstants";
+import { isXMatterPage } from "../canvas/canvasElementDomUtils";
+import { useMountEffect } from "../../../utils/useMountEffect";
 import { pxToNumber } from "../canvas/canvasElementCssUtils";
 import {
     getAllDraggables,
@@ -89,8 +110,12 @@ import { kCanvasElementSelector } from "../canvas/canvasElementConstants";
 import { copyContentToTargetAndCleanup } from "../../js/dragActivityRuntimeUtils";
 import { ThemeChooser } from "./ThemeChooser";
 import { GamePageAdvancedSettings } from "./GamePageAdvancedSettings";
+import { WholeGameSettings } from "./WholeGameSettings";
+import { getWhatGameScriptUses, isScriptedGamePage } from "./scriptedGames";
+import { DrawerControls } from "./DrawerControls";
 import { GameMarkControls } from "./GameMarkControls";
 import { getWorkspaceBundleExports } from "../../js/workspaceFrames";
+import { ToolSetting, ToolSettings, ToolSettingsGroup } from "../ToolSettings";
 import { SoundSelect } from "./SoundSelect";
 import GameIntroText, { Instructions } from "./GameIntroText";
 import {
@@ -118,7 +143,7 @@ import { RequiresSubscriptionOverlayWrapper } from "../../../react_components/re
 // This is the main code that manages the Bloom Games, including Drag Activities.
 // See especially DragActivityControls, which is the main React component for the tool,
 // and DragActivityTool, which is the ToolboxToolReactAdaptor subclass that represents
-// the tool to the toolbox code. See also the summary in Games2027.less of important classes
+// the tool to the toolbox code. See also the summary in Games4.less of important classes
 // and attributes which are used for these games in both template pages and the code here.
 
 // Make the targets draggable (in Start mode).
@@ -324,8 +349,8 @@ export const adjustTarget = (
     if (!target) {
         return;
     }
-    // if start and end overlap, we don't want an arrow
-    if (overlap(draggable, target)) {
+    // if start and end overlap, or the draggable is scrolled out of sight in a drawer, we don't want an arrow
+    if (overlap(draggable, target) || !isInSightInEditor(draggable)) {
         if (arrow) {
             arrow.remove();
         }
@@ -1180,7 +1205,14 @@ const DragActivityControls: React.FunctionComponent<{
         setShowChoiceMarkers(getBloomPageElement()!, newShowChoiceMarkers);
     };
 
-    const isMultipleChoice = activityType === kMultipleChoiceActivity;
+    // The rules of a scripted game are its own, so the parts of this tool that are for the rules of a
+    // drag game or a multiple-choice page do not show for it.
+    const page = getBloomPageElement();
+    const isScripted = isScriptedGamePage(page);
+    const whatScriptUses = isScripted ? getWhatGameScriptUses(page!) : [];
+
+    const isMultipleChoice =
+        activityType === kMultipleChoiceActivity && !isScripted;
 
     // Does this activity type have items that should be dragged to a specific location during play?
     // Sentence sorting actually does involve dragging things, but not items that the author can add manually;
@@ -1189,14 +1221,15 @@ const DragActivityControls: React.FunctionComponent<{
     // doing so confuses typescript about the type of activityType, and we get spurious errors.
     let anyDraggables = false;
     if (
-        activityType === "drag-letter-to-target" ||
-        activityType === "drag-image-to-target" ||
-        // anticipating
-        activityType === "drag-to-destination"
+        !isScripted &&
+        (activityType === "drag-letter-to-target" ||
+            activityType === "drag-image-to-target" ||
+            // anticipating
+            activityType === "drag-to-destination")
     ) {
         anyDraggables = true;
     }
-    let anyFixedInPlace = anyDraggables;
+    let anyFixedInPlace = anyDraggables || isScripted;
     if (activityType === "drag-sort-sentence") {
         anyFixedInPlace = true;
     }
@@ -1216,10 +1249,134 @@ const DragActivityControls: React.FunctionComponent<{
     const showImageDraggable = activityType !== "drag-letter-to-target";
     const showVideoDraggable = true;
     const showSoundDraggable = activityType !== "drag-letter-to-target";
-    const pageForAdvancedSettings = getBloomPageElement();
     const legacyGame =
         activityType === "simple-dom-choice" ||
         activityType === "simple-checkbox-quiz";
+    // The older kinds of game pages have none of the settings that a game has.
+    const isInGamePossible = anyFixedInPlace || isMultipleChoice;
+    const themeChooser = (!isScripted || whatScriptUses.includes("theme")) && (
+        <ThemeChooser pageGeneration={props.pageGeneration} />
+    );
+    // What belongs to the page. With no part given, it has the settings of its game too.
+    const getPageSettings = (part: "page" | undefined) => (
+        <>
+            {isMultipleChoice && (
+                <MultipleChoiceOptions
+                    choiceMode={choiceMode}
+                    onChoiceModeChanged={changeChoiceMode}
+                    showChoiceMarkers={showChoiceMarkers}
+                    onToggleShowChoiceMarkers={toggleShowChoiceMarkers}
+                />
+            )}
+            {legacyGame && (
+                <>
+                    <SoundControls
+                        soundType="correct"
+                        whenTheAnswerIsSubKey="CorrectSound"
+                        soundOptions={correctSoundOptions}
+                        currentSound={correctSoundId}
+                        onSoundItemChosen={onSoundItemChosen}
+                    />
+                    <SoundControls
+                        soundType="wrong"
+                        whenTheAnswerIsSubKey="WrongSound"
+                        soundOptions={wrongSoundOptions}
+                        currentSound={wrongSoundId}
+                        onSoundItemChosen={onSoundItemChosen}
+                    />
+                </>
+            )}
+            {anyOptions && (
+                <ToolSettingsGroup headingL10nKey="EditTab.Toolbox.DragActivity.Options">
+                    <div className="tool-settings-pictures">
+                        <BloomTooltip
+                            id="sameSize"
+                            placement="top-end"
+                            tip={
+                                <Div l10nKey="EditTab.Toolbox.DragActivity.TargetsSameSize"></Div>
+                            }
+                        >
+                            <div
+                                css={css`
+                                    ${optionCss(allItemsSameSize)}
+                                `}
+                                onClick={toggleAllSameSize}
+                            >
+                                <img src="images/uniform sized targets.svg"></img>
+                            </div>
+                        </BloomTooltip>
+                        <BloomTooltip
+                            id="sameSize"
+                            placement="top-end"
+                            tip={
+                                <Div l10nKey="EditTab.Toolbox.DragActivity.ShowTargetsPlay"></Div>
+                            }
+                        >
+                            <div
+                                css={css`
+                                    ${optionCss(showTargetsDuringPlay)}
+                                `}
+                                onClick={toggleShowTargetsDuringPlay}
+                            >
+                                <img src="images/Show Targets During Play.svg"></img>
+                            </div>
+                        </BloomTooltip>
+
+                        <BloomTooltip
+                            id="showAnswersInTargets"
+                            placement="top"
+                            tip={
+                                <Div l10nKey="EditTab.Toolbox.DragActivity.ShowAnswersInTargets"></Div>
+                            }
+                        >
+                            <div
+                                css={css`
+                                    ${optionCss(showAnswersInTargets)}
+                                `}
+                                onClick={toggleShowAnswersInTargets}
+                            >
+                                <img src="images/Show answers on targets.svg"></img>
+                            </div>
+                        </BloomTooltip>
+                    </div>
+                </ToolSettingsGroup>
+            )}
+            {isInGamePossible && (
+                <GamePageAdvancedSettings
+                    part={part}
+                    // Each page has its own settings.
+                    key={page?.id}
+                    page={page}
+                    only={isScripted ? whatScriptUses : undefined}
+                    choosePage={(currentLink, onChosen) =>
+                        getWorkspaceBundleExports().showLinkTargetChooserDialog(
+                            currentLink,
+                            onChosen,
+                        )
+                    }
+                >
+                    {anyDraggables && currentCanvasElementTargetId && (
+                        <GameMarkControls
+                            piece={currentCanvasElement!}
+                            onAddAnotherPiece={makeAnotherPieceForSameTarget}
+                            onAddInterchangeablePieceAndTarget={
+                                makeInterchangeablePieceAndTarget
+                            }
+                        />
+                    )}
+                </GamePageAdvancedSettings>
+            )}
+        </>
+    );
+    if (page && !isPlayedPage(page)) {
+        return (
+            <UnplayedPageControls
+                key={page.id}
+                page={page}
+                pageGeneration={props.pageGeneration}
+            />
+        );
+    }
     return (
         <RequiresSubscriptionOverlayWrapper featureName={kGameToolId as string}>
             {props.activeTab === startTabIndex && (
@@ -1269,6 +1426,9 @@ const DragActivityControls: React.FunctionComponent<{
                             <CanvasElementItemRow>
                                 {showSoundDraggable && (
                                     <CanvasElementSoundItem />
+                                )}
+                                {showImageDraggable && (
+                                    <CanvasElementCardItem makeTarget={true} />
                                 )}
                                 <CanvasElementTextItem
                                     css={draggableWordCss}
@@ -1330,163 +1490,49 @@ const DragActivityControls: React.FunctionComponent<{
                             l10nKey="EditTab.Toolbox.DragActivity.FixedInPlace"
                             theme="blueOnTan"
                         >
-                            <CanvasElementItemRow>
-                                <CanvasElementImageItem
-                                    makeTarget={false}
-                                    color={kBloomBlue}
-                                    strokeColor={kBloomBlue}
-                                />
-                                <GameTextItem capitalize={true} />
-                                <CanvasElementVideoItem />
-                            </CanvasElementItemRow>
-                            <CanvasElementItemRow>
-                                <CanvasElementGifItem />
-                                <CanvasElementRectangleItem />
-                            </CanvasElementItemRow>
+                            <FixedInPlaceItems
+                                // A drag page has one to drag, above.
+                                hasCard={!anyDraggables}
+                                // An Order Words page makes its own pieces, all in the sentence.
+                                hasDrawer={
+                                    activityType !== "drag-sort-sentence"
+                                }
+                            />
                         </CanvasElementItemRegion>
                     )}
                 </div>
             )}
             {props.activeTab === startTabIndex && (
-                <div
-                    css={css`
-                        margin-left: 10px;
-                        // No idea why this is needed, but without it, simple dom choice games
-                        // result in the toolbar getting scroll bars. I've tried limiting the width
-                        // of the child elements and this whole div, but that does not prevent them.
-                        // I also tried deleting children; I have to delete all of the first three
-                        // children to get rid of the scroll bars. None of them has an explicit width;
-                        // they should naturally conform to the width of the parent (and they do).
-                        // They are entirely visible, so hiding overflow seems harmless, and I decided
-                        // it isn't worth further investigation.
-                        overflow-x: hidden;
-                    `}
-                >
-                    <GameIntroText
-                        gameType={getGameType(
-                            activityType,
-                            getBloomPageElement(),
-                        )}
-                    />
-                    <ThemeChooser pageGeneration={props.pageGeneration} />
-                    {isMultipleChoice && (
-                        <MultipleChoiceOptions
-                            choiceMode={choiceMode}
-                            onChoiceModeChanged={changeChoiceMode}
-                            showChoiceMarkers={showChoiceMarkers}
-                            onToggleShowChoiceMarkers={toggleShowChoiceMarkers}
+                <ToolSettings>
+                    {!isScripted && (
+                        <GameIntroText
+                            gameType={getGameType(activityType, page)}
                         />
                     )}
-                    {legacyGame && (
-                        <>
-                            <SoundControls
-                                soundType="correct"
-                                whenTheAnswerIsSubKey="CorrectSound"
-                                soundOptions={correctSoundOptions}
-                                currentSound={correctSoundId}
-                                onSoundItemChosen={onSoundItemChosen}
-                            />
-                            <SoundControls
-                                soundType="wrong"
-                                whenTheAnswerIsSubKey="WrongSound"
-                                soundOptions={wrongSoundOptions}
-                                currentSound={wrongSoundId}
-                                onSoundItemChosen={onSoundItemChosen}
-                            />
-                        </>
-                    )}
-                    {anyOptions && (
-                        <Div
-                            css={css`
-                                margin-top: 10px;
-                            `}
-                            l10nKey="EditTab.Toolbox.DragActivity.Options"
-                        ></Div>
-                    )}
-                    {anyOptions && (
-                        <div
-                            css={css`
-                                display: flex;
-                                margin-top: 5px;
-                            `}
-                        >
-                            <BloomTooltip
-                                id="sameSize"
-                                placement="top-end"
-                                tip={
-                                    <Div l10nKey="EditTab.Toolbox.DragActivity.TargetsSameSize"></Div>
-                                }
-                            >
-                                <div
-                                    css={css`
-                                        ${optionCss(allItemsSameSize)}
-                                    `}
-                                    onClick={toggleAllSameSize}
-                                >
-                                    <img src="images/uniform sized targets.svg"></img>
-                                </div>
-                            </BloomTooltip>
-                            <BloomTooltip
-                                id="sameSize"
-                                placement="top-end"
-                                tip={
-                                    <Div l10nKey="EditTab.Toolbox.DragActivity.ShowTargetsPlay"></Div>
-                                }
-                            >
-                                <div
-                                    css={css`
-                                        ${optionCss(showTargetsDuringPlay)}
-                                    `}
-                                    onClick={toggleShowTargetsDuringPlay}
-                                >
-                                    <img src="images/Show Targets During Play.svg"></img>
-                                </div>
-                            </BloomTooltip>
-
-                            <BloomTooltip
-                                id="showAnswersInTargets"
-                                placement="top"
-                                tip={
-                                    <Div l10nKey="EditTab.Toolbox.DragActivity.ShowAnswersInTargets"></Div>
-                                }
-                            >
-                                <div
-                                    css={css`
-                                        ${optionCss(showAnswersInTargets)}
-                                    `}
-                                    onClick={toggleShowAnswersInTargets}
-                                >
-                                    <img src="images/Show answers on targets.svg"></img>
-                                </div>
-                            </BloomTooltip>
-                        </div>
-                    )}
-                    {(anyFixedInPlace || isMultipleChoice) && (
-                        <GamePageAdvancedSettings
-                            // Each page has its own settings.
-                            key={pageForAdvancedSettings?.id}
-                            page={pageForAdvancedSettings}
-                            choosePage={(currentLink, onChosen) =>
-                                getWorkspaceBundleExports().showLinkTargetChooserDialog(
-                                    currentLink,
-                                    onChosen,
+                    {isInGamePossible && page ? (
+                        <WholeGameSettings
+                            key={page.id}
+                            page={page}
+                            whatScriptUses={
+                                isScripted ? whatScriptUses : undefined
+                            }
+                            themeChooser={themeChooser}
+                            pageSettings={getPageSettings}
+                            selectionSettings={
+                                currentCanvasElement && (
+                                    <DrawerControls
+                                        element={currentCanvasElement}
+                                    />
                                 )
                             }
-                        >
-                            {anyDraggables && currentCanvasElementTargetId && (
-                                <GameMarkControls
-                                    piece={currentCanvasElement!}
-                                    onAddAnotherPiece={
-                                        makeAnotherPieceForSameTarget
-                                    }
-                                    onAddInterchangeablePieceAndTarget={
-                                        makeInterchangeablePieceAndTarget
-                                    }
-                                />
-                            )}
-                        </GamePageAdvancedSettings>
+                        />
+                    ) : (
+                        <>
+                            {themeChooser}
+                            {getPageSettings(undefined)}
+                        </>
                     )}
-                </div>
+                </ToolSettings>
             )}
 
             {props.activeTab === correctTabIndex && (
@@ -1517,20 +1563,92 @@ const DragActivityControls: React.FunctionComponent<{
                 )
             }
             {props.activeTab === playTabIndex && (
-                <div>
-                    <Div
-                        css={css`
-                            // Don't use margin here. It combines in some weird way with the negative
-                            // margin used by the accordion control and results in a scrollbar.
-                            padding: 5px;
-                        `}
-                        l10nKey="EditTab.Toolbox.DragActivity.TestInstructions"
-                    />
-                </div>
+                <ToolSettings>
+                    <Instructions l10nKey="EditTab.Toolbox.DragActivity.TestInstructions" />
+                </ToolSettings>
             )}
         </RequiresSubscriptionOverlayWrapper>
     );
 };
+
+// The controls for a page that the reader does not play, such as a menu, an explanation or the score of a game. An ordinary page
+// of the book shows only the choice of a game until it is in one.
+const UnplayedPageControls: React.FunctionComponent<{
+    page: HTMLElement;
+    pageGeneration: number;
+}> = (props) => {
+    // The author can put the page in a game, or take it out, while this shows.
+    const [, setChanges] = useState(0);
+    useMountEffect(() => listenForGames(() => setChanges((old) => old + 1)));
+    const isForGames =
+        props.page.hasAttribute(kGameAttribute) ||
+        props.page.getAttribute("data-tool-id") === kGameToolId;
+    return (
+        <RequiresSubscriptionOverlayWrapper featureName={kGameToolId as string}>
+            {isForGames && props.page.querySelector(kBloomCanvasSelector) && (
+                <CanvasElementItemRegion l10nKey="" theme="blueOnTan">
+                    <LevelButtonItems page={props.page} />
+                    <ScoreItems />
+                    {/* No drawer: in the player, drawers only work on a page that is played. */}
+                    <FixedInPlaceItems hasCard={true} hasDrawer={false} />
+                </CanvasElementItemRegion>
+            )}
+            <ToolSettings>
+                <WholeGameSettings
+                    page={props.page}
+                    themeChooser={
+                        isForGames && (
+                            <ThemeChooser
+                                pageGeneration={props.pageGeneration}
+                            />
+                        )
+                    }
+                    pageSettings={
+                        hasScorePictures(props.page)
+                            ? () => <NumberOfScorePictures page={props.page} />
+                            : undefined
+                    }
+                    selectionSettings={undefined}
+                />
+            </ToolSettings>
+        </RequiresSubscriptionOverlayWrapper>
+    );
+};
+
+// Four things fill a row of a palette. They shrink a little rather than touch.
+const kRowOfFourCss =
+    "justify-content: space-between; & > * { flex: none; width: 36px !important; } & > [data-testid=palette-none] { width: auto !important; padding: 0 !important; } svg, img { max-width: 36px; }";
+
+// The items an author drags onto a page of a game that the reader can't move.
+const FixedInPlaceItems: React.FunctionComponent<{
+    hasCard: boolean;
+    hasDrawer: boolean;
+}> = (props) => (
+    <Fragment>
+        <PictureTextAndVideoItems hasCard={props.hasCard} />
+        <CanvasElementItemRow>
+            <CanvasElementGifItem />
+            <CanvasElementRectangleItem />
+            {props.hasDrawer && <CanvasElementDrawerItem />}
+        </CanvasElementItemRow>
+    </Fragment>
+);
+
+// The first row of the items that the reader can't move.
+const PictureTextAndVideoItems: React.FunctionComponent<{
+    hasCard: boolean;
+}> = (props) => (
+    <CanvasElementItemRow extraCss={props.hasCard ? kRowOfFourCss : undefined}>
+        <CanvasElementImageItem
+            makeTarget={false}
+            color={kBloomBlue}
+            strokeColor={kBloomBlue}
+        />
+        {props.hasCard && <CanvasElementCardItem />}
+        <GameTextItem capitalize={true} />
+        <CanvasElementVideoItem />
+    </CanvasElementItemRow>
+);
 
 // The items an author drags onto a multiple-choice page: one of each kind, with no heading, since
 // any of them may be an answer choice or plain content (the "Answer choice" command in its menu
@@ -1542,13 +1660,14 @@ export const MultipleChoicePalette: React.FunctionComponent = () => {
     const textStartsAsChoice = paletteItemStartsAsChoice("text");
     return (
         <CanvasElementItemRegion l10nKey="" theme="blueOnTan">
-            <CanvasElementItemRow>
+            <CanvasElementItemRow extraCss={kRowOfFourCss}>
                 <CanvasElementImageItem
                     makeTarget={false}
                     addClasses={choiceClass("image")}
                     color={kBloomBlue}
                     strokeColor={kBloomBlue}
                 />
+                <CanvasElementCardItem addClasses={choiceClass("image")} />
                 <GameTextItem
                     capitalize={true}
                     addClasses={choiceClass("text")}
@@ -1568,6 +1687,7 @@ export const MultipleChoicePalette: React.FunctionComponent = () => {
                 <CanvasElementRectangleItem
                     addClasses={choiceClass("rectangle")}
                 />
+                <CanvasElementDrawerItem />
             </CanvasElementItemRow>
         </CanvasElementItemRegion>
     );
@@ -1632,10 +1752,6 @@ const draggableWordCss = textItemCss({
     radius: "5px",
 });
 
-const playAudioCss = css`
-    margin-top: 10px;
-`;
-
 const SoundControls: React.FunctionComponent<{
     soundType: SoundType;
     whenTheAnswerIsSubKey: string;
@@ -1644,24 +1760,22 @@ const SoundControls: React.FunctionComponent<{
     onSoundItemChosen: (soundType: SoundType, value: string) => void;
 }> = (props) => {
     return (
-        <div css={playAudioCss} data-testid={`game-${props.soundType}-sound`}>
-            <Div
-                css={css`
-                    margin-bottom: 5px;
-                `}
+        <ToolSettingsGroup>
+            <ToolSetting
+                testId={`game-${props.soundType}-sound`}
                 l10nKey={
                     "EditTab.Toolbox.DragActivity." +
                     props.whenTheAnswerIsSubKey
                 }
-            />
-
-            <SoundSelect
-                soundType={props.soundType}
-                options={props.soundOptions}
-                value={props.currentSound}
-                setValue={props.onSoundItemChosen}
-            />
-        </div>
+            >
+                <SoundSelect
+                    soundType={props.soundType}
+                    options={props.soundOptions}
+                    value={props.currentSound}
+                    setValue={props.onSoundItemChosen}
+                />
+            </ToolSetting>
+        </ToolSettingsGroup>
     );
 };
 
@@ -1674,42 +1788,33 @@ const MultipleChoiceOptions: React.FunctionComponent<{
     onToggleShowChoiceMarkers: () => void;
 }> = (props) => {
     return (
-        <div
-            css={css`
-                margin-top: 10px;
-            `}
-            data-testid="multiple-choice-options"
-        >
-            <Div
-                css={css`
-                    margin-bottom: 5px;
-                `}
-                l10nKey="EditTab.Toolbox.GameTool.ChoiceMode"
-            />
-            <RadioGroup
-                value={props.choiceMode}
-                onChange={(_e, value) =>
-                    props.onChoiceModeChanged(value as ChoiceMode)
-                }
-            >
-                <MuiRadio
-                    value="single"
-                    label="One answer"
-                    l10nKey="EditTab.Toolbox.GameTool.ChoiceMode.Single"
-                />
-                <MuiRadio
-                    value="multiple"
-                    label="One or more answers"
-                    l10nKey="EditTab.Toolbox.GameTool.ChoiceMode.Multiple"
-                />
-            </RadioGroup>
+        <ToolSettingsGroup testId="multiple-choice-options">
+            <ToolSetting l10nKey="EditTab.Toolbox.GameTool.ChoiceMode">
+                <RadioGroup
+                    value={props.choiceMode}
+                    onChange={(_e, value) =>
+                        props.onChoiceModeChanged(value as ChoiceMode)
+                    }
+                >
+                    <MuiRadio
+                        value="single"
+                        label="One answer"
+                        l10nKey="EditTab.Toolbox.GameTool.ChoiceMode.Single"
+                    />
+                    <MuiRadio
+                        value="multiple"
+                        label="One or more answers"
+                        l10nKey="EditTab.Toolbox.GameTool.ChoiceMode.Multiple"
+                    />
+                </RadioGroup>
+            </ToolSetting>
             <BloomCheckbox
                 label="Show radio buttons or checkboxes"
                 l10nKey="EditTab.Toolbox.GameTool.ShowChoiceMarkers"
                 checked={props.showChoiceMarkers}
                 onCheckChanged={() => props.onToggleShowChoiceMarkers()}
             />
-        </div>
+        </ToolSettingsGroup>
     );
 };
 
@@ -1748,18 +1853,8 @@ const CorrectWrongControls: React.FunctionComponent<{
                     <GameTextItem addClasses={props.classToAddToItems} />
                 </CanvasElementItemRow>
             </CanvasElementItemRegion>
-            <div
-                css={css`
-                    margin-left: 10px;
-                `}
-            >
-                <div
-                    css={css`
-                        margin: 0px;
-                    `}
-                >
-                    <Instructions l10nKey={props.instructionsL10nKey} />
-                </div>
+            <ToolSettings>
+                <Instructions l10nKey={props.instructionsL10nKey} />
                 <SoundControls
                     soundType={props.soundType}
                     whenTheAnswerIsSubKey={props.whenTheAnswerIsSubKey}
@@ -1767,7 +1862,7 @@ const CorrectWrongControls: React.FunctionComponent<{
                     currentSound={props.currentSound}
                     onSoundItemChosen={props.onSoundItemChosen}
                 />
-            </div>
+            </ToolSettings>
         </div>
     );
 };
@@ -1875,7 +1970,6 @@ padding: 6px;
 border-radius: 3px;
 height: 30px;
 width: 30px;
-margin-right: 6px;
 img {
     height: 100%;
     width: 100%;
@@ -1956,9 +2050,17 @@ export class GameTool extends ToolboxToolReactAdaptor {
         return this.tab;
     }
 
-    // This tool should only be offered if the page has a matching data-tool-id attribute.
+    // This tool opens by itself on a page with a matching data-tool-id attribute.
     public requiresToolId(): boolean {
         return true;
+    }
+
+    // Any content page that is not itself some activity can be put in a game of the book, for example to explain it.
+    public async canBeOfferedOn(page: HTMLElement): Promise<boolean> {
+        if (isPlayedPage(page) || isXMatterPage(page)) return false;
+        if (page.hasAttribute(kGameAttribute)) return true;
+        await loadGamesOfBook();
+        return Object.keys(getGamesOfBook()).length > 0;
     }
 
     private tab = 0;

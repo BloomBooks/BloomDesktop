@@ -122,3 +122,78 @@ export const RectangleIcon: React.FunctionComponent<{
         </svg>
     );
 };
+
+// A row of things in a tray that is too short for them, with an arrow at each end.
+export const DrawerIcon: React.FunctionComponent<{
+    color?: string;
+}> = (props) => {
+    const c = props.color ?? "black";
+    return (
+        <svg
+            width="64"
+            height="50"
+            viewBox="0 0 64 50"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            {...props}
+        >
+            <rect
+                x="2"
+                y="10"
+                width="60"
+                height="30"
+                rx="5"
+                stroke={c}
+                strokeWidth="3"
+            />
+            <path
+                d="M10 20 L6.5 25 L10 30 M54 20 L57.5 25 L54 30"
+                stroke={c}
+                strokeWidth="2.5"
+            />
+            <path
+                d="M15 18h12v14h-12z M31 18h12v14h-12z M47 18h3v14h-3z"
+                fill={c}
+            />
+        </svg>
+    );
+};
+
+// Our image placeholder on a card: light, with a thick border and round corners, as a card is on the page.
+export const CardIcon: React.FunctionComponent<{
+    color?: string;
+}> = (props) => {
+    const c = props.color ?? "black";
+    return (
+        <svg
+            width="40"
+            height="40"
+            viewBox="0 0 40 40"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            {...props}
+        >
+            <rect
+                x="2"
+                y="2"
+                width="36"
+                height="36"
+                rx="7"
+                fill={c}
+                fillOpacity="0.15"
+                stroke={c}
+                strokeWidth="4"
+            />
+            {/* Its lines are too thin for this size without a stroke. */}
+            <ImagePlaceholderIcon
+                x="7"
+                y="7"
+                width="26"
+                height="26"
+                color={c}
+                strokeColor={c}
+                strokeWidth="8"
+            />
+        </svg>
+    );
+};

@@ -74,7 +74,8 @@ export interface IColorPickerDialogProps {
     transparency?: boolean;
     noGradientSwatches?: boolean;
     initialColor: IColorInfo;
-    palette: BloomPalette;
+    // Either one of Bloom's palettes, to which the collection adds the colors that the user chooses, or just these colors.
+    palette: BloomPalette | IColorInfo[];
     isForCanvasElement?: boolean;
     onChange: (color: IColorInfo) => void;
     onChangeComplete?: (color: IColorInfo) => void;
@@ -84,6 +85,11 @@ export interface IColorPickerDialogProps {
     defaultButtonLabel?: string;
     //defaultColor?: IColorInfo; eventually we'll need this
 }
+
+const getPaletteColors = (
+    palette: IColorPickerDialogProps["palette"],
+): IColorInfo[] =>
+    Array.isArray(palette) ? palette : getDefaultColorsFromPalette(palette);
 
 let externalSetOpen: React.Dispatch<React.SetStateAction<boolean>> = () => {};
 
@@ -102,7 +108,7 @@ const ColorPickerDialog: React.FC<IColorPickerDialogProps> = (props) => {
         props.initialColor.colors.join("|") + "|" + props.initialColor.opacity;
 
     const [swatchColorArray, setSwatchColorArray] = useState(
-        getDefaultColorsFromPalette(props.palette),
+        getPaletteColors(props.palette),
     );
 
     externalSetOpen = setOpen;
@@ -161,7 +167,7 @@ const ColorPickerDialog: React.FC<IColorPickerDialogProps> = (props) => {
                 const newSwatchColorArray = previousSwatchColorArray.slice(); // Get a new array copy of the old (a different reference)
                 if (numberToDelete > 0) {
                     // Remove 'numberToDelete' swatches from oldest custom swatches
-                    const defaultNumber = getDefaultColorsFromPalette(
+                    const defaultNumber = getPaletteColors(
                         props.palette,
                     ).length;
                     const indexToRemove =
@@ -207,10 +213,11 @@ const ColorPickerDialog: React.FC<IColorPickerDialogProps> = (props) => {
                 });
             };
 
-            setSwatchColorArray(getDefaultColorsFromPalette(props.palette));
-            addCustomColors(
-                `settings/getCustomPaletteColors?palette=${props.palette}`,
-            );
+            setSwatchColorArray(getPaletteColors(props.palette));
+            if (!Array.isArray(props.palette))
+                addCustomColors(
+                    `settings/getCustomPaletteColors?palette=${props.palette}`,
+                );
             // Before we introduced the concept of a custom palette (BL-11433),
             // the canvas element tool color pickers would display all colors currently in
             // use in any canvas elements in the book. Rather than try some fancy migration,
@@ -308,7 +315,10 @@ const ColorPickerDialog: React.FC<IColorPickerDialogProps> = (props) => {
             props.onChangeComplete?.(props.initialColor);
             setCurrentColor(props.initialColor);
         } else {
-            if (!isColorInCurrentSwatchColorArray(currentColor)) {
+            if (
+                !Array.isArray(props.palette) &&
+                !isColorInCurrentSwatchColorArray(currentColor)
+            ) {
                 // Normalize a copy: when nothing was picked, currentColor is still the caller's
                 // own initialColor object, which the caller goes on using (the Canvas tool gives
                 // it back to Cancel the next time the dialog opens).
@@ -517,7 +527,8 @@ export const showSimpleColorPickerDialog = (
     showColorPickerDialog(fullProps, props.container);
 };
 
-const getColorStringFromColorInfo = (color: IColorInfo): string => {
+/** The CSS color of a color that is not a gradient. */
+export const getColorStringFromColorInfo = (color: IColorInfo): string => {
     const firstColor = color.colors[0];
     if (color.opacity === 1) {
         return firstColor;

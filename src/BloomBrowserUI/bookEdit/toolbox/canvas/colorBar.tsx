@@ -117,7 +117,7 @@ export const ColorBar: React.FunctionComponent<IColorBarProps> = (
             <Typography
                 css={css`
                     color: ${bloomToolboxWhite};
-                    font-size: 0.9rem !important;
+                    font-size: 13px !important; // as in a dropdown
                     line-height: 1.2;
                 `}
             >

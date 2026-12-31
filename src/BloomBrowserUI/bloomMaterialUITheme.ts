@@ -243,20 +243,13 @@ export const toolboxTheme = createTheme({
                             // to have consistent font sizes...
                             fontSize: `${kToolboxFontSize}px`,
                             // This is a hack to fix the label alignment of radio buttons
-                            // in toolbox. I spent too much time trying to fix these and
-                            // the checkbox labels in a more principled way before giving up.
+                            // in toolbox. I spent too much time trying to fix these
+                            // in a more principled way before giving up.
                             paddingTop: "1px",
                         },
                 },
                 root: {
                     alignItems: "flex-start",
-                    ".bloom-checkbox-label": {
-                        // This is a hack to fix the label alignment of checkboxes
-                        // in toolbox. I spent too much time trying to fix these and
-                        // the radio labels in a more principled way (and without breaking
-                        // other usages) before giving up.
-                        paddingTop: "2px",
-                    },
                 },
             },
         },
@@ -385,13 +378,41 @@ export const toolboxMenuPopupTheme = createTheme(toolboxTheme, {
                     border: `2px solid ${toolboxTextColor}`,
                     borderRadius: "7px",
                     paddingLeft: "10px",
-                    paddingTop: "3px",
-                    width: "95%",
+                    width: "100%",
+                    fontSize: "13px",
                     "&::after": {
                         // Normally there is a 2px border when the dropdown menu is open. I like it better without it, because
                         // the removal of the effect seems a little off because the border persists until after you select AND THEN after you click somewhere else.
                         borderBottomWidth: "0px",
                     },
+                },
+            },
+        },
+        MuiSelect: {
+            styleOverrides: {
+                // A choice that is too long for the closed dropdown ends in an ellipsis before the arrow. (BloomSelect gives the whole of it
+                // as a tooltip.) A choice is often in an element of its own.
+                select: {
+                    "&&&": { paddingRight: "26px" },
+                    "&, & > *": {
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                    },
+                },
+                icon: { color: toolboxTextColor, right: "4px" },
+            },
+        },
+        MuiMenuItem: {
+            styleOverrides: {
+                // The menu can't be wider than the toolbox, so a long choice takes a second line. Its lines stand closer together
+                // than two choices do.
+                root: {
+                    whiteSpace: "normal",
+                    lineHeight: 1.25,
+                    minHeight: "0",
+                    paddingTop: "7px",
+                    paddingBottom: "7px",
                 },
             },
         },
@@ -413,6 +434,7 @@ export const toolboxMenuPopupTheme = createTheme(toolboxTheme, {
                 // The Menu's paper element
                 paper: {
                     zIndex: toolboxPopupZIndex,
+                    maxWidth: "calc(100% - 16px)",
                 },
             },
         },

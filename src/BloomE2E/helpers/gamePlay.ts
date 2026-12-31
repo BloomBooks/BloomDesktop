@@ -11,6 +11,7 @@
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import * as fs from "fs";
 import { bookHtmlPath } from "./bookHtml";
+import { activePreviewPage } from "./bloomPlayer";
 import { editablePageFrame } from "./bookMaking";
 import { realClick } from "./realClick";
 import { slowed } from "../fixtures/slowMode";
@@ -31,10 +32,30 @@ const kGameButtonClass: Record<GameButton, string> = {
     "Play again": "game-play-again-button",
 };
 
+/**
+ * Bloom Player in the Edit tab, while Play shows the page in it (js/bookPlayer.tsx): a page that a script
+ * plays, or one that leads to other pages. Undefined in the other tabs, and for a page that Play plays in
+ * place. Its address names the page to begin with, which that of a preview in the Publish tab does not.
+ */
+export function playerInEditTab(page: Page): Frame | undefined {
+    return page
+        .frames()
+        .find((frame) => /\/bloomplayer\.htm\?.*%23/.test(frame.url()));
+}
+
+/**
+ * The game page that the person sees in the Edit tab: in Play the page that is played, wherever that is,
+ * and in the other tabs the page being edited. Ask again after the tab has changed.
+ */
+export function gamePageShown(page: Page): Locator {
+    const player = playerInEditTab(page);
+    return player
+        ? activePreviewPage(player)
+        : editablePageFrame(page).locator(".bloom-page").first();
+}
+
 function gameButton(page: Page, button: GameButton): Locator {
-    return editablePageFrame(page).locator(
-        `.bloom-page .${kGameButtonClass[button]}`,
-    );
+    return gamePageShown(page).locator(`.${kGameButtonClass[button]}`);
 }
 
 /** In Play, press one of the page's game buttons with the real mouse. */
@@ -42,7 +63,25 @@ export async function pressGameButton(
     page: Page,
     button: GameButton,
 ): Promise<void> {
+    await waitUntilButtonWorks(gameButton(page, button));
     await realClick(gameButton(page, button));
+}
+
+/**
+ * Wait as a person does before pressing a button of a game page that has just come. Such buttons do nothing for a
+ * moment, so that a double tap on one of them does not press the next.
+ */
+export async function waitUntilButtonWorks(button: Locator): Promise<void> {
+    await expect(button).toBeVisible({ timeout: slowed(15000) });
+    await expect(button).not.toHaveAttribute("data-waits", {
+        timeout: slowed(5000),
+    });
+}
+
+/** Press a button of a game page that a reader sees, such as in the preview of a BloomPUB. */
+export async function pressReadersGameButton(button: Locator): Promise<void> {
+    await waitUntilButtonWorks(button);
+    await button.click();
 }
 
 /**
@@ -71,20 +110,19 @@ export interface IGameState {
     buttons: GameButton[];
 }
 
+/** The outcome that the classes of a played page's parent tell. */
+export function getOutcome(parentClasses: string): IGameState["outcome"] {
+    const classes = parentClasses.split(/\s+/);
+    if (classes.includes("drag-activity-solution")) return "answer shown";
+    if (classes.includes("drag-activity-correct")) return "right";
+    if (classes.includes("drag-activity-wrong")) return "wrong";
+    return "none";
+}
+
 /** What the game page being played tells the player now. */
 export async function getGameState(page: Page): Promise<IGameState> {
-    return editablePageFrame(page)
-        .locator(".bloom-page")
-        .first()
-        .evaluate((pageElement, buttonClasses) => {
-            const parentClasses = pageElement.parentElement!.classList;
-            let outcome: IGameState["outcome"] = "none";
-            if (parentClasses.contains("drag-activity-solution"))
-                outcome = "answer shown";
-            else if (parentClasses.contains("drag-activity-correct"))
-                outcome = "right";
-            else if (parentClasses.contains("drag-activity-wrong"))
-                outcome = "wrong";
+    const { parentClasses, buttons } = await gamePageShown(page).evaluate(
+        (pageElement, buttonClasses) => {
             const buttons = Object.entries(buttonClasses)
                 .filter(([, className]) =>
                     Array.from(
@@ -97,8 +135,14 @@ export async function getGameState(page: Page): Promise<IGameState> {
                     ),
                 )
                 .map(([name]) => name as GameButton);
-            return { outcome, buttons };
-        }, kGameButtonClass);
+            return {
+                parentClasses: pageElement.parentElement!.className,
+                buttons,
+            };
+        },
+        kGameButtonClass,
+    );
+    return { outcome: getOutcome(parentClasses), buttons };
 }
 
 /**
@@ -117,22 +161,18 @@ export async function expectGameState(
 
 /** The pieces of the page being played with this draggable id: several can share one id. */
 export function gamePieces(page: Page, draggableId: string): Locator {
-    return editablePageFrame(page).locator(
-        `.bloom-page [data-draggable-id="${draggableId}"]`,
-    );
+    return gamePageShown(page).locator(`[data-draggable-id="${draggableId}"]`);
 }
 
 /** The target of the pieces with this draggable id. */
 export function gameTarget(page: Page, draggableId: string): Locator {
-    return editablePageFrame(page).locator(
-        `.bloom-page [data-target-of="${draggableId}"]`,
-    );
+    return gamePageShown(page).locator(`[data-target-of="${draggableId}"]`);
 }
 
 /** The draggable ids of the page's pieces, each once, in document order. */
 export async function getPieceIds(page: Page): Promise<string[]> {
-    const ids = await editablePageFrame(page)
-        .locator(".bloom-page [data-draggable-id]")
+    const ids = await gamePageShown(page)
+        .locator("[data-draggable-id]")
         .evaluateAll((pieces) =>
             pieces.map((piece) => piece.getAttribute("data-draggable-id")!),
         );
@@ -199,16 +239,16 @@ export async function expectPiecesOnTarget(
     await expect
         .poll(
             () =>
-                editablePageFrame(page).evaluate(
-                    (ids) => {
-                        const target = document
+                gamePageShown(page).evaluate(
+                    (pageElement, ids) => {
+                        const target = pageElement
                             .querySelector(
-                                `.bloom-page [data-target-of="${ids.targetOf}"]`,
+                                `[data-target-of="${ids.targetOf}"]`,
                             )!
                             .getBoundingClientRect();
                         return Array.from(
-                            document.querySelectorAll(
-                                `.bloom-page [data-draggable-id="${ids.pieceId}"]`,
+                            pageElement.querySelectorAll(
+                                `[data-draggable-id="${ids.pieceId}"]`,
                             ),
                         ).filter((piece) => {
                             const r = piece.getBoundingClientRect();

@@ -42,7 +42,7 @@ are explained in `make-bloom-game`'s `page-html.md`.
 | tries (`e.a`; 187 books limit them) | `allowTriesPerTask` | **proven** |
 | Try Again only hides the pop-up, so the player's work stays (every game read so far) | `tryAgainKeepsPlayersWork: true` | **proven** |
 | no Show Answer (every game read so far) | `offerShowAnswer: false` | **proven** |
-| the player cannot leave before the end | `keepPlayerOnPageUntilFinished: true`. Leave it out when an X or a menu button lets the player leave | **proven** |
+| the player cannot leave before the end | `keepPlayerOnPageUntilFinished: true`. bloom-player adds an X that goes back to the menu, so leave out the X or menu button of the original | **proven** |
 | one score or report over several questions | the same `addScoreTo` on each page. A page with several tasks counts each task | **proven** in nine books |
 | Continue goes back to a menu | `goToPageWhenFinished` | **proven** (currency) |
 | shuffled answers or pieces (flag 16 in `e.f`; 152 books) | `shuffleOptions: true`, on Multiple Choice and drag pages. Order Words always shuffles | **proven** in eight books |

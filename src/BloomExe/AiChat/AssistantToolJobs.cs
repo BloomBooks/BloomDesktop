@@ -35,10 +35,14 @@ namespace Bloom.AiChat
         {
             "bloom/bloom.mjs",
             "pictures/check-fit.mjs",
+            "pictures/check-theme.mjs",
             "pictures/list-pictures.mjs",
+            "pictures/old-game-places.mjs",
             "pictures/page-pictures.mjs",
             "pictures/picture-colors.mjs",
+            "pictures/play-page.mjs",
             "pictures/text-sizes.mjs",
+            "pictures/try-themes.mjs",
         }
             .Concat(kToolsThatSaveSnapshots)
             .ToArray();

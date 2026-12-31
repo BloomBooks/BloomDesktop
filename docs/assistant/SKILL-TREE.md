@@ -9,7 +9,6 @@ a skill in tokens (characters divided by 4).
 - **↑** marks a skill that says to read the skill before it first.
 - **→** beside a skill names others, elsewhere in the tree, to which it sends the AI for a part of the job.
 - **A dashed box** is a skill that we want and do not have yet.
-- **A round box** is a page that is not a skill yet.
 
 ![The tree of the skills](SKILL-TREE.svg)
 
@@ -19,30 +18,37 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 
 | Skill | On the way | Tokens | May send the AI on to |
 | --- | --- | --- | --- |
-| remove-empty-panes | root, many-books | 7,354 | page-layout |
-| black-and-white | root, many-books | 7,103 | redraw-pictures-with-ai, page-size |
-| big-book | root, many-books | 6,766 | page-size, fonts-and-styles, redraw-pictures-with-ai |
-| many-books | root | 5,751 |  |
-| pictures | root | 5,717 | picture-bubbles-and-buttons, redraw-pictures-with-ai |
-| upload-to-bloom-library | root, check-before-publishing | 5,480 | get-books-from-bloom-library |
-| add-or-remove-pages | root | 5,275 | page-layout, check-before-publishing |
-| recordings | root | 5,191 |  |
-| text-and-languages | root | 5,190 | recordings |
-| picture-bubbles-and-buttons | root | 5,151 | pictures |
-| page-layout | root | 5,060 | remove-empty-panes |
-| fonts-and-styles | root | 4,993 | make-text-fit |
-| book-theme-and-colors | root | 4,903 | page-layout |
-| games | root | 4,889 |  |
-| check-before-publishing | root | 4,641 |  |
-| front-and-back-matter | root | 4,538 | book-theme-and-colors, fonts-and-styles, pictures |
-| redraw-pictures-with-ai | root | 4,467 |  |
-| decodable-and-leveled-readers | root | 4,209 |  |
-| page-size | root | 3,998 | many-books, page-layout, front-and-back-matter, fonts-and-styles |
-| get-books-from-bloom-library | root | 3,956 | upload-to-bloom-library |
-| picture-descriptions | root | 3,882 |  |
-| tables | root | 3,874 | pictures |
-| team-collections | root | 3,870 |  |
-| make-text-fit | root | 3,739 | add-or-remove-pages |
+| remove-empty-panes | root, many-books | 7,344 | page-layout |
+| black-and-white | root, many-books | 7,093 | redraw-pictures-with-ai, page-size |
+| big-book | root, many-books | 6,756 | page-size, fonts-and-styles, redraw-pictures-with-ai |
+| games-scripted | root, games | 5,981 | games-quiz, games-drag, games-colors |
+| games-colors | root, games | 5,955 |  |
+| games-from-widget | root, games | 5,937 |  |
+| many-books | root | 5,741 |  |
+| games-drag | root, games | 5,719 |  |
+| pictures | root | 5,707 | picture-bubbles-and-buttons, redraw-pictures-with-ai |
+| upload-to-bloom-library | root, check-before-publishing | 5,470 | get-books-from-bloom-library |
+| games-quiz | root, games | 5,390 | games-modernize |
+| games-modernize | root, games | 5,371 |  |
+| add-or-remove-pages | root | 5,265 | page-layout, check-before-publishing |
+| recordings | root | 5,181 |  |
+| text-and-languages | root | 5,180 | recordings |
+| picture-bubbles-and-buttons | root | 5,141 | pictures |
+| page-layout | root | 5,050 | remove-empty-panes |
+| fonts-and-styles | root | 5,015 | games-colors, make-text-fit |
+| book-theme-and-colors | root | 4,893 | page-layout |
+| games-widget | root, games | 4,859 | games-from-widget |
+| check-before-publishing | root | 4,631 |  |
+| games | root | 4,583 | add-or-remove-pages |
+| front-and-back-matter | root | 4,528 | book-theme-and-colors, fonts-and-styles, pictures |
+| redraw-pictures-with-ai | root | 4,457 |  |
+| decodable-and-leveled-readers | root | 4,199 |  |
+| page-size | root | 3,988 | many-books, page-layout, front-and-back-matter, fonts-and-styles |
+| get-books-from-bloom-library | root | 3,946 | upload-to-bloom-library |
+| picture-descriptions | root | 3,872 |  |
+| tables | root | 3,864 | pictures |
+| team-collections | root | 3,860 |  |
+| make-text-fit | root | 3,729 | add-or-remove-pages |
 
 ## Skills that we do not have yet
 
@@ -50,12 +56,6 @@ The list is in `build/assistant-skill-tree.mjs`.
 
 | Skill | Under | Why |
 | --- | --- | --- |
-| games-quiz | games | a quiz takes facts that the other games do not need |
-| games-drag | games | things to drag have targets, ids and sounds of their own |
-| games-scripted | games | a game that runs a script of its own is new and has its own rules |
-| games-colors | games | a theme for games has its own colors and contrast checks |
-| games-modernize | games | turns an older game page into the new kind |
-| games-widget | games | an activity made in another program is only put into a page |
 | export-files | check-before-publishing | Bloom.exe can make an ePUB or a BloomPUB file, and no page says how |
 | videos-and-sign-language | root | the feature index has trimming, sizes and files of videos, and no page says more |
 | spreadsheets | root | Bloom can export and import a book as a spreadsheet, and no page says how |

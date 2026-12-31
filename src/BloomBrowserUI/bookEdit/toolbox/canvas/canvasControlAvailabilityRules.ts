@@ -13,7 +13,9 @@
 //
 // Keep rule objects behavior-focused and side-effect free.
 import { AvailabilityRulesMap } from "./canvasControlTypes";
+import { isRepeatedPicture } from "./canvasElementConstants";
 import { pageAllowsCanvasElements } from "./canvasElementDomUtils";
+import { playsWithRestOfBook } from "../games/GameInfo";
 
 export const imageAvailabilityRules: AvailabilityRulesMap = {
     chooseImage: {
@@ -115,6 +117,18 @@ export const audioAvailabilityRules: AvailabilityRulesMap = {
     chooseAudio: {
         visible: (ctx) => ctx.canChooseAudioForElement,
     },
+    // The values that it offers come from a game, so it is only on a page that is part of one.
+    gameValue: {
+        visible: (ctx) =>
+            ctx.hasImage &&
+            !ctx.isBackgroundImage &&
+            !ctx.isButton &&
+            !ctx.hasDraggableId &&
+            !!ctx.page &&
+            (isRepeatedPicture(ctx.canvasElement) ||
+                playsWithRestOfBook(ctx.page)),
+        enabled: (ctx) => ctx.hasRealImage,
+    },
 };
 
 export const textAvailabilityRules: AvailabilityRulesMap = {
@@ -196,6 +210,7 @@ export const layerAvailabilityRules: AvailabilityRulesMap = {
 export const wholeElementAvailabilityRules: AvailabilityRulesMap = {
     duplicate: {
         visible: (ctx) => !ctx.isBackgroundImage && !ctx.isSpecialGameElement,
+        enabled: (ctx) => !ctx.isNeededByGameScript,
     },
     delete: {
         surfacePolicy: {
@@ -211,7 +226,7 @@ export const wholeElementAvailabilityRules: AvailabilityRulesMap = {
             if (ctx.isBackgroundImage) {
                 return ctx.hasRealImage;
             }
-            if (ctx.isSpecialGameElement) {
+            if (ctx.isSpecialGameElement || ctx.isNeededByGameScript) {
                 return false;
             }
             return true;

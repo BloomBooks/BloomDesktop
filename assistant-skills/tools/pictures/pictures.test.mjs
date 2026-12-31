@@ -20,6 +20,7 @@ import {
     textBox,
 } from "../lib/testing.mjs";
 import { take } from "../snapshot/snapshot.mjs";
+import { checkContrast, themeChecks } from "../lib/theme-contrast.mjs";
 import { openBook, withBrowser } from "./browser.mjs";
 import { noteAboutTails, photographBubbles } from "./bubble-pictures.mjs";
 
@@ -57,6 +58,9 @@ for (const tool of [
     "copy-credit",
     "text-sizes",
     "picture-colors",
+    "check-theme",
+    "old-game-places",
+    "try-themes",
 ])
     test(`${tool}: usage`, () => checkUsage(import.meta.url, `./${tool}.mjs`));
 
@@ -629,6 +633,82 @@ test("picture-colors gives the exact colors of the pictures, and in how many eac
     );
     assert.equal(colors[0].color, "#aee0e9", "the largest comes first");
     assert.ok(Math.abs(plain - 0.25) < 0.02, `plain is ${plain}`);
+});
+
+/** The colors that picture-colors finds in a book, as { color: how many pictures have it }. */
+function colorsOf(t, { pages, files, style = "" }) {
+    const { makeBook } = makeCollection(t);
+    const book = makeBook("Cat", { pages, files, head: kStyle(style) });
+    const { colors } = run("picture-colors", book, "--json").json();
+    return Object.fromEntries(colors.map((c) => [c.color, c.pictures]));
+}
+
+// The left half of the picture is blue, and green is at the top of the right half.
+for (const { name, img, expected } of [
+    {
+        name: "the left half",
+        img: "width:200px;left:0",
+        expected: { "#aee0e9": 1 },
+    },
+    {
+        name: "the upper right quarter",
+        img: "width:200px;left:-100px",
+        expected: { "#6fb543": 1 },
+    },
+    {
+        name: "the upper right quarter of a flipped picture",
+        img: "width:200px;left:0;transform:scaleX(-1)",
+        expected: { "#6fb543": 1 },
+    },
+    {
+        name: "all, in a wide box that it does not fill",
+        img: "width:100%;height:100%;object-fit:contain",
+        expected: { "#aee0e9": 1, "#6fb543": 1 },
+    },
+])
+    test(`picture-colors counts only the part of a cropped picture that shows: ${name}`, (t) => {
+        const found = colorsOf(t, {
+            pages: [
+                page(
+                    1,
+                    `<div class="bloom-canvas"><div class="bloom-canvas-element"><div class="bloom-imageContainer"><img src="one.svg" style="${img}"></img></div></div></div>`,
+                ),
+            ],
+            files: { "one.svg": twoColors("#aee0e9", "#6fb543") },
+            style: ".bloom-canvas-element{position:absolute;width:100px;height:100px}.bloom-imageContainer{position:relative;overflow:hidden;width:100%;height:100%}img{position:absolute}",
+        });
+        assert.deepEqual(found, expected);
+    });
+
+test("picture-colors: the flower for a missing picture on the cover does not hide the pictures of the games", (t) => {
+    const found = colorsOf(t, {
+        pages: [
+            coverPage().replace(
+                '<div class="marginBox">',
+                `<div class="marginBox">${picture("placeHolder.png")}`,
+            ),
+            page(1, picture("game.svg")).replace(
+                "<div ",
+                '<div data-activity="drag-image-to-target" ',
+            ),
+        ],
+        files: {
+            "placeHolder.png": fakePng(10, 10),
+            "game.svg": twoColors("#744991", "#744991"),
+        },
+    });
+    assert.deepEqual(found, { "#744991": 1 });
+});
+
+test("picture-colors: navy is a color, and what is nearly black or white is not", (t) => {
+    const found = colorsOf(t, {
+        pages: [page(1, picture("one.svg")), page(2, picture("two.svg"))],
+        files: {
+            "one.svg": twoColors("#000080", "#000010"),
+            "two.svg": twoColors("#1c1008", "#fff8e8"),
+        },
+    });
+    assert.deepEqual(found, { "#000080": 1 });
 });
 
 test("picture-colors says so when the pictures have no colors", (t) => {
@@ -1442,4 +1522,329 @@ test("copy-credit puts a given credit into pictures, and leaves those of a publi
         made[0],
     ]);
     assert.equal(wrong.code, 1);
+});
+
+// ---- check-theme ----
+
+// What Bloom's gamesThemes.less gives every game page.
+const kGameStyles = `.bloom-page[class*="game-theme-"]{${[
+    ["primary-color", "black"],
+    ["secondary-color", "white"],
+    ["primary-bg-color", "primary-color"],
+    ["text-color", "primary-color"],
+    ["page-number-color", "text-color"],
+    ["page-bg-color", "secondary-color"],
+    ["button-text-color", "primary-color"],
+    ["button-bg-color", "secondary-color"],
+    ["button-correct-color", "secondary-color"],
+    ["button-correct-bg-color", "primary-bg-color"],
+    ["button-wrong-color", "white"],
+    ["button-wrong-bg-color", "#707070"],
+    ["button-outline-color", "button-text-color"],
+    ["control-button-color", "secondary-color"],
+    ["control-button-bg-color", "primary-bg-color"],
+    ["draggable-color", "secondary-color"],
+    ["draggable-bg-color", "primary-bg-color"],
+    ["draggable-target-outline-color", "draggable-bg-color"],
+    ["header-color", "secondary-color"],
+    ["header-bg-color", "primary-bg-color"],
+    ["checkbox-text-color", "text-color"],
+    ["checkbox-outline-color", "checkbox-text-color"],
+    ["selected-checkbox-color", "button-correct-color"],
+    ["selected-checkbox-bg-color", "button-correct-bg-color"],
+]
+    .map(
+        ([name, value]) =>
+            `--game-${name}:${value.endsWith("-color") ? `var(--game-${value})` : value}`,
+    )
+    .join(";")}}`;
+
+test("try-themes: one picture of the game in each theme, with the checks of each, and the book stays as it is", (t) => {
+    const { root, makeBook } = makeCollection(t);
+    const book = makeBook("Game", {
+        pages: [
+            page(1, picture("cat.png")),
+            page(2, group(textBox("en", "No picture here."))),
+            page(3, "").replace(
+                'class="bloom-page',
+                'data-activity="multiple-choice" class="bloom-page game-theme-old',
+            ),
+        ],
+        head: `${kStyle()}<style>${kGameStyles}</style>`,
+        files: { "cat.png": fakePng(10, 10) },
+    });
+    const file = path.join(book, "Game.htm");
+    const before = fs.readFileSync(file, "utf8");
+    const out = path.join(root, "pictures");
+    const themes = [
+        "Dark:#00467a,#ffffff,#102030",
+        "Faint:#9ec5e8,#ffffff,#102030",
+    ];
+    const { code, json } = run(
+        "try-themes",
+        book,
+        "--page",
+        "3",
+        ...themes.flatMap((theme) => ["--theme", theme]),
+        "--out",
+        out,
+        "--json",
+    );
+    assert.equal(code, 3, "one theme fails");
+    const result = json();
+    assert.equal(result.beside, "page 1");
+    assert.deepEqual(
+        result.themes.map((theme) => [theme.name, !theme.failures.length]),
+        [
+            ["Dark", true],
+            ["Faint", false],
+        ],
+    );
+    assert.ok(result.themes[1].changes.length);
+    assert.equal(fs.readdirSync(out).length, 3, "the sheet and two choices");
+    const sizes = result.themes.map((theme) =>
+        pictureSize(fs.readFileSync(theme.choice)),
+    );
+    assert.deepEqual(sizes[0], sizes[1]);
+    assert.equal(sizes[0].width, 300);
+    assert.ok(pictureSize(fs.readFileSync(result.picture)).width < 1000);
+    assert.equal(fs.readFileSync(file, "utf8"), before);
+
+    // The lines for the person come only when every theme can be read.
+    const print = (second) =>
+        run(
+            "try-themes",
+            ...[book, "--page", "3", "--out", out],
+            ...["--theme", themes[0], "--theme", second],
+        ).out.replaceAll("\r", "");
+    assert.doesNotMatch(print(themes[1]), /choose-->/);
+    assert.match(
+        print("Red [1]:#a01010,#ffffff,#201010"),
+        /<!--choose-->\n- !\[Dark\]\(<[^\\>]+00467a[^\\>]+\.png>\)\n- !\[Red 1\]\(<[^\\>]+\.png>\)/,
+    );
+
+    const wrong = (...args) =>
+        run("try-themes", book, "--out", out, ...args).err;
+    assert.match(wrong("--page", "3", "--theme", themes[0]), /2 to 4 themes/);
+    assert.match(
+        wrong("--page", "3", "--theme", "Bad:red", "--theme", themes[0]),
+        /is not a theme/,
+    );
+    assert.match(
+        wrong("--page", "1", "--theme", themes[0], "--theme", themes[1]),
+        /not a game page/,
+    );
+});
+
+test("try-themes: shows the page that has the most of the book's colors, and not the nearest one", (t) => {
+    const { root, makeBook } = makeCollection(t);
+    const book = makeBook("Game", {
+        pages: [
+            page(1, picture("sky.svg")),
+            page(2, picture("robes.svg")),
+            page(3, picture("sunset.svg")),
+            page(4, "").replace(
+                'class="bloom-page',
+                'data-activity="multiple-choice" class="bloom-page game-theme-old',
+            ),
+        ],
+        head: `${kStyle()}<style>${kGameStyles}</style>`,
+        files: {
+            "sky.svg": twoColors("#aee0e9", "#aee0e9"),
+            "robes.svg": twoColors("#aee0e9", "#6fb543"),
+            "sunset.svg": twoColors("black", "#eac34f"),
+        },
+    });
+    const { json } = run(
+        "try-themes",
+        book,
+        "--page",
+        "4",
+        "--theme",
+        "A:#00467a,#ffffff,#102030",
+        "--theme",
+        "B:#004620,#ffffff,#102030",
+        "--out",
+        path.join(root, "pictures"),
+        "--json",
+    );
+    assert.equal(json().beside, "page 2");
+});
+
+/** Runs check-theme on a book whose pages have these themes, each { name: "the lines of its rule" }. */
+function checkThemes(t, themes, { isLinked = true, args = [] } = {}) {
+    const { makeBook } = makeCollection(t);
+    const rules = Object.entries(themes)
+        .map(([name, lines]) => `.bloom-page.game-theme-${name}{${lines}}`)
+        .join("\n");
+    const book = makeBook("Game", {
+        pages: Object.keys(themes).map((name, i) =>
+            page(i + 1, "").replace(
+                'class="bloom-page',
+                `class="bloom-page game-theme-${name}`,
+            ),
+        ),
+        head: `${kStyle()}<style>${kGameStyles}</style><link rel="stylesheet" href="not there.css"/><link rel="stylesheet" href="appearance.css"/>${isLinked ? '<link rel="stylesheet" href="customBookStyles2.css"/>' : ""}`,
+        files: {
+            "customBookStyles2.css": rules,
+            "appearance.json": '{"cssThemeName":"default"}',
+        },
+    });
+    const { code, out, json } = run("check-theme", book, ...args, "--json");
+    return { code, out, themes: code === 1 ? [] : json().themes };
+}
+const failuresOf = (theme) => theme.failures.map((f) => f.check);
+
+test("check-theme: a theme that passes, also when Bloom has not linked its stylesheet yet", (t) => {
+    const good = {
+        good: "--game-primary-color:#00467a;--game-secondary-color:white",
+    };
+    for (const isLinked of [true, false]) {
+        const { code, themes } = checkThemes(t, good, { isLinked });
+        assert.equal(code, 0);
+        assert.deepEqual(themes[0].failures, []);
+    }
+});
+
+test("check-theme: names both colors of a pale header, and one of the same hue that passes everything", (t) => {
+    const lines =
+        "--game-primary-color:#1d3b53;--game-secondary-color:#aee0e9;--game-header-bg-color:#6fb543;--game-header-color:white";
+    const { code, themes } = checkThemes(t, { pale: lines });
+    assert.equal(code, 3);
+    assert.deepEqual(failuresOf(themes[0]), ["Header band", "Header text"]);
+    const [band] = themes[0].failures;
+    assert.deepEqual(band.color, {
+        variable: "--game-header-bg-color",
+        color: "#6fb543",
+    });
+    assert.equal(band.behind.color, "#aee0e9");
+    assert.equal(band.contrast.toFixed(2), "1.75");
+    assert.equal(band.needs, 3);
+    const [change, ...others] = themes[0].changes;
+    assert.deepEqual(others, []);
+    assert.equal(change.variable, "--game-header-bg-color");
+    const [red, green, blue] = [1, 3, 5].map((i) =>
+        parseInt(change.color.slice(i, i + 2), 16),
+    );
+    assert.ok(
+        green > red && red > blue,
+        `${change.color} is not a green like #6fb543`,
+    );
+    const again = checkThemes(t, {
+        pale: `${lines};${change.variable}:${change.color}`,
+    });
+    assert.equal(again.code, 0);
+});
+
+test("check-theme: checks the colors that follow another one, and mends them there", (t) => {
+    const lines = "--game-primary-color:#9ec5e8;--game-secondary-color:white";
+    const { themes } = checkThemes(t, { faint: lines });
+    assert.ok(failuresOf(themes[0]).includes("Page number"));
+    assert.equal(themes[0].changes.length, 1);
+    const [{ variable, color }] = themes[0].changes;
+    assert.equal(variable, "--game-primary-color");
+    const again = checkThemes(t, { faint: `${lines};${variable}:${color}` });
+    assert.equal(again.code, 0);
+});
+
+test("check-theme: finds buttons at the bottom that cannot be read, or not be seen on the page", (t) => {
+    const theme = "--game-primary-color:#00467a;--game-secondary-color:white";
+    for (const [lines, expected] of [
+        ["--game-control-button-color:#00508a", "Control button text/icon"],
+        [
+            "--game-control-button-bg-color:#eeeeee;--game-control-button-color:black",
+            "Control button",
+        ],
+    ]) {
+        const { code, themes } = checkThemes(t, { bad: `${theme};${lines}` });
+        assert.equal(code, 3);
+        assert.deepEqual(failuresOf(themes[0]), [expected]);
+    }
+});
+
+test("check-theme: a card must stand out from the page and the drawer, and its colors can be mixes", (t) => {
+    const theme =
+        "--game-primary-color:#00467a;--game-secondary-color:white;--game-drawer-button-color:white;--game-drawer-button-bg-color:black;--game-drawer-bg-color:white";
+    const mixed = (part) =>
+        `${theme};--game-card-bg-color:white;--game-card-outline-color:color-mix(in srgb, var(--game-draggable-bg-color) ${part}%, white)`;
+    assert.equal(checkThemes(t, { good: mixed(90) }).code, 0);
+    const { code, themes } = checkThemes(t, { pale: mixed(20) });
+    assert.equal(code, 3);
+    assert.deepEqual(failuresOf(themes[0]), ["Card", "Card in a drawer"]);
+    const lines = themes[0].changes
+        .map((c) => `${c.variable}:${c.color}`)
+        .join(";");
+    assert.equal(checkThemes(t, { mended: `${mixed(20)};${lines}` }).code, 0);
+    const arrows = checkThemes(t, {
+        arrows: `${mixed(90)};--game-drawer-button-color:#222222`,
+    });
+    assert.deepEqual(failuresOf(arrows.themes[0]), ["Drawer button arrow"]);
+});
+
+test("check-theme: names no change that would spoil another check", (t) => {
+    // The header can only be told from this page, and its words from it, when both change.
+    const { code, themes } = checkThemes(t, {
+        stuck: "--game-secondary-color:#767676;--game-primary-color:black;--game-text-color:white;--game-checkbox-text-color:white;--game-page-number-color:white;--game-header-bg-color:#707070;--game-header-color:#777777",
+    });
+    assert.equal(code, 3);
+    const mended = themes[0].changes.flatMap((c) => c.mends);
+    const spoiled = mended.filter((m) => !failuresOf(themes[0]).includes(m));
+    assert.deepEqual(spoiled, []);
+    const lines = themes[0].changes
+        .map((c) => `${c.variable}:${c.color}`)
+        .join(";");
+    const again = checkThemes(t, {
+        stuck: `--game-secondary-color:#767676;--game-primary-color:black;--game-text-color:white;--game-checkbox-text-color:white;--game-page-number-color:white;--game-header-bg-color:#707070;--game-header-color:#777777;${lines}`,
+    });
+    assert.deepEqual(
+        failuresOf(again.themes[0]),
+        failuresOf(themes[0]).filter((f) => !mended.includes(f)),
+    );
+});
+
+test("check-theme: --pages leaves out the themes of other pages, and a theme without a rule is a fault", (t) => {
+    const themes = {
+        good: "--game-primary-color:#00467a",
+        faint: "--game-primary-color:#9ec5e8",
+    };
+    const first = checkThemes(t, themes, { args: ["--pages", "1"] });
+    assert.equal(first.code, 0);
+    assert.deepEqual(
+        first.themes.map((theme) => theme.theme),
+        ["good"],
+    );
+    const { makeBook } = makeCollection(t);
+    const book = makeBook("Lost", {
+        pages: [
+            page(1, "").replace(
+                'class="bloom-page',
+                'class="bloom-page game-theme-lost',
+            ),
+        ],
+        head: `${kStyle()}<style>${kGameStyles}</style>`,
+    });
+    const { code, out } = run("check-theme", book);
+    assert.equal(code, 3);
+    assert.match(out, /NO RULE/);
+});
+
+test("a button passes when its border or its fill differs enough from the page", () => {
+    const button = themeChecks.find((c) => c.label === "Normal button");
+    const passes = (fill, border) =>
+        checkContrast(
+            button,
+            (v) =>
+                ({ [button.fg]: fill, [button.border]: border })[v] ?? [
+                    255, 255, 255, 1,
+                ],
+        ).passes;
+    const [white, black] = [
+        [255, 255, 255, 1],
+        [0, 0, 0, 1],
+    ];
+    assert.equal(passes(white, black), true);
+    assert.equal(passes(black, white), true);
+    assert.equal(passes(white, white), false);
+    // A color that hardly shows counts as what one sees of it.
+    assert.equal(passes(white, [0, 0, 0, 0.05]), false);
 });

@@ -36,6 +36,14 @@ export function declareWhatGameNeeds() {
     };
 }
 
+// What the Game tool shows for each round, on a page whose data-game-script-uses has "rounds". The heap
+// must have as many beans as the highest count.
+export function describeRounds() {
+    return {
+        columns: { count: { label: { en: "How many" }, lowest: 1 } },
+    };
+}
+
 export function startGame(page, host, task) {
     const canvas = page.querySelector(".bloom-canvas");
     const doc = page.ownerDocument;

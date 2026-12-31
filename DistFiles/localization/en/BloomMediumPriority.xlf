@@ -290,6 +290,36 @@
         <note>ID: EditTab.Image.Flip</note>
         <note>Command on the menu for a picture in the Edit tab. It opens a submenu with the two items "Flip horizontal" and "Flip vertical". "Flip" here means to mirror the picture, as a mirror reverses what it shows.</note>
       </trans-unit>
+      <trans-unit id="EditTab.Image.GameValue" translate="no">
+        <source xml:lang="en">Game value</source>
+        <note>ID: EditTab.Image.GameValue</note>
+        <note>On the menu for a picture on a game page. It opens a submenu of the values of the game that the picture can show by being repeated, such as the score as a row of stars.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Image.GameValue.None" translate="no">
+        <source xml:lang="en">None</source>
+        <note>ID: EditTab.Image.GameValue.None</note>
+        <note>In the submenu "Game value" of a picture on a game page: the picture shows no value of the game, and is an ordinary picture.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Image.GameValue.ScoreOutOf3" translate="no">
+        <source xml:lang="en">Score, out of 3 pictures</source>
+        <note>ID: EditTab.Image.GameValue.ScoreOutOf3</note>
+        <note>In the submenu "Game value" of a picture on a game page: three pictures, such as stars, with more of them in color the better the reader's score is.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Image.GameValue.ScoreOutOf5" translate="no">
+        <source xml:lang="en">Score, out of 5 pictures</source>
+        <note>ID: EditTab.Image.GameValue.ScoreOutOf5</note>
+        <note>In the submenu "Game value" of a picture on a game page: five pictures, such as stars, with more of them in color the better the reader's score is.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Image.GameValue.EachPoint" translate="no">
+        <source xml:lang="en">Score, one picture for each point</source>
+        <note>ID: EditTab.Image.GameValue.EachPoint</note>
+        <note>In the submenu "Game value" of a picture on a game page: as many pictures as there are points to get, with one in color for each point that the reader got.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Image.GameValue.Round" translate="no">
+        <source xml:lang="en">Round</source>
+        <note>ID: EditTab.Image.GameValue.Round</note>
+        <note>In the submenu "Game value" of a picture on a game page: as many pictures as the game has rounds, with those in color that the reader has reached. A round is one turn of the game, such as one sum to solve.</note>
+      </trans-unit>
       <trans-unit id="EditTab.Image.FlipHorizontal" translate="no">
         <source xml:lang="en">Flip horizontal</source>
         <note>ID: EditTab.Image.FlipHorizontal</note>
@@ -534,6 +564,231 @@
         <source xml:lang="en">Show drag targets during Play</source>
         <note>ID: EditTab.Toolbox.DragActivity.ShowTargetsPlay</note>
       </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Tooltip" translate="no">
+        <source xml:lang="en">Drawer, for more items than fit on the page</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Tooltip</note>
+        <note>Tooltip of an item in the Game Tool that the author drags onto a game page. A drawer is a tray that holds a row of pictures or words that is longer than the tray. The reader scrolls it.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Card.Tooltip" translate="no">
+        <source xml:lang="en">Card: a picture with a border</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Card.Tooltip</note>
+        <note>Tooltip of an item in the Game Tool that the author drags onto a game page. It makes a picture that looks like a playing card, with a thick border and round corners.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.ShowAsCard" translate="no">
+        <source xml:lang="en">Show as a card</source>
+        <note>ID: EditTab.Toolbox.DragActivity.ShowAsCard</note>
+        <note>A setting of a picture on a game page, in the Game Tool. It gives the picture the look of a playing card, with a thick border and round corners.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Controls" translate="no">
+        <source xml:lang="en">Scroll controls</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Controls</note>
+        <note>A setting of a drawer on a game page, in the Game Tool. A drawer is a tray that holds a row of pictures or words that is longer than the tray, which the reader scrolls. This says what the drawer shows for scrolling.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Controls.None" translate="no">
+        <source xml:lang="en">None</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Controls.None</note>
+        <note>A choice of the setting "Scroll controls" of a drawer on a game page.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Controls.Scrollbar" translate="no">
+        <source xml:lang="en">Scrollbar</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Controls.Scrollbar</note>
+        <note>A choice of the setting "Scroll controls" of a drawer on a game page.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Controls.Buttons" translate="no">
+        <source xml:lang="en">Buttons</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Controls.Buttons</note>
+        <note>A choice of the setting "Scroll controls" of a drawer on a game page. An arrow button shows at each end of the drawer.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Swipe" translate="no">
+        <source xml:lang="en">Swipe to scroll</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Swipe</note>
+        <note>A setting of a drawer on a game page, in the Game Tool. A drawer is a tray that holds a row of pictures or words that is longer than the tray, which the reader scrolls. When it is on, the reader can scroll by moving a finger along the drawer.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Ends" translate="no">
+        <source xml:lang="en">Items at the ends</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Ends</note>
+        <note>A setting of a drawer on a game page, in the Game Tool: what the pictures or words do that are scrolled out of sight at the ends of the drawer.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Ends.Leave" translate="no">
+        <source xml:lang="en">Leave the screen</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Ends.Leave</note>
+        <note>A choice of the setting "Items at the ends" of a drawer on a game page. It says what they do.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Ends.Stack" translate="no">
+        <source xml:lang="en">Stack like cards</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Ends.Stack</note>
+        <note>A choice of the setting "Items at the ends" of a drawer on a game page. It says what they do: they lie on each other like a stack of playing cards.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Rows" translate="no">
+        <source xml:lang="en">Rows</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Rows</note>
+        <note>A setting of a drawer on a game page, in the Game Tool. A drawer is a tray that holds a row of pictures or words that is longer than the tray, which the reader scrolls. How many rows of items a drawer has that lies flat.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Columns" translate="no">
+        <source xml:lang="en">Columns</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Columns</note>
+        <note>A setting of a drawer on a game page, in the Game Tool. A drawer is a tray that holds a row of pictures or words that is longer than the tray, which the reader scrolls. How many columns of items a drawer has that stands up.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Use" translate="no">
+        <source xml:lang="en">Items can be</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Use</note>
+        <note>A setting of a drawer on a game page, in the Game Tool: how the reader uses the pictures or words in it. The choices finish the sentence: tapped or dragged, tapped, dragged.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Use.Either" translate="no">
+        <source xml:lang="en">Tapped or dragged</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Use.Either</note>
+        <note>A choice of the setting "Items can be" of a drawer on a game page. It finishes that sentence.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Use.Tap" translate="no">
+        <source xml:lang="en">Tapped</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Use.Tap</note>
+        <note>A choice of the setting "Items can be" of a drawer on a game page. It finishes that sentence.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Use.Drag" translate="no">
+        <source xml:lang="en">Dragged</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Use.Drag</note>
+        <note>A choice of the setting "Items can be" of a drawer on a game page. It finishes that sentence.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Used" translate="no">
+        <source xml:lang="en">Used items</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Used</note>
+        <note>A setting of a drawer on a game page, in the Game Tool: what happens to a picture or word in it once the reader has used it. The choices are: leave the drawer, and stay, faded.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Used.Leave" translate="no">
+        <source xml:lang="en">Leave the drawer</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Used.Leave</note>
+        <note>A choice of the setting "Used items" of a drawer on a game page. It says what they do.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Used.Stay" translate="no">
+        <source xml:lang="en">Stay, faded</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Used.Stay</note>
+        <note>A choice of the setting "Used items" of a drawer on a game page. It says what they do: they stay in their places, and look pale.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Cards" translate="no">
+        <source xml:lang="en">Show pictures as cards</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Cards</note>
+        <note>A setting of a drawer on a game page, in the Game Tool. A drawer is a tray that holds a row of pictures or words that is longer than the tray, which the reader scrolls. It gives every picture in the drawer the look of a playing card, with a thick border and round corners.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Background" translate="no">
+        <source xml:lang="en">Background</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Background</note>
+        <note>A setting of a drawer on a game page, in the Game Tool. A drawer is a tray that holds a row of pictures or words that is longer than the tray, which the reader scrolls. It is about what shows behind the row.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Background.Tray" translate="no">
+        <source xml:lang="en">Theme color</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Background.Tray</note>
+        <note>A choice of the setting "Background" of a drawer on a game page. The drawer looks like a tray, with a border and a pale color from the color theme of the page.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Background.None" translate="no">
+        <source xml:lang="en">None</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Background.None</note>
+        <note>A choice of the setting "Background" of a drawer on a game page. The drawer has no color and no border, so that only the pictures or words in it show.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Heading" translate="no">
+        <source xml:lang="en">Drawer</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Heading</note>
+        <note>The heading above the settings of the selected drawer on a game page, in the Game Tool. A drawer is a tray that holds a row of pictures or words that is longer than the tray, which the reader scrolls.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.SelectedButton" translate="no">
+        <source xml:lang="en">Selected Button</source>
+        <note>ID: EditTab.Toolbox.DragActivity.SelectedButton</note>
+        <note>The heading in the Game Tool above what can be set for the button that is selected on the page.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.SelectedPicture" translate="no">
+        <source xml:lang="en">Selected Picture</source>
+        <note>ID: EditTab.Toolbox.DragActivity.SelectedPicture</note>
+        <note>The heading in the Game Tool above what can be set for the picture that is selected on the page.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.SelectedSound" translate="no">
+        <source xml:lang="en">Selected Sound</source>
+        <note>ID: EditTab.Toolbox.DragActivity.SelectedSound</note>
+        <note>The heading in the Game Tool above what can be set for the sound button that is selected on the page.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.SelectedText" translate="no">
+        <source xml:lang="en">Selected Text</source>
+        <note>ID: EditTab.Toolbox.DragActivity.SelectedText</note>
+        <note>The heading in the Game Tool above what can be set for the text that is selected on the page.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.SelectedVideo" translate="no">
+        <source xml:lang="en">Selected Video</source>
+        <note>ID: EditTab.Toolbox.DragActivity.SelectedVideo</note>
+        <note>The heading in the Game Tool above what can be set for the video that is selected on the page.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention" translate="no">
+        <source xml:lang="en">Get attention</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GetAttention</note>
+        <note>A setting of a picture, sound, text or video on a game page, in the Game Tool: how it invites the reader to tap or drag it while the page is played. It is a list of choices, such as a pulse or a hand.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention.None" translate="no">
+        <source xml:lang="en">None</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GetAttention.None</note>
+        <note>A choice of the setting "Get attention" in the Game Tool. The thing does nothing to get attention.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention.gentle-pulse" translate="no">
+        <source xml:lang="en">Gentle pulse</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GetAttention.gentle-pulse</note>
+        <note>A choice of the setting "Get attention" in the Game Tool. The thing slowly grows and shrinks a little.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention.strong-pulse" translate="no">
+        <source xml:lang="en">Strong pulse</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GetAttention.strong-pulse</note>
+        <note>A choice of the setting "Get attention" in the Game Tool. The thing beats like a heart.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention.wiggle" translate="no">
+        <source xml:lang="en">Wiggle</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GetAttention.wiggle</note>
+        <note>A choice of the setting "Get attention" in the Game Tool. The thing shakes shortly every few seconds.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention.tapping-hand" translate="no">
+        <source xml:lang="en">Tapping hand</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GetAttention.tapping-hand</note>
+        <note>A choice of the setting "Get attention" in the Game Tool. A hand comes and taps the thing.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GetAttention.dragging-hand" translate="no">
+        <source xml:lang="en">Dragging hand</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GetAttention.dragging-hand</note>
+        <note>A choice of the setting "Get attention" in the Game Tool. A hand moves a pale copy of the thing a little, to show that it can be dragged.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GameButtons.SamePlace" translate="no">
+        <source xml:lang="en">Same place as on the other tabs</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GameButtons.SamePlace</note>
+        <note>A command in the menu of the buttons of a game page (Check, Try Again and so on), while the author edits it. It puts the buttons that show on the Wrong or Correct tab where they stand on the other tabs.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GameButtons.Label" translate="no">
+        <source xml:lang="en">Game buttons: {0}</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GameButtons.Label</note>
+        <note>A label beside the row of buttons of a game page, while the author edits it. {0} is a list of the buttons that this page can show, such as: Check, Try Again, Next.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GameButtons.Check" translate="no">
+        <source xml:lang="en">Check</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GameButtons.Check</note>
+        <note>The name of the Check button of a game page. That button has only a picture. The name shows in a list, after "Game buttons:".</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GameButtons.TryAgain" translate="no">
+        <source xml:lang="en">Try Again</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GameButtons.TryAgain</note>
+        <note>The name of the Try Again button of a game page. That button has only a picture. The name shows in a list, after "Game buttons:".</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.GameButtons.ShowAnswer" translate="no">
+        <source xml:lang="en">Show Answer</source>
+        <note>ID: EditTab.Toolbox.DragActivity.GameButtons.ShowAnswer</note>
+        <note>The name of the Show Answer button of a game page. That button has only a picture. The name shows in a list, after "Game buttons:".</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.NextGetsAttention" translate="no">
+        <source xml:lang="en">Next gets attention</source>
+        <note>ID: EditTab.Toolbox.DragActivity.NextGetsAttention</note>
+        <note>A setting of a game page, in the Game Tool: how its Next button invites the reader to press it once the page is finished. The choices are None, Gentle pulse, Strong pulse and Wiggle.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.Back" translate="no">
+        <source xml:lang="en">Back</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.Back</note>
+        <note>Said by screen readers for the arrow at the start of a drawer on a game page, which scrolls the row in it back. A drawer is a tray that holds a row of pictures or words that is longer than the tray.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Drawer.ShowMore" translate="no">
+        <source xml:lang="en">Show more</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Drawer.ShowMore</note>
+        <note>Said by screen readers for the arrow at the end of a drawer on a game page, which scrolls on the row in it. A drawer is a tray that holds a row of pictures or words that is longer than the tray.</note>
+      </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.NextButton" translate="no">
         <source xml:lang="en">Next</source>
         <note>ID: EditTab.Toolbox.DragActivity.NextButton</note>
@@ -550,9 +805,14 @@
         <note>Said by screen readers for the score above a game page in the Play tab. {0} is the number of tasks answered right and {1} the number of tasks played so far.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.AllowTriesPerTask" translate="no">
-        <source xml:lang="en">Tries allowed (empty for no limit)</source>
+        <source xml:lang="en">Tries allowed</source>
         <note>ID: EditTab.Toolbox.DragActivity.AllowTriesPerTask</note>
         <note>Label of a number box: how many wrong answers the game page allows before it counts the answer as wrong and offers Next.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.AllowTriesPerTask.NoLimit" translate="no">
+        <source xml:lang="en">No limit</source>
+        <note>ID: EditTab.Toolbox.DragActivity.AllowTriesPerTask.NoLimit</note>
+        <note>Shown in the empty number box of the setting "Tries allowed" of a game page: the reader may try as often as they like.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.ShuffleOptions" translate="no">
         <source xml:lang="en">Shuffle the answers</source>
@@ -563,6 +823,11 @@
         <source xml:lang="en">Try Again keeps the player's work</source>
         <note>ID: EditTab.Toolbox.DragActivity.TryAgainKeepsPlayersWork</note>
         <note>Checkbox: when on, Try Again leaves the pieces (or choices) where the player left them, instead of starting afresh.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.ShowCheckButton" translate="no">
+        <source xml:lang="en">Show the Check button</source>
+        <note>ID: EditTab.Toolbox.DragActivity.ShowCheckButton</note>
+        <note>Checkbox, on a game page: when on, the reader answers and then taps the Check button. When off, the page has no Check button, and each tap on an answer, or each piece dropped in a place, says at once whether it is right.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.OfferShowAnswer" translate="no">
         <source xml:lang="en">Offer Show Answer</source>
@@ -575,9 +840,14 @@
         <note>Checkbox: when on, the reader cannot turn away from the game page until it is answered.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.AddScoreTo" translate="no">
-        <source xml:lang="en">Add the score to (pages with the same name share one score)</source>
+        <source xml:lang="en">Add the score to</source>
         <note>ID: EditTab.Toolbox.DragActivity.AddScoreTo</note>
         <note>Label of a text box: the name of a score that several game pages add to.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.AddScoreTo.Note" translate="no">
+        <source xml:lang="en">Pages with the same name share one score.</source>
+        <note>ID: EditTab.Toolbox.DragActivity.AddScoreTo.Note</note>
+        <note>Below the box of the setting "Add the score to" of a game page, in which the author types a name for a score.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.NextGoesTo" translate="no">
         <source xml:lang="en">Next goes to</source>
@@ -593,6 +863,297 @@
         <source xml:lang="en">the page you chose</source>
         <note>ID: EditTab.Toolbox.DragActivity.NextGoesToChosenPage</note>
         <note>Follows "Next goes to".</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScriptedGame" translate="no">
+        <source xml:lang="en">Scripted Game</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScriptedGame</note>
+        <note>Obsolete as of 6.6</note>
+        <note>Heading in the Game Tool for a game page whose rules are in a small computer program. Here "script" means a program, not a writing system.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScriptedGameInfo" translate="no">
+        <source xml:lang="en">This game has its own rules. You can change its words, recordings and pictures, rearrange it, and add your own objects.</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScriptedGameInfo</note>
+        <note>Obsolete as of 6.6</note>
+        <note>Shown in the Game Tool under the heading "Scripted Game".</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScriptedGameAskAssistant" translate="no">
+        <source xml:lang="en">To change how it plays, ask the Assistant.</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScriptedGameAskAssistant</note>
+        <note>Obsolete as of 6.6</note>
+        <note>Shown in the Game Tool for a scripted game. The Assistant is Bloom's AI helper.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.AskTheAssistant" translate="no">
+        <source xml:lang="en">Ask the Assistant</source>
+        <note>ID: EditTab.Toolbox.GameTool.AskTheAssistant</note>
+        <note>Obsolete as of 6.6</note>
+        <note>Button that opens the Assistant, which is Bloom's AI helper.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScorePage" translate="no">
+        <source xml:lang="en">Score Page</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScorePage</note>
+        <note>Obsolete as of 6.6</note>
+        <note>In the Game Tool. Heading above the settings of a page that shows the score at the end of a game.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScorePage.Picture" translate="no">
+        <source xml:lang="en">Score</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScorePage.Picture</note>
+        <note>In the Game Tool. Name under a star that the author drags onto the page: a picture that is repeated to show the score.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScorePage.Words" translate="no">
+        <source xml:lang="en">Score in words</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScorePage.Words</note>
+        <note>In the Game Tool. Name under a piece of text that the author drags onto the page, which says the score, such as "3 out of 5".</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScorePage.WordsExample" translate="no">
+        <source xml:lang="en">3 out of 5</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScorePage.WordsExample</note>
+        <note>In the Game Tool. An example of the text that says the score: three right answers of five.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScorePage.WordsText" translate="no">
+        <source xml:lang="en">{right} out of {total}</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScorePage.WordsText</note>
+        <note>The text that is put on the page of the book when the author drags "Score in words" there. {right} becomes the number of right answers, and {total} the number of questions. Do not translate the words in braces.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScorePage.Menu" translate="no">
+        <source xml:lang="en">Menu</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScorePage.Menu</note>
+        <note>In the Game Tool. Name under a button with a house that the author drags onto the page. It takes the reader back to the menu of the game.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScorePage.Pictures" translate="no">
+        <source xml:lang="en">Pictures</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScorePage.Pictures</note>
+        <note>In the Game Tool. Label of a menu: how many pictures, such as stars, show the score.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ScorePage.Pictures.EachPoint" translate="no">
+        <source xml:lang="en">One for each point</source>
+        <note>ID: EditTab.Toolbox.GameTool.ScorePage.Pictures.EachPoint</note>
+        <note>In the Game Tool, in the menu "Pictures": there are as many pictures as points to get. The other choices are 3 and 5.</note>
+      </trans-unit>
+      <trans-unit id="TemplateBooks.PageLabel.Game Menu" translate="no">
+        <source xml:lang="en">Game Menu</source>
+        <note>ID: TemplateBooks.PageLabel.Game Menu</note>
+        <note>In the Add Page dialog, the name of a page with a button for each level of a game.</note>
+      </trans-unit>
+      <trans-unit id="TemplateBooks.PageLabel.Score Page" translate="no">
+        <source xml:lang="en">Score Page</source>
+        <note>ID: TemplateBooks.PageLabel.Score Page</note>
+        <note>In the Add Page dialog, the name of a page that shows the score at the end of a game.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.WholeGame" translate="no">
+        <source xml:lang="en">Game</source>
+        <note>ID: EditTab.Toolbox.GameTool.WholeGame</note>
+        <note>In the Game Tool. Heading above the settings that are the same on all pages of a game, such as its menu and its levels.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.WholeGame.Game" translate="no">
+        <source xml:lang="en">Game</source>
+        <note>ID: EditTab.Toolbox.GameTool.WholeGame.Game</note>
+        <note>In the Game Tool. Label of a menu that says which game of the book this page is part of.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.WholeGame.New" translate="no">
+        <source xml:lang="en">New game</source>
+        <note>ID: EditTab.Toolbox.GameTool.WholeGame.New</note>
+        <note>In the Game Tool. In the menu "Game": makes a new game of this page and the pages that belong with it.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.WholeGame.KeepPlayerOnPages" translate="no">
+        <source xml:lang="en">Keep the player on each page until it is finished</source>
+        <note>ID: EditTab.Toolbox.GameTool.WholeGame.KeepPlayerOnPages</note>
+        <note>In the Game Tool, among the settings of the whole game. Checkbox: when on, the reader cannot turn away from a page of the game until it is answered.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.HasOwnRules" translate="no">
+        <source xml:lang="en">This game has its own rules.</source>
+        <note>ID: EditTab.Toolbox.GameTool.HasOwnRules</note>
+        <note>In the Game Tool, for a game that is played by a script of its own.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ChangeRulesWithAssistant" translate="no">
+        <source xml:lang="en">Change them with the Assistant</source>
+        <note>ID: EditTab.Toolbox.GameTool.ChangeRulesWithAssistant</note>
+        <note>In the Game Tool, a link below "This game has its own rules." It opens the Assistant, which is Bloom's AI helper.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.WholeGame.Rename" translate="no">
+        <source xml:lang="en">Rename</source>
+        <note>ID: EditTab.Toolbox.GameTool.WholeGame.Rename</note>
+        <note>In the Game Tool. Tooltip of a button that lets the author change the name of the game. The dialog Edit Rounds has it for the name of a level.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.Games.NewTheme" translate="no">
+        <source xml:lang="en">New…</source>
+        <note>ID: EditTab.Toolbox.Games.NewTheme</note>
+        <note>An item in the game "Theme" dropdown in the Games tool of the Edit tab's toolbox. Choosing it starts a brand-new game theme in the theme editor. The trailing ellipsis (…) signals that an editor will open.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.Games.CustomizeTheme" translate="no">
+        <source xml:lang="en">Customize…</source>
+        <note>ID: EditTab.Toolbox.Games.CustomizeTheme</note>
+        <note>An item in the game "Theme" dropdown in the Games tool of the Edit tab's toolbox. Choosing it creates a new game theme that starts as a copy of the theme currently applied, then opens it in the theme editor. The trailing ellipsis (…) signals that an editor will open.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.Games.EditThemeColors" translate="no">
+        <source xml:lang="en">Edit theme colors</source>
+        <note>ID: EditTab.Toolbox.Games.EditThemeColors</note>
+        <note>Tooltip (hover text) on the pencil/edit button next to the game "Theme" dropdown in the Games tool of the Edit tab's toolbox. Clicking the button opens the game theme editor to change the current theme's colors.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.LevelsAndRoundsButton" translate="no">
+        <source xml:lang="en">Levels and Rounds...</source>
+        <note>ID: EditTab.Toolbox.GameTool.LevelsAndRoundsButton</note>
+        <note>Button in the Game Tool. It opens a list of the levels of a game, each with its rounds. A round is one turn of the game, such as one sum to solve.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.LevelsAndRounds" translate="no">
+        <source xml:lang="en">Levels and Rounds</source>
+        <note>ID: EditTab.Toolbox.GameTool.LevelsAndRounds</note>
+        <note>Title of the dialog in which the author changes the levels of a game and their rounds. A round is one turn of the game, such as one sum to solve.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.LevelNumber" translate="no">
+        <source xml:lang="en">Level {0}</source>
+        <note>ID: EditTab.Toolbox.GameTool.LevelNumber</note>
+        <note>{0} is a number. A level of a game, such as an easy one and a hard one.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.LevelOfPage" translate="no">
+        <source xml:lang="en">Level</source>
+        <note>ID: EditTab.Toolbox.GameTool.LevelOfPage</note>
+        <note>What a screen reader says for a menu in the Game Tool with the levels of the game: the one that this page plays.</note>
+      </trans-unit>
+      <trans-unit id="LinkTargetChooser.GameLevel" translate="no">
+        <source xml:lang="en">{0} Level</source>
+        <note>ID: LinkTargetChooser.GameLevel</note>
+        <note>{0} is the name of a game, such as "Counting Game". Heading above the levels of that game, where the author chooses the one that a button starts.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.Play" translate="no">
+        <source xml:lang="en">Play</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.Play</note>
+        <note>In the dialog Levels and Rounds. Label of a menu that says which rounds of a level a reader gets.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.Play.InOrder" translate="no">
+        <source xml:lang="en">All, in this order</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.Play.InOrder</note>
+        <note>In the dialog Levels and Rounds. In the menu "Play": the reader gets all rounds of the level, in the order of the list.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.Play.Shuffled" translate="no">
+        <source xml:lang="en">All, shuffled</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.Play.Shuffled</note>
+        <note>In the dialog Levels and Rounds. In the menu "Play": the reader gets all rounds of the level, in another order each time.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.Play.Random" translate="no">
+        <source xml:lang="en">Some, at random</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.Play.Random</note>
+        <note>In the dialog Levels and Rounds. In the menu "Play": the reader gets a few of the rounds, others each time. A box next to it says how many.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.Rounds" translate="no">
+        <source xml:lang="en">Rounds</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.Rounds</note>
+        <note>In the dialog Levels and Rounds. Label of the box that says how many rounds the reader gets.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.NewRound" translate="no">
+        <source xml:lang="en">Round</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.NewRound</note>
+        <note>In the dialog Levels and Rounds. Button with a plus sign that adds a round to a level.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.NewLevel" translate="no">
+        <source xml:lang="en">Level</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.NewLevel</note>
+        <note>In the dialog Levels and Rounds. Button with a plus sign that adds a level to the game.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.DeleteLevel" translate="no">
+        <source xml:lang="en">Delete this level</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.DeleteLevel</note>
+        <note>In the dialog Levels and Rounds. Tooltip of a button.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.UsedLevelDeleted" translate="no">
+        <source xml:lang="en">A page or a button starts a level that you deleted. It will start Level 1.</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.UsedLevelDeleted</note>
+        <note>In the dialog Levels and Rounds. A warning before the author presses OK.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ThisPage" translate="no">
+        <source xml:lang="en">Page</source>
+        <note>ID: EditTab.Toolbox.GameTool.ThisPage</note>
+        <note>In the Game Tool. Heading above the settings that belong to this page only, below those of the whole game.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Scoring" translate="no">
+        <source xml:lang="en">Points for a right answer</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Scoring</note>
+        <note>In the Game Tool. Label of a menu that says what the reader gets for each question that they answer right.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Scoring.anyTry" translate="no">
+        <source xml:lang="en">1, on any try</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Scoring.anyTry</note>
+        <note>In the menu "Points for a right answer" of the Game Tool: a point for each right answer, however many tries it took.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Scoring.firstTry" translate="no">
+        <source xml:lang="en">1, on the first try only</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Scoring.firstTry</note>
+        <note>In the menu "Points for a right answer" of the Game Tool: a point only when the first answer to the question is right.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Scoring.fewerEachTry" translate="no">
+        <source xml:lang="en">3 on first try, then 2, then 1</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Scoring.fewerEachTry</note>
+        <note>In the menu "Points for a right answer" of the Game Tool: 3 points when the first answer to the question is right, 2 on the second try, and 1 after that.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRoundsButton" translate="no">
+        <source xml:lang="en">Edit Rounds...</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRoundsButton</note>
+        <note>Obsolete as of 6.6</note>
+        <note>Button in the Game Tool. It opens a table of the rounds of a game. A round is one turn of the game, such as one sum to solve.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds" translate="no">
+        <source xml:lang="en">Edit Rounds</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds</note>
+        <note>Obsolete as of 6.6</note>
+        <note>Title of the dialog with a table of the rounds of a game. A round is one turn of the game, such as one sum to solve.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.PlayRound" translate="no">
+        <source xml:lang="en">Play this round</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.PlayRound</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Tooltip of the check box of one round. A round that is not checked stays in the table, but is not played.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.MoveRound" translate="no">
+        <source xml:lang="en">Drag to change the order</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.MoveRound</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Tooltip of the handle by which a round is dragged up or down.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.DeleteRound" translate="no">
+        <source xml:lang="en">Delete this round</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.DeleteRound</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Tooltip of a button.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.AddRound" translate="no">
+        <source xml:lang="en">Add Round</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.AddRound</note>
+        <note>Obsolete as of 6.6</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Button that adds a round to the table.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.RemoveLast" translate="no">
+        <source xml:lang="en">Remove the last one</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.RemoveLast</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Tooltip of a button that makes a list of values one shorter, such as the moves of a robot.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.AddAnother" translate="no">
+        <source xml:lang="en">Add another</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.AddAnother</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Tooltip of a button that makes a list of values one longer, such as the moves of a robot.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.Shuffle" translate="no">
+        <source xml:lang="en">Shuffle the rounds</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.Shuffle</note>
+        <note>Obsolete as of 6.6</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Check box. The rounds are then played in a random order.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.RoundsPerGame" translate="no">
+        <source xml:lang="en">Rounds per game</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.RoundsPerGame</note>
+        <note>Obsolete as of 6.6</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Label of a field with a number: how many of the rounds that are checked the reader gets each time the game is played.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.AllRounds" translate="no">
+        <source xml:lang="en">All checked</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.AllRounds</note>
+        <note>Obsolete as of 6.6</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Shown in the field "Rounds per game" while it is empty: the reader gets all of the rounds that are checked.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.NoneChecked" translate="no">
+        <source xml:lang="en">Check at least one round to play.</source>
+        <note>ID: EditTab.Toolbox.GameTool.EditRounds.NoneChecked</note>
+        <note>In the "Edit Rounds" dialog of the Game Tool. Shown when no round is checked.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.NeededByGame" translate="no">
+        <source xml:lang="en">The game needs this</source>
+        <note>ID: EditTab.Toolbox.GameTool.NeededByGame</note>
+        <note>Tooltip of the disabled Duplicate and Delete buttons for an object that a scripted game cannot do without.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.ChoosePage" translate="no">
         <source xml:lang="en">Choose page...</source>
@@ -650,9 +1211,14 @@
         <note>Checkbox for the target of the selected piece: when on, the target takes several pieces, each in a place of its own.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.TargetHoldsAtMost" translate="no">
-        <source xml:lang="en">At most (empty for any number)</source>
+        <source xml:lang="en">At most</source>
         <note>ID: EditTab.Toolbox.DragActivity.TargetHoldsAtMost</note>
         <note>Label of a number box: how many pieces the target can hold.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.TargetHoldsAtMost.Any" translate="no">
+        <source xml:lang="en">Any number</source>
+        <note>ID: EditTab.Toolbox.DragActivity.TargetHoldsAtMost.Any</note>
+        <note>Shown in the empty number box of the setting "At most", which says how many pieces a target of a game page holds.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.AddAnotherPiece" translate="no">
         <source xml:lang="en">Add another piece for this target</source>

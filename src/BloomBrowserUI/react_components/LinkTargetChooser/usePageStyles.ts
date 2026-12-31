@@ -27,7 +27,12 @@ export function usePageStyles(bookId?: string): string | undefined {
             "/bloom/bookEdit/pageThumbnailList/pageThumbnailList.css",
             "/bloom/bookLayout/basePage.css",
             "/bloom/bookLayout/previewMode.css",
+            // Without this, the area with the pictures and texts of a canvas page has no height.
+            "/bloom/bookLayout/origami.css",
+            // The colors of the themes of games.
+            "/bloom/templates/template books/Games/Games4.css",
             `/bloom/api/collections/bookFile?book-id=${bookId}&file=appearance.css`,
+            `/bloom/api/collections/bookFile?book-id=${bookId}&file=defaultLangStyles.css`,
         ];
         const loadStyles = async () => {
             const styleContents = await Promise.all(

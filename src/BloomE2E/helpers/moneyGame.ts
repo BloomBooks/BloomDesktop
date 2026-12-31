@@ -3,12 +3,12 @@
 // in level 1; and in levels 2 to 4 pages where the player drags bank notes from piles onto a table
 // until they make an amount, which the book's own script (makeAnAmount.js) adds up.
 
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import * as fs from "fs";
 import * as Path from "node:path";
 import { bookHtmlPath } from "./bookHtml";
-import { editablePageFrame } from "./bookMaking";
-import { dragInPlay, gamePieces } from "./gamePlay";
+import { dragInPlay, gamePageShown, gamePieces } from "./gamePlay";
+import { readSavedGameOfPage } from "./gameRecords";
 import { elementWithGameRole } from "./scriptedGames";
 import { slowed } from "../fixtures/slowMode";
 
@@ -36,21 +36,41 @@ export function readMenuDestinations(bookFolder: string): string[] {
     return Array.from(html.matchAll(/data-href="#([^"]+)"/g)).map((m) => m[1]);
 }
 
+/**
+ * The amount that this page asks for: the value of the only round of the level that the page starts, as the
+ * book's file has it.
+ */
+async function readAmount(
+    pageElement: Locator,
+    bookFolder: string,
+): Promise<number> {
+    const pageId = (await pageElement.getAttribute("id"))!;
+    const levelId = await pageElement.getAttribute("data-game-level");
+    const level = readSavedGameOfPage(bookFolder, pageId).levels?.find(
+        (one) => one.id === levelId,
+    );
+    expect(
+        level?.rounds.length,
+        `The page ${pageId} should start a level with one round`,
+    ).toBe(1);
+    return level!.rounds[0].values!.target as number;
+}
+
 /** Which notes make the amount that the page being played asks for: a note id for each. */
-export async function findNotesForAmount(page: Page): Promise<string[]> {
-    const { amount, notes } = await editablePageFrame(page)
-        .locator(".bloom-page")
-        .first()
-        .evaluate((pageElement) => ({
-            amount: JSON.parse(pageElement.getAttribute("data-game-tasks")!)[0]
-                .values.target as number,
-            notes: Array.from(
-                pageElement.querySelectorAll('[data-game-role="note"]'),
-            ).map((note) => ({
+export async function findNotesForAmount(
+    page: Page,
+    bookFolder: string,
+): Promise<string[]> {
+    const pageElement = gamePageShown(page);
+    const amount = await readAmount(pageElement, bookFolder);
+    const notes = await pageElement
+        .locator('[data-game-role="note"]')
+        .evaluateAll((elements) =>
+            elements.map((note) => ({
                 id: note.getAttribute("data-draggable-id")!,
                 value: Number(note.getAttribute("data-game-value")),
             })),
-        }));
+        );
     notes.sort((a, b) => b.value - a.value);
     const choose = (from: number, left: number): string[] | undefined => {
         if (left === 0) return [];
@@ -66,20 +86,25 @@ export async function findNotesForAmount(page: Page): Promise<string[]> {
     return chosen;
 }
 
+/** The notes that lie on the table of the page being played. */
+function notesOnTable(page: Page): Locator {
+    return gamePageShown(page).locator(
+        '[data-game-role="note"].bloom-draggedToTarget',
+    );
+}
+
 /** In Play, drag these notes onto the table, one after another, each from the top of its pile. */
 export async function putNotesOnTable(
     page: Page,
     noteIds: string[],
 ): Promise<void> {
     const table = elementWithGameRole(page, "table");
-    const onTable = editablePageFrame(page).locator(
-        '[data-game-role="note"].bloom-draggedToTarget',
-    );
+    const onTable = notesOnTable(page);
     let count = await onTable.count();
     for (const id of noteIds) {
         // Later notes lie on top of earlier ones, so the last one still in the pile is on top.
         const inPile = gamePieces(page, id).and(
-            editablePageFrame(page).locator(":not(.bloom-draggedToTarget)"),
+            gamePageShown(page).locator(":not(.bloom-draggedToTarget)"),
         );
         await dragInPlay(page, inPile.last(), table);
         count++;
@@ -92,7 +117,5 @@ export async function putNotesOnTable(
 
 /** How many notes lie on the table of the page being played. */
 export async function countNotesOnTable(page: Page): Promise<number> {
-    return editablePageFrame(page)
-        .locator('[data-game-role="note"].bloom-draggedToTarget')
-        .count();
+    return notesOnTable(page).count();
 }

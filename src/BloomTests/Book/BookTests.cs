@@ -457,16 +457,16 @@ namespace BloomTests.Book
         // that was moved and then got a game page in an older Bloom links to both.
         [TestCase("<link rel='stylesheet' href='Games.css' type='text/css' />")]
         [TestCase(
-            "<link rel='stylesheet' href='Games.css' type='text/css' /><link rel='stylesheet' href='Games2027.css' type='text/css' />"
+            "<link rel='stylesheet' href='Games.css' type='text/css' /><link rel='stylesheet' href='Games4.css' type='text/css' />"
         )]
-        public void BringBookUpToDate_BookLinksToGamesCss_MovesToGames2027Css(string links)
+        public void BringBookUpToDate_BookLinksToGamesCss_MovesToGames4Css(string links)
         {
             var book = CreateBookWithPhysicalFile(
                 "<div class='bloom-page numberedPage' data-activity='drag-image-to-target'></div>",
                 links
             );
             var oldCssPath = Path.Combine(book.FolderPath, "Games.css");
-            var newCssPath = Path.Combine(book.FolderPath, "Games2027.css");
+            var newCssPath = Path.Combine(book.FolderPath, "Games4.css");
             File.WriteAllText(oldCssPath, "/* from an older Bloom */");
             Assert.That(File.Exists(newCssPath), Is.False, "sanity check");
 
@@ -474,7 +474,7 @@ namespace BloomTests.Book
 
             var savedBook = AssertThatXmlIn.HtmlFile(book.GetPathHtmlFile());
             savedBook.HasNoMatchForXpath("//link[@href='Games.css']");
-            savedBook.HasSpecifiedNumberOfMatchesForXpath("//link[@href='Games2027.css']", 1);
+            savedBook.HasSpecifiedNumberOfMatchesForXpath("//link[@href='Games4.css']", 1);
             Assert.That(File.Exists(oldCssPath), Is.False);
             Assert.That(
                 File.ReadAllText(newCssPath),
@@ -482,7 +482,7 @@ namespace BloomTests.Book
                     File.ReadAllText(
                         Path.Combine(
                             BloomFileLocator.GetFactoryBookTemplateDirectory("Games"),
-                            "Games2027.css"
+                            "Games4.css"
                         )
                     )
                 )
@@ -2060,24 +2060,24 @@ namespace BloomTests.Book
         }
 
         // A user's own template that still has the old Games.css in its folder has its link moved to
-        // Games2027.css in memory only, so the file has to come from Bloom.
+        // Games4.css in memory only, so the file has to come from Bloom.
         [Test]
-        public void InsertPageAfter_TemplateFolderLacksGames2027Css_FileComesFromBloom()
+        public void InsertPageAfter_TemplateFolderLacksGames4Css_FileComesFromBloom()
         {
             using (
                 var templateBookFolder = new TemporaryFolder(
-                    "InsertPageAfter_TemplateFolderLacksGames2027Css_FileComesFromBloom"
+                    "InsertPageAfter_TemplateFolderLacksGames4Css_FileComesFromBloom"
                 )
             )
             {
                 var targetBook = CreateBookWithPhysicalFile(
                     "<div class='bloom-page numberedPage' id='1'></div>"
                 );
-                var newCssPath = Path.Combine(targetBook.FolderPath, "Games2027.css");
+                var newCssPath = Path.Combine(targetBook.FolderPath, "Games4.css");
                 Assert.That(File.Exists(newCssPath), Is.False, "sanity check");
                 var templatePage = MakeTemplatePageThatHasABookWithStylesheets(
                     templateBookFolder,
-                    new[] { "Games2027.css" }
+                    new[] { "Games4.css" }
                 );
 
                 targetBook.InsertPageAfter(targetBook.GetPages().First(), templatePage);

@@ -28,6 +28,7 @@ import {
     selectCanvasElementAt,
     type PaletteItem,
 } from "./canvasElements";
+import { gamePageShown, playerInEditTab } from "./gamePlay";
 import type { IViewRect } from "./pageView";
 import { realClick, waitForClickToSettle } from "./realClick";
 import { armFileChooser } from "./talkingBook";
@@ -93,12 +94,14 @@ export async function getGameTabPlacements(page: Page): Promise<{
 }
 
 /**
- * Which game tab the page being edited is showing: the tab the Game tool last set, which it keeps
- * on the Edit tab's own window (setActiveDragActivityTab in GameTool.tsx).
+ * Which game tab the page being edited is showing: Play while Bloom Player covers the page, and else the
+ * tab the Game tool last set, which it keeps on the Edit tab's own window (setActiveDragActivityTab in
+ * GameTool.tsx).
  */
 export async function getGameTabShowing(
     page: Page,
 ): Promise<GameTab | undefined> {
+    if (playerInEditTab(page)) return "Play";
     const index = await page.evaluate(
         () =>
             (window as unknown as Record<string, unknown>).dragActivityPage as
@@ -120,6 +123,11 @@ export async function clickGameTab(page: Page, tab: GameTab): Promise<void> {
             message: `Clicking the ${tab} game tab did not show the page in that state.`,
         })
         .toBe(tab);
+    // Bloom Player takes a moment to load the book.
+    await expect(
+        gamePageShown(page),
+        `The page never showed in the ${tab} game tab.`,
+    ).toBeVisible({ timeout: slowed(30000) });
 }
 
 /** Where a draggable item is, as its style records it, e.g. { left: "120px", top: "45px" }. */
@@ -202,9 +210,8 @@ export async function selectFirstDraggableItem(page: Page): Promise<string> {
 }
 
 /**
- * Press a key with the keyboard focus on a draggable item's picture, e.g. "Delete". Selecting an
- * item by clicking it does not take the focus from the toolbox when that had it, so a press that
- * must reach the page goes through this.
+ * Press a key with the keyboard focus on a draggable item's picture, e.g. "Delete", without a click
+ * that would select the item.
  */
 export async function pressKeyOnDraggableItem(
     page: Page,
@@ -980,7 +987,7 @@ export interface IDrawnInFront {
  *
  * The browser's hit testing gives the order things are drawn in, but it skips anything with
  * pointer-events: none, and the Correct and Wrong tabs give everything made in Start that style
- * (Games2027.less), though it is still drawn. So for this one reading every element takes the hit; the
+ * (Games4.less), though it is still drawn. So for this one reading every element takes the hit; the
  * style goes again before anything can be drawn or saved with it.
  */
 export async function getDrawnInFront(

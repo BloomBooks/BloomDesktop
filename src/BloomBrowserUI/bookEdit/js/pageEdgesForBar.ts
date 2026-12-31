@@ -25,6 +25,8 @@ export function keepBarLinedUpWithPage(): void {
         getWorkspaceBundleExports().updateAbovePageControls({
             pageLeftGap: Math.round(rect.left),
             pageRightGap: Math.round(window.innerWidth - rect.right),
+            pageTop: Math.round(rect.top),
+            pageHeight: Math.round(rect.height),
         });
     };
     report();

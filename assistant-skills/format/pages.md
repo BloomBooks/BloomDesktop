@@ -30,7 +30,7 @@ Each page is a `<div>` with the class `bloom-page`, directly in `<body>`.
 | `numberedPage` | a page of the author's that gets a page number |
 | `bloom-frontMatter`, `bloom-backMatter` | a cover, title or credits page, which Bloom rebuilds. See [front-and-back-matter](../skills/front-and-back-matter/SKILL.md) |
 | `customPage` | the user can change the layout |
-| `bloom-interactive-page` | an activity, such as a quiz or game. See [games.md](games.md) |
+| `bloom-interactive-page` | a game or a quiz. See [games](../skills/games/SKILL.md) |
 | `bloom-nonprinting` | shown on screens only |
 | `bloom-noreader` | printed only |
 | `cover`, `coverColor` | has the cover's color |
@@ -68,7 +68,7 @@ first; it means nothing special.
 | `data-pagelineage` | the ids of the template pages that this page was made from, oldest first, divided by `;` |
 | `data-xmatter-page` | which front or back page it is. See [front-and-back-matter](../skills/front-and-back-matter/SKILL.md) |
 | `data-backgroundaudio`, `data-backgroundaudiovolume` | music. See [recordings](../skills/recordings/SKILL.md) |
-| `data-activity`, `data-tool-id` | the kind of activity |
+| `data-activity`, `data-tool-id` | the kind of game |
 | `lang` | empty. Leave it so |
 
 ## See also

@@ -5,6 +5,7 @@ import {
     kGameScriptAttribute,
     prepareActivity,
     setDefaultSoundUrls,
+    setDrawerWords,
     setGameButtonWords,
     setGameScoreWords,
     setGoToPage,
@@ -47,12 +48,21 @@ export const defaultWrongSoundUrl =
 let pagePreparedForPlay: HTMLElement | undefined;
 
 // The words that bloom-player puts on a game page being played, in Bloom's interface language: those of
-// the Next and Play again buttons of a finished page, and the sentence that a screen reader says for
-// the score. They are English until the translations arrive, soon after the first play starts.
+// the Next and Play again buttons of a finished page, and what a screen reader says for the score and for the arrows of a
+// drawer. They are English until the translations arrive, soon after the first play starts.
 const gameWords = {
     next: "Next",
     playAgain: "Play again",
     score: "Score: {0} of {1}",
+    drawerBack: "Back",
+    drawerForward: "Show more",
+};
+const kGameWordIds: Record<keyof typeof gameWords, string> = {
+    next: "NextButton",
+    playAgain: "PlayAgainButton",
+    score: "Score",
+    drawerBack: "Drawer.Back",
+    drawerForward: "Drawer.ShowMore",
 };
 let gameWordsAsked = false;
 function askForGameWords(): void {
@@ -60,24 +70,18 @@ function askForGameWords(): void {
         return;
     }
     gameWordsAsked = true;
-    theOneLocalizationManager
-        .asyncGetText("EditTab.Toolbox.DragActivity.NextButton", "Next", "")
-        .then((words) => (gameWords.next = words));
-    theOneLocalizationManager
-        .asyncGetText(
-            "EditTab.Toolbox.DragActivity.PlayAgainButton",
-            "Play again",
-            "",
-        )
-        .then((words) => (gameWords.playAgain = words));
-    theOneLocalizationManager
-        .asyncGetText(
-            "EditTab.Toolbox.DragActivity.Score",
-            "Score: {0} of {1}",
-            "",
-        )
-        .then((words) => (gameWords.score = words));
+    for (const name of Object.keys(gameWords) as (keyof typeof gameWords)[]) {
+        theOneLocalizationManager
+            .asyncGetText(
+                "EditTab.Toolbox.DragActivity." + kGameWordIds[name],
+                gameWords[name],
+                "",
+            )
+            .then((words) => (gameWords[name] = words));
+    }
 }
+
+declare function GetSettings(): { languageForNewTextBoxes: string }; // C# injects this in the page's frame
 
 // What Bloom does in its own way for a page that a script plays.
 function makeGameScriptHost(endPlay: () => void): GameScriptHost {
@@ -101,6 +105,7 @@ function makeGameScriptHost(endPlay: () => void): GameScriptHost {
             ),
         // The Play tab turns no pages.
         goToContentsPage: endPlay,
+        getLanguage: () => GetSettings().languageForNewTextBoxes,
     };
 }
 
@@ -145,6 +150,10 @@ export function preparePageForPlay(
     setGameScoreWords(() => ({
         language: theOneLocalizationManager.getCurrentUILocale(),
         sentence: gameWords.score,
+    }));
+    setDrawerWords(() => ({
+        back: gameWords.drawerBack,
+        forward: gameWords.drawerForward,
     }));
     setGoToPage(() => endPlay());
     setStopVideosOfPage(stopVideosOfPage);

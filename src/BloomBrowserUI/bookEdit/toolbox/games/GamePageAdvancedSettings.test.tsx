@@ -121,6 +121,52 @@ describe("the Advanced controls", () => {
         expect(settingsOf(page)).toBeUndefined();
     });
 
+    test("Next gets attention writes the way that is chosen, and None removes it", () => {
+        const page = makePage({ allowTriesPerTask: 2 });
+        const c = renderOpen(page);
+        const choose = (value: string) => {
+            const list = byTestId(
+                c,
+                "game-setting-buttonsAttention",
+            ).querySelector<HTMLElement>("[role=combobox]")!;
+            act(() => {
+                list.dispatchEvent(
+                    new MouseEvent("mousedown", { bubbles: true }),
+                );
+            });
+            click(
+                document.querySelector<HTMLElement>(
+                    `[role=option][data-value="${value}"]`,
+                )!,
+            );
+        };
+        expect(page.hasAttribute("data-next-button-animation")).toBe(false);
+
+        choose("gentle-pulse");
+        expect(page.getAttribute("data-next-button-animation")).toBe(
+            "gentle-pulse",
+        );
+
+        choose("none");
+        expect(page.hasAttribute("data-next-button-animation")).toBe(false);
+    });
+
+    test("Next gets attention shows only while the page offers Next", () => {
+        const c = renderOpen(makePage());
+        const isShown = () =>
+            !!c.querySelector('[data-testid="game-setting-buttonsAttention"]');
+        expect(isShown()).toBe(false);
+
+        const tries = byTestId(
+            c,
+            "game-setting-allowTriesPerTask",
+        ) as HTMLInputElement;
+        typeInto(tries, "2");
+        expect(isShown()).toBe(true);
+        typeInto(tries, "");
+        expect(isShown()).toBe(false);
+    });
+
     test("Shuffle the answers is written when checked, and leaves no setting when unchecked", () => {
         const page = makePage();
         page.setAttribute("data-activity", "multiple-choice");
@@ -217,6 +263,32 @@ describe("the Advanced controls", () => {
 
         expect(settingsOf(page)).toEqual({ goToPageWhenFinished: "page-7" });
     });
+
+    test.each(["multiple-choice", "drag-image-to-target"])(
+        "a %s page can do without its Check button, and Order Words cannot",
+        (activity) => {
+            const page = makePage();
+            page.setAttribute("data-activity", activity);
+            const c = renderOpen(page);
+            expect(checkboxOf(c, "showCheckButton").checked).toBe(true);
+
+            click(checkboxOf(c, "showCheckButton"));
+            expect(settingsOf(page)).toEqual({ showCheckButton: false });
+            expect(checkboxOf(c, "showCheckButton").checked).toBe(false);
+
+            click(checkboxOf(c, "showCheckButton"));
+            expect(settingsOf(page)).toBeUndefined();
+
+            unmountRoot(c);
+            const orderWords = makePage();
+            orderWords.setAttribute("data-activity", "drag-sort-sentence");
+            expect(
+                renderOpen(orderWords).querySelector(
+                    '[data-testid="game-setting-showCheckButton"]',
+                ),
+            ).toBeNull();
+        },
+    );
 
     test("the number and text boxes have names for a screen reader", () => {
         const c = renderOpen(makePage());
@@ -332,4 +404,32 @@ describe("getPageIdOfLink", () => {
         expect(getPageIdOfLink("https://example.com")).toBeUndefined();
         expect(getPageIdOfLink("")).toBeUndefined();
     });
+});
+
+// A scripted game names the settings that its script uses.
+test.each([
+    [[], []],
+    [["theme"], []],
+    [
+        ["allowTriesPerTask", "offerShowAnswer"],
+        ["game-setting-allowTriesPerTask", "game-setting-offerShowAnswer"],
+    ],
+])("given only %j, shows only those settings, at once", (only, expected) => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    const c = container;
+    act(() => {
+        renderRoot(
+            <GamePageAdvancedSettings
+                page={makePage()}
+                choosePage={() => {}}
+                only={only}
+            />,
+            c,
+        );
+    });
+    const shown = Array.from(
+        c.querySelectorAll('[data-testid^="game-setting-"]'),
+    ).map((e) => e.getAttribute("data-testid"));
+    expect(shown).toEqual(expected);
 });

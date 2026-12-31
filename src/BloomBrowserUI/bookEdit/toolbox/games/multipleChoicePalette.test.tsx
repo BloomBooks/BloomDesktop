@@ -4,7 +4,7 @@ import { renderRoot, unmountRoot } from "../../../utils/reactRender";
 
 // What the Game tool's palette on a multiple-choice page drops onto the page: one item of each kind,
 // where a text, picture or video starts as an answer choice (and a text in the answer style), and a
-// GIF or rectangle starts as plain content.
+// GIF or rectangle starts as plain content. A drawer holds others.
 
 const mocks = vi.hoisted(() => ({
     // The canvas elements the mocked CanvasElementManager made, with the style it was asked for.
@@ -41,6 +41,7 @@ vi.mock("../canvas/canvasElementPageBridge", async (importOriginal) => ({
             return element;
         },
         adjustCanvasElementOrdering: () => {},
+        putInDrawerUnderDrop: () => {},
     }),
 }));
 
@@ -107,6 +108,8 @@ describe("the palette of a multiple-choice page", () => {
         // A text item makes a canvas element of type "none" (see CanvasElementTextItem).
         expect(testIds.sort()).toEqual(
             [
+                "palette-card",
+                "palette-drawer",
                 "palette-gif",
                 "palette-image",
                 "palette-none",
@@ -116,7 +119,7 @@ describe("the palette of a multiple-choice page", () => {
         );
     });
 
-    test.each(["palette-image", "palette-video"])(
+    test.each(["palette-image", "palette-video", "palette-card"])(
         "%s starts as an answer choice",
         (testId) => {
             const element = drop(renderPalette(), testId);
@@ -146,6 +149,12 @@ describe("the palette of a multiple-choice page", () => {
             expect(element.classList.contains("game-choice")).toBe(false);
         },
     );
+
+    test("a card is a picture that is shown as a card", () => {
+        const element = drop(renderPalette(), "palette-card");
+        expect(mocks.added[0].type).toBe("image");
+        expect(element.getAttribute("data-show-as-card")).toBe("true");
+    });
 
     test("the GIF is still a GIF", () => {
         const element = drop(renderPalette(), "palette-gif");

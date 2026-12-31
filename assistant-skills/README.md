@@ -47,13 +47,16 @@ Add one when people ask for a kind of job, or when an AI without it does that jo
 
 Name no exact color in an example, because an AI copied one into a real book.
 
-Three skills prevent a mistake that we have seen:
+Six skills prevent a mistake that we have seen:
 
 | Skill | What it prevents or saves |
 | --- | --- |
 | `remove-empty-panes` | Text left touching the picture or the paper's edge, while all checks pass. The tools save writing some 300 lines of a pane parser. Their verdicts are suggestions: in a trial 7 of 96 were wrong, and the agent's own rehearsal found it |
 | `big-book` | Text far too small, front pages for phones in a paper book, logos lost without a word |
 | `black-and-white` | Muddy or broken pictures from the usual conversion, which no command in our first version avoided |
+| `games-modernize` | An Assistant that converted one quiz page by itself took 11 turns, read 100,000 characters of instructions, surveyed all the books and wrote its own program, whose first try hid the words. Not tried with an Assistant yet |
+| `games-from-widget` | Asked to "Convert this to a Bloom game", an Assistant without this skill studied the widget for a minute and then offered another kind of game. Reading and rebuilding an ActivePresenter widget by hand took developers' agents 10 to 83 minutes for each book. The tool does the usual kinds of question in some 5 seconds each, and names what it cannot do. Tried by hand on 23 books, and not with an Assistant yet |
+| `games-colors` | Colors that have nothing to do with the book: without it an Assistant looked at every page, guessed the values, and John saw no relation to the book. With it, an Assistant measured the book by itself and offered three themes |
 
 ## Writing for the person's Claude
 

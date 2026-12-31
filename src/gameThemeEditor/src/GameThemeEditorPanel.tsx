@@ -1,0 +1,521 @@
+/** @jsxImportSource @emotion/react */
+import { css } from "@emotion/react";
+import * as React from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { IGameThemeEditorHost, Theme } from "./host/IGameThemeEditorHost";
+import {
+    getValueWhenUnset,
+    rootVariableNames,
+    slugify,
+    slugToDisplayName,
+    themeVariables,
+} from "./themeModel";
+import { DraggableResizableFrame } from "./DraggableResizableFrame";
+import { ColorsOutline } from "./ColorsOutline";
+import { ContrastChecker } from "./ContrastChecker";
+import { parseColorToRgba } from "./contrastUtils";
+import { buildThemeSwatches, toCanonicalColor } from "./colorUtils";
+import { bloom } from "./bloomTheme";
+
+// True when two CSS color strings denote the same color, comparing by RGB so that "black",
+// "#000000", and "rgb(0,0,0)" all match. Used to spot a color that already equals what it
+// would derive to if we didn't specify it.
+const sameColor = (a: string, b: string): boolean => {
+    const [ar, ag, ab, aa] = parseColorToRgba(a);
+    const [br, bg, bb, ba] = parseColorToRgba(b);
+    return ar === br && ag === bg && ab === bb && aa === ba;
+};
+
+// What each variable derives from (the chain .apply-game-theme() defines, e.g. --game-text-color
+// derives from --game-primary-color). Built once from the static model.
+const derivationByName: Record<string, string | undefined> = {};
+themeVariables.forEach((v) => {
+    derivationByName[v.name] = getValueWhenUnset(v);
+});
+
+// The color that a derivation gives, with these colors for the variables in it.
+const resolveDerivation = (
+    derivation: string,
+    colors: Record<string, string>,
+): string =>
+    derivation.replace(/var\((--[\w-]+)\)/g, (_, name) => colors[name]);
+
+// A small trash-bin glyph for the Delete link, inline so the editor stays dependency-free.
+const TrashIcon: React.FunctionComponent = () => (
+    <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+    >
+        <path d="M3 6h18" />
+        <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+        <path d="M10 11v6M14 11v6" />
+    </svg>
+);
+
+// The whole editor UI: a Colors outline plus an Elements (contrast) pane. It holds the working color values and which variables are "explicit" (part of
+// the theme), pushes every edit to the host for live recoloring, re-reads the resolved
+// values from the live page so derived colors update everywhere, and builds a Theme to
+// hand back on save. No CSS variable names or raw CSS are shown.
+export const GameThemeEditorPanel: React.FunctionComponent<{
+    host: IGameThemeEditorHost;
+}> = (props) => {
+    const host = props.host;
+    const startingSlug = host.getCurrentThemeName();
+    // "New" mode (a copy of the current theme): present a fresh name, treat as custom, and on
+    // save write a new slug without deleting the original.
+    const newThemeName = host.getNewThemeName();
+    const isNewTheme = newThemeName !== null;
+    // Where the theme lives. This is read once, because reading it goes through all the page's
+    // stylesheets, and the panel renders with every move in the color picker. A new theme isn't saved anywhere yet.
+    const [themeSource] = useState(() =>
+        isNewTheme ? "none" : host.getThemeSource(),
+    );
+    const [canDelete] = useState(() => !isNewTheme && host.isThemeInBook());
+    // Factory themes (shipped in source) can't be renamed and can only be saved back to source.
+    const isFactory = themeSource === "factory";
+    // Saving a theme of the collection makes the book's own copy, which wins over it. The copy has to keep the
+    // name, because the collection still has the theme.
+    const isFromCollection = themeSource === "collection";
+    // When renaming an existing custom theme, the slug to replace (empty for new themes/factory).
+    const renameFromSlug = isNewTheme ? "" : startingSlug;
+    let whyNoRename = "";
+    if (isFactory) whyNoRename = " (factory theme — can't rename)";
+    else if (isFromCollection)
+        whyNoRename = " (theme of the collection — can't rename)";
+
+    const startingName = isNewTheme
+        ? newThemeName
+        : slugToDisplayName(startingSlug || "custom");
+    const [displayName, setDisplayName] = useState(startingName);
+    // Effective color of every variable (seeded from the live page's computed style).
+    const [values, setValues] = useState<Record<string, string>>(() =>
+        host.readAppliedVariables(),
+    );
+    // Which variables are explicitly part of the theme as loaded (the theme's own rule plus
+    // the two roots, which are always written). Captured once so "Reset" can restore it.
+    const initialExplicit = useMemo(
+        () =>
+            new Set<string>([
+                ...rootVariableNames,
+                ...Object.keys(host.getThemeDefinition(startingSlug)),
+            ]),
+        [host, startingSlug],
+    );
+    const [explicit, setExplicit] = useState<Set<string>>(
+        () => new Set(initialExplicit),
+    );
+    const [canDev, setCanDev] = useState(false);
+    const [status, setStatus] = useState<string>("");
+    const [busy, setBusy] = useState(false);
+    // Variables used by the preview/contrast item the user last clicked; the Colors outline
+    // highlights and reveals them.
+    const [highlightedVars, setHighlightedVars] = useState<string[]>([]);
+
+    useEffect(() => {
+        host.canSaveToFactorySource().then(setCanDev);
+    }, [host]);
+
+    // Drop any explicit color that already equals what it would derive to if we hadn't specified
+    // it (its parent's resolved value in the derivation hierarchy — the same chain the Colors
+    // outline is built from — or a mix with it), keeping the theme minimal. To "drop" one we make it DERIVE
+    // (override it to e.g. var(--parent)) rather than clearing the override: clearing would fall
+    // back to the theme's own stylesheet rule, which may pin a different color, so the page would
+    // visibly change. Deriving shows the same color, tracks the parent, and isn't saved (it's no
+    // longer in "explicit"). Returns the pruned set; order-independent since each variable is
+    // compared to its parent's resolved value and deriving a redundant one doesn't change a value.
+    const dropRedundantColors = (currentExplicit: Set<string>): Set<string> => {
+        const resolved = host.readAppliedVariables();
+        const next = new Set(currentExplicit);
+        for (const def of themeVariables) {
+            const derivation = derivationByName[def.name];
+            // Roots/independent colors have nothing to derive from, so keep them.
+            if (!derivation || !next.has(def.name)) continue;
+            if (
+                sameColor(
+                    resolved[def.name],
+                    resolveDerivation(derivation, resolved),
+                )
+            ) {
+                host.setLiveVariable(def.name, derivation);
+                next.delete(def.name);
+            }
+        }
+        return next;
+    };
+
+    // On open, prune any colors the loaded theme specifies redundantly (already equal to what
+    // they'd derive to), so the editor starts from a minimal theme and the outline shows only
+    // genuinely-customized colors. Runs once.
+    useEffect(() => {
+        setExplicit(dropRedundantColors(explicit));
+        setValues(host.readAppliedVariables());
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    // A freshly-created theme wants a real name, so highlight the field on open so the user can
+    // just start typing. We focus immediately and again after a short delay, because when opened
+    // from the theme dropdown the closing menu restores focus to the dropdown right after we
+    // mount, which would otherwise steal it back. Keyed off isNewTheme (the host's explicit "new"
+    // signal) rather than sniffing the name for "Untitled": that literal is the English suggested
+    // name, so matching it would both misfire on a user theme actually called "Untitled ..." and
+    // break silently if the suggested name is ever localized.
+    const nameInputRef = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+        if (!isNewTheme) return;
+        const selectName = () => {
+            nameInputRef.current?.focus();
+            nameInputRef.current?.select();
+        };
+        selectName();
+        const timer = setTimeout(selectName, 150);
+        return () => clearTimeout(timer);
+        // Only on first open.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const handleChange = (name: string, hex: string) => {
+        host.setLiveVariable(name, hex);
+        // Re-read all values: changing a root cascades to its derived descendants on the
+        // live page, and we want those new colors reflected in the outline/preview/contrast.
+        // Then drop any color (the one just set, or a descendant) that now matches what it
+        // would derive to anyway.
+        setExplicit(dropRedundantColors(new Set(explicit).add(name)));
+        setValues(host.readAppliedVariables());
+        setStatus("");
+    };
+
+    // Let the person choose the color of this variable. The picker offers black, white and the theme's own colors.
+    // It keeps these two callbacks, so they see the colors and the explicit variables as they are now.
+    const handleChooseColor = (name: string) =>
+        host.chooseColor({
+            title: themeVariables.find((v) => v.name === name)!.displayName,
+            initialColor: toCanonicalColor(values[name]),
+            swatches: buildThemeSwatches(Object.values(values)),
+            onChange: (color) => handleChange(name, color),
+            onCancel: () => {
+                // Not just this color: a color that it matched on the way has been made to derive from it.
+                for (const variable of themeVariables)
+                    host.setLiveVariable(
+                        variable.name,
+                        explicit.has(variable.name)
+                            ? values[variable.name]
+                            : derivationByName[variable.name],
+                    );
+                setExplicit(explicit);
+                setValues(host.readAppliedVariables());
+            },
+        });
+
+    const handleReset = (name: string) => {
+        // Make the variable derive from its parent again. We override it to e.g. var(--parent) rather
+        // than clearing the override, because clearing would fall back to the theme's stylesheet
+        // rule (which may pin a different color) instead of the derived value the user expects.
+        host.setLiveVariable(name, derivationByName[name]);
+        setExplicit((prev) => {
+            const next = new Set(prev);
+            next.delete(name);
+            return next;
+        });
+        // The browser has recomputed the derived value; re-read so swatches show it.
+        setValues(host.readAppliedVariables());
+        setStatus("");
+    };
+
+    // Discard all edits made in this session, restoring the theme exactly as it was loaded.
+    const handleResetAll = () => {
+        host.clearLiveOverrides();
+        setExplicit(new Set(initialExplicit));
+        setValues(host.readAppliedVariables());
+        setStatus("");
+    };
+
+    const buildTheme = (): Theme => {
+        const variables: Record<string, string> = {};
+        explicit.forEach((name) => {
+            variables[name] = values[name];
+        });
+        // The collection's rule still applies to the page beneath the book's copy, so a color that it sets and that
+        // now follows from another has to say so.
+        if (isFromCollection)
+            initialExplicit.forEach((name) => {
+                if (!explicit.has(name))
+                    variables[name] = derivationByName[name]!;
+            });
+        // A theme whose name was not touched is not renamed, whatever characters somebody gave its class.
+        const slug =
+            renameFromSlug && displayName === startingName
+                ? renameFromSlug
+                : slugify(displayName, host.themeExists);
+        return { slug, displayName, variables };
+    };
+
+    const deleteTheme = async () => {
+        setBusy(true);
+        setStatus("Deleting…");
+        try {
+            await host.deleteFromBook(startingSlug);
+            host.close();
+        } catch (e) {
+            setStatus("Delete failed: " + (e as Error).message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const save = async (target: "book" | "source") => {
+        const theme = buildTheme();
+        if (!theme.slug) {
+            setStatus("Please enter a theme name.");
+            return;
+        }
+        // Don't clobber a different existing theme by renaming/creating onto its name.
+        // Compare against renameFromSlug, not startingSlug: for a New/Customize theme
+        // renameFromSlug is "" (we are not replacing anything), so naming it after the theme it
+        // was based on correctly trips this guard. startingSlug is the theme the page was showing
+        // when the editor opened, which for those modes IS the base theme -- comparing against it
+        // silently skipped the check and let the save overwrite the base. When simply editing a
+        // theme in place, renameFromSlug equals its own slug, so saving over itself is still fine.
+        if (theme.slug !== renameFromSlug && host.themeExists(theme.slug)) {
+            setStatus(
+                `A theme named "${theme.displayName}" already exists. Please choose another name.`,
+            );
+            return;
+        }
+        setBusy(true);
+        setStatus("Saving…");
+        try {
+            if (target === "source")
+                await host.saveToFactorySource(theme, renameFromSlug);
+            else await host.saveToBook(theme, renameFromSlug);
+            // A successful save applies the theme to the page, so we're done: close the dialog.
+            host.close();
+        } catch (e) {
+            setStatus("Save failed: " + (e as Error).message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <DraggableResizableFrame
+            title="Game Theme Editor"
+            onClose={host.close}
+            defaultWidth={1040}
+            defaultHeight={600}
+            minWidth={300}
+            minHeight={300}
+            storageKey="game-theme-editor"
+        >
+            <div
+                css={css`
+                    padding: 10px 12px;
+                    border-bottom: 1px solid #e0e0e0;
+                    flex-shrink: 0;
+                    display: flex;
+                    align-items: flex-end;
+                    gap: 8px;
+                `}
+            >
+                <div>
+                    <label
+                        css={css`
+                            display: block;
+                            font-size: 12px;
+                            color: #555;
+                            margin-bottom: 3px;
+                        `}
+                    >
+                        Theme name
+                        {whyNoRename}
+                    </label>
+                    <input
+                        ref={nameInputRef}
+                        type="text"
+                        value={displayName}
+                        disabled={!!whyNoRename}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                        css={css`
+                            width: 21ch;
+                            max-width: 100%;
+                            box-sizing: border-box;
+                            padding: 5px 7px;
+                            font-size: 14px;
+                            border: 1px solid #c0c0c0;
+                            border-radius: 4px;
+                            &:disabled {
+                                background: #f3f3f3;
+                                color: #777;
+                            }
+                        `}
+                    />
+                </div>
+            </div>
+
+            {/* The two panes flow: a wide (short) dialog lays them out side by side; a tall,
+                thin dialog wraps them into a single column. Each pane has a flex-basis so wrapping
+                is driven by the available width. */}
+            <div
+                css={css`
+                    flex: 1;
+                    min-height: 0;
+                    overflow: auto;
+                    padding: 12px;
+                    display: flex;
+                    flex-wrap: wrap;
+                    align-items: flex-start;
+                    gap: 12px;
+                `}
+            >
+                {/* Elements pane on the left; clicking an element reveals its settings in the
+                    Colors outline on the right. */}
+                <div css={paneStyle}>
+                    <ContrastChecker
+                        resolvedValues={values}
+                        onSelectVars={setHighlightedVars}
+                    />
+                </div>
+                <div css={paneStyle}>
+                    <ColorsOutline
+                        resolvedValues={values}
+                        isVariableOverridden={(n) => explicit.has(n)}
+                        onChooseColor={handleChooseColor}
+                        onReset={handleReset}
+                        onResetAll={handleResetAll}
+                        highlightedVars={highlightedVars}
+                    />
+                </div>
+            </div>
+
+            <div
+                css={css`
+                    border-top: 1px solid #e0e0e0;
+                    padding: 8px 12px;
+                    display: flex;
+                    align-items: center;
+                    flex-wrap: wrap;
+                    gap: 8px;
+                    flex-shrink: 0;
+                `}
+            >
+                {/* Borderless delete link on the far left, for a theme that this book has. */}
+                {canDelete && (
+                    <button
+                        type="button"
+                        disabled={busy}
+                        onClick={deleteTheme}
+                        css={borderlessButtonStyle}
+                    >
+                        <TrashIcon />
+                        Delete from Book
+                    </button>
+                )}
+                {/* Developer-only, set apart on the far left: writes the factory source. Only
+                    shown for an actual factory theme (it overwrites that theme's source); for a
+                    factory theme it's the only available save, so make it prominent. In the custom
+                    theme scenario it's hidden rather than shown disabled. */}
+                {canDev && isFactory && (
+                    <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => save("source")}
+                        css={buttonStyle("primary")}
+                    >
+                        Save Factory Theme to Source
+                    </button>
+                )}
+                <span
+                    css={css`
+                        flex: 1 1 40px;
+                        min-width: 0;
+                        font-size: 12px;
+                        color: #666;
+                    `}
+                >
+                    {status}
+                </span>
+                {/* Factory themes can only be saved back to source (above), not to a book; to
+                    customize one, use "New" to make an editable copy. */}
+                <button
+                    type="button"
+                    disabled={busy || isFactory}
+                    onClick={() => save("book")}
+                    title="Save this theme in this book only."
+                    css={buttonStyle(isFactory ? "outline" : "primary")}
+                >
+                    Save to Book
+                </button>
+                <button
+                    type="button"
+                    disabled={busy}
+                    onClick={host.close}
+                    title="Discard your changes and close the editor."
+                    css={buttonStyle("outline")}
+                >
+                    Cancel
+                </button>
+            </div>
+        </DraggableResizableFrame>
+    );
+};
+
+// Each of the two panes; flex-basis drives the wrap from a row (wide) to a column (thin).
+const paneStyle = css`
+    flex: 1 1 300px;
+    min-width: 260px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+`;
+
+// A borderless text button with a leading icon (for the Delete link). Neutral color, not red.
+const borderlessButtonStyle = css`
+    border: none;
+    background: transparent;
+    padding: 6px 8px;
+    font-size: 13px;
+    cursor: pointer;
+    color: #555;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    &:hover:not(:disabled) {
+        text-decoration: underline;
+    }
+    &:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+`;
+
+// MUI-like buttons using Bloom's palette (contained = filled primary; outlined = bordered).
+const buttonStyle = (variant: "primary" | "outline") => css`
+    padding: 6px 16px;
+    font-size: 13px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    border-radius: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+    border: 1px solid ${bloom.blue};
+    background: ${variant === "primary" ? bloom.blue : "transparent"};
+    color: ${variant === "primary" ? "white" : bloom.blueText};
+    &:hover:not(:disabled) {
+        background: ${variant === "primary"
+            ? bloom.blueText
+            : "rgba(29, 148, 164, 0.08)"};
+    }
+    &:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+`;

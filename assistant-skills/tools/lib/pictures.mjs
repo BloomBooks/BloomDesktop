@@ -46,6 +46,14 @@ function jpegSegments(jpeg) {
     return { segments, rest: jpeg.subarray(at) };
 }
 
+const jpegFrame = (jpeg) =>
+    jpegSegments(jpeg).segments.find(
+        ({ marker }) => marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker),
+    );
+
+/** Whether a picture has the four colors of a printer. A browser shows it right, and Bloom's picture program changes its colors. */
+export const isForPrinter = (bytes) => isJpeg(bytes) && jpegFrame(bytes)?.bytes[9] === 4;
+
 /** Size in dots: { width, height }, or undefined for a drawing (svg) or a type that is not known here. */
 export function pictureSize(bytes) {
     if (isPng(bytes))
@@ -54,10 +62,7 @@ export function pictureSize(bytes) {
             height: bytes.readUInt32BE(20),
         };
     if (isJpeg(bytes)) {
-        const frame = jpegSegments(bytes).segments.find(
-            ({ marker }) =>
-                marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker),
-        );
+        const frame = jpegFrame(bytes);
         return (
             frame && {
                 width: frame.bytes.readUInt16BE(7),

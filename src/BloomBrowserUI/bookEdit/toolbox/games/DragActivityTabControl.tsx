@@ -74,6 +74,25 @@ export const DragActivityTabControl: React.FunctionComponent<{
     );
 };
 
+// The tabs of a page that is no game but leads to other pages, such as a menu.
+export const EditAndPlayTabs: React.FunctionComponent<{
+    isPlaying: boolean;
+    isPlayDisabled: boolean;
+    onEdit: () => void;
+    onPlay: () => void;
+}> = (props) => {
+    const editLabel = useL10n("Edit", "EditTab.Edit");
+    const playLabel = useL10n("Play", "EditTab.Toolbox.DragActivity.Play");
+    return (
+        <Tabs
+            value={props.isPlaying ? 1 : 0}
+            onChange={(tab) => (tab === 1 ? props.onPlay() : props.onEdit())}
+            labels={[editLabel, playLabel]}
+            disabledTabs={props.isPlayDisabled ? [1] : []}
+        />
+    );
+};
+
 const buttonCss = css`
     width: auto; // override MUI's 100%
     height: 24px;

@@ -4,7 +4,10 @@ import * as React from "react";
 import { Div, Span } from "../../../react_components/l10nComponents";
 import { kBloomBlue, kBloomGray } from "../../../utils/colorUtils";
 import { makeTargetForDraggable } from "../games/GameTool";
+import { BloomTooltip } from "../../../react_components/BloomToolTip";
 import {
+    CardIcon,
+    DrawerIcon,
     ImagePlaceholderIcon,
     RectangleIcon,
     WrongImagePlaceholderIcon,
@@ -13,7 +16,7 @@ import theOneLocalizationManager from "../../../lib/localizationManager/localiza
 import { GifIcon } from "../../../react_components/icons/GifIcon";
 import { Point } from "../../js/point";
 import { getCanvasElementManager } from "./canvasElementPageBridge";
-import { getTarget } from "bloom-player";
+import { getTarget, setShownAsCard } from "bloom-player";
 import { doesContainingPageHaveSameSizeMode } from "../games/gameUtilities";
 import { AudioIcon } from "../../../react_components/icons/AudioIcon";
 import {
@@ -238,6 +241,7 @@ const ondragend = (
     // This must be done AFTER we give the canvas element its id if we're going to, because that's how we know
     // it's one of the ones that should be ordered to the end.
     canvasElementManager.adjustCanvasElementOrdering();
+    canvasElementManager.putInDrawerUnderDrop(canvasElement);
 };
 
 export function makeTargetAndMatchSize(canvasElement: HTMLElement) {
@@ -430,6 +434,63 @@ export const CanvasElementRectangleItem: React.FunctionComponent<{
     );
 };
 
+// A picture that is shown as a card. It is an ordinary picture in every other way.
+export const CanvasElementCardItem: React.FunctionComponent<{
+    makeTarget?: boolean;
+    addClasses?: string;
+}> = (props) => {
+    return (
+        <BloomTooltip
+            tip={{
+                l10nKey: "EditTab.Toolbox.DragActivity.Card.Tooltip",
+                english: "Card: a picture with a border",
+            }}
+        >
+            <CanvasElementSvgItem
+                canvasElementType="image"
+                testId="palette-card"
+                size="40px"
+                makeTarget={props.makeTarget}
+                addClasses={props.addClasses}
+                extraAction={(picture) => setShownAsCard(picture, true)}
+            >
+                <CardIcon
+                    css={css`
+                        width: 100%;
+                        height: 100%;
+                        cursor: grab;
+                    `}
+                    color={kBloomBlue}
+                />
+            </CanvasElementSvgItem>
+        </BloomTooltip>
+    );
+};
+
+// A drawer, for a game page: a tray that other items are dropped in, which the reader scrolls.
+export const CanvasElementDrawerItem: React.FunctionComponent = () => {
+    return (
+        <BloomTooltip
+            tip={{
+                l10nKey: "EditTab.Toolbox.DragActivity.Drawer.Tooltip",
+                english: "Drawer, for more items than fit on the page",
+            }}
+        >
+            <CanvasElementSvgItem canvasElementType="drawer" size="64px">
+                <DrawerIcon
+                    css={css`
+                        width: 64px;
+                        height: 50px;
+                        margin-top: 7px;
+                        cursor: grab;
+                    `}
+                    color={kBloomBlue}
+                />
+            </CanvasElementSvgItem>
+        </BloomTooltip>
+    );
+};
+
 export const CanvasElementWrongImageItem: React.FunctionComponent<{
     makeTarget?: boolean;
     makeMatchingTextBox?: boolean;
@@ -551,6 +612,7 @@ const CanvasElementBaseTextItem: React.FunctionComponent<{
     contentL10nKey?: string;
     hintL10nKey?: string;
     hide?: boolean; // If true, we don't want this item at all.
+    extraAction?: (top: HTMLElement) => void;
     userDefinedStyleName?: string;
     defaultStyleProps?: StyleDefnProps;
 }> = (props) => {
@@ -574,7 +636,7 @@ const CanvasElementBaseTextItem: React.FunctionComponent<{
                     props.addClasses,
                     props.contentL10nKey,
                     props.hintL10nKey,
-                    undefined,
+                    props.extraAction,
                     props.userDefinedStyleName,
                     props.defaultStyleProps,
                 )
@@ -591,6 +653,7 @@ export const CanvasElementTextItem: React.FunctionComponent<{
     contentL10nKey?: string;
     hintL10nKey?: string;
     hide?: boolean; // If true, we don't want this item at all.
+    extraAction?: (top: HTMLElement) => void;
     userDefinedStyleName?: string;
     defaultStyleProps?: StyleDefnProps;
 }> = (props) => {

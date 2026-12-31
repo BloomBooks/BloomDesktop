@@ -120,6 +120,9 @@ import {
     kExternalCaptureMaxWaitMs,
 } from "./pageContentCapturePolicy";
 import { setupDragActivityTabControl } from "../toolbox/games/GameTool";
+import { setupRepeatedPictures } from "./repeatedPictures";
+import { setupLevelButtons } from "./levelButtons";
+import { setupGameExitButton } from "./gameExitButton";
 import { addScrollbarsToPage, cleanupNiceScroll } from "bloom-player";
 import { removeNiceScrollArtifacts } from "./niceScrollCleanup";
 import { removeScrollOffsets, trackScrollOffsets } from "./scrollOffset";
@@ -1365,6 +1368,9 @@ function OneTimeSetup() {
     setupOrigami();
     hookupLinkHandler();
     setupDragActivityTabControl();
+    setupRepeatedPictures();
+    setupLevelButtons();
+    setupGameExitButton();
     setupPageLayoutMenu();
     offerTemplatePageLabelAbovePage();
     setupTextContextMenu();
@@ -1711,27 +1717,7 @@ function resizeCanvasElementsToFitContent(): void {
     // threw, the whole page capture would be abandoned -- strictly worse than falling back to the
     // authored height. So we self-guard and degrade to "capture without the resize" on any error.
     try {
-        const canvasEditables = Array.from(
-            document.querySelectorAll<HTMLElement>(
-                `${kCanvasElementSelector} .bloom-editable.bloom-visibility-code-on`,
-            ),
-        );
-        for (const editable of canvasEditables) {
-            const [, overflowY] =
-                OverflowChecker.getSelfOverflowAmounts(editable);
-            // Calling this off-screen is DOM-safe. adjustSizeOfContainingCanvasElementToMatchContent
-            // ends by calling adjustTarget()/alignControlFrameWithActiveElement() (CanvasElementManager
-            // ~514-515), which in the live editor can add drag-game target arrows or the selection
-            // frame. Neither happens here: adjustTarget runs only AFTER the bloom-noAutoHeight
-            // early-return, so drag-game text (which is bloom-noAutoHeight) never reaches it, and a
-            // normal canvas box has no drag target to build one for; alignControlFrame no-ops when
-            // there is no active element (there isn't, off-screen). This is the same resize path the
-            // live editor already runs on auto-grow, and capture strips editing debris afterward.
-            theOneCanvasElementManager.adjustSizeOfContainingCanvasElementToMatchContent(
-                editable,
-                overflowY,
-            );
-        }
+        theOneCanvasElementManager.resizeTextForExternalCapture(document);
     } catch (e) {
         console.error("resizeCanvasElementsToFitContent failed: ", e);
     }

@@ -1,3 +1,4 @@
+import { kDrawerClass } from "bloom-player";
 import { CanvasElementType } from "./canvasElementTypes";
 import {
     kBackgroundImageClass,
@@ -80,6 +81,10 @@ export const inferCanvasElementType = (
         canvasElement.getElementsByClassName("bloom-videoContainer").length > 0
     ) {
         return "video";
+    }
+
+    if (canvasElement.classList.contains(kDrawerClass)) {
+        return "drawer";
     }
 
     if (canvasElement.getElementsByClassName("bloom-rectangle").length > 0) {

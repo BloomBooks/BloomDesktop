@@ -15,7 +15,7 @@ import {
     kComicalGeneratedClass,
 } from "../../toolbox/canvas/canvasElementConstants";
 import { CanvasElementType } from "../../toolbox/canvas/canvasElementTypes";
-import { getTarget } from "bloom-player";
+import { getTarget, kDrawerClass } from "bloom-player";
 import { changeImageInfo } from "../bloomEditing";
 import { addSkeletonIfEmpty } from "../linkGrid";
 import { languageClassesOf } from "../translationGroupLanguages";
@@ -29,6 +29,8 @@ import { getExactClientSize } from "../../../utils/elementUtils";
 import { CanvasSnapProvider } from "./CanvasSnapProvider";
 import { kVideoContainerClass } from "../videoUtils";
 import { adjustTarget as adjustTargetFromGameTool } from "../../toolbox/games/GameTool";
+import { giveDrawerNewId } from "./CanvasElementDrawers";
+import { getCanvasDropPoint } from "./lastCanvasDrop";
 import { putBubbleBefore } from "./CanvasElementBubbleLevelUtils";
 import { setCanvasElementPosition } from "./CanvasElementPositioning";
 import type { ITextColorInfo } from "./CanvasElementSharedTypes";
@@ -38,6 +40,10 @@ import $ from "jquery";
 // without covering much of the page.
 const kDefaultTableWidth = 300;
 const kDefaultTableHeight = 200;
+
+// A new drawer gets a size that shows that it is one, with room for several of the pictures that a game page is given.
+const kDefaultDrawerWidth = 480;
+const kDefaultDrawerHeight = 100;
 
 export interface IFinishAddingCanvasElementOptions {
     comicalBubbleStyle?: string;
@@ -124,16 +130,8 @@ export class CanvasElementFactories {
         rightTopOffset?: string,
     ): HTMLElement | undefined {
         const topWindow = window.top ?? window;
-        type TopWindowWithCanvasDrop = Window & {
-            __bloomCanvasLastDrop?: {
-                clientX: number;
-                clientY: number;
-                time: number;
-            };
-        };
-        const lastDrop = (topWindow as TopWindowWithCanvasDrop)
-            .__bloomCanvasLastDrop;
-        if (lastDrop && Date.now() - lastDrop.time < 1000) {
+        const lastDrop = getCanvasDropPoint();
+        if (lastDrop) {
             return this.addCanvasElement(
                 lastDrop.clientX,
                 lastDrop.clientY,
@@ -282,6 +280,12 @@ export class CanvasElementFactories {
                 positionInBloomCanvas,
                 bloomCanvas,
                 rightTopOffset,
+            );
+        }
+        if (canvasElementType === "drawer") {
+            return this.addDrawerCanvasElement(
+                positionInBloomCanvas,
+                bloomCanvas,
             );
         }
         if (canvasElementType === "table") {
@@ -843,6 +847,44 @@ export class CanvasElementFactories {
         );
         // Keep z-ordering as before by moving rectangles behind other overlays.
         this.reorderRectangleCanvasElement(result, bloomCanvasJQuery.get(0));
+        return result;
+    }
+
+    /**
+     * Make an empty drawer (see CanvasElementDrawers.ts), wide enough to look like one, and behind everything that may go in it.
+     * Its middle goes at `location`, as far as the page has room, because it is so much bigger than what the author dragged.
+     */
+    public addDrawerCanvasElement(
+        location: Point,
+        bloomCanvasJQuery: JQuery,
+    ): HTMLElement {
+        const bloomCanvas = bloomCanvasJQuery.get(0);
+        const width = Math.min(
+            kDefaultDrawerWidth,
+            bloomCanvas.clientWidth - 20,
+        );
+        const result = this.finishAddingCanvasElement(
+            bloomCanvasJQuery,
+            // The tabindex here is necessary to allow it to be focused, by the reader too, who can then scroll it with the keyboard.
+            "<div tabindex='0' class='game-drawer-tray'></div>",
+            new Point(
+                location.getUnscaledX() - width / 2,
+                location.getUnscaledY() - kDefaultDrawerHeight / 2,
+                PointScaling.Unscaled,
+                "Top left of a new drawer",
+            ),
+            {
+                comicalBubbleStyle: "none",
+                setElementActive: true,
+                size: { width, height: kDefaultDrawerHeight },
+                limitToCanvasBounds: true,
+                doAfterElementCreated: (newElement: HTMLElement) => {
+                    newElement.classList.add(kDrawerClass);
+                    giveDrawerNewId(newElement);
+                },
+            },
+        );
+        this.reorderRectangleCanvasElement(result, bloomCanvas);
         return result;
     }
 

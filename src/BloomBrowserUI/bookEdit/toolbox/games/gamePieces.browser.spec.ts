@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import gamesCss from "../../../../content/templates/template books/Games/Games2027.less?inline";
+import gamesCss from "../../../../content/templates/template books/Games/Games4.less?inline";
 
 // Puzzle pieces are drawn by gamePieces.less. In the browser project because which rule wins, and whether
 // a picture in a mask or a background is one that the browser accepts, come from the real stylesheet.

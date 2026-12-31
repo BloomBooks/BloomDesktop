@@ -57,6 +57,9 @@ every language of the book.
 
 ## 2. Design each page for the people who meet it
 
+**Do the players read yet?** A game about counting or first letters is for children who do not know what "Menu" means. Go through every word with
+`assistant-skills/skills/games/few-words.md`: keep the words that the game teaches, and use pictures for those that run it.
+
 A game that plays correctly can still be a page that no author would understand.
 
 - **The author or translator, on the Start tab.** The Start tab shows the game's first moment as the player will

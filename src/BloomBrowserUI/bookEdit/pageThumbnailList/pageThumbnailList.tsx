@@ -31,6 +31,7 @@ import {
 } from "../../utils/bloomApi";
 import { PageThumbnail } from "./PageThumbnail";
 import { getGridPlace, getIndexAtGridPlace } from "./pageGridPlaces";
+import { useGamePagesOutline } from "./gamePagesOutline";
 import { postPageClicked } from "./postPageClicked";
 import LazyLoad, { forceCheck } from "react-lazyload";
 import { useL10n } from "../../react_components/l10nHooks";
@@ -873,6 +874,11 @@ const PageList: React.FunctionComponent<{ initialPageLayout: string }> = (
         },
         ...realPageList,
     ];
+    const gamePagesOutline = useGamePagesOutline(
+        realPageList,
+        selectedPageId,
+        isRightToLeft,
+    );
     const pages = pageList.map((pageContent, index) => {
         return (
             <div
@@ -882,8 +888,12 @@ const PageList: React.FunctionComponent<{ initialPageLayout: string }> = (
                 className={
                     "gridItem " +
                     (pageContent.key === "placeholder" ? " placeholder" : "") +
-                    (selectedPageId === pageContent.key ? " gridSelected" : "")
+                    (selectedPageId === pageContent.key
+                        ? " gridSelected"
+                        : "") +
+                    gamePagesOutline.getGameClasses(index)
                 }
+                data-game-name={gamePagesOutline.getGameName(index)}
                 css={css`
                     .lazyload-wrapper {
                         height: 100%;

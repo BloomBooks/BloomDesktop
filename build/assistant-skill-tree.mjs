@@ -15,32 +15,6 @@ export const kPicturePath = path.join(kRepo, "docs/assistant/SKILL-TREE.svg");
 /** Skills that we want and do not have. Take one out when it is there. */
 export const kGaps = [
     [
-        "games-quiz",
-        "games",
-        "a quiz takes facts that the other games do not need",
-    ],
-    [
-        "games-drag",
-        "games",
-        "things to drag have targets, ids and sounds of their own",
-    ],
-    [
-        "games-scripted",
-        "games",
-        "a game that runs a script of its own is new and has its own rules",
-    ],
-    [
-        "games-colors",
-        "games",
-        "a theme for games has its own colors and contrast checks",
-    ],
-    ["games-modernize", "games", "turns an older game page into the new kind"],
-    [
-        "games-widget",
-        "games",
-        "an activity made in another program is only put into a page",
-    ],
-    [
         "export-files",
         "check-before-publishing",
         "Bloom.exe can make an ePUB or a BloomPUB file, and no page says how",
@@ -58,8 +32,6 @@ export const kGaps = [
 ].map(([name, parent, why]) => ({ name, parent, why }));
 
 const kRoot = "root";
-/** What the root names in place of a skill, until the skill is there. */
-const kStandIns = { "format/games.md": "games" };
 
 /** The text of a page. Windows may have checked it out with carriage returns, which do not ship. */
 export const readPage = (page) =>
@@ -75,7 +47,7 @@ const linksIn = (page, text) =>
 const skillIn = (page) =>
     page === "SKILL.md"
         ? kRoot
-        : (/^skills\/([^/]+)\/SKILL\.md$/.exec(page)?.[1] ?? kStandIns[page]);
+        : /^skills\/([^/]+)\/SKILL\.md$/.exec(page)?.[1];
 
 /**
  * All skills, by name: `page`, `length` in characters, the `fields` at its top, the skills that it names under "Which skill
@@ -84,7 +56,6 @@ const skillIn = (page) =>
 export function readSkills() {
     const pages = [
         "SKILL.md",
-        ...Object.keys(kStandIns),
         ...fs
             .readdirSync(path.join(kPackage, "skills"))
             .sort()
@@ -126,7 +97,6 @@ export function readSkills() {
                         (name) =>
                             !children.includes(name) && !up.includes(name),
                     ),
-                    isStandIn: page in kStandIns,
                 },
             ];
         }),
@@ -188,7 +158,7 @@ export function makeTreePicture() {
             ? `<text class="across" x="${children.length ? left : right + 10}" y="${y + (children.length ? 28 : 5)}">→ ${skill.across.join(", ")}</text>`
             : "";
         boxes.push(
-            `<g class="${kind}"><rect x="${left}" y="${y - boxHeight / 2}" width="${boxWidth}" height="${boxHeight}" rx="${skill?.isStandIn ? 12 : 4}"/>` +
+            `<g class="${kind}"><rect x="${left}" y="${y - boxHeight / 2}" width="${boxWidth}" height="${boxHeight}" rx="4"/>` +
                 `<text x="${left + 10}" y="${y + 5}">${label}</text>` +
                 `<text x="${right - 10}" y="${y + 5}" text-anchor="end">${skill ? inTokens(skill.length) : ""}</text></g>${across}`,
         );
@@ -234,7 +204,6 @@ a skill in tokens (characters divided by 4).
 - **↑** marks a skill that says to read the skill before it first.
 - **→** beside a skill names others, elsewhere in the tree, to which it sends the AI for a part of the job.
 - **A dashed box** is a skill that we want and do not have yet.
-- **A round box** is a page that is not a skill yet.
 
 ![The tree of the skills](SKILL-TREE.svg)
 

@@ -74,7 +74,7 @@ For a single quick check, skip the page entirely: `py contrast.py "#ffde00" "#fe
   variables (text, header, draggable, target outline, buttons, checkboxes, etc.), and
   some variables derive from others (e.g. the selected-checkbox fill follows the
   correct-answer fill) - so one change can fix several elements.
-- Elements are styled in `Games2027.less` (and per-game `.less` files) purely via those
+- Elements are styled in `Games4.less` (and per-game `.less` files) purely via those
   variables. The dashed **drop target** outline is a CSS border, not an SVG:
   `[data-target-of] { border: dashed ... var(--game-draggable-target-outline-color) }`.
 - Key trap: by default `--game-draggable-target-outline-color` follows the draggable
@@ -121,8 +121,6 @@ they use the same rules (so understand them):
   theme starts using `color-mix()`, extend `resolve()` in `generate_preview.py`.
 - The artifact runs in a sandboxed iframe, so the async clipboard API is often blocked;
   the Copy button falls back to `execCommand` and always shows a selectable text box.
-- SVG control-button glyphs are fixed-color image files and are not theme-driven, so they
-  aren't measured here.
 
 ## Example Prompts
 - `/game-theme-preview Regenerate the theme preview so I can check my new theme.`

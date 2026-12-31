@@ -1731,12 +1731,79 @@ svg.bloom-videoControl {
 // on the rule above, but I'm worried about the performance of a rule with a top-level negation.
 // We could use !important here, but we really need at least the .drag-activity-play and
 // the .bloom-videoContainer:not(.paused) or the !important will hide it when paused.
-// (This rule would be more at home in Games2027.less, but we don't need any other Game-specific
+// (This rule would be more at home in Games4.less, but we don't need any other Game-specific
 // rules about the video controls, so I think it's more helpful to keep it with the rules
 // it modifies.)
 .drag-activity-play .bloom-videoContainer:not(.paused):not(.playing):hover {
     .bloom-videoPlayIcon {
         display: none;
+    }
+}
+
+// A drawer without a background (gameDrawer.less) shows its reader no edge. The author needs to see it, over any picture.
+.game-drawer[data-drawer-background="none"]:not(.drag-activity-play *)
+    > .game-drawer-tray {
+    outline: 1px dashed @bloom-blue;
+    box-shadow: 0 0 0 1px white;
+}
+// The author sees and moves copies of a game page's buttons (GameButtonsObject.ts).
+.drag-activity-start,
+.drag-activity-correct,
+.drag-activity-wrong {
+    &:not(.drag-activity-play)
+        .game-button:not(.game-buttons-object .game-button) {
+        visibility: hidden;
+    }
+}
+.game-buttons-object {
+    &.game-buttons-selected {
+        outline: 1px solid @bloom-blue;
+        outline-offset: 3px;
+    }
+}
+// The room that longer words may need.
+.game-buttons-room {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: -1;
+    box-sizing: border-box;
+    border: 1px dashed @bloom-blue;
+    border-radius: 4px;
+    background-color: fade(@bloom-blue, 12%);
+}
+// Says what the row is while the author points at it or has selected it.
+.game-buttons-caption {
+    position: absolute;
+    top: calc(100% + 9px);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    box-sizing: border-box;
+    width: max-content;
+    min-height: 26px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background-color: white;
+    box-shadow: 0 0 5px rgba(0, 0, 0, 0.4);
+    color: #333;
+    font-family: @UIFontStack;
+    font-size: 12px;
+    line-height: 1.25;
+    // GameButtonsObject.ts measures it before it shows.
+    visibility: hidden;
+    pointer-events: none;
+    .game-buttons-object:hover > &,
+    .game-buttons-selected > & {
+        visibility: visible;
+    }
+    .game-buttons-selected > & {
+        pointer-events: auto;
+        cursor: default;
+    }
+    .game-buttons-caption-above > & {
+        top: auto;
+        bottom: calc(100% + 9px);
     }
 }
 

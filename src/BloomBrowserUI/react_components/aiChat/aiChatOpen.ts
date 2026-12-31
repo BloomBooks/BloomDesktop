@@ -1,4 +1,5 @@
 import * as React from "react";
+import { post } from "../../utils/bloomApi";
 import { makeListeners } from "../../utils/listeners";
 
 // Whether the AI chat sidebar is open. It is kept only here, in the page, so it stays when the person goes to another tab
@@ -10,6 +11,14 @@ const listeners = makeListeners();
 export function setAiChatOpen(value: boolean) {
     open = value;
     listeners.notify();
+}
+
+// Open the sidebar because the person asked for it.
+export function openAiChat() {
+    if (open) return;
+    setAiChatOpen(true);
+    // For analytics.
+    post("aiChat/opened");
 }
 
 export function useAiChatOpen(): boolean {
