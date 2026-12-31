@@ -80,7 +80,7 @@ const BloomSketchPicker: React.FunctionComponent<IBloomSketchPickerProps> = (
             {!props.noAlphaSlider && (
                 <div
                     css={css`
-                        margin-top: 6px;
+                        margin-top: 10px;
                         display: flex;
                         align-items: center;
                         gap: 8px;

@@ -118,8 +118,10 @@ in front. Start from Drag Images to Targets with no pieces, which has a title ba
 
 ## What the page holds for its script
 
-- `data-game-tasks` on the page div: a JSON array with one row per task, `{"values": {...}, "allowTries": n}`.
-  `allowTries` is optional and replaces the page's `allowTriesPerTask`. With no attribute, the page has one
+- Bloom moves these attributes of a new page into the game that the page is in, which is in the book's data div:
+  `assistant-skills/skills/games-scripted/game-record.md`. Levels that differ only in their rounds share one page.
+- `data-game-tasks` on the page div: a JSON array with one row per task, `{"values": {...}, "allowTries": n, "skip": true}`.
+  `allowTries` is optional and replaces the page's `allowTriesPerTask`. A row with `skip` is not played. With no attribute, the page has one
   task with no values.
 - `data-game-role="<name>"` on each element that the script must find. The script never finds an element by its
   position, class or words. The Game tool has no control for it.
@@ -132,7 +134,7 @@ in front. Start from Drag Images to Targets with no pieces, which has a title ba
 
 | Field | Meaning |
 |---|---|
-| `expectTaskValues` | Each value that every row must give, with its kind: `number`, `numbers`, `boolean`, `elementId`, `elementIds` or `thingValue`. `{}` for none. |
+| `expectTaskValues` | Each value that every row must give, with its kind: `number`, `numbers`, `boolean`, `elementId`, `elementIds`, `choice`, `choices` or `thingValue`. `{}` for none. |
 | `canPlayWithCheckButton`, `canPlayWithoutCheckButton` | Which of the two ways of answering the script can play. A page that does not name `showCheckButton` has Check when the first of these is true. |
 | `judgesAnswers` | `false` for a page with no right or wrong answer. It shows no buttons and no result screens. |
 | `doesOwnDragging` | `true` when the script moves its own pieces. |
@@ -141,6 +143,9 @@ Bloom does not start the script, and shows the reason on the page, when a row la
 the wrong kind, when the page's `showCheckButton` is one that the script cannot play, when
 `doesOwnDragging` is true and an element has `data-draggable-id`, or when the settings or tasks cannot be
 read.
+
+`describeRounds()` is optional. With it, and `rounds` in `data-game-script-uses`, the Game tool has "Edit Rounds...", in which the author edits the table of tasks. What it returns is in the Assistant's skill
+`assistant-skills/skills/games-scripted/rounds.md`.
 
 `startGame(page, host, task)` runs at the start of every task, where `task` is the row's values. It returns an
 object with any of these functions:
@@ -166,7 +171,7 @@ object with any of these functions:
 | `playRecordingOf(textBox)` | Plays its recording. The promise resolves when the recording starts, not when it ends. It also works after the answer, until Next. |
 | `urlOfBookFile(name)` | The URL of a file in the book's folder. Encode the name first: `host.urlOfBookFile("audio/" + encodeURIComponent(name))`. |
 | `keepAcrossTasks()` | An object that lives while the page is open. Play again keeps what is in it, so empty it yourself when the first task starts. |
-| `addPoints(n)` | Adds to a number that nothing shows yet. |
+| `addPoints(n)`, `setValue(name, value)` | Points, and values of the script's own, that texts and repeated pictures can show. See the Assistant's skill `games-scripted`, `scores.md`, also for the page setting `scoring`. |
 | `finishPage()` | Finishes the page now. |
 | `goToNextPage()`, `goToContentsPage()`, `goToPage(id)` | Turns the page in bloom-player, except that `goToContentsPage` only writes a warning there. Each ends play in the Play tab. |
 

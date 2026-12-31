@@ -8,6 +8,7 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { booksInCollection, checkBook, fileOfSrc } from "./lib/check-book.mjs";
+import { attributesInPlay, builtInGameThemes } from "./lib/advanced-games.mjs";
 import { checkHtml, textChecksums } from "./lib/check-html.mjs";
 import { parseHtml, parseStyle } from "./lib/parse-html.mjs";
 import { RULES } from "./lib/rules.mjs";
@@ -1052,6 +1053,648 @@ describe("canvases", () => {
         `<div class="bloom-canvas-element" data-draggable-id="${id}"><div class="bloom-imageContainer">${IMG}</div></div>`;
     const target = (id) => `<div data-target-of="${id}"></div>`;
     const drag = "drag-image-to-target";
+    const configured = (attributes, content = "", activity = drag) =>
+        game(activity, content).replace(
+            `data-activity="${activity}"`,
+            `data-activity="${activity}" ${attributes}`,
+        );
+    const script = 'data-game-script="play.js"';
+    const moduleFiles = {
+        "play.js":
+            'throw Error("validator executed book code"); export function declareWhatGameNeeds() {} export function startGame() {}',
+    };
+    breaks(
+        "scripted drag without a target",
+        [],
+        configured(script, thing("tool")),
+        moduleFiles,
+    );
+    breaks("missing game module", ["game/script-file"], configured(script));
+    breaks("invalid module syntax", ["game/script-file"], configured(script), {
+        "play.js": "export function {",
+    });
+    breaks("missing module export", ["game/script-file"], configured(script), {
+        "play.js": "export const startGame = () => ({});",
+    });
+    breaks(
+        "task values and per-task tries",
+        [],
+        configured(
+            script +
+                ` data-game-tasks='[{"values":{"goal":2},"allowTries":1}]' data-game-settings='{"showCheckButton":false}'`,
+        ),
+        moduleFiles,
+    );
+    breaks(
+        "bad settings JSON",
+        ["game/configuration"],
+        configured("data-game-settings='{'"),
+    );
+    breaks(
+        "string instead of a boolean",
+        ["game/configuration"],
+        configured(`data-game-settings='{"shuffleOptions":"false"}'`),
+    );
+    breaks(
+        "missing destination",
+        ["game/configuration"],
+        configured(`data-game-settings='{"goToPageWhenFinished":"missing"}'`),
+    );
+    breaks(
+        "empty task list",
+        ["game/configuration"],
+        configured(script + " data-game-tasks='[]'"),
+        moduleFiles,
+    );
+    breaks(
+        "invalid task tries",
+        ["game/configuration"],
+        configured(script + ` data-game-tasks='[{"allowTries":0}]'`),
+        moduleFiles,
+    );
+    breaks(
+        "rounds, some skipped, that are drawn at random",
+        [],
+        configured(
+            script +
+                ` data-game-script-uses="rounds" data-game-tasks='[{"values":{"goal":2}},{"values":{"goal":3},"skip":true}]' data-game-settings='{"showCheckButton":false,"shuffleTasks":true,"stopAfterTasks":1}'`,
+        ),
+        moduleFiles,
+    );
+    breaks(
+        "every round skipped",
+        ["game/configuration"],
+        configured(script + ` data-game-tasks='[{"skip":true}]'`),
+        moduleFiles,
+    );
+    breaks(
+        "no rounds to play",
+        ["game/configuration"],
+        configured(`data-game-settings='{"stopAfterTasks":0}'`),
+    );
+    breaks(
+        "misspelled game setting",
+        ["game/configuration"],
+        configured(`data-game-settings='{"showCheckButon":false}'`),
+    );
+    breaks(
+        "what the script uses",
+        [],
+        configured(script + ' data-game-script-uses="theme allowTriesPerTask"'),
+        moduleFiles,
+    );
+    breaks(
+        "misspelled name of what the script uses",
+        ["game/configuration"],
+        configured(script + ' data-game-script-uses="themes"'),
+        moduleFiles,
+    );
+    // Pages whose game is in the book's record, as when Bloom has opened the book.
+    const kGame = {
+        id: "g1",
+        name: "Game 1",
+        settings: { allowTriesPerTask: 2 },
+        script: "play.js",
+        scriptUses: "theme rounds",
+        levels: [
+            {
+                id: "l1",
+                rounds: [{ values: { goal: 2, word: { en: "a <b> & c" } } }],
+                shuffleRounds: true,
+                stopAfterRounds: 1,
+            },
+            { id: "l2", rounds: [] },
+        ],
+    };
+    const kPlayed =
+        'data-game="g1" data-game-level="l2" data-played-by-script="true"';
+    const inGame = (changes, marks = kPlayed, content = thing("tool")) =>
+        withRecord(JSON.stringify([{ ...kGame, ...changes }]), marks, content);
+    const withRecord = (json, marks = kPlayed, content = thing("tool")) =>
+        change(configured(marks, content), [
+            '<div data-book="contentLanguage1"',
+            `<div data-book="games" lang="*">${json.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</div>
+      <div data-book="contentLanguage1"`,
+        ]);
+    allows("a page that the script of its game plays", inGame(), moduleFiles);
+    test("a page plays with the script, the settings and the rounds of its game", () => {
+        const inPlay = (level, own) => {
+            const attrs = attributesInPlay(
+                inGame(
+                    {},
+                    `data-game="g1" data-played-by-script="true" ${level} data-game-settings='${JSON.stringify(own)}'`,
+                ),
+                "page-1",
+            );
+            return {
+                script: attrs["data-game-script"],
+                settings: JSON.parse(attrs["data-game-settings"]),
+                rounds: JSON.parse(attrs["data-game-tasks"]),
+            };
+        };
+        // Of the settings of a game, what the page itself says does not count.
+        const own = { showCheckButton: false, scoring: "firstTry" };
+        const settings = { showCheckButton: false, allowTriesPerTask: 2 };
+        const first = {
+            script: "play.js",
+            settings: { ...settings, shuffleTasks: true, stopAfterTasks: 1 },
+            rounds: kGame.levels[0].rounds,
+        };
+        assert.deepEqual(inPlay("", own), first);
+        assert.deepEqual(inPlay('data-game-level="gone"', own), first);
+        assert.deepEqual(inPlay('data-game-level="l2"', own), {
+            script: "play.js",
+            settings: { ...settings, shuffleTasks: false },
+            rounds: [{}],
+        });
+    });
+    breaks("a missing script of a game", ["game/script-file"], inGame());
+    breaks(
+        "a script of a game that lacks an export",
+        ["game/script-file"],
+        inGame(),
+        { "play.js": "export const startGame = () => ({});" },
+    );
+    breaks(
+        "a script of a game on a page that plays as its own kind",
+        ["game/targets"],
+        inGame({}, 'data-game="g1"'),
+        moduleFiles,
+    );
+    for (const [name, changes] of [
+        ["a wrong setting", { settings: { allowTriesPerTask: 0 } }],
+        [
+            "a setting of a page",
+            { settings: { goToPageWhenFinished: "page-1" } },
+        ],
+        ["a wrong name of what the script uses", { scriptUses: "themes" }],
+        ["a round", { levels: [{ id: "l2", rounds: [{ allowTries: 0 }] }] }],
+        [
+            "only skipped rounds",
+            { levels: [{ id: "l2", rounds: [{ skip: true }] }] },
+        ],
+        [
+            "a wrong number of rounds",
+            { levels: [{ id: "l2", rounds: [{}], stopAfterRounds: 0 }] },
+        ],
+        ["no level that the page starts", { levels: kGame.levels.slice(0, 1) }],
+    ])
+        breaks(
+            `a game with ${name}`,
+            ["game/configuration"],
+            inGame(changes),
+            moduleFiles,
+        );
+    for (const [name, html] of [
+        ["a record of games that is no JSON", withRecord("[{")],
+        [
+            "a record of games that is no list",
+            withRecord(JSON.stringify({ g1: kGame })),
+        ],
+        ["a game without an id", withRecord('[{"name":"Game 1"}]', "")],
+        [
+            "a level without rounds",
+            inGame({ levels: [{ id: "l1" }, kGame.levels[1]] }),
+        ],
+        ["two games of one id", withRecord(JSON.stringify([kGame, kGame]))],
+        ["a page of a game that is not there", inGame({ id: "g2" })],
+        [
+            "a game without the script that is to play the page",
+            inGame({ script: undefined }),
+        ],
+    ])
+        breaks(
+            name,
+            ["game/record"],
+            html.replace(thing("tool"), thing("tool") + target("tool")),
+            moduleFiles,
+        );
+    test("game/configuration: a button that starts a level that is gone", () => {
+        const button = (level) =>
+            thing("tool") +
+            `<div class="bloom-canvas-element" data-href="#page-1" data-game-level="${level}"><div class="bloom-imageContainer">${IMG}</div></div>`;
+        const rules = (level) =>
+            rulesFor(inGame({}, kPlayed, button(level)), moduleFiles);
+        assert.deepEqual(rules("l1"), []);
+        assert.deepEqual(rules("gone"), ["game/configuration"]);
+    });
+    // A page with a theme of its own, and where its rule is.
+    const themed = game(drag, thing("tool"), "game-theme-night-sky").replace(
+        "data-activity",
+        `${script} data-activity`,
+    );
+    const themeRule = (name) =>
+        `.bloom-page.game-theme-${name} { --game-primary-color: white; }`;
+    const withRuleIn = (file, css = themeRule("night-sky")) => ({
+        ...moduleFiles,
+        [file]: css,
+    });
+    breaks(
+        "a theme of Bloom's own",
+        [],
+        change(themed, ["night-sky", "coral-reef"]),
+        moduleFiles,
+    );
+    breaks(
+        "a theme with a rule in the book",
+        [],
+        themed,
+        withRuleIn("customBookStyles2.css"),
+    );
+    breaks("a theme without a rule", ["game/theme"], themed, moduleFiles);
+    breaks(
+        "a theme whose rule has a longer name, or is in a comment",
+        ["game/theme"],
+        themed,
+        withRuleIn(
+            "customBookStyles2.css",
+            `/* ${themeRule("night-sky")} */ ${themeRule("night-sky-2")}`,
+        ),
+    );
+    breaks(
+        "a theme that Bloom has replaced because it had no rule",
+        ["game/theme"],
+        change(themed, [
+            'game-theme-night-sky"',
+            'game-theme-blue-on-white" data-missing-game-theme="night-sky"',
+        ]),
+        moduleFiles,
+    );
+    breaks(
+        "a theme in a stylesheet that the old look does not use",
+        ["game/theme"],
+        themed,
+        {
+            ...withRuleIn("customBookStyles2.css"),
+            "appearance.json": '{"cssThemeName":"legacy-5-6"}',
+        },
+    );
+    test("game/theme: the collection's stylesheet counts, and not the book's old copy of it", () => {
+        const parent = fs.mkdtempSync(path.join(scratch, "themes-"));
+        fs.writeFileSync(path.join(parent, "x.bloomCollection"), kSettings);
+        const book = makeBook(
+            themed,
+            withRuleIn("customCollectionStyles.css"),
+            "Book",
+            parent,
+        );
+        const themeFindings = () =>
+            checkBook(book).findings.filter((f) => f.rule === "game/theme");
+        assert.equal(themeFindings().length, 1);
+        fs.writeFileSync(
+            path.join(parent, "customCollectionStyles.css"),
+            themeRule("night-sky"),
+        );
+        assert.equal(themeFindings().length, 0);
+    });
+    test("Bloom's own game themes are those that the validator knows", () => {
+        const less = fs.readFileSync(
+            path.join(
+                here,
+                "../../../src/content/templates/template books/Games/gamesThemes.less",
+            ),
+            "utf8",
+        );
+        assert.deepEqual(
+            [...less.matchAll(/^\.bloom-page\.game-theme-([\w-]+)/gm)]
+                .map((match) => match[1])
+                .sort(),
+            builtInGameThemes,
+        );
+    });
+    const bucket = (holds, count) =>
+        `<div data-target-of="a" data-target-holds="${holds}" data-target-count="${count}"></div>`;
+    breaks(
+        "counting pieces into a bucket",
+        [],
+        game(drag, thing("a").repeat(2) + bucket("any", "2")),
+    );
+    breaks(
+        "count above capacity",
+        ["game/targets"],
+        game(drag, thing("a") + bucket("1", "2")),
+    );
+    breaks(
+        "too few pieces across counted targets",
+        ["game/targets"],
+        game(drag, thing("a").repeat(3) + bucket("any", "2").repeat(2)),
+    );
+    const drawer = (id = "row", more = "", inside = "") =>
+        `<div class="bloom-canvas-element game-drawer" data-drawer-id="${id}" style="left: 9px; top: 9px; width: 300px; height: 100px" ${more}><div tabindex="0" class="game-drawer-tray"></div>${inside}</div>`;
+    const stored = (marks = 'data-in-drawer="row"', height = 80, names = "") =>
+        thing("a").replace(
+            'canvas-element"',
+            `canvas-element ${names}" ${marks} style="left: 2000px; top: 9px; width: 90px; height: ${height}px"`,
+        );
+    const inTarget = (content) => game(drag, content + target("a"));
+    allows(
+        "a drawer with a piece that stands past its end",
+        inTarget(drawer() + stored()),
+    );
+    allows(
+        "a drawer with options, and a picture that fits without a card",
+        inTarget(
+            drawer(
+                "row",
+                'data-drawer-swipe="false" data-drawer-controls="buttons" data-drawer-ends="leave" data-drawer-cards="false" data-drawer-background="none"',
+            ) + stored(undefined, 95),
+        ),
+    );
+    allows(
+        "a drawer that only its stacks scroll",
+        inTarget(drawer("row", 'data-drawer-swipe="false"') + stored()),
+    );
+    for (const [name, content] of [
+        ["a thing that names no drawer", stored()],
+        ["a drawer with nothing in it", drawer() + thing("a")],
+        ["two drawers with one id", drawer() + drawer() + stored()],
+        ["a thing higher than its drawer", drawer() + stored(undefined, 120)],
+        ["a drawer that comes after its thing", stored() + drawer()],
+        [
+            "a part of the Correct screen in a drawer",
+            drawer() + stored(undefined, 80, "drag-item-correct"),
+        ],
+        [
+            "a saved arrow",
+            drawer("row", "", '<button class="game-drawer-control"></button>') +
+                stored(),
+        ],
+        [
+            "an option that Bloom does not have",
+            drawer("row", 'data-drawer-controls="arrows"') + stored(),
+        ],
+        [
+            "a background that Bloom does not have",
+            drawer("row", 'data-drawer-background="red"') + stored(),
+        ],
+        [
+            "no way to scroll",
+            drawer(
+                "row",
+                'data-drawer-swipe="false" data-drawer-ends="leave"',
+            ) + stored(),
+        ],
+        [
+            "a kind of end that Bloom does not have",
+            drawer("row", 'data-drawer-ends="pile"') + stored(),
+        ],
+        [
+            "a picture that fits only without its card",
+            drawer() + stored(undefined, 95),
+        ],
+    ])
+        breaks(name, ["game/drawer"], inTarget(content));
+    const stackOfAnswers = (marks, options = "") =>
+        game(
+            "multiple-choice",
+            drawer("row", options) +
+                stored(
+                    undefined,
+                    80,
+                    "game-choice game-choice-correct",
+                ).replace('data-draggable-id="a"', ""),
+        ).replace(
+            'data-activity="multiple-choice"',
+            (all) => `${all} ${marks}`,
+        );
+    breaks(
+        "a stack that covers the circles beside the answers",
+        ["game/drawer"],
+        stackOfAnswers("", 'data-drawer-ends="stack"'),
+    );
+    allows(
+        "a stack of answers without circles",
+        stackOfAnswers(
+            'data-show-choice-markers="false"',
+            'data-drawer-ends="stack"',
+        ),
+    );
+    allows(
+        "answers with circles in a drawer that does not say what its ends do",
+        stackOfAnswers(""),
+    );
+    const tile = (id, text, lang = "en") =>
+        `<div class="bloom-canvas-element" data-draggable-id="${id}"><div class="bloom-translationGroup"><div class="bloom-editable a-style" lang="${lang}"><p>${text}</p></div></div></div>${target(id)}`;
+    const asking = (mark = 'data-get-attention="gentle-pulse"') =>
+        thing("a").replace(' data-draggable-id="a"', ` ${mark}`);
+    const kHand = 'data-get-attention="dragging-hand"';
+    const handOn = (piece) =>
+        piece.replace("data-draggable-id", `${kHand} data-draggable-id`);
+    allows("a play button that pulses", game(drag, asking()));
+    allows("a hand on a piece", inTarget(handOn(thing("a"))));
+    allows(
+        "a hand on a thing in a drawer",
+        inTarget(drawer() + handOn(stored())),
+    );
+    for (const [name, html] of [
+        [
+            "a way to get attention that is none",
+            game(drag, asking('data-get-attention="true"')),
+        ],
+        ["a dragging hand on a thing to tap", game(drag, asking(kHand))],
+        [
+            "a dragging hand in a drawer that only takes taps",
+            game(
+                drag,
+                drawer("row", 'data-drawer-use="tap"') +
+                    stored(`data-in-drawer="row" ${kHand}`).replace(
+                        ' data-draggable-id="a"',
+                        "",
+                    ),
+            ),
+        ],
+        [
+            "attention inside the canvas element",
+            game(
+                drag,
+                asking("").replace(
+                    'class="bloom-imageContainer"',
+                    '$& data-get-attention="wiggle"',
+                ),
+            ),
+        ],
+        [
+            "attention for a target",
+            game(
+                drag,
+                thing("a") +
+                    target("a").replace(
+                        "<div",
+                        '<div data-get-attention="wiggle"',
+                    ),
+            ),
+        ],
+        [
+            "attention on a page that is no game",
+            change(GOOD, [BACKGROUND, BACKGROUND + asking()]),
+        ],
+        ["three things that ask at once", game(drag, asking().repeat(3))],
+        [
+            "the hand that play adds",
+            game(drag, '<div class="game-hand"></div>'),
+        ],
+    ])
+        breaks(name, ["game/attention"], html);
+    const sides = (left, right, top, bottom) =>
+        `left: ${left} !important; right: ${right} !important; top: ${top} !important; bottom: ${bottom} !important`;
+    const buttons = (check, tryAgain, showAnswer) =>
+        [
+            ["check", check],
+            ["try-again", tryAgain],
+            ["show-correct", showAnswer],
+        ]
+            .map(
+                ([name, style]) =>
+                    `<button class="${name}-button page-content game-button" style="${style}"></button>`,
+            )
+            .join("");
+    const atRight = buttons(
+        sides("auto", "2%", "3%", "auto"),
+        sides("auto", "calc(2% + 60px)", "3%", "auto"),
+        sides("auto", "2%", "3%", "auto"),
+    );
+    const kMoved = 'data-game-buttons="right 2% top 3%"';
+    const row = (marks, content) => configured(marks, content);
+    allows("buttons at the upper right", row(kMoved, atRight));
+    allows(
+        "buttons in the middle, and elsewhere after a wrong answer",
+        row(
+            'data-game-buttons="center 50% bottom 0%" data-game-buttons-wrong="left 1.5% bottom 2%"',
+            buttons(
+                sides("calc(50% - 25px)", "auto", "auto", "0%"),
+                sides("1.5%", "auto", "auto", "2%"),
+                sides("calc(1.5% + 60px)", "auto", "auto", "2%"),
+            ),
+        ),
+    );
+    allows(
+        "Try Again alone where Check was",
+        row(
+            `${kMoved} data-game-settings='{"offerShowAnswer":false}'`,
+            atRight.replace("calc(2% + 60px)", "2%"),
+        ),
+    );
+    const boxAt = (left, top) =>
+        thing("a").replace(
+            'data-draggable-id="a"',
+            `data-draggable-id="a" style="left: ${left}px; top: ${top}px; width: 90px; height: 40px"`,
+        ) + target("a");
+    allows("a piece beside the buttons", row(kMoved, atRight + boxAt(20, 20)));
+    for (const [name, html] of [
+        [
+            "buttons at a place that is none",
+            row('data-game-buttons="right 120% top 3%"', atRight),
+        ],
+        [
+            "a place in pixels",
+            row('data-game-buttons="right 2px top 3px"', atRight),
+        ],
+        ["a place without buttons", row(kMoved, "")],
+        [
+            "Try Again elsewhere than the page says",
+            row(kMoved, atRight.replace("calc(2% + 60px)", "130px")),
+        ],
+        [
+            "Check on a piece",
+            row(
+                'data-game-buttons="left 2% top 3%"',
+                atRight
+                    .replaceAll(
+                        "auto !important; right",
+                        "2% !important; right",
+                    )
+                    .replace(
+                        "left: 2% !important; right: calc(2% + 60px)",
+                        "left: 2% !important; right: auto",
+                    )
+                    .replaceAll("right: 2%", "right: auto")
+                    .replace(
+                        /(show-correct[^>]*left: )2%/,
+                        "$1calc(2% + 60px)",
+                    ) + boxAt(20, 20),
+            ),
+        ],
+        [
+            "the row that Bloom shows",
+            game(drag, '<div class="game-finished-buttons"></div>'),
+        ],
+    ])
+        breaks(name, ["game/buttons"], html);
+    const pulsing = (settings, way = "gentle-pulse") =>
+        row(
+            `data-game-buttons-attention="${way}" data-game-settings='${JSON.stringify(settings)}'`,
+            atRight,
+        );
+    allows("Next that pulses", pulsing({ allowTriesPerTask: 2 }));
+    for (const [name, html] of [
+        ["a hand on Next", pulsing({ allowTriesPerTask: 2 }, "tapping-hand")],
+        ["a page that never shows Next", pulsing({ showCheckButton: false })],
+        [
+            "a page that shuffles, without Check, and never shows Next",
+            pulsing({ showCheckButton: false, shuffleOptions: true }),
+        ],
+    ])
+        breaks(name, ["game/buttons"], html);
+    const inGameWithNext = (settings) =>
+        inGame(
+            { settings },
+            'data-game="g1" data-game-buttons-attention="gentle-pulse"',
+            atRight + thing("tool") + target("tool"),
+        );
+    allows(
+        "Next that pulses because of a setting of the game",
+        inGameWithNext({ allowTriesPerTask: 2 }),
+    );
+    breaks(
+        "a page of a game whose settings bring no Next",
+        ["game/buttons"],
+        inGameWithNext({}),
+    );
+    const spell = (letters, lang) =>
+        game(drag, letters.map((l, i) => tile(`p${i}`, l, lang)).join(""));
+    const forTranslators = (html) =>
+        rulesFor(html).filter((r) => r === "game/one-language-only");
+    test("game/one-language-only: letter tiles in a language that others translate from", () => {
+        covered.add("game/one-language-only");
+        assert.equal(forTranslators(spell(["d", "o", "g"], "en")).length, 1);
+        assert.equal(forTranslators(spell(["1", "2", "3"], "en")).length, 0);
+        assert.equal(forTranslators(spell(["dog", "o", "g"], "en")).length, 0);
+        assert.equal(forTranslators(spell(["d", "o", "g"], "kqq")).length, 0);
+    });
+    breaks("game module supplied by a re-export", [], configured(script), {
+        "play.js":
+            'export { startGame, declareWhatGameNeeds } from "./game.js";',
+    });
+    breaks(
+        "task value with mixed types",
+        ["game/configuration"],
+        configured(
+            script + ` data-game-tasks='[{"values":{"pieces":[1,"word"]}}]'`,
+        ),
+        moduleFiles,
+    );
+    const choice =
+        '<div class="bloom-canvas-element game-choice game-choice-correct"><div class="bloom-imageContainer">' +
+        IMG +
+        "</div></div>";
+    breaks(
+        "two correct selections",
+        [],
+        configured(
+            'data-choice-mode="multiple"',
+            choice.repeat(2),
+            "multiple-choice",
+        ),
+    );
+    breaks(
+        "two correct radio answers",
+        ["game/right-answer"],
+        configured(
+            'data-choice-mode="single"',
+            choice.repeat(2),
+            "multiple-choice",
+        ),
+    );
     breaks(
         "a game of dragging",
         [],
@@ -1071,6 +1714,16 @@ describe("canvases", () => {
         "a game that Bloom will shuffle",
         ["game/targets"],
         game(drag, thing("a") + target("a"), "draggables-need-shuffling"),
+    );
+    breaks(
+        "two interchangeable targets and a spare piece",
+        [],
+        game(drag, thing("a").repeat(3) + target("a").repeat(2)),
+    );
+    breaks(
+        "too few matching pieces to fill both targets",
+        ["game/targets"],
+        game(drag, thing("a") + thing("b") + target("a").repeat(2)),
     );
     const choices = (...roles) =>
         `<div class="bloom-canvas-element"><div class="bloom-rectangle">${roles.map((r) => `<div class="player-button" data-activityRole="${r}-answer">x</div>`).join("")}</div></div>`;

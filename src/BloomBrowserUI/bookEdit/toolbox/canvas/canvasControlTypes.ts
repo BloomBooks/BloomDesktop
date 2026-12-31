@@ -50,6 +50,7 @@ export type ControlId =
     | "flipImage"
     | "expandToFillSpace"
     | "imageFieldType"
+    | "gameValue"
     | "becomeBackground"
     | "imageBackground"
     | "imageFillMode"
@@ -157,6 +158,8 @@ export interface IControlContext {
     isButton: boolean;
     isBackgroundImage: boolean;
     isSpecialGameElement: boolean;
+    // The script of a scripted game needs this element, so it can be neither deleted nor duplicated.
+    isNeededByGameScript: boolean;
     // Whether the Layer commands can move this element up or down in the stacking order:
     // false at the top or bottom of the stack, both false when it is the only movable element
     // or the background image. See CanvasElementZOrder.ts.
@@ -286,6 +289,9 @@ export interface IBaseControlDefinition {
     icon?: IControlIcon;
     iconScale?: number;
     tooltipL10nId?: string;
+    // The tooltip while the control is disabled for a reason that the author would not guess. Undefined
+    // for the usual tooltip.
+    getDisabledTooltipL10nId?: (ctx: IControlContext) => string | undefined;
 }
 
 export interface ICommandControlDefinition extends IBaseControlDefinition {

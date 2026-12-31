@@ -5,7 +5,9 @@
         "src/BloomBrowserUI/bookEdit/toolbox/games",
         "src/content/templates/template books/Games",
         "src/content/templates/template books/Activity",
-        "src/BloomBrowserUI/bookEdit/js/bloomWidgets.ts"
+        "src/BloomBrowserUI/bookEdit/js/bloomWidgets.ts",
+        "src/BloomBrowserUI/bookEdit/js/bookPlayer.tsx",
+        "src/BloomExe/Book/GamesOfBook.cs"
     ],
     "entries": [
         {
@@ -22,7 +24,7 @@
                 "interactive puzzles"
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages)",
-            "see": "format/games.md",
+            "see": "skills/games/SKILL.md",
             "agent": "files",
             "how": "tools/pages/add-page.mjs",
             "feature": "Game",
@@ -44,7 +46,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Comprehension Quiz](TemplateBooks.PageLabel.Comprehension Quiz)",
             "stores": "data-activity=\"simple-checkbox-quiz\" on the page",
-            "see": "format/games.md",
+            "see": "skills/games-quiz/SKILL.md",
             "agent": "files",
             "how": "tools/pages/add-page.mjs",
             "feature": "Game",
@@ -63,8 +65,8 @@
                 "word recognition"
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Choose Image from Word](TemplateBooks.PageLabel.Choose Image from Word)",
-            "stores": "data-activity=\"simple-dom-choice\" on the page",
-            "see": "format/games.md",
+            "stores": "data-activity=\"multiple-choice\" on new pages; game-choice-correct marks the right answer",
+            "see": "skills/games-quiz/SKILL.md",
             "agent": "files",
             "how": "tools/pages/add-page.mjs",
             "feature": "Game",
@@ -82,10 +84,34 @@
                 "read and select"
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Choose Word from Image](TemplateBooks.PageLabel.Choose Word from Image)",
-            "stores": "data-activity=\"simple-dom-choice\" on the page",
-            "see": "format/games.md",
+            "stores": "data-activity=\"multiple-choice\" on new pages; game-choice-correct marks the right answer",
+            "see": "skills/games-quiz/SKILL.md",
             "agent": "files",
             "how": "tools/pages/add-page.mjs",
+            "feature": "Game",
+            "tier": "Pro"
+        },
+        {
+            "id": "modernize-game",
+            "name": "Turn an older game page into the new kind",
+            "says": [
+                "modernize this game",
+                "upgrade the quiz",
+                "convert the old game",
+                "make it like the new ones",
+                "the new kind of game",
+                "it says legacy",
+                "I can't move the answers",
+                "add a picture to this quiz",
+                "I want four answers",
+                "make the question of the quiz bigger",
+                "why can't I change this game page"
+            ],
+            "where": "Bloom has no command for it, and the person cannot do it in the window. Its older game pages are Comprehension Quiz, Choose Word from Image and Choose Image from Word. On these everything has a fixed place",
+            "stores": "data-activity=\"multiple-choice\" on the page, in place of simple-checkbox-quiz or simple-dom-choice",
+            "see": "skills/games-modernize/SKILL.md",
+            "agent": "files",
+            "how": "skills/games-modernize/modernize-game.mjs",
             "feature": "Game",
             "tier": "Pro"
         },
@@ -104,7 +130,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Drag Images to Targets](TemplateBooks.PageLabel.Drag Images to Targets), [Drag Images to Words](TemplateBooks.PageLabel.Drag Images to Words) or [Drag Images to Shadows](TemplateBooks.PageLabel.Drag Images to Shadows)",
             "stores": "data-activity=\"drag-image-to-target\" on the page",
-            "see": "format/games.md#things-to-drag",
+            "see": "skills/games-drag/SKILL.md",
             "agent": "files",
             "how": "tools/pages/add-page.mjs",
             "feature": "Game",
@@ -125,7 +151,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > Drag Sound to Word or Drag Sounds to Words",
             "stores": "data-activity=\"drag-image-to-target\" on the page, and data-sound on each thing",
-            "see": "format/games.md#things-to-drag",
+            "see": "skills/games-drag/SKILL.md",
             "agent": "files",
             "how": "tools/pages/add-page.mjs",
             "feature": "Game",
@@ -145,7 +171,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Match Word with Image](TemplateBooks.PageLabel.Match Word with Image)",
             "stores": "data-activity=\"drag-image-to-target\" on the page",
-            "see": "format/games.md#things-to-drag",
+            "see": "skills/games-drag/SKILL.md",
             "agent": "files",
             "how": "tools/pages/add-page.mjs",
             "feature": "Game",
@@ -167,7 +193,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Order Words](TemplateBooks.PageLabel.Order Words)",
             "stores": "data-activity=\"drag-sort-sentence\" on the page",
-            "see": "format/games.md",
+            "see": "skills/games-drag/SKILL.md",
             "agent": "files",
             "how": "tools/pages/add-page.mjs",
             "feature": "Game",
@@ -184,11 +210,12 @@
                 "blank activity",
                 "design an exercise",
                 "memory game",
+                "scripted game",
                 "combine sounds and images in a game",
                 "create a unique activity"
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Custom Game](TemplateBooks.PageLabel.Custom Game)",
-            "see": "format/games.md#things-to-drag",
+            "see": "skills/games-scripted/SKILL.md",
             "agent": "files",
             "how": "tools/pages/add-page.mjs",
             "feature": "Game",
@@ -210,11 +237,11 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > on a game page, the tabs above the page: [Start](EditTab.Toolbox.DragActivity.Start), [Correct](EditTab.Toolbox.DragActivity.Correct), [Wrong](EditTab.Toolbox.DragActivity.Wrong), [Play](EditTab.Toolbox.DragActivity.Play)",
             "stores": "the classes drag-item-correct and drag-item-wrong on what shows after an answer",
-            "see": "format/games.md#things-to-drag",
+            "see": "skills/games/SKILL.md",
             "agent": "files",
             "feature": "Game",
             "tier": "Pro",
-            "note": "Only on pages where things are dragged. Editing is off in [Play](EditTab.Toolbox.DragActivity.Play)."
+            "note": "On canvas game pages. Editing is off in [Play](EditTab.Toolbox.DragActivity.Play)."
         },
         {
             "id": "game-sounds",
@@ -231,7 +258,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Correct Sound](EditTab.Toolbox.DragActivity.CorrectSound) and [Wrong Sound](EditTab.Toolbox.DragActivity.WrongSound). For a game with dragging, first the tab [Correct](EditTab.Toolbox.DragActivity.Correct) or [Wrong](EditTab.Toolbox.DragActivity.Wrong) above the page",
             "stores": "data-correct-sound and data-wrong-sound on the page",
-            "see": "format/games.md#sounds-and-colors",
+            "see": "skills/games/SKILL.md#sounds",
             "agent": "files",
             "feature": "Game",
             "tier": "Pro"
@@ -249,13 +276,13 @@
                 "colorful buttons"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Theme](EditTab.Toolbox.Games.Theme)",
-            "stores": "a class such as game-theme-coral-reef on the page",
-            "see": "format/games.md#sounds-and-colors",
+            "stores": "a class such as game-theme-coral-reef on the page. A theme of one's own is a rule in customBookStyles2.css of the book or customCollectionStyles.css of the collection",
+            "see": "skills/games-colors/SKILL.md",
             "agent": "files",
             "feature": "Game",
             "tier": "Pro",
             "since": "6.2",
-            "note": "Among them are [Pollinator](EditTab.Toolbox.Games.Themes.pollinator) and [Coral Reef](EditTab.Toolbox.Games.Themes.coral-reef)."
+            "note": "Among them are [Pollinator](EditTab.Toolbox.Games.Themes.pollinator) and [Coral Reef](EditTab.Toolbox.Games.Themes.coral-reef). The pencil beside the menu, [Edit theme colors](EditTab.Toolbox.Games.EditThemeColors), changes the colors of a theme that the person or you made. For a copy of one of Bloom's own: [Customize…](EditTab.Toolbox.Games.CustomizeTheme) in the menu."
         },
         {
             "id": "game-items",
@@ -268,16 +295,93 @@
                 "distractors and wrong answers",
                 "instructions on the activity",
                 "insert a target",
+                "interchangeable pieces",
+                "either picture fits either spot",
                 "add a draggable object"
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Objects to Drag](EditTab.Toolbox.DragActivity.ObjectsToDrag) and [Objects that do not Move](EditTab.Toolbox.DragActivity.FixedInPlace). In the ... menu of an item: [Draggable](EditTab.Toolbox.DragActivity.Draggability), [Part of the right answer](EditTab.Toolbox.DragActivity.PartOfRightAnswer)",
             "stores": "data-draggable-id on the thing, and data-target-of on its target",
-            "see": "format/games.md#things-to-drag",
+            "see": "skills/games-drag/SKILL.md",
             "agent": "files",
             "feature": "Game",
             "tier": "Pro",
             "since": "6.2",
             "note": "Not in the game Order Words."
+        },
+        {
+            "id": "game-drawer",
+            "name": "Drawer: a strip on a game page that holds more things than fit and scrolls",
+            "says": [
+                "more pictures than fit on the page",
+                "scroll through the choices",
+                "swipe to see more answers",
+                "a row that goes on past the edge",
+                "too many pieces for the game page",
+                "tray of items",
+                "stack of cards"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > drag the picture of the drawer, whose tooltip is [Drawer, for more items than fit on the page](EditTab.Toolbox.DragActivity.Drawer.Tooltip), onto the page, and drop things in it. While the drawer is selected, the Game Tool has its settings: [Scroll controls](EditTab.Toolbox.DragActivity.Drawer.Controls), [Swipe to scroll](EditTab.Toolbox.DragActivity.Drawer.Swipe), [Items at the ends](EditTab.Toolbox.DragActivity.Drawer.Ends), [Rows](EditTab.Toolbox.DragActivity.Drawer.Rows), [Items can be](EditTab.Toolbox.DragActivity.Drawer.Use), [Used items](EditTab.Toolbox.DragActivity.Drawer.Used), [Show pictures as cards](EditTab.Toolbox.DragActivity.Drawer.Cards), [Background](EditTab.Toolbox.DragActivity.Drawer.Background)",
+            "stores": "an element with the class game-drawer, and data-in-drawer on the things in it",
+            "see": "skills/games-drag/SKILL.md#more-things-than-fit",
+            "agent": "files",
+            "feature": "Game",
+            "tier": "Pro",
+            "note": "Not in the game Order Words. Readers need an up-to-date Bloom Reader."
+        },
+        {
+            "id": "game-card",
+            "name": "Show a picture on a game page as a card",
+            "says": [
+                "round corners on a picture",
+                "border around the game pictures",
+                "playing cards",
+                "flash card look",
+                "frame a picture in the game"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > drag the picture of the card, whose tooltip is [Card: a picture with a border](EditTab.Toolbox.DragActivity.Card.Tooltip), onto the page. For a picture that is there: select it and tick [Show as a card](EditTab.Toolbox.DragActivity.ShowAsCard) in the Game Tool",
+            "stores": "data-show-as-card on the element of the picture",
+            "see": "skills/games-drag/SKILL.md#more-things-than-fit",
+            "agent": "files",
+            "feature": "Game",
+            "tier": "Pro"
+        },
+        {
+            "id": "game-attention",
+            "name": "Get attention: a picture, text, video or sound button on a game page that pulses or wiggles, or a hand that shows how to tap or drag it",
+            "says": [
+                "make the play button pulse",
+                "animate the start button",
+                "blinking button",
+                "show readers where to tap",
+                "children do not notice the button",
+                "make a picture wiggle",
+                "a hand that shows how to drag"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > select the thing on the page > choose under [Get attention](EditTab.Toolbox.DragActivity.GetAttention). It shows only in play",
+            "stores": "data-get-attention on the element",
+            "see": "skills/games/SKILL.md",
+            "agent": "files",
+            "feature": "Game",
+            "tier": "Pro",
+            "note": "Only one thing on a page should ask for attention, or none stands out. Readers need an up-to-date Bloom Reader."
+        },
+        {
+            "id": "game-buttons",
+            "name": "Move the buttons of a game page: Check, Try Again, Show Answer, Next and Play again",
+            "says": [
+                "the Check button covers my picture",
+                "move the Next button",
+                "put the check mark somewhere else",
+                "buttons are in the way",
+                "button at the bottom right corner"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > drag the row of buttons on the game page. On the tabs [Correct](EditTab.Toolbox.DragActivity.Correct) and [Wrong](EditTab.Toolbox.DragActivity.Wrong) above the page it can have another place than on [Start](EditTab.Toolbox.DragActivity.Start). A page without Check has the row only on Correct",
+            "stores": "data-game-buttons, data-game-buttons-wrong and data-game-buttons-correct on the page, and the style of its buttons",
+            "see": "skills/games/buttons.md",
+            "agent": "files",
+            "feature": "Game",
+            "tier": "Pro",
+            "note": "Not on the older choosing pages and quizzes."
         },
         {
             "id": "game-options",
@@ -294,12 +398,136 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > [Options](EditTab.Toolbox.DragActivity.Options): [Keep all targets the same size so students can't use size as a clue.](EditTab.Toolbox.DragActivity.TargetsSameSize), [Show drag targets during Play](EditTab.Toolbox.DragActivity.ShowTargetsPlay), [Show Answer even during Play](EditTab.Toolbox.DragActivity.ShowAnswersInTargets)",
             "stores": "data-same-size, data-show-targets-during-play, data-show-answers-in-targets on the page",
-            "see": "format/games.md#things-to-drag",
+            "see": "skills/games/SKILL.md",
             "agent": "files",
             "feature": "Game",
             "tier": "Pro",
             "since": "6.2",
             "note": "Not in the game Order Words."
+        },
+        {
+            "id": "game-levels",
+            "name": "[Levels and Rounds](EditTab.Toolbox.GameTool.LevelsAndRounds) of a game",
+            "says": [
+                "add a level",
+                "easy and hard levels",
+                "add another round",
+                "add more sums to the game",
+                "change the numbers in the game",
+                "delete a level",
+                "skip a round",
+                "shuffle the questions",
+                "ask only some of the questions",
+                "harder level for older pupils"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > on a page of the game, [Levels and Rounds...](EditTab.Toolbox.GameTool.LevelsAndRoundsButton). At the end of the list, + [Level](EditTab.Toolbox.GameTool.EditRounds.NewLevel) adds a level, and + [Round](EditTab.Toolbox.GameTool.EditRounds.NewRound) in a level adds a round, which starts as a copy of the last one. Change the values in the table. Drag the dots to change the order of levels or rounds, also into another level. Clear the box of a round to skip it. The trash can shows when the mouse is over a row. [Play](EditTab.Toolbox.GameTool.EditRounds.Play) in a level: [All, in this order](EditTab.Toolbox.GameTool.EditRounds.Play.InOrder), [All, shuffled](EditTab.Toolbox.GameTool.EditRounds.Play.Shuffled), or [Some, at random](EditTab.Toolbox.GameTool.EditRounds.Play.Random) with the number of [Rounds](EditTab.Toolbox.GameTool.EditRounds.Rounds)",
+            "stores": "levels of the game, in <div data-book=\"games\"> of the data div",
+            "see": "skills/games-scripted/game-record.md",
+            "agent": "files",
+            "feature": "Game",
+            "tier": "Pro",
+            "note": "Only a game with a script has levels, and the button shows only when the script has rounds to edit. Nobody can make such a game in Bloom's window: you make it (skills/games-scripted/SKILL.md), or the person copies a page of one from another book. Readers choose a level on a [Game Menu](TemplateBooks.PageLabel.Game Menu) page, which needs a button for a level that is added later."
+        },
+        {
+            "id": "game-menu",
+            "name": "[Game Menu](TemplateBooks.PageLabel.Game Menu): a page with a button for each level of a game",
+            "says": [
+                "let children choose a level",
+                "start screen of a game",
+                "menu of levels",
+                "main menu",
+                "level buttons",
+                "choose easy or hard",
+                "pupils pick the difficulty of the game"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Game Menu](TemplateBooks.PageLabel.Game Menu). Add it after the game is there, and before the game's first page. For a level that is added later: select the menu page, and drag its button from the [Game Tool](EditTab.Toolbox.GameTool) onto the page. Pictures, cards, text and videos are there too",
+            "stores": "data-game-page=\"menu\" and data-game on the page; data-href and data-game-level on each button",
+            "see": "skills/games-scripted/scores.md#a-game-with-a-menu",
+            "agent": "files",
+            "feature": "Game",
+            "tier": "Pro",
+            "note": "Bloom puts it in the game of the nearest game page after it, or else before it. Another game: the menu [Game](EditTab.Toolbox.GameTool.WholeGame) in the Game Tool. A game without a script has no levels, so it gets one button. Each button can have a picture of its own."
+        },
+        {
+            "id": "game-score-page",
+            "name": "[Score Page](TemplateBooks.PageLabel.Score Page): the score at the end of a game",
+            "says": [
+                "show how many were right",
+                "stars at the end",
+                "show the result of the game",
+                "reward at the end",
+                "how many points did they get",
+                "play again button",
+                "final score"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Score Page](TemplateBooks.PageLabel.Score Page). Add it after the last page of the game. The [Game Tool](EditTab.Toolbox.GameTool) then has things to drag onto it: [Score](EditTab.Toolbox.GameTool.ScorePage.Picture), a row of stars, [Score in words](EditTab.Toolbox.GameTool.ScorePage.Words), [Play again](EditTab.Toolbox.DragActivity.PlayAgainButton) and [Menu](EditTab.Toolbox.GameTool.ScorePage.Menu), and also pictures, text and videos. [Pictures](EditTab.Toolbox.GameTool.ScorePage.Pictures) there says how many stars: [One for each point](EditTab.Toolbox.GameTool.ScorePage.Pictures.EachPoint), 3 or 5",
+            "stores": "data-game-page=\"score\" and data-game on the page; data-repeat on the picture",
+            "see": "skills/games-scripted/scores.md#a-page-with-the-score",
+            "agent": "files",
+            "feature": "Game",
+            "tier": "Pro",
+            "note": "Bloom puts it in the game of the nearest game page before it, or else after it. Another game: the menu [Game](EditTab.Toolbox.GameTool.WholeGame) in the Game Tool. Another picture can take the place of the star."
+        },
+        {
+            "id": "game-settings",
+            "name": "Settings of a whole game: its name, its pages, points and tries",
+            "says": [
+                "rename the game",
+                "put this page in another game",
+                "points for a right answer",
+                "how many points for each answer",
+                "how many tries",
+                "do not let them skip the game",
+                "stop readers from turning the page",
+                "several pages of one game",
+                "no points for guessing",
+                "fewer points for a second try",
+                "lock the page until it is solved",
+                "title of the game"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > on the tab [Start](EditTab.Toolbox.DragActivity.Start) of a game page, [Game](EditTab.Toolbox.GameTool.WholeGame): the menu puts the page in another game or in a [New game](EditTab.Toolbox.GameTool.WholeGame.New), and the pencil, [Rename](EditTab.Toolbox.GameTool.WholeGame.Rename), changes the name. Below, mostly under [Advanced](Common.Advanced): [Tries allowed](EditTab.Toolbox.DragActivity.AllowTriesPerTask); [Points for a right answer](EditTab.Toolbox.DragActivity.Scoring): [1, on any try](EditTab.Toolbox.DragActivity.Scoring.anyTry), [1, on the first try only](EditTab.Toolbox.DragActivity.Scoring.firstTry) or [3 on first try, then 2, then 1](EditTab.Toolbox.DragActivity.Scoring.fewerEachTry); and [Keep the player on each page until it is finished](EditTab.Toolbox.GameTool.WholeGame.KeepPlayerOnPages), in a game of one page [Keep the player on this page until it is finished](EditTab.Toolbox.DragActivity.KeepPlayerOnPageUntilFinished)",
+            "stores": "data-game on the page; name and settings of the game, in <div data-book=\"games\"> of the data div",
+            "see": "skills/games-scripted/game-record.md",
+            "agent": "files",
+            "feature": "Game",
+            "tier": "Pro",
+            "note": "They hold for all pages of the game. A game with a script shows only those that the script uses. A page that it plays cannot go to a game with another script. Not on the older choosing pages and quizzes."
+        },
+        {
+            "id": "play-from-page",
+            "name": "[Play](EditTab.Toolbox.DragActivity.Play) in the Edit tab: the whole book, from the page that shows",
+            "says": [
+                "try the whole game",
+                "play the book while editing",
+                "test the menu",
+                "does the button go to the right page",
+                "try the levels",
+                "preview without publishing"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > [Play](EditTab.Toolbox.DragActivity.Play) above the page. To go on editing, click [Edit](EditTab.Edit) there, or [Start](EditTab.Toolbox.DragActivity.Start) on a game page",
+            "agent": "person",
+            "note": "It plays the whole book only from a page that has a game with a script, or a button or link to another page of the book, such as a menu. On other game pages it plays that page alone, and other pages have no Play. It is gray while image descriptions show."
+        },
+        {
+            "id": "widget-to-game",
+            "name": "Turn a widget into Bloom's own game pages",
+            "says": [
+                "convert this activity",
+                "replace the H5P with a Bloom game",
+                "translate the words in the widget",
+                "change the ActivePresenter game",
+                "remake the web activity as a Bloom game",
+                "I lost the program that made this activity",
+                "Click and Learn template",
+                "upgrade the widget page"
+            ],
+            "where": "Bloom has no command for it, and the person cannot do it in the window. They can delete the old page in the [Edit](EditTab.Edit) tab when they like the new ones",
+            "stores": "new pages with data-tool-id=\"game\" after the page with the widget, which stays as it is",
+            "see": "skills/games-from-widget/SKILL.md",
+            "agent": "files",
+            "how": "skills/games-from-widget/convert-widget.mjs",
+            "feature": "Game",
+            "tier": "Pro"
         },
         {
             "id": "widget",
@@ -316,7 +544,7 @@
             ],
             "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Widget Page](TemplateBooks.PageLabel.Widget Page) > hold the mouse over the box > [Choose Widget](EditTab.Widget.ChooseWidget)",
             "stores": "a folder in activities/, shown in an <iframe>",
-            "see": "format/games.md#a-widget-an-activity-from-another-program",
+            "see": "skills/games-widget/SKILL.md",
             "agent": "files",
             "how": "tools/pages/add-page.mjs",
             "feature": "Widget",

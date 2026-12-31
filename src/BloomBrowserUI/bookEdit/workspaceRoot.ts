@@ -8,6 +8,7 @@ import {
     hideColorPickerDialog as doHideColorPickerDialog,
 } from "../react_components/color-picking/colorPickerDialog";
 import { postJson } from "../utils/bloomApi";
+import { openAiChat } from "../react_components/aiChat/aiChatOpen";
 import { Link } from "../react_components/BookGridSetup/BookLinkTypes";
 import "../modified_libraries/jquery-ui/jquery-ui-1.10.3.custom.min.js"; //for dialog()
 import $ from "jquery";
@@ -16,6 +17,7 @@ import { css, SerializedStyles } from "@emotion/react";
 import { kBloomDisabledOpacity } from "../utils/colorUtils";
 
 export interface IWorkspaceExports {
+    openAiChat(): void;
     showDialog(
         dialogContents: string | JQuery,
         options: JQueryUI.DialogOptions,
@@ -44,6 +46,8 @@ export interface IWorkspaceExports {
         task: (toolboxFrameExports: IToolboxFrameExports) => unknown,
     ): void;
     getModalDialogContainer(): HTMLElement | null;
+    // See coverAllButPage.ts.
+    coverAllButPage(isCovered: boolean): void;
     ShowEditViewDialog(dialog: FunctionComponentElement<unknown>): void;
     processVideoAndShowProgressDialog(
         sourcePath: string,
@@ -62,7 +66,8 @@ export interface IWorkspaceExports {
     showEditViewTopicChooserDialog(): void;
     showLinkTargetChooserDialog(
         currentUrl: string,
-        onSetUrl: (url: string) => void,
+        onSetUrl: (url: string, levelId?: string) => void,
+        currentLevelId?: string,
     ): void;
     showBookGridSetupDialog(
         currentLinks: Link[],
@@ -113,6 +118,7 @@ export { showPageChooserDialog };
 // These two are launched from code that runs in the page iframe. They must be shown from here,
 // the workspace root, so that their modal backdrop covers the whole workspace including the
 // page list; rendered in the page iframe the backdrop covers only the book pane (BL-16809).
+import { coverAllButPage } from "./js/coverAllButPage";
 import { showLinkTargetChooserDialog } from "../react_components/LinkTargetChooser/LinkTargetChooserDialogLauncher";
 export { showLinkTargetChooserDialog };
 import { showBookGridSetupDialog } from "../react_components/BookGridSetup/BookGridSetupDialog";
@@ -165,6 +171,8 @@ import {
     type IAbovePageControlsState,
 } from "./js/AbovePageControls";
 export { showTemplatePageLabel, updateAbovePageControls };
+
+import { stopPlayingBookUnlessFrom, useIsPlayingBook } from "./js/bookPlayer";
 
 import "../lib/errorHandler";
 import { showBookSettingsDialog } from "./bookAndPageSettings/BookAndPageSettingsDialog";
@@ -231,6 +239,7 @@ function getPageIdOfSource(source: string): string | undefined {
  * these again as it loads, if it needs to.
  */
 export function prepareForPageLoad(source: string): void {
+    stopPlayingBookUnlessFrom(getPageIdOfSource(source));
     resetAbovePageControls(getPageIdOfSource(source));
     setEditingDisabled(false);
 }
@@ -345,7 +354,7 @@ export function useCanToggleToolbox(): boolean {
 // While editing is disabled, the toolbox and the editing controls in the top bar are disabled and
 // dimmed. Today the one reason is a game page in its Play tab, where the user is trying out how the
 // game will behave when published, not editing it: GameTool's setActiveDragActivityTab sets this,
-// and leaving the page clears it.
+// and leaving the page clears it. Editing is disabled too while bloom-player covers the page (bookPlayer.tsx).
 let editingDisabled = false;
 const editingDisabledListeners = new Set<() => void>();
 
@@ -360,13 +369,15 @@ export function setEditingDisabled(disabled: boolean): void {
 // True while editing is disabled (see setEditingDisabled), for the components that disable their
 // editing controls then.
 export function useEditingDisabled(): boolean {
-    return React.useSyncExternalStore(
+    const isPlayingBook = useIsPlayingBook();
+    const isDisabledByPage = React.useSyncExternalStore(
         (listener) => {
             editingDisabledListeners.add(listener);
             return () => editingDisabledListeners.delete(listener);
         },
         () => editingDisabled,
     );
+    return isPlayingBook || isDisabledByPage;
 }
 
 // Props for an element whose whole content is disabled while editing is: `inert` makes everything
@@ -584,11 +595,13 @@ interface WorkspaceBundleApi {
     listenForAllPagesShown: typeof listenForAllPagesShown;
     showDialog: typeof showDialog;
     closeDialog: typeof closeDialog;
+    openAiChat: typeof openAiChat;
     setEditingDisabled: typeof setEditingDisabled;
     toolboxIsShowing: typeof toolboxIsShowing;
     doWhenToolboxLoaded: typeof doWhenToolboxLoaded;
     canUndo: typeof canUndo;
     getModalDialogContainer: typeof getModalDialogContainer;
+    coverAllButPage: typeof coverAllButPage;
     ShowEditViewDialog: typeof ShowEditViewDialog;
     processVideoAndShowProgressDialog: typeof processVideoAndShowProgressDialog;
     showConfirmDialog: typeof showConfirmDialog;
@@ -647,6 +660,7 @@ window.workspaceBundle = {
     listenForAllPagesShown,
     showDialog,
     closeDialog,
+    openAiChat,
     setEditingDisabled,
     updateAbovePageControls,
     showTemplatePageLabel,
@@ -654,6 +668,7 @@ window.workspaceBundle = {
     doWhenToolboxLoaded,
     canUndo,
     getModalDialogContainer,
+    coverAllButPage,
     ShowEditViewDialog,
     processVideoAndShowProgressDialog: processVideoAndShowProgressDialog,
     showConfirmDialog,

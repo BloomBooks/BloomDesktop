@@ -20,6 +20,8 @@ import {
     expectCheckEnabled,
     expectGameState,
     pressGameButton,
+    pressReadersGameButton,
+    waitUntilButtonWorks,
 } from "../helpers/gamePlay";
 import { clickGameTab, goToGamePage } from "../helpers/games";
 import {
@@ -61,6 +63,7 @@ const levels = [1, 2, 3, 4];
 /** Give a wrong answer on the page being played, and return how to turn it into the right one. */
 async function answerWrong(
     page: Page,
+    bookFolder: string,
     level: number,
 ): Promise<() => Promise<void>> {
     if (level === 1) {
@@ -74,7 +77,7 @@ async function answerWrong(
         false,
         "Check should do nothing until a note is on the table",
     );
-    const [first, ...rest] = await findNotesForAmount(page);
+    const [first, ...rest] = await findNotesForAmount(page, bookFolder);
     expect(
         rest.length,
         "Sanity check: one note should not make the whole amount",
@@ -106,7 +109,7 @@ for (const level of levels) {
         await goToGamePage(page, pageId);
 
         await clickGameTab(page, "Play");
-        const correctTheAnswer = await answerWrong(page, level);
+        const correctTheAnswer = await answerWrong(page, bookFolder, level);
         await pressGameButton(page, "Check");
         await expectGameState(
             page,
@@ -132,7 +135,7 @@ for (const level of levels) {
         );
 
         await pressGameButton(page, "Play again");
-        await answerWrong(page, level);
+        await answerWrong(page, bookFolder, level);
         await pressGameButton(page, "Check");
         await pressGameButton(page, "Try Again");
         await pressGameButton(page, "Check");
@@ -187,7 +190,8 @@ test("The menu's buttons go to the levels, each keeps the reader, and the end of
             "Level 1 should end at the menu, not run on into level 2",
         ).not.toBe(destinations[1]);
         await shown.locator(".game-choice-correct").click();
-        await shown.locator(".check-button").click();
+        await pressReadersGameButton(shown.locator(".check-button"));
+        await waitUntilButtonWorks(shown.locator(".game-next-button"));
         await followPreviewLink(player, shown.locator(".game-next-button"));
     }
 });

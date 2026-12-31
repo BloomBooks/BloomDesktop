@@ -182,6 +182,66 @@ body {
     }
 }
 
+// The outline around the pages of the game that the page being edited is in. Each page draws its part. The parts
+// overlap by the width of the line, so that they join at the inner corners. The space above the first page has the name of the game.
+.page-thumbnail-list .gridItem.inGame {
+    @radius: 8px;
+    @line: 2px;
+    &::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        top: -18px;
+        bottom: 8px - @line;
+        // Wide enough for the name of the game above the first page.
+        left: -5px;
+        right: -5px;
+        box-sizing: border-box;
+        border: 0 solid @bloom-purple;
+    }
+    &.topEdge::before {
+        border-top-width: @line;
+    }
+    &.bottomEdge::before {
+        border-bottom-width: @line;
+    }
+    &.leftEdge::before {
+        border-left-width: @line;
+    }
+    &.rightEdge::before {
+        border-right-width: @line;
+    }
+    &.inLeftColumn::before {
+        left: 3px;
+        right: -5px - @line;
+    }
+    &.roundTopLeft::before {
+        border-top-left-radius: @radius;
+    }
+    &.roundTopRight::before {
+        border-top-right-radius: @radius;
+    }
+    &.roundBottomLeft::before {
+        border-bottom-left-radius: @radius;
+    }
+    &.roundBottomRight::before {
+        border-bottom-right-radius: @radius;
+    }
+    &[data-game-name]::after {
+        content: attr(data-game-name);
+        position: absolute;
+        top: -16px;
+        left: 0;
+        right: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 9pt;
+        line-height: 14px;
+        color: @bloom-purple;
+    }
+}
+
 .invisibleThumbnailCover {
     z-index: 50; // just needs to be above the .bloom-page and its contents
     position: absolute;

@@ -7,7 +7,7 @@ vi.mock("../../utils/bloomApi", async (importOriginal) => ({
     postJson: vi.fn(),
 }));
 
-import { postJson } from "../../utils/bloomApi";
+import { get, postJson } from "../../utils/bloomApi";
 import { getTestRoot, removeTestRoot } from "../../utils/testHelper";
 import { BloomPalette } from "./bloomPalette";
 import { IColorInfo } from "./colorSwatch";
@@ -63,5 +63,33 @@ describe("colorPickerDialog", () => {
             { colors: ["#000000"], opacity: 0 },
         );
         expect(callersColor).toEqual({ colors: ["transparent"], opacity: 0 });
+    });
+
+    it("offers just the caller's own colors, and OK adds to no palette", () => {
+        act(() =>
+            showColorPickerDialog(
+                {
+                    localizedTitle: "Text",
+                    initialColor: { colors: ["#123456"], opacity: 1 },
+                    palette: [
+                        { colors: ["#000000"], opacity: 1 },
+                        { colors: ["#0058cc"], opacity: 1 },
+                    ],
+                    onChange: () => {},
+                    onInputFocus: () => {},
+                },
+                getTestRoot(),
+            ),
+        );
+        const newest = (selector: string) =>
+            Array.from(document.querySelectorAll<HTMLElement>(selector)).at(
+                -1,
+            )!;
+        expect(newest(".swatch-row").children).toHaveLength(2);
+
+        act(() => newest('[data-testid="dialog-ok"]').click());
+
+        expect(get).not.toHaveBeenCalled();
+        expect(postJson).not.toHaveBeenCalled();
     });
 });

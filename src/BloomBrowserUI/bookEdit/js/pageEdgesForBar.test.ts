@@ -33,6 +33,8 @@ beforeEach(() => {
             left: pagePlace.left,
             right: pagePlace.right,
             width: pagePlace.right - pagePlace.left,
+            top: 20,
+            height: 400,
         }) as DOMRect;
     // jsdom has no ResizeObserver; the page is not resized in these tests.
     vi.stubGlobal(
@@ -55,6 +57,8 @@ describe("keepBarLinedUpWithPage", () => {
         expect(mocks.updateAbovePageControls).toHaveBeenCalledWith({
             pageLeftGap: 150,
             pageRightGap: 180,
+            pageTop: 20,
+            pageHeight: 400,
         });
     });
 
@@ -68,6 +72,8 @@ describe("keepBarLinedUpWithPage", () => {
         expect(mocks.updateAbovePageControls).toHaveBeenCalledWith({
             pageLeftGap: 50,
             pageRightGap: 280,
+            pageTop: 20,
+            pageHeight: 400,
         });
     });
 

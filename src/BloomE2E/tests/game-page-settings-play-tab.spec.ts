@@ -26,6 +26,7 @@ import {
     getPieceIds,
     pressGameButton,
     readPlayMarkupInSavedPage,
+    pressReadersGameButton,
 } from "../helpers/gamePlay";
 import {
     clickGameTab,
@@ -228,6 +229,42 @@ for (const game of gameKinds) {
     });
 }
 
+for (const game of gameKinds) {
+    test(`${game.label}: with no Check button and one try, the first answer is the end`, async ({
+        page,
+    }) => {
+        await makeBookWithGamePage(page, game.label, "portrait");
+        await setGamePageSettings(page, {
+            showCheckButton: false,
+            allowTriesPerTask: 1,
+        });
+        await clickGameTab(page, "Play");
+        await expectGameState(
+            page,
+            { outcome: "none", buttons: [] },
+            "The page should have no Check button",
+        );
+        await game.answerWrong(page);
+        await expectGameState(
+            page,
+            { outcome: "wrong", buttons: ["Next", "Play again"] },
+            "The wrong answer should finish the page at once",
+        );
+        await pressGameButton(page, "Play again");
+        await expectGameState(
+            page,
+            { outcome: "none", buttons: [] },
+            "Play again should start the page over, still without Check",
+        );
+        await game.correctTheAnswer(page);
+        await expectGameState(
+            page,
+            { outcome: "right", buttons: ["Next", "Play again"] },
+            "The page should finish by itself when everything is right",
+        );
+    });
+}
+
 test("A page that sets nothing offers no Next or Play again; once it limits the tries, Show Answer finishes it", async ({
     page,
 }) => {
@@ -305,13 +342,13 @@ test("A page that keeps the player lets the author leave the Play tab, keeps the
         .toEqual({ previous: false, next: false });
     const shown = activePreviewPage(player);
     await shown.locator(".game-choice").nth(0).click();
-    await shown.locator(".check-button").click();
+    await pressReadersGameButton(shown.locator(".check-button"));
     await expect
         .poll(async () => (await getPreviewArrowsShown(player)).previous, {
             message: "The finished page should give the reader the arrows back",
         })
         .toBe(true);
-    await shown.locator(".game-next-button").click();
+    await pressReadersGameButton(shown.locator(".game-next-button"));
     await expect
         .poll(() => getActivePreviewPageId(player), {
             message: "Next should take the reader to the page the author chose",
@@ -389,7 +426,7 @@ test("Two pages that name the same score show the reader of the BloomPUB one sco
     const shown = activePreviewPage(player);
     await goToPreviewPage(page, player, book.gamePageId);
     await shown.locator(".game-choice").nth(0).click();
-    await shown.locator(".check-button").click();
+    await pressReadersGameButton(shown.locator(".check-button"));
     await expectGameScore(
         player,
         { right: 1, played: 1 },
@@ -402,7 +439,7 @@ test("Two pages that name the same score show the reader of the BloomPUB one sco
         "The second page should show the score that the first one earned",
     );
     await shown.locator(".game-choice").nth(1).click();
-    await shown.locator(".check-button").click();
+    await pressReadersGameButton(shown.locator(".check-button"));
     await expectGameScore(
         player,
         { right: 1, played: 2 },

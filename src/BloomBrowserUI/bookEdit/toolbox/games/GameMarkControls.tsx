@@ -1,10 +1,10 @@
-import { css } from "@emotion/react";
 import * as React from "react";
 import { useState } from "react";
 import { getTarget } from "bloom-player";
 import { Div } from "../../../react_components/l10nComponents";
 import { BloomCheckbox } from "../../../react_components/BloomCheckBox";
 import { useL10n } from "../../../react_components/l10nHooks";
+import { ToolInput, ToolSetting, ToolSettingsGroup } from "../ToolSettings";
 import {
     doesAnotherPieceShareTarget,
     isTargetInterchangeable,
@@ -46,11 +46,11 @@ export const GameMarkControls: React.FunctionComponent<{
     const isSpellingGame =
         props.piece.closest(".bloom-page")?.getAttribute("data-activity") ===
         "drag-letter-to-target";
-    // The names that a screen reader gives the two number boxes; the same words show beside them.
-    const holdsLabel = useL10n(
-        "At most (empty for any number)",
-        "EditTab.Toolbox.DragActivity.TargetHoldsAtMost",
+    const anyNumber = useL10n(
+        "Any number",
+        "EditTab.Toolbox.DragActivity.TargetHoldsAtMost.Any",
     );
+    // The name that a screen reader gives the second number box; the same words show at its checkbox.
     const countLabel = useL10n(
         "The answer is how many of its pieces it holds",
         "EditTab.Toolbox.DragActivity.TargetCountIsAnswer",
@@ -60,7 +60,7 @@ export const GameMarkControls: React.FunctionComponent<{
         setVersion((v) => v + 1);
     };
     return (
-        <div data-testid="game-mark-controls">
+        <ToolSettingsGroup testId="game-mark-controls">
             <div data-testid="game-mark-pieceStaysWhereDropped">
                 <BloomCheckbox
                     label="This piece stays where it is dropped"
@@ -107,6 +107,7 @@ export const GameMarkControls: React.FunctionComponent<{
                     </div>
                     {marks.targetHolds === undefined && !isSpellingGame && (
                         <button
+                            className="tool-settings-button"
                             data-testid="game-mark-addInterchangeable"
                             onClick={() =>
                                 props.onAddInterchangeablePieceAndTarget()
@@ -119,51 +120,48 @@ export const GameMarkControls: React.FunctionComponent<{
                         </button>
                     )}
                     {marks.targetHolds !== undefined && (
-                        <div
-                            css={css`
-                                margin-left: 1.5em;
-                            `}
-                        >
-                            <Div l10nKey="EditTab.Toolbox.DragActivity.TargetHoldsAtMost">
-                                At most (empty for any number)
-                            </Div>
-                            <input
-                                css={css`
-                                    width: 100%;
-                                    box-sizing: border-box;
-                                    margin-top: 2px;
-                                `}
-                                type="number"
-                                min={1}
-                                step={1}
-                                data-testid="game-mark-targetHolds"
-                                aria-label={holdsLabel}
-                                // While the author types a number such as 12, its first digit must
-                                // not cut the count down; that happens once they leave the box.
-                                onBlur={() =>
-                                    update(() =>
-                                        keepTargetCountWithinHolds(
-                                            currentTarget(),
-                                        ),
-                                    )
-                                }
-                                value={
-                                    marks.targetHolds === "any"
-                                        ? ""
-                                        : marks.targetHolds
-                                }
-                                onChange={(e) => {
-                                    const most = parseInt(e.target.value, 10);
-                                    update(() =>
-                                        setTargetHolds(
-                                            currentTarget(),
-                                            most >= 1 ? most : "any",
-                                            props.piece,
-                                        ),
-                                    );
-                                }}
-                            />
+                        <div className="tool-settings-group tool-settings-dependent">
+                            <ToolSetting
+                                label="At most"
+                                l10nKey="EditTab.Toolbox.DragActivity.TargetHoldsAtMost"
+                            >
+                                <ToolInput
+                                    placeholder={anyNumber}
+                                    type="number"
+                                    min={1}
+                                    step={1}
+                                    data-testid="game-mark-targetHolds"
+                                    // While the author types a number such as 12, its first digit must
+                                    // not cut the count down; that happens once they leave the box.
+                                    onBlur={() =>
+                                        update(() =>
+                                            keepTargetCountWithinHolds(
+                                                currentTarget(),
+                                            ),
+                                        )
+                                    }
+                                    value={
+                                        marks.targetHolds === "any"
+                                            ? ""
+                                            : marks.targetHolds
+                                    }
+                                    onChange={(e) => {
+                                        const most = parseInt(
+                                            e.target.value,
+                                            10,
+                                        );
+                                        update(() =>
+                                            setTargetHolds(
+                                                currentTarget(),
+                                                most >= 1 ? most : "any",
+                                                props.piece,
+                                            ),
+                                        );
+                                    }}
+                                />
+                            </ToolSetting>
                             <button
+                                className="tool-settings-button"
                                 data-testid="game-mark-addAnotherPiece"
                                 onClick={() => props.onAddAnotherPiece()}
                             >
@@ -188,12 +186,7 @@ export const GameMarkControls: React.FunctionComponent<{
                                 />
                             </div>
                             {marks.targetCount !== undefined && (
-                                <input
-                                    css={css`
-                                        width: 100%;
-                                        box-sizing: border-box;
-                                        margin-top: 2px;
-                                    `}
+                                <ToolInput
                                     type="number"
                                     min={0}
                                     max={
@@ -244,6 +237,6 @@ export const GameMarkControls: React.FunctionComponent<{
                     </div>
                 </>
             )}
-        </div>
+        </ToolSettingsGroup>
     );
 };

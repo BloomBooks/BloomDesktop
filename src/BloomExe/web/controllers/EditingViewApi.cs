@@ -14,6 +14,7 @@ using Bloom.Properties;
 using Bloom.SafeXml;
 using Bloom.Utils;
 using L10NSharp;
+using Newtonsoft.Json.Linq;
 using SIL.IO;
 using SIL.Progress;
 using SIL.Windows.Forms.Miscellaneous;
@@ -138,6 +139,11 @@ namespace Bloom.web.controllers
                 false
             );
             apiHandler.RegisterEndpointHandler("editView/jumpToPage", HandleJumpToPage, true);
+            apiHandler.RegisterEndpointHandler(
+                "editView/saveAndGetBookUrl",
+                HandleSaveAndGetBookUrl,
+                true
+            );
             // The game page calls this when it loads and when the person changes its mode (Start, Correct, Wrong or
             // Play), which only the page knows. The Assistant's AI gets it with the person's next message.
             apiHandler.RegisterEndpointHandler(
@@ -172,6 +178,7 @@ namespace Bloom.web.controllers
                 HandleGetDataBookValue,
                 true
             );
+            apiHandler.RegisterEndpointHandler("editView/games", HandleGames, true);
             apiHandler.RegisterEndpointHandler(
                 "editView/frameSources",
                 HandleGetFrameSources,
@@ -230,6 +237,67 @@ namespace Bloom.web.controllers
                 throw new ArgumentException("editView/frameSources only supports GET");
 
             request.ReplyWithJson(View.GetEditFrameSources());
+        }
+
+        /// <summary>
+        /// GET: the games of the book, and what there is to know of each page to tell which game it is in, as the book
+        /// was last saved. POST: replace the games, and put pages into a game or, with "", take them out of theirs. The
+        /// page being edited is the front end's to change (gamesOfBook.ts).
+        /// </summary>
+        private void HandleGames(ApiRequest request)
+        {
+            var book = View.Model.CurrentBook;
+            var pages = book.OurHtmlDom.GetPageElements().ToList();
+            if (request.HttpMethod == HttpMethods.Get)
+            {
+                var gamesOfBook = GamesOfBook.Read(book.BookData);
+                var reply = new JObject
+                {
+                    ["games"] = gamesOfBook,
+                    ["pages"] = new JArray(
+                        pages.Select(page => new JObject
+                        {
+                            ["id"] = page.GetAttribute("id"),
+                            ["game"] = page.GetAttribute(GamesOfBook.kGameAttribute),
+                            ["activity"] = page.GetAttribute("data-activity"),
+                            ["kind"] = page.GetAttribute(GamesOfBook.kKindOfPageAttribute),
+                            ["isPlayedByScript"] = page.HasAttribute(
+                                GamesOfBook.kPlayedByScriptAttribute
+                            ),
+                            // The levels that the page and its buttons start. The Edit tab asks for all this each
+                            // time it shows a page, so a book without games is not searched for them.
+                            ["levels"] = gamesOfBook.HasValues
+                                ? new JArray(
+                                    page.SafeSelectNodes(
+                                            $"descendant-or-self::*[@{GamesOfBook.kLevelAttribute}]"
+                                        )
+                                        .Cast<SafeXmlElement>()
+                                        .Select(e => e.GetAttribute(GamesOfBook.kLevelAttribute))
+                                )
+                                : new JArray(),
+                        })
+                    ),
+                };
+                request.ReplyWithJson(reply.ToString());
+                return;
+            }
+
+            var change = JObject.Parse(request.RequiredPostJson());
+            var games = (JObject)change["games"];
+            GamesOfBook.Write(book.BookData, games);
+            foreach (var pageAndGame in ((JObject)change["gameOfPages"]).Properties())
+            {
+                var page = pages.First(p => p.GetAttribute("id") == pageAndGame.Name);
+                var game = (string)pageAndGame.Value;
+                if (string.IsNullOrEmpty(game))
+                    page.RemoveAttribute(GamesOfBook.kGameAttribute);
+                else
+                    page.SetAttribute(GamesOfBook.kGameAttribute, game);
+            }
+            GamesOfBook.WriteThemesOnPages(pages, games);
+            book.Save();
+            View.Model.EditModelSocketServer.SendEvent("pageThumbnailList", "gamesChanged");
+            request.PostSucceeded();
         }
 
         private void HandleGetDataBookValue(ApiRequest request)
@@ -411,6 +479,20 @@ namespace Bloom.web.controllers
                 request.PostSucceeded();
             else
                 request.Failed($"The edit tab could not show page {pageId}.");
+        }
+
+        /// <summary>
+        /// Before the Edit tab plays the book (bookPlayer.tsx): saves the page being edited, whose id is
+        /// posted, so that the book's file has what the author just did, and replies with the address of
+        /// that file. Saving loads the page again.
+        /// </summary>
+        private void HandleSaveAndGetBookUrl(ApiRequest request)
+        {
+            var pageId = request.RequiredPostString();
+            if (View.Model.JumpToPage(pageId))
+                request.ReplyWithText(request.CurrentBook.GetPathHtmlFile().ToLocalhost());
+            else
+                request.Failed($"The edit tab could not save page {pageId}.");
         }
 
         /// <summary>

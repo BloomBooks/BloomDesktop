@@ -20,6 +20,12 @@ import { playwright } from "@vitest/browser-playwright";
 import { compilePugFiles } from "./scripts/compilePug.mjs";
 import { compileLessFiles } from "./scripts/compileLess.mjs";
 import { createCssInjector } from "./scripts/cssInjector.mjs";
+import {
+    getLibrary,
+    parseWithValue,
+    readWithValuesOfWorktree,
+    resolveCheckoutDir,
+} from "./scripts/devLibraries.mjs";
 
 // Custom plugin to compile Pug files to HTML
 // There are a couple of npm packages for pug, but as of October 2025, they are experimental
@@ -501,6 +507,46 @@ const testExcludes = [
     "**/*.uitest.{ts,tsx}", // Exclude UI tests that use Playwright
 ];
 
+// Resolve the game theme editor's bare dependency imports
+// (@emotion/react, @emotion/cache, react, react-dom, react-rnd) from
+// BloomBrowserUI's node_modules. The editor is a self-contained project
+// whose source lives in a sibling directory (../gameThemeEditor/src; see
+// its README.md), so Rollup/Vite can't find those deps by walking up out
+// of that folder. Scoped to importers inside the editor directory, so
+// resolution for the rest of the app is completely unchanged. Re-resolving
+// through this.resolve (rather than aliasing to a path) keeps a single,
+// deduped copy of react et al. and honors each package's exports map.
+//
+// Runs in every mode — production build, Vitest, AND the dev server —
+// because the sibling-resolution problem is the same in all three (the dev
+// server can't walk up out of ../gameThemeEditor to find react/react-dom/
+// @emotion/react either). Applying it uniformly is the single mechanism for
+// the editor's dep resolution; the optimizeDeps.include entries below are
+// now belt-and-suspenders for dev pre-bundling.
+const resolveGameThemeEditorDeps = {
+    name: "resolve-game-theme-editor-deps",
+    enforce: "pre",
+    async resolveId(source, importer) {
+        if (!importer || source.startsWith(".") || path.isAbsolute(source)) {
+            return null;
+        }
+        const editorDir = path.resolve(__dirname, "../gameThemeEditor");
+        if (!path.resolve(importer).startsWith(editorDir)) {
+            return null;
+        }
+        // Resolve as if imported from BloomBrowserUI's own root.
+        return this.resolve(
+            source,
+            path.resolve(__dirname, "vite.config.mts"),
+            { skipSelf: true },
+        );
+    },
+} as Plugin;
+
+// The self-contained game theme editor project (sibling of BloomBrowserUI).
+// Bloom consumes its TypeScript source directly; see src/gameThemeEditor/README.md.
+const gameThemeEditorSource = path.resolve(__dirname, "../gameThemeEditor/src");
+
 // Use dynamic imports so that if Vite/esbuild emits a CommonJS wrapper for this
 // config, Node can still load ESM-only plugins (like @vitejs/plugin-react) via
 // native dynamic import instead of require().
@@ -522,6 +568,19 @@ export default defineConfig(async ({ command }) => {
         const eq = pair.indexOf("=");
         if (eq > 0) {
             linkedLibs[pair.slice(0, eq)] = pair.slice(eq + 1);
+        }
+    }
+    // A dev server reads go.user itself too. Vite restarts when this config changes, so a library can be
+    // linked into a Bloom that is already running.
+    if (command === "serve" && !process.env.VITEST) {
+        const repoRoot = path.resolve(__dirname, "../..");
+        for (const value of readWithValuesOfWorktree(repoRoot)) {
+            const { name, checkoutPath } = parseWithValue(value);
+            const library = getLibrary(name);
+            if (library?.kind !== "bundled" || linkedLibs[name]) continue;
+            const dir = resolveCheckoutDir(library, repoRoot, checkoutPath);
+            if (!dir) throw new Error(`go.user: no checkout for "${value}".`);
+            linkedLibs[name] = path.resolve(dir, library.aliasTo);
         }
     }
 
@@ -588,6 +647,7 @@ export default defineConfig(async ({ command }) => {
     return {
         // PLUGINS: Extend Vite's functionality (runs during build and/or dev)
         plugins: [
+            resolveGameThemeEditorDeps,
             // React plugin: Enables JSX, Fast Refresh, and React-specific optimizations
             react({
                 reactRefreshHost: `http://localhost:${devServerPort}`,
@@ -817,6 +877,7 @@ export default defineConfig(async ({ command }) => {
             // This matches our webpack configuration
             alias: {
                 "@": path.resolve(__dirname, "."), // @ = project root
+                gameThemeEditor: gameThemeEditorSource,
                 // Browser shims for Node built-ins used by some dependencies
                 os: path.resolve(__dirname, "shims/os.ts"),
                 // Module resolution paths to match webpack configuration
@@ -880,6 +941,12 @@ export default defineConfig(async ({ command }) => {
                     // The app's optimizeDeps and plugins stop Vite from pre-bundling the
                     // CommonJS dependencies a browser needs, and the jsdom setup file (which
                     // mocks canvas, innerText and more) would break real layout measurement.
+                    // It does need these two, to find the game theme editor: without them Vite's
+                    // dependency scan fails, so it reloads the page in the middle of the tests.
+                    plugins: [resolveGameThemeEditorDeps],
+                    resolve: {
+                        alias: { gameThemeEditor: gameThemeEditorSource },
+                    },
                     test: {
                         name: "browser",
                         setupFiles: ["./vitest.browser.setup.ts"],
@@ -958,6 +1025,12 @@ export default defineConfig(async ({ command }) => {
                 "bloom-table > react/jsx-runtime",
                 "bloom-table > react-dom",
                 "bloom-table > react-dom/client",
+                // The game theme editor project lives outside BloomBrowserUI (../gameThemeEditor),
+                // so Vite can't auto-resolve its bare deps from BloomBrowserUI/node_modules by
+                // walking up from those files. Pre-bundling react-rnd here makes the bare id
+                // resolvable from the editor's source regardless of its location.
+                "react-rnd",
+                "@emotion/cache",
             ],
             exclude: [
                 "lib/localizationManager/localizationManager", // Don't pre-bundle this

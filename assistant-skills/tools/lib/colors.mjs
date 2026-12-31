@@ -1,5 +1,12 @@
 // Colors as people see them.
 
+/** Whether a text is a color such as #0058cc. */
+export const isHex = (color) => /^#[0-9a-f]{6}$/.test(color ?? "");
+
+/** Such a color as [red, green, blue]. */
+export const rgbOf = (hex) =>
+    [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
 /** A color as people see it, in the OKLab system: { l, a, b, strength }, where equal distances look equally different. */
 export function toLab([red, green, blue]) {
     const [r, g, b] = [red, green, blue].map((v) =>
@@ -15,6 +22,10 @@ export function toLab([red, green, blue]) {
     };
     return { ...lab, strength: Math.hypot(lab.a, lab.b) };
 }
+
+/** How differently people see two colors of toLab. Two shades that nobody would tell apart at a glance are below 0.1. */
+export const labDistance = (p, q) =>
+    Math.hypot(p.l - q.l, p.a - q.a, p.b - q.b);
 
 /** Such as #0058cc. */
 export const toHex = (rgb) =>

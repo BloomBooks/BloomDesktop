@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -9,6 +10,7 @@ using Bloom.Collection;
 using L10NSharp;
 using Newtonsoft.Json;
 using Sentry;
+using SIL.IO;
 using SIL.Reporting;
 
 namespace Bloom.Api
@@ -512,6 +514,25 @@ namespace Bloom.Api
             return int.TryParse(key, out dummy);
         }
 
+        /// <summary>
+        /// Whether the English xlf files have this string by now. Bloom reads them only when it starts, so a string that a
+        /// developer adds while Bloom runs is not known until the next start, and is nothing to complain about.
+        /// </summary>
+        private static bool WasAddedToXlfSinceStart(string id)
+        {
+            var folder = FileLocationUtilities.GetDirectoryDistributedWithApplication(
+                "localization",
+                "en"
+            );
+            return Directory
+                .GetFiles(folder, "*.xlf")
+                .Any(path =>
+                    RobustFile
+                        .ReadAllText(path)
+                        .Contains($"<trans-unit id=\"{id}\"", StringComparison.Ordinal)
+                );
+        }
+
         private static void ReportL10NMissingString(string id, string englishText, string comment)
         {
             if (LocalizationManager.IgnoreExistingEnglishTranslationFiles)
@@ -528,6 +549,8 @@ namespace Bloom.Api
                 )
             )
             {
+                if (WasAddedToXlfSinceStart(id))
+                    return;
                 //It would be a nice improvement to l10n to allow us to write directly to the source-code XLF file, so that the
                 //developer just has to check it in. But for now, we can write out a xliff element to the "local" XLF which the developer
                 //can put in the distribution one. We prefix it with CopyToDistributionXlf_, which he will have to remove, because

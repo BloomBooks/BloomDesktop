@@ -22,6 +22,7 @@ import {
     makeBookWithGamePage,
 } from "../helpers/games";
 import { realClick } from "../helpers/realClick";
+import { waitUntilButtonWorks } from "../helpers/gamePlay";
 import { slowed } from "../fixtures/slowMode";
 
 test.use({
@@ -272,6 +273,9 @@ test("items added in Correct and Wrong are drawn in front of what was made in St
             await goToGamePage(page, firstPageId);
             await clickGameTab(page, "Play");
             // Nothing is on its target yet, so the answer is wrong.
+            await waitUntilButtonWorks(
+                frame().locator(".check-button").first(),
+            );
             await realClick(frame().locator(".check-button").first());
             await expect(
                 frame().locator(".drag-activity-wrong"),
@@ -288,6 +292,9 @@ test("items added in Correct and Wrong are drawn in front of what was made in St
     );
 
     await step("Try again, and answer right", async () => {
+        await waitUntilButtonWorks(
+            frame().locator(".try-again-button").first(),
+        );
         await realClick(frame().locator(".try-again-button").first());
         await expect(
             frame().locator(".drag-activity-wrong"),
@@ -304,6 +311,7 @@ test("items added in Correct and Wrong are drawn in front of what was made in St
         for (const id of ids) {
             await dragDraggableItemOnto(page, game, id, id);
         }
+        await waitUntilButtonWorks(frame().locator(".check-button").first());
         await realClick(frame().locator(".check-button").first());
         await expect(
             frame().locator(".drag-activity-correct"),

@@ -13,6 +13,7 @@ import {
 import { createPageFrame, numberPageLoad } from "../bookEdit/js/pageFrame";
 import { takePageViewSettingsFromBloom } from "../bookEdit/js/pageViewSettings";
 import { AbovePageControls } from "../bookEdit/js/AbovePageControls";
+import { BookPlayer, stopPlayingBook } from "../bookEdit/js/bookPlayer";
 import { panelTransitionCss } from "../react_components/sideTabs/panelTransition";
 
 interface IEditFrameSources {
@@ -45,6 +46,7 @@ export const EditTabPane: React.FunctionComponent<{ active: boolean }> = (
     // Request edit-frame URLs from C# when edit mode becomes active so app.tsx controls iframe rendering.
     React.useEffect(() => {
         if (!props.active) {
+            stopPlayingBook();
             return;
         }
 
@@ -251,14 +253,23 @@ export const EditTabPane: React.FunctionComponent<{ active: boolean }> = (
                                     other, one above the other. */}
                                     <AbovePageControls />
                                     <div
-                                        ref={pageFrameHost}
                                         css={css`
                                             position: relative;
                                             width: 100%;
                                             flex: 1 1 auto;
                                             min-height: 0;
                                         `}
-                                    />
+                                    >
+                                        <div
+                                            ref={pageFrameHost}
+                                            css={css`
+                                                position: relative;
+                                                width: 100%;
+                                                height: 100%;
+                                            `}
+                                        />
+                                        <BookPlayer />
+                                    </div>
                                 </div>
                             </div>
                         </div>

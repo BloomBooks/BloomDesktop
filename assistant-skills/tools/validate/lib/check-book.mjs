@@ -1,7 +1,10 @@
 // Checks one book on disk: its HTML (check-html.mjs) and the files around it.
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { readCollection } from "../../lib/books.mjs";
+import { checkGameTheme } from "./advanced-games.mjs";
 import { Findings, checkHtml, isPlaceholder } from "./check-html.mjs";
 import { parseStyle } from "./parse-html.mjs";
 
@@ -126,9 +129,42 @@ export const checkBook = (input, { htmlOnly = false } = {}) => {
     });
     if (htmlOnly) return { name, folder, htmlPath, findings: findings.list };
 
+    checkGameThemes(folder, book, findings);
     checkMedia(folder, book, findings);
     const instanceId = checkMetadata(folder, book, findings);
     return { name, folder, htmlPath, instanceId, findings: findings.list };
+};
+
+/** Check that a stylesheet that Bloom uses for the book has a rule for the theme of each page. */
+const checkGameThemes = (
+    folder,
+    { everything, inDataDiv, pageOf },
+    findings,
+) => {
+    const isLegacy = /"cssThemeName"\s*:\s*"legacy-5-6"/.test(
+        readIfThere(path.join(folder, "appearance.json")) ?? "",
+    );
+    // In a collection, Bloom uses the collection's own file instead of the copy in the book's folder.
+    const isInCollection = !!languagesOfCollection(path.dirname(folder));
+    const stylesheets = fs
+        .readdirSync(folder)
+        .filter(
+            (name) =>
+                /\.css$/i.test(name) &&
+                !(
+                    isInCollection &&
+                    /^customCollectionStyles\.css$/i.test(name)
+                ) &&
+                !(isLegacy && /^customBookStyles2\.css$/i.test(name)),
+        )
+        .map((name) => path.join(folder, name))
+        .concat(path.join(folder, "..", "customCollectionStyles.css"))
+        .map((file) => readIfThere(file) ?? "");
+    for (const el of everything)
+        if (el.has("bloom-page") && !inDataDiv.has(el))
+            checkGameTheme(el, stylesheets, (rule, message) =>
+                findings.add(rule, message, { el, page: pageOf(el) }),
+            );
 };
 
 /** The tags of the languages of the collection in a folder, or undefined when there is none. */
@@ -143,6 +179,7 @@ const languagesOfCollection = (folder) => {
 const checkMedia = (folder, book, findings) => {
     const { everything, inDataDiv, pageOf } = book;
     const listings = new Map();
+    const moduleProblems = new Map();
     /** Whether the book has this file; `relative` may name a subfolder. */
     const has = (relative) => {
         const dir = path.dirname(relative);
@@ -157,6 +194,52 @@ const checkMedia = (folder, book, findings) => {
         if (inDataDiv.has(el)) continue;
         const page = pageOf(el);
         if (!page) continue;
+        if (el === page.el && "data-game-script" in el.attrs) {
+            const file = el.attrs["data-game-script"];
+            if (
+                !file ||
+                /[\\/:]/.test(file) ||
+                file === "." ||
+                file === ".." ||
+                !has(file) ||
+                !fs
+                    .statSync(path.join(folder, file), {
+                        throwIfNoEntry: false,
+                    })
+                    ?.isFile()
+            )
+                findings.add(
+                    "game/script-file",
+                    `The script of this page must be a file beside the book HTML. Found "${file}".`,
+                    { el, page },
+                );
+            else {
+                if (!moduleProblems.has(file)) {
+                    const inspector = fileURLToPath(
+                        new URL("./inspect-game-module.mjs", import.meta.url),
+                    );
+                    moduleProblems.set(
+                        file,
+                        execFileSync(
+                            process.execPath,
+                            [
+                                "--no-warnings",
+                                "--experimental-vm-modules",
+                                inspector,
+                                path.join(folder, file),
+                            ],
+                            { encoding: "utf8", windowsHide: true },
+                        ).trim(),
+                    );
+                }
+                const problem = moduleProblems.get(file);
+                if (problem)
+                    findings.add("game/script-file", `${file}: ${problem}`, {
+                        el,
+                        page,
+                    });
+            }
+        }
         const background = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))/.exec(
             parseStyle(el.attrs.style)["background-image"] ?? "",
         );

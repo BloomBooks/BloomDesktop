@@ -28,6 +28,12 @@ This skill gives only what a conversion adds. Twenty books are converted, in 10 
 
 `converted.md` tells how to use each. For another series, compare the code of all its books before you build the first.
 
+## Offer pictures for words that the players cannot read
+
+Many of these games are for children who do not read yet, and still say "Menu", "Level 2" or "You got 4 out of 5". Keep the words in the conversion. In your
+report, list those that a child must read to get on, with the picture that you would use for each
+(`assistant-skills/skills/games/few-words.md`), and offer to replace them.
+
 ## Licences, copyrights and credits stay as they are
 
 John: "Just keep everything faithful to the originals, don't change any copyrights, licences, or credits. Even if a material were All Rights Reserved, that's still fine. We are working for the publishers to make sure

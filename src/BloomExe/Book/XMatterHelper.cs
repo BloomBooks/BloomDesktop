@@ -423,7 +423,9 @@ namespace Bloom.Book
 
                 //enhance... this is really ugly. I'm just trying to clear out any remaining "{blah}" left over from the template
                 foreach (
-                    SafeXmlElement e in newPageDiv.SafeSelectNodes("//*[starts-with(text(),'{')]")
+                    SafeXmlElement e in newPageDiv.SafeSelectNodes(
+                        $"//*[starts-with(text(),'{{') and {TranslationGroupManager.kIsFilledFromBookData}]"
+                    )
                 )
                 {
                     foreach (var node in e.ChildNodes)

@@ -19,6 +19,20 @@ function findRule(css, selector) {
     return undefined;
 }
 
+/**
+ * The change that puts rules at the end of the block: { start, end, text } for `applyEdits`, or undefined when the book has
+ * no such block. `document` must come from parseBook(html, true).
+ */
+export function addRulesEdit(document, html, rules) {
+    const place = all(document, isUserStyles)[0]?.sourceCodeLocation;
+    if (!place) return undefined;
+    // Inside the CDATA mark, when there is one.
+    const start = place.startTag.endOffset;
+    const mark = html.slice(start, place.endTag.startOffset).search(/\/\*\]\]>\s*\*\//);
+    const at = mark < 0 ? place.endTag.startOffset : start + mark;
+    return { start: at, end: at, text: rules };
+}
+
 const kSize = /(font-size\s*:\s*)([\d.]+)(\s*)(pt)/i;
 
 /**

@@ -20,6 +20,10 @@ import {
 } from "../games/multipleChoiceAuthoring";
 import StyleEditor from "../../StyleEditor/StyleEditor";
 import { kDraggableIdAttribute } from "./canvasElementDraggables";
+import {
+    isNeededByGameScript,
+    isScriptedGamePage,
+} from "../games/scriptedGames";
 import { getTarget } from "bloom-player";
 import {
     kBackgroundImageClass,
@@ -163,7 +167,9 @@ export const buildCanvasElementControlRegistryContext = (
     const hasCurrentImageSound = dataSound !== "none";
 
     const activityType = page?.getAttribute("data-activity") ?? "";
-    const isInDraggableGame = isDragActivityType(activityType);
+    // The commands that change the rules of Bloom's own games mean nothing to a scripted game.
+    const isScripted = isScriptedGamePage(page);
+    const isInDraggableGame = isDragActivityType(activityType) && !isScripted;
     const isInCanvasGame = isCanvasGameActivityType(activityType);
 
     // On a multiple-choice page, any item the Game tool's palette adds may be an answer choice: a
@@ -171,6 +177,7 @@ export const buildCanvasElementControlRegistryContext = (
     // image and the items that show only on the Correct or Wrong screen.
     const canBeGameChoice =
         activityType === kMultipleChoiceActivity &&
+        !isScripted &&
         (elementType === "speech" ||
             elementType === "caption" ||
             elementType === "image" ||
@@ -227,6 +234,7 @@ export const buildCanvasElementControlRegistryContext = (
         isButton,
         isBackgroundImage,
         isSpecialGameElement,
+        isNeededByGameScript: isNeededByGameScript(canvasElement),
         canBringForward: canBringCanvasElementForward(canvasElement),
         canSendBackward: canSendCanvasElementBackward(canvasElement),
         canModifyImage:

@@ -17,6 +17,7 @@
 // shape, so we do not offer rotation for those elements. Nor do we offer it for a video or a table. See
 // canRotateCanvasElement.
 import { Bubble } from "comicaljs";
+import { kDrawerClass } from "bloom-player";
 import {
     kBackgroundImageClass,
     kBloomButtonClass,
@@ -94,6 +95,10 @@ export function canRotateCanvasElement(canvasElement: HTMLElement): boolean {
     if (canvasElement.getElementsByClassName("bloom-table").length > 0) {
         return false;
     }
+    // A drawer lies flat or stands up by its shape, and its things stand in it upright.
+    if (canvasElement.classList.contains(kDrawerClass)) {
+        return false;
+    }
     // comicaljs draws these shapes axis-aligned; see the note at the top of this file.
     const style = Bubble.getBubbleSpec(canvasElement).style;
     return !style || style === "none";
@@ -155,7 +160,8 @@ export function getHandleCursorForRotation(
     return kAxisCursors[index % 4];
 }
 
-// The editable text the user clicked on inside a rotated canvas element, or undefined. A rotated
+// The editable text the user clicked on inside a rotated canvas element, or one that is partly outside its drawer and so has a
+// clip-path, or undefined. Such an
 // element is a stacking context, so the comicaljs canvas lies over everything inside it and is
 // what the browser hits; the click's target is then that canvas and not the text. The caller
 // passes everything under the pointer, from document.elementsFromPoint, and we look through that
@@ -165,7 +171,12 @@ export function findEditableUnderPointerInRotatedElement(
     elementsUnderPointer: Element[],
     pressedElement: HTMLElement,
 ): HTMLElement | undefined {
-    if (!pressedElement.classList.contains(kRotatedClass)) {
+    if (
+        !pressedElement.classList.contains(kRotatedClass) &&
+        !pressedElement.style.clipPath &&
+        // A card of a drawer that stacks its things.
+        !pressedElement.style.zIndex
+    ) {
         return undefined;
     }
     for (const element of elementsUnderPointer) {

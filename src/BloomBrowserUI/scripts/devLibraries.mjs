@@ -96,6 +96,28 @@ export const getLibrary = (name) =>
 // All valid --with names, for error messages.
 export const libraryNames = () => DEV_LIBRARIES.map((lib) => lib.name);
 
+// Parse a `--with` value of the form "name" or "name=path". The name may itself contain
+// no "=" (package names like "@sillsdev/config-r" don't), so we split on the first "=".
+export const parseWithValue = (value) => {
+    const eq = value.indexOf("=");
+    if (eq === -1) {
+        return { name: value, checkoutPath: undefined };
+    }
+    return { name: value.slice(0, eq), checkoutPath: value.slice(eq + 1) };
+};
+
+// The `--with` values that this worktree uses on every start: the lines of the file go.user at the top of the
+// repo, which git ignores.
+export const readWithValuesOfWorktree = (repoRoot) => {
+    const file = path.join(repoRoot, "go.user");
+    if (!fs.existsSync(file)) return [];
+    return fs
+        .readFileSync(file, "utf8")
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line && !line.startsWith("#"));
+};
+
 // Resolve the local checkout directory for a library: an explicit path wins, then the
 // entry's env-var override, then the sibling-checkout candidates. Returns an absolute path
 // or null if none has a package.json.

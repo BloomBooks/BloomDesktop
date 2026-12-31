@@ -6,6 +6,17 @@ import {
     languagesOfGroup,
 } from "../../lib/shown-languages.mjs";
 import { RULES_BY_ID } from "./rules.mjs";
+import {
+    checkButtons,
+    checkDrawers,
+    checkForTranslators,
+    checkAttention,
+    checkGameConfiguration,
+    checkNamesOfGames,
+    checkTargetMarks,
+    readGames,
+    writeGameOnPage,
+} from "./advanced-games.mjs";
 
 // The sizes a user can choose in Bloom (SizeAndOrientation.GetSizeAndOrientationChoices).
 export const PAGE_SIZES = [
@@ -151,8 +162,8 @@ export class Findings {
  *   book's own stylesheets, where a named style may be defined. `collectionLanguages` holds the tags of the
  *   collection's first, second and third language, if known.
  * @returns {{findings: Findings, everything: El[], inDataDiv: Set<El>, pageOf: Function, metas: Map}} the findings, and
- *   what checking the files around the book needs: every element, those in the data div, a function that gives the
- *   page of an element ({el, position, number, id, isMatter}), and the content of the <meta> elements by name.
+ *   what checking the files around the book needs: every element (each page has the script and settings of its game
+ *   in its attributes), those in the data div, a function that gives the page of an element ({el, position, number, id, isMatter}), and the content of the <meta> elements by name.
  */
 export const checkHtml = (
     html,
@@ -215,7 +226,19 @@ export const checkHtml = (
     checkStyles({ everything, inDataDiv, customCss, add, findings });
     checkOrigami({ withClass, inDataDiv, pageOf, add });
     checkCanvases({ withClass, inDataDiv, pageOf, add, maintenanceLevel });
-    for (const page of withClass("bloom-page")) checkGame(page, add);
+    const pageIds = new Set(pages.map((page) => page.id).filter(Boolean));
+    const pagesById = new Map(pageEls.map((el) => [el.attrs.id, el]));
+    const games = readGames(dataDivs[0], add);
+    for (const page of pageEls) {
+        checkGameConfiguration(page, pageIds, add);
+        if (games) {
+            checkNamesOfGames(page, pagesById, games, add);
+            writeGameOnPage(page, games);
+        }
+        checkGame(page, add);
+        checkAttention(page, add);
+        checkButtons(page, add);
+    }
     checkAudioMarkup({ everything, inDataDiv, pageOf, add });
 
     for (const page of pages)
@@ -993,6 +1016,7 @@ const checkCanvases = ({
                         "bloom-gif",
                         "bloom-table",
                         "bloom-link-grid",
+                        "game-drawer-tray",
                     ].some((name) => c.has(name)) || c.tag === "img",
             );
         // The data div keeps the parts of a custom cover under other class and attribute names.
@@ -1122,6 +1146,8 @@ const checkCrop = (img, frame, add) => {
 /** A game can look right and be impossible to win. See dragActivityRuntime.ts and SimpleDomChoice.ts in bloom-player. */
 const checkGame = (page, add) => {
     const parts = [...page.descendants()];
+    checkDrawers(parts, add);
+    checkForTranslators(page, parts, add);
     const activity = page.attrs["data-activity"];
     const hasContent = (el) =>
         el.text().trim() !== "" ||
@@ -1136,29 +1162,78 @@ const checkGame = (page, add) => {
     const targets = parts.filter(
         (e) => e.attrs["data-target-of"] !== undefined,
     );
-    const wanted = targets.map((t) => t.attrs["data-target-of"]);
     const say = (text, el = page) => add("game/targets", text, el);
-    if (new Set(ids).size < ids.length)
-        say("Two things to drag have the same data-draggable-id.");
-    if (ids.length && !targets.length)
+    const scripted = !!page.attrs["data-game-script"];
+    if (
+        activity === "drag-image-to-target" &&
+        !scripted &&
+        !targets.length &&
+        parts.some(
+            (el) =>
+                el.attrs["data-draggable-id"] &&
+                !("data-drop-anywhere" in el.attrs),
+        )
+    )
         say("Nothing on this page is a target, so any answer counts as right.");
     if (page.has("draggables-need-shuffling"))
         say(
             "The page has the class draggables-need-shuffling, so Bloom will join things and targets at random.",
         );
     for (const target of targets) {
+        checkTargetMarks(target, add);
         const id = target.attrs["data-target-of"];
         if (!ids.includes(id))
             say(
                 `The target of "${id}" belongs to nothing on the page.`,
                 target,
             );
-        else if (wanted.indexOf(id) !== wanted.lastIndexOf(id))
-            say(`"${id}" has more than one target.`, target);
+    }
+    // Matching pieces cannot occupy two targets at once. A script may judge the pieces itself.
+    const requiredById = new Map();
+    for (const target of targets) {
+        const id = target.attrs["data-target-of"];
+        const count = target.attrs["data-target-count"];
+        const holds = target.attrs["data-target-holds"];
+        const needed = holds === undefined ? 1 : Number(count ?? 0);
+        if (!Number.isInteger(needed) || needed <= 0) continue;
+        requiredById.set(id, (requiredById.get(id) ?? 0) + needed);
+        const accepts = target.attrs["data-target-accepts"];
+        if (
+            !scripted &&
+            accepts?.trim() &&
+            !accepts.trim().split(/\s+/).includes(id)
+        )
+            say(
+                `The target excludes the "${id}" pieces needed for a right answer.`,
+                target,
+            );
+    }
+    for (const [id, needed] of requiredById) {
+        const available = ids.filter((piece) => piece === id).length;
+        if (!scripted && available > 0 && available < needed)
+            say(
+                `The targets need ${needed} "${id}" pieces but only ${available} are available.`,
+            );
     }
 
     const answer = (text) => add("game/right-answer", text, page);
-    if (activity === "simple-dom-choice") {
+    if (activity === "multiple-choice" && !scripted) {
+        const mode = page.attrs["data-choice-mode"] ?? "single";
+        const choices = parts.filter((el) => el.has("game-choice"));
+        const right = choices.filter((el) => el.has("game-choice-correct"));
+        if (!["single", "multiple"].includes(mode))
+            answer(`Unknown choice mode "${mode}".`);
+        if (!right.length || (mode === "single" && right.length !== 1))
+            answer(
+                `In ${mode} mode, ${right.length} choices are marked right.`,
+            );
+        if (
+            parts.some(
+                (el) => el.has("game-choice-correct") && !el.has("game-choice"),
+            )
+        )
+            answer("An element marked right is missing the game-choice class.");
+    } else if (activity === "simple-dom-choice") {
         const right = parts.filter(
             (e) =>
                 (e.attrs["data-activityrole"] ??

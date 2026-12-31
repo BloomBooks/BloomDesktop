@@ -1114,7 +1114,8 @@ namespace Bloom.Book
         // set to 1.0 and others to 3.3, but that wasn't actually used by BR, either. For testing and
         // historic reasons I've kept the distinction by changing the 3.3 ones to 2.0.
         // The marks that bloom-player's drag code reads on the targets and pieces of a game page
-        // (kTargetHoldsAttribute and the like in its dragActivityRuntime.ts), each with the phrase of
+        // (kTargetHoldsAttribute and the like in its dragActivityRuntime.ts), and the mark of a drawer
+        // (kDrawerIdAttribute in its gameDrawer.ts), each with the phrase of
         // its Feature entry. Declared before _features, which is built from it.
         private static readonly (string Attribute, string Phrase)[] kGameMarks =
         {
@@ -1122,6 +1123,7 @@ namespace Bloom.Book
             ("data-target-count", "Drag targets whose answer is a count"),
             ("data-target-accepts", "Drag targets that take only some pieces"),
             ("data-drop-anywhere", "Pieces that stay where they are dropped"),
+            ("data-drawer-id", "Drawers that hold more things than fit on the page"),
         };
 
         static Feature[] _features = new Feature[]
@@ -1270,7 +1272,8 @@ namespace Bloom.Book
                 // drag game and may judge it wrongly, but the book stays readable there (design
                 // section 9.2), so it is asked for no version.
                 BloomPlayerMinVersion = "1.0",
-                XPath = "//div[@data-game-script]",
+                XPath =
+                    "//div[@data-game-script or @data-game-page or (@data-book='games' and contains(text(), '\"script\"'))]",
                 IsGames2027 = true,
             },
         }
@@ -1282,7 +1285,7 @@ namespace Bloom.Book
             .ToArray();
 
         /// <summary>
-        /// The marks that bloom-player's drag code reads on the targets and pieces of a game page.
+        /// The marks that bloom-player reads on the targets, pieces and drawers of a game page.
         /// Each has a Feature entry, so that an older Bloom does not play a page with one as if it
         /// had none.
         /// </summary>
@@ -4976,7 +4979,7 @@ namespace Bloom.Book
         }
 
         // The stylesheet of our Games template, which every book with a game page links to.
-        private const string kGamesCssName = "Games2027.css";
+        internal const string kGamesCssName = "Games2027.css";
 
         // What that stylesheet is called in Blooms that do not have the 2027 games.
         private const string kOldGamesCssName = "Games.css";

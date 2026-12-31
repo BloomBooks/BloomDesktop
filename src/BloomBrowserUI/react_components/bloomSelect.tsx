@@ -27,8 +27,22 @@ const BloomSelect = <TValue,>(
             open={isOpen}
             onOpen={handleOpen}
             onClose={handleClose}
+            onMouseEnter={(event) => {
+                showWholeChoiceIfCutOff(event.currentTarget as HTMLElement);
+                props.onMouseEnter?.(event);
+            }}
         />
     );
+};
+
+// Gives a dropdown the whole of its choice as a tooltip when there is no room to show all of it.
+const showWholeChoiceIfCutOff = (select: HTMLElement) => {
+    const shown = select.querySelector<HTMLElement>(".MuiSelect-select");
+    if (!shown) return;
+    const isCutOff = [shown, ...Array.from(shown.children)].some(
+        (e) => e.scrollWidth > e.clientWidth,
+    );
+    shown.title = isCutOff ? (shown.textContent ?? "") : "";
 };
 
 export default BloomSelect;

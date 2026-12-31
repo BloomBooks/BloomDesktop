@@ -6,10 +6,12 @@
 // Each page is a "Custom Game" page with pictures from the Game tool's palette; helpers/scriptedGames.ts
 // says how it gets its script, and names the scripts.
 
+import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import { slowed } from "../fixtures/slowMode";
 import { activePreviewPage, goToPreviewPage } from "../helpers/bloomPlayer";
-import { goToPage } from "../helpers/bookMaking";
+import { editablePageFrame, goToPage } from "../helpers/bookMaking";
+import { selectCanvasElementAt } from "../helpers/canvasElements";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { setGamePageSettings } from "../helpers/gameAdvancedControls";
 import {
@@ -17,7 +19,9 @@ import {
     expectCheckEnabled,
     expectGameState,
     pressGameButton,
+    pressReadersGameButton,
 } from "../helpers/gamePlay";
+import { readSavedGameOfPage } from "../helpers/gameRecords";
 import {
     clickGameTab,
     goToGamePage,
@@ -68,16 +72,21 @@ test("A script that judges: Check waits for a bean in the bowl, Try Again keeps 
             { xFraction, yFraction: 0.7 },
             { "data-game-role": "bean" },
         );
-    await giveGamePageAScript(page, book.bookFolder, kFillTheBowlScript, [
-        { count: 2 },
-    ]);
+    // Before the script, because the Game tool hides these settings on the page of a scripted game.
     await setGamePageSettings(page, { tryAgainKeepsPlayersWork: true });
+    await giveGamePageAScript(page, book, kFillTheBowlScript, {
+        rounds: [{ count: 2 }],
+    });
     await goToPage(page, book.otherPageId);
-    const authored = await readSavedPageForComparison(
-        page,
-        book.bookFolder,
-        book.gamePageId,
-    );
+    const readSaved = async () => ({
+        page: await readSavedPageForComparison(
+            page,
+            book.bookFolder,
+            book.gamePageId,
+        ),
+        game: readSavedGameOfPage(book.bookFolder, book.gamePageId),
+    });
+    const authored = await readSaved();
     await goToGamePage(page, book.gamePageId);
 
     await clickGameTab(page, "Play");
@@ -127,17 +136,13 @@ test("A script that judges: Check waits for a bean in the bowl, Try Again keeps 
         "Play again should start the script afresh, with Check waiting for a bean",
     );
 
-    // Leave the page with a bean in the bowl, so that Bloom saves the page during play.
+    // Leave the page with a bean in the bowl, so that play ends as Bloom leaves and saves the page.
     await dragInPlay(page, beans.nth(2), bowl, insideBowl);
     await expectBeansInBowl(page, 1);
     await goToPage(page, book.otherPageId);
     expect(
-        await readSavedPageForComparison(
-            page,
-            book.bookFolder,
-            book.gamePageId,
-        ),
-        "The page saved during play should be the page the author made",
+        await readSaved(),
+        "After play, the page and its game should be saved as the author made them",
     ).toEqual(authored);
 
     await openPublishDestinationScreen(page, "BloomPUB");
@@ -166,7 +171,7 @@ test("A script that judges: Check waits for a bean in the bowl, Try Again keeps 
             "Each bean dragged in the published game should stay in the bowl",
         ).toHaveCount(bean + 1, { timeout: slowed(15000) });
     }
-    await published.locator(".check-button").click();
+    await pressReadersGameButton(published.locator(".check-button"));
     await expect(
         published.locator(".game-next-button"),
         "Two beans should be right in the published game, and finish the page",
@@ -199,7 +204,7 @@ test("A script with no Check button: each drop is judged at once, and Try Again 
         { xFraction: 0.45, yFraction: 0.7 },
         { "data-game-role": "mover" },
     );
-    await giveGamePageAScript(page, book.bookFolder, kFindMouseABedScript);
+    await giveGamePageAScript(page, book, kFindMouseABedScript);
 
     const atHome = '[data-game-role="mover"][data-game-state="home"]';
     await clickGameTab(page, "Play");
@@ -226,3 +231,125 @@ test("A script with no Check button: each drop is judged at once, and Try Again 
         "Dropping the piece on the right place should be judged right with no Check",
     );
 });
+
+test("Levels and Rounds: the rounds that the author changes and unchecks are saved, and Play plays what is left", async ({
+    page,
+}) => {
+    const book = await makeBookWithGamePage(page, "Custom Game");
+    await addPictureForScript(
+        page,
+        BOWL,
+        { xFraction: 0.3, yFraction: 0.35 },
+        { "data-game-role": "bowl" },
+    );
+    await addPictureForScript(
+        page,
+        BEAN,
+        { xFraction: 0.45, yFraction: 0.7 },
+        { "data-game-role": "bean" },
+    );
+    await giveGamePageAScript(page, book, kFillTheBowlScript, {
+        rounds: [{ count: 5 }, { count: 6 }],
+        uses: "rounds",
+    });
+    const authored = readSavedGameOfPage(book.bookFolder, book.gamePageId);
+    const [level] = authored.levels!;
+
+    await page.frameLocator("#toolbox").getByTestId("edit-rounds").click();
+    // The dialog is in the frame of the page, for the fonts of the book.
+    const dialog = editablePageFrame(page).getByRole("dialog");
+    const rounds = dialog.getByTestId("round");
+    await expect(rounds).toHaveCount(2, { timeout: slowed(15000) });
+    await expect(
+        dialog.getByRole("columnheader", { name: "How many" }),
+        "The script's own name for the value should head its column",
+    ).toBeVisible();
+    await rounds.nth(0).getByRole("spinbutton").fill("1");
+    await rounds.nth(1).getByRole("checkbox").uncheck();
+    await dialog.getByTestId("dialog-ok").click();
+    await expect(rounds).toHaveCount(0);
+
+    await expect
+        .poll(() => readSavedGameOfPage(book.bookFolder, book.gamePageId), {
+            timeout: slowed(15000),
+            message: "The book should have the rounds as the author left them",
+        })
+        .toEqual({
+            ...authored,
+            levels: [
+                {
+                    ...level,
+                    rounds: [
+                        { ...level.rounds[0], values: { count: 1 } },
+                        { ...level.rounds[1], skip: true },
+                    ],
+                },
+            ],
+        });
+
+    // Leaving the page saves it again, which must not bring the old rounds back.
+    await goToPage(page, book.otherPageId);
+    await goToGamePage(page, book.gamePageId);
+    await clickGameTab(page, "Play");
+    await waitForScriptToStart(page, '[data-game-playing="true"]');
+    await dragInPlay(
+        page,
+        elementWithGameRole(page, "bean").nth(0),
+        elementWithGameRole(page, "bowl"),
+        { xFraction: 0.5, yFraction: 0.32 },
+    );
+    await expectBeansInBowl(page, 1);
+    await pressGameButton(page, "Check");
+    await expectGameState(
+        page,
+        { outcome: "right", buttons: ["Next", "Play again"] },
+        "One bean should be right, and finish the page, because the other round is unchecked",
+    );
+});
+
+test("In the Start tab of a scripted game, the author can delete what they added, and not what the script needs", async ({
+    page,
+}) => {
+    const book = await makeBookWithGamePage(page, "Custom Game");
+    await addPictureForScript(
+        page,
+        BOWL,
+        { xFraction: 0.3, yFraction: 0.3 },
+        { "data-game-role": "bowl" },
+    );
+    await addPictureForScript(
+        page,
+        BEAN,
+        { xFraction: 0.7, yFraction: 0.7 },
+        { "data-added-by-author": "true" },
+    );
+    await giveGamePageAScript(page, book, kFillTheBowlScript);
+
+    const toolbox = page.frameLocator("#toolbox");
+    await expect(toolbox.getByTestId("scripted-game-info")).toBeVisible();
+    await expect(toolbox.getByText("Objects that do not Move")).toBeVisible();
+    await expect(toolbox.getByText("Objects to Drag")).toHaveCount(0);
+
+    // The Delete key goes to the selected object, as the toolbar's button does.
+    const bowl = elementWithGameRole(page, "bowl");
+    await selectCanvasElementAt(bowl, "the bowl");
+    await expectToolbarButtonsEnabled(page, false);
+    await page.keyboard.press("Delete");
+    const added = editablePageFrame(page).locator("[data-added-by-author]");
+    await selectCanvasElementAt(added, "the added picture");
+    await expectToolbarButtonsEnabled(page, true);
+    await page.keyboard.press("Delete");
+    await expect(added).toHaveCount(0);
+    await expect(bowl).toHaveCount(1);
+});
+
+/** Assert that Duplicate and Delete, on the toolbar of the selected canvas element, are enabled or not. */
+async function expectToolbarButtonsEnabled(page: Page, enabled: boolean) {
+    for (const command of ["duplicate", "delete"])
+        await expect(
+            editablePageFrame(page).locator(
+                `[data-testid="toolbar-${command}"]:visible`,
+            ),
+            `${command} on the toolbar`,
+        ).toBeEnabled({ enabled });
+}

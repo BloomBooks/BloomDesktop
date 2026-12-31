@@ -58,9 +58,12 @@ async function fakeBloom(t, asked, refusal) {
 for (const [tool, args] of [
     ["bloom/bloom.mjs", ["lock", "The dog can’t swim"]],
     ["pictures/check-fit.mjs", ["x", "--json"]],
+    ["pictures/check-theme.mjs", ["x"]],
     ["pictures/page-pictures.mjs", ["x", "--out", "y"]],
     ["pictures/text-sizes.mjs", ["x"]],
+    ["pictures/try-themes.mjs", ["x"]],
     ["pictures/list-pictures.mjs", ["x"]],
+    ["pictures/old-game-places.mjs", ["x"]],
     ["pictures/picture-colors.mjs", ["x"]],
     ["snapshot/snapshot.mjs", ["take", "x", "Before"]],
 ])

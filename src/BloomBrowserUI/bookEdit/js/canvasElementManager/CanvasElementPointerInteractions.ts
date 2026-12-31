@@ -1,4 +1,5 @@
 import { Bubble, Comical } from "comicaljs";
+import { kDrawerControlClass } from "bloom-player";
 import { Point, PointScaling } from "../point";
 import { renderCanvasElementContextControls } from "./CanvasElementContextControls";
 import { handlePlayClick } from "../bloomVideo";
@@ -502,6 +503,9 @@ export class CanvasElementPointerInteractions {
                 focused.blur();
                 window.getSelection()?.removeAllRanges();
             }
+            // Nor may the focus stay in another frame, such as the toolbox. A press on the page would
+            // bring it here, but we prevent the default of this one.
+            window.focus();
 
             this.mouseIsDown = true;
             this.clientXAtMouseDown = event.clientX;
@@ -820,6 +824,9 @@ export class CanvasElementPointerInteractions {
             return true;
         }
         if (targetElement.classList.contains("bloom-dragHandle")) {
+            return true;
+        }
+        if (targetElement.closest(`.${kDrawerControlClass}`)) {
             return true;
         }
         if (

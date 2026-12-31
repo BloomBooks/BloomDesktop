@@ -15,9 +15,8 @@ import {
     kPanelBackground,
     kUiFontStack,
 } from "../../bloomMaterialUITheme";
-import { post } from "../../utils/bloomApi";
 import { kAiAssistantFeatureName } from "../aiChat/AiChatSidebar";
-import { setAiChatOpen, useAiChatOpen } from "../aiChat/aiChatOpen";
+import { openAiChat, setAiChatOpen, useAiChatOpen } from "../aiChat/aiChatOpen";
 import { kChatLink } from "../aiChat/aiChatTheme";
 import { useGetFeatureStatus } from "../featureStatus";
 import { useL10n } from "../l10nHooks";
@@ -82,11 +81,7 @@ const AssistantTab: React.FunctionComponent = () => {
             icon={<AutoAwesomeIcon />}
             label="Assistant"
             isOpen={isOpen}
-            onClick={() => {
-                setAiChatOpen(!isOpen);
-                // For analytics.
-                if (!isOpen) post("aiChat/opened");
-            }}
+            onClick={() => (isOpen ? setAiChatOpen(false) : openAiChat())}
         />
     );
 };

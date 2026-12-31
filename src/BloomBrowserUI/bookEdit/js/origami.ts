@@ -18,7 +18,10 @@ import {
     getWorkspaceBundleExports,
     isLiveEditTabPage,
 } from "./workspaceFrames";
-import { isCanvasGamePage } from "../toolbox/games/GameInfo";
+import {
+    isCanvasGamePage,
+    playsWithRestOfBook,
+} from "../toolbox/games/GameInfo";
 import { AttachNewTable } from "./tableEditing";
 import { isInChangeLayoutMode } from "../undo/undoKeys";
 import { localizePageUi } from "./localizePageUi";
@@ -58,6 +61,7 @@ export function setupOrigami() {
             if (bloomPage && isLiveEditTabPage()) {
                 getWorkspaceBundleExports().updateAbovePageControls({
                     isCanvasGamePage: isCanvasGamePage(bloomPage),
+                    playsWithRestOfBook: playsWithRestOfBook(bloomPage),
                     showChangeLayoutModeToggle: customPages.length > 0,
                     isChangeLayoutMode: loadsInChangeLayoutMode,
                 });

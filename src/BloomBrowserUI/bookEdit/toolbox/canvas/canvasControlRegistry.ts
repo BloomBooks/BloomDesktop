@@ -116,8 +116,16 @@ import {
 import {
     kBackgroundImageClass,
     kBloomCanvasSelector,
+    kRepeatAttribute,
 } from "./canvasElementConstants";
+import {
+    getGameValueChoices,
+    isGameValueChoiceOf,
+    setGameValue,
+} from "../../js/repeatedPictures";
 import { getCanvasElementManager } from "./canvasElementPageBridge";
+import { joinGameOfLinkedPages } from "../games/joinGameOfLinkedPages";
+import { kGameButtonAttribute, kLevelAttribute } from "../games/gamesOfBook";
 import { isDraggable, kDraggableIdAttribute } from "./canvasElementDraggables";
 import { getTarget } from "bloom-player";
 import { setGeneratedDraggableId } from "./CanvasElementItem";
@@ -387,6 +395,12 @@ const toggleDraggability = (ctx: IControlContext): void => {
     }
 };
 
+// Says why an object of a scripted game can be neither deleted nor duplicated.
+const getNeededByGameTooltip = (ctx: IControlContext): string | undefined =>
+    ctx.isNeededByGameScript
+        ? "EditTab.Toolbox.GameTool.NeededByGame"
+        : undefined;
+
 const togglePartOfRightAnswer = (ctx: IControlContext): void => {
     const draggableId = ctx.canvasElement.getAttribute(kDraggableIdAttribute);
     if (!draggableId) {
@@ -458,6 +472,41 @@ const makeChooseAudioMenuItemForText = (
                 },
             },
         ],
+    };
+};
+
+// The menu "Game value" of a picture: the value that it shows, by how often it is repeated. The choice in effect is under the label.
+const makeGameValueMenuItem = (
+    ctx: IControlContext,
+): IControlMenuCommandRow => {
+    const choices = getGameValueChoices(ctx.page!);
+    const current = choices.find((choice) =>
+        isGameValueChoiceOf(ctx.canvasElement, choice),
+    );
+    return {
+        id: "gameValue",
+        l10nId: "EditTab.Image.GameValue",
+        englishLabel: "Game value",
+        subLabelL10nId: current?.l10nId,
+        subLabel: current
+            ? current.label
+            : (ctx.canvasElement.getAttribute(kRepeatAttribute) ?? undefined),
+        onSelect: () => {},
+        subMenuItems: choices.map((choice) => ({
+            l10nId: choice.l10nId,
+            englishLabel: choice.label,
+            icon: React.createElement(CheckIcon, {
+                style: {
+                    visibility: choice === current ? "visible" : "hidden",
+                },
+            }),
+            onSelect: () => {
+                setGameValue(ctx.canvasElement, choice);
+                getCanvasElementManager()?.adjustContainerAspectRatio(
+                    ctx.canvasElement,
+                );
+            },
+        })),
     };
 };
 
@@ -877,6 +926,14 @@ export const controlRegistry: Record<TopLevelControlId, IControlDefinition> = {
                 };
             },
         },
+    },
+    gameValue: {
+        kind: "command",
+        id: "gameValue",
+        l10nId: "EditTab.Image.GameValue",
+        englishLabel: "Game value",
+        action: () => {},
+        menu: { buildMenuItem: (ctx) => makeGameValueMenuItem(ctx) },
     },
     becomeBackground: {
         kind: "command",
@@ -1364,13 +1421,28 @@ export const controlRegistry: Record<TopLevelControlId, IControlDefinition> = {
             // Shown from the workspace root so its backdrop covers the page list too.
             const showLinkTargetChooserDialog =
                 getWorkspaceBundleExports().showLinkTargetChooserDialog;
-            showLinkTargetChooserDialog(currentUrl, (newUrl) => {
-                if (newUrl) {
-                    ctx.canvasElement.setAttribute("data-href", newUrl);
-                } else {
-                    ctx.canvasElement.removeAttribute("data-href");
-                }
-            });
+            showLinkTargetChooserDialog(
+                currentUrl,
+                (newUrl, levelId) => {
+                    if (levelId) {
+                        ctx.canvasElement.setAttribute(
+                            kLevelAttribute,
+                            levelId,
+                        );
+                    } else {
+                        ctx.canvasElement.removeAttribute(kLevelAttribute);
+                    }
+                    if (newUrl) {
+                        // It was a button such as Play again, which knows where to go.
+                        ctx.canvasElement.removeAttribute(kGameButtonAttribute);
+                        ctx.canvasElement.setAttribute("data-href", newUrl);
+                        if (ctx.page) void joinGameOfLinkedPages(ctx.page);
+                    } else {
+                        ctx.canvasElement.removeAttribute("data-href");
+                    }
+                },
+                ctx.canvasElement.getAttribute(kLevelAttribute) ?? "",
+            );
         },
     },
     linkGridChooseBooks: {
@@ -1453,6 +1525,7 @@ export const controlRegistry: Record<TopLevelControlId, IControlDefinition> = {
         id: "duplicate",
         l10nId: "EditTab.Toolbox.ComicTool.Options.Duplicate",
         englishLabel: "Duplicate",
+        getDisabledTooltipL10nId: getNeededByGameTooltip,
         icon: DuplicateIcon,
         menu: {
             shortcutDisplay: "Ctrl+D",
@@ -1466,6 +1539,7 @@ export const controlRegistry: Record<TopLevelControlId, IControlDefinition> = {
         id: "delete",
         l10nId: "Common.Delete",
         englishLabel: "Delete",
+        getDisabledTooltipL10nId: getNeededByGameTooltip,
         icon: DeleteIcon,
         menu: {
             iconScale: 1.2,
@@ -1702,7 +1776,7 @@ export const controlSections: Record<SectionId, IControlSection> = {
     audio: {
         id: "audio",
         controlsBySurface: {
-            menu: ["chooseAudio"],
+            menu: ["chooseAudio", "gameValue"],
         },
     },
     linkGrid: {

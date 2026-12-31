@@ -5,6 +5,8 @@ import {
     readGamePageSettings,
 } from "bloom-player";
 
+import { getGameOfPage } from "./gamesOfBook";
+
 // Reading and writing, for the Game tool, the settings that a game page carries for the code that
 // plays it (data-game-settings, read in play by bloom-player's readGamePageSettings). Every write
 // goes through setGamePageSetting, so that a change to how the settings are stored touches this
@@ -14,7 +16,19 @@ import {
 export type WritableGamePageSettings = Omit<
     GamePageSettings,
     "pageSetsAnySetting"
->;
+> & {
+    // Whether the page has a Check button. Without it, each tap on a choice, or each piece dropped in a place, says at
+    // once whether it is right. A bloom-player that does not know this setting shows the Check button.
+    showCheckButton: boolean;
+    // What the reader gets for a question that took more than one try. bloom-player's readGamePageSettings explains each.
+    scoring: string;
+};
+
+const kDefaultSettings = {
+    ...kDefaultGamePageSettings,
+    showCheckButton: true,
+    scoring: "anyTry",
+};
 
 // The page's settings for the controls. A page whose settings bloom-player cannot read shows the
 // defaults, and the first change drops what made them unreadable (setGamePageSetting).
@@ -26,10 +40,18 @@ export function readWritableGamePageSettings(
         settings = readGamePageSettings(page);
     } catch (e) {
         console.error(e);
-        settings = { ...kDefaultGamePageSettings };
+        settings = { ...kDefaultSettings };
     }
     const { pageSetsAnySetting: _, ...writable } = settings;
-    return writable;
+    const named = {
+        ...readSettingsObject(page),
+        ...getGameOfPage(page)?.settings,
+    };
+    return {
+        ...writable,
+        showCheckButton: named.showCheckButton !== false,
+        scoring: (named.scoring as string) ?? kDefaultSettings.scoring,
+    };
 }
 
 // Sets one setting on the page. A setting at its default is removed rather than written, and a
@@ -43,7 +65,7 @@ export function setGamePageSetting<K extends keyof WritableGamePageSettings>(
 ): void {
     const settings = readSettingsObject(page);
     if (
-        value === kDefaultGamePageSettings[name] ||
+        value === kDefaultSettings[name] ||
         value === undefined ||
         value === ""
     ) {
@@ -65,7 +87,7 @@ function dropUnreadableSettings(settings: Record<string, unknown>): void {
     if (isReadable(settings)) {
         return;
     }
-    Object.keys(kDefaultGamePageSettings).forEach((key) => {
+    Object.keys(kDefaultSettings).forEach((key) => {
         if (key in settings && !isReadable({ [key]: settings[key] })) {
             delete settings[key];
         }

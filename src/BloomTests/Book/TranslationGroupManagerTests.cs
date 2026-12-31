@@ -168,6 +168,33 @@ namespace BloomTests.Book
         }
 
         [Test]
+        public void PrepareElementsInPageOrDocument_TextStartsWithBrace_ClearsOnlyWhatComesFromBookData()
+        {
+            var dom = new HtmlDom(
+                @"<html><body><div class='bloom-page'>
+                    <div class='bloom-translationGroup'><div class='bloom-editable' lang='xyz'><p>{round}/{rounds}</p></div></div>
+                    <div data-book='copyright' lang='*'>{copyright}</div>
+                </div></body></html>"
+            );
+            var bookData = new BookData(dom, _collectionSettings, null);
+
+            TranslationGroupManager.PrepareElementsInPageOrDocument(
+                (SafeXmlElement)
+                    dom.RawDom.SafeSelectNodes("//div[contains(@class,'bloom-page')]")[0],
+                bookData
+            );
+
+            Assert.That(
+                dom.RawDom.SelectSingleNode("//p").InnerText,
+                Is.EqualTo("{round}/{rounds}")
+            );
+            Assert.That(
+                dom.RawDom.SelectSingleNode("//div[@data-book='copyright']").InnerText,
+                Is.Empty
+            );
+        }
+
+        [Test]
         public void PrepareElementsOnPage_HasNonEditableDiv_LeavesAlone()
         {
             var contents =

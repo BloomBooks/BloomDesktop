@@ -183,6 +183,15 @@ namespace Bloom.Api
             _requestInfo.ReplyWithFileContent(path);
         }
 
+        /// <summary>
+        /// Send a file and say what type it is. A browser shows an SVG only when it is told that it is one.
+        /// </summary>
+        public void ReplyWithFileContent(string path, string contentType)
+        {
+            _requestInfo.ResponseContentType = contentType;
+            _requestInfo.ReplyWithFileContent(path);
+        }
+
         public void ReplyWithStreamContent(Stream input, string responseType)
         {
             _requestInfo.ReplyWithStreamContent(input, responseType);

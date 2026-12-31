@@ -58,6 +58,7 @@ namespace Bloom.web.controllers
             RegisterOnlyForBloomsPages("fileIO/openFileInDefaultEditor", OpenFile);
             RegisterOnlyForBloomsPages("fileIO/copyFile", CopyFile);
             RegisterOnlyForBloomsPages("fileIO/writeFile", WriteFile);
+            apiHandler.RegisterEndpointHandler("fileIO/addGamePicture", AddGamePicture, true);
             apiHandler.RegisterEndpointHandler("fileIO/chooseFile", ChooseFile, true);
             apiHandler.RegisterEndpointHandler(
                 "fileIO/getSpecialLocation",
@@ -316,6 +317,44 @@ namespace Bloom.web.controllers
             }
 
             request.PostSucceeded();
+        }
+
+        /// <summary>
+        /// Make sure that the book has this picture of the Games template, such as "star.svg", and reply with its
+        /// name in the book. That is another name when the book has a different file of that name.
+        /// </summary>
+        private void AddGamePicture(ApiRequest request)
+        {
+            dynamic data = JsonConvert.DeserializeObject<ExpandoObject>(request.RequiredPostJson());
+            var fileName = Path.GetFileName((string)data.file);
+            var source = Path.Combine(
+                BloomFileLocator.GetFactoryBookTemplateDirectory("Games"),
+                fileName
+            );
+            request.ReplyWithText(AddWithoutOverwriting(source, CurrentBook.FolderPath));
+        }
+
+        /// <summary>
+        /// Copy the file into the folder, unless a file with the same content is there already under a name that
+        /// this function would give it.
+        /// </summary>
+        /// <returns>The name of the file in the folder</returns>
+        internal static string AddWithoutOverwriting(string source, string folder)
+        {
+            var content = RobustFile.ReadAllBytes(source);
+            for (var i = 1; ; i++)
+            {
+                // The number comes first, because Games2027.less finds these pictures by the end of their names.
+                var name = (i == 1 ? "" : i + "-") + Path.GetFileName(source);
+                var path = Path.Combine(folder, name);
+                if (!RobustFile.Exists(path))
+                {
+                    RobustFile.Copy(source, path);
+                    return name;
+                }
+                if (RobustFile.ReadAllBytes(path).SequenceEqual(content))
+                    return name;
+            }
         }
 
         public void HandleChooseFolder(ApiRequest request)

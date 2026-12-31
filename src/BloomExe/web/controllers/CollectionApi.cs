@@ -918,7 +918,10 @@ namespace Bloom.web.controllers
                 return;
             }
 
-            request.ReplyWithFileContent(filePath);
+            request.ReplyWithFileContent(
+                filePath,
+                BloomServer.GetContentType(Path.GetExtension(filePath).ToLowerInvariant())
+            );
         }
 
         /// <summary>

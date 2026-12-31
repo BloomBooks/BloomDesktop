@@ -1,6 +1,6 @@
 // The "Advanced" part of the Game tool, at the bottom of its Start tab. It has two sets of controls:
-// - the page's settings (GamePageAdvancedSettings.tsx), which the page keeps as JSON in
-//   data-game-settings: how many tries, what Try Again does, whether Show Answer is offered, the
+// - the settings (GamePageAdvancedSettings.tsx), which the page keeps as JSON in data-game-settings, or
+//   the record of its game when they belong to the whole game (helpers/gameRecords.ts): how many tries, what Try Again does, whether Show Answer is offered, the
 //   score that the page adds to, and where Next goes;
 // - on a drag page, while a piece is selected, the marks of that piece and its target
 //   (GameMarkControls.tsx), which the target keeps as data-target-holds, data-target-count and
@@ -9,10 +9,12 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 import * as fs from "fs";
+import { apiGetJson } from "./api";
 import { bookHtmlPath } from "./bookHtml";
 import { editablePageFrame } from "./bookMaking";
 import { selectCanvasElementAt } from "./canvasElements";
 import { gamePieces, gameTarget } from "./gamePlay";
+import { readSavedGameOfPage, type ISavedGame } from "./gameRecords";
 import { chooseLinkTarget } from "./linkTargetChooser";
 import { toolboxFrame } from "./toolbox";
 import { slowed } from "../fixtures/slowMode";
@@ -23,6 +25,8 @@ export interface IGamePageSettings {
     allowTriesPerTask?: number;
     /** Try Again leaves the player's pieces or choice as they are. */
     tryAgainKeepsPlayersWork?: boolean;
+    /** Whether the page has a Check button; without it, each answer is judged at once. */
+    showCheckButton?: boolean;
     /** Whether a wrong answer offers Show Answer. */
     offerShowAnswer?: boolean;
     /** The player cannot turn away from the page until it is finished. */
@@ -63,7 +67,7 @@ async function setCheckbox(
 
 /**
  * On a game page in Start, set the page's settings with the controls of the Game tool's Advanced
- * part, as an author does, and wait until the page records them. A setting that is left out keeps
+ * part, as an author does, and wait until the page or its game records them. A setting that is left out keeps
  * what it had.
  */
 export async function setGamePageSettings(
@@ -77,6 +81,7 @@ export async function setGamePageSettings(
             .getByTestId("game-setting-allowTriesPerTask")
             .fill(String(settings.allowTriesPerTask));
     for (const checkbox of [
+        "showCheckButton",
         "tryAgainKeepsPlayersWork",
         "offerShowAnswer",
         "keepPlayerOnPageUntilFinished",
@@ -96,24 +101,30 @@ export async function setGamePageSettings(
         });
     }
     await expect
-        .poll(
-            async () =>
-                JSON.parse(
-                    (await editablePageFrame(page)
-                        .locator(".bloom-page")
-                        .first()
-                        .getAttribute("data-game-settings")) ?? "{}",
-                ),
-            {
-                timeout: slowed(15000),
-                message:
-                    "The page never recorded the settings made in the Game tool.",
-            },
-        )
+        .poll(() => readGamePageSettings(page), {
+            timeout: slowed(15000),
+            message:
+                "Neither the page nor its game recorded the settings made in the Game tool.",
+        })
         .toMatchObject({ ...settings });
 }
 
-/** The settings of one page of the book, as the book's file records them; {} when it names none. */
+/** The settings of the page being edited: its own, and those of its game, which come first. */
+async function readGamePageSettings(page: Page): Promise<IGamePageSettings> {
+    const pageElement = editablePageFrame(page).locator(".bloom-page").first();
+    const own = await pageElement.getAttribute("data-game-settings");
+    const gameId = await pageElement.getAttribute("data-game");
+    const { games } = await apiGetJson<{ games: Record<string, ISavedGame> }>(
+        page,
+        "editView/games",
+    );
+    return { ...JSON.parse(own ?? "{}"), ...games[gameId ?? ""]?.settings };
+}
+
+/**
+ * The settings of one page of the book, its own and those of its game, as the book's file records them;
+ * {} when there are none.
+ */
 export async function readSavedGamePageSettings(
     page: Page,
     bookFolder: string,
@@ -133,7 +144,10 @@ export async function readSavedGamePageSettings(
         },
         { html, pageId },
     );
-    return JSON.parse(settings ?? "{}") as IGamePageSettings;
+    return {
+        ...JSON.parse(settings ?? "{}"),
+        ...readSavedGameOfPage(bookFolder, pageId).settings,
+    };
 }
 
 /** What a piece's target takes, and what it asks for. */

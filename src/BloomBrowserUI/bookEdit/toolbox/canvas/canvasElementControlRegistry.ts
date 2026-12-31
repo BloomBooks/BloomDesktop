@@ -139,6 +139,19 @@ export const rectangleBubbleCanvasElementControls: ICanvasElementControlConfigur
         ),
     };
 
+// What a drawer on a game page is for is all done by dragging: things into it and out of it. Whatever the Layer menu does,
+// CanvasElementDrawers.ts keeps it behind what is in it.
+export const drawerCanvasElementControls: ICanvasElementControlConfiguration = {
+    type: "drawer",
+    menuSections: ["layer", "wholeElement"],
+    toolbar: ["duplicate", "delete"],
+    toolPanel: [],
+    availabilityRules: mergeRules(
+        layerAvailabilityRules,
+        wholeElementAvailabilityRules,
+    ),
+};
+
 export const speechCanvasElementControls: ICanvasElementControlConfiguration = {
     type: "speech",
     // Shared definition: speech bubbles are used in normal canvas pages and
@@ -378,6 +391,7 @@ export const canvasElementControlRegistry: Record<
     video: videoCanvasElementControls,
     sound: soundCanvasElementControls,
     rectangle: rectangleBubbleCanvasElementControls,
+    drawer: drawerCanvasElementControls,
     speech: speechCanvasElementControls,
     caption: captionCanvasElementControls,
     table: tableCanvasElementControls,

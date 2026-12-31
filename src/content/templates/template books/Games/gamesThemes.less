@@ -37,10 +37,16 @@
     --game-header-color: var(--game-secondary-color);
     --game-header-bg-color: var(--game-primary-bg-color);
 
-    --game-control-button-color: var(
-        --game-secondary-color
-    ); // This doesn't work yet. Can't change svg color because they are files, not inline.
+    --game-control-button-color: var(--game-secondary-color);
     --game-control-button-bg-color: var(--game-primary-bg-color);
+
+    // For browsers without color-mix (before Chrome 111). The mixes are below.
+    --game-card-bg-color: white;
+    --game-card-outline-color: var(--game-draggable-bg-color);
+    --game-drawer-bg-color: var(--game-page-bg-color);
+    --game-drawer-outline-color: var(--game-control-button-bg-color);
+    --game-drawer-button-bg-color: var(--game-drawer-outline-color);
+    --game-drawer-button-color: var(--game-control-button-color);
 
     --game-checkbox-text-color: var(--game-text-color);
     --game-checkbox-outline-color: var(--game-checkbox-text-color);
@@ -52,6 +58,33 @@
 
     // appearance system overrides
     --page-background-color: var(--game-page-bg-color);
+
+    // The theme editor has these mixes too (valueWhenUnset in themeModel.ts).
+    @supports (color: color-mix(in srgb, red, blue)) {
+        // Two shades of one color, far enough apart whatever color the theme has.
+        --game-card-bg-color: color-mix(
+            in srgb,
+            var(--game-draggable-bg-color) 30%,
+            white
+        );
+        --game-card-outline-color: color-mix(
+            in srgb,
+            var(--game-draggable-bg-color) 75%,
+            black
+        );
+        // The color of the page with a little of that of the buttons, so pale that the things in the drawer stand out from it in every
+        // theme. It covers most of a picture behind the drawer.
+        --game-drawer-bg-color: color-mix(
+            in srgb,
+            color-mix(
+                    in srgb,
+                    var(--game-control-button-bg-color) 16%,
+                    var(--game-page-bg-color)
+                )
+                87%,
+            transparent
+        );
+    }
 }
 
 .bloom-page.game-theme-blue-on-white {
@@ -69,6 +102,7 @@
     --game-button-correct-color: black;
     --game-button-outline-color: #0068f0;
     --game-button-text-color: black;
+    --game-control-button-color: black;
     --game-draggable-bg-color: #ffce8f;
     --game-draggable-color: black;
     --game-draggable-target-outline-color: #ffd9a8;
@@ -90,6 +124,7 @@
     --game-button-bg-color: #ffffff;
     --game-button-correct-bg-color: #ea5252;
     --game-button-correct-color: #ffffff;
+    --game-control-button-color: #ffffff;
     --game-draggable-target-outline-color: #5c8a47;
     --game-header-color: #ffffff;
     --game-primary-color: #5b7e3c;
@@ -103,6 +138,7 @@
     --game-button-outline-color: #fff0f3;
     --game-button-text-color: #5d2a3a;
     --game-checkbox-outline-color: #8c3d56;
+    --game-control-button-color: #ffffff;
     --game-draggable-color: #ffffff;
     --game-draggable-target-outline-color: #c94779d0;
     --game-header-color: #ffffff;
@@ -117,6 +153,7 @@
     --game-button-text-color: black;
     --game-button-wrong-bg-color: #747474;
     --game-checkbox-outline-color: #e0f2f1;
+    --game-control-button-color: black;
     --game-draggable-bg-color: #ffdccf;
     --game-draggable-color: black;
     --game-draggable-target-outline-color: #ffd9c9;

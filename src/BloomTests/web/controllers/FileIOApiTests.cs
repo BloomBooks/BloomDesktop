@@ -141,6 +141,45 @@ namespace BloomTests.web.controllers
             );
         }
 
+        [Test]
+        public void AddWithoutOverwriting_NoSuchFile_CopiesItOnce()
+        {
+            var source = SetupFakeSourceFile("template", "star.svg");
+            var book = new TemporaryFolder(_testFolder, "book").Path;
+
+            Assert.That(FileIOApi.AddWithoutOverwriting(source, book), Is.EqualTo("star.svg"));
+            // The second time, the file is there with the same content.
+            Assert.That(FileIOApi.AddWithoutOverwriting(source, book), Is.EqualTo("star.svg"));
+
+            Assert.That(Directory.GetFiles(book), Has.Length.EqualTo(1));
+            Assert.That(
+                File.ReadAllText(Path.Combine(book, "star.svg")),
+                Is.EqualTo("fakeSourceFileContents")
+            );
+        }
+
+        [Test]
+        public void AddWithoutOverwriting_OtherFileOfThatName_KeepsItAndUsesFreeName()
+        {
+            var source = SetupFakeSourceFile("template", "star.svg");
+            var book = new TemporaryFolder(_testFolder, "book").Path;
+            File.WriteAllText(Path.Combine(book, "star.svg"), "the author's own");
+
+            Assert.That(FileIOApi.AddWithoutOverwriting(source, book), Is.EqualTo("2-star.svg"));
+            // The second time, the file is there with the same content under the other name.
+            Assert.That(FileIOApi.AddWithoutOverwriting(source, book), Is.EqualTo("2-star.svg"));
+
+            Assert.That(Directory.GetFiles(book), Has.Length.EqualTo(2));
+            Assert.That(
+                File.ReadAllText(Path.Combine(book, "star.svg")),
+                Is.EqualTo("the author's own")
+            );
+            Assert.That(
+                File.ReadAllText(Path.Combine(book, "2-star.svg")),
+                Is.EqualTo("fakeSourceFileContents")
+            );
+        }
+
         // This string contains all the pucntuation on a standard US QWERTY keyboard that are valid in Windows filenames
         private const string _kCopyFileSpecialCharBaseName =
             "A`B~C!D@E#F$G%H^I&J(K)L-M_N=O+P[Q{R]S}T;U'V,W.X";

@@ -84,6 +84,11 @@
         <note>ID: OpenCreateCloneControl.InvalidFileTypeMessage</note>
       </trans-unit>
       <!-- Link Target Chooser -->
+      <trans-unit id="LinkTargetChooser.GameLevel" translate="no">
+        <source xml:lang="en">{0} Level</source>
+        <note>ID: LinkTargetChooser.GameLevel</note>
+        <note>{0} is the name of a game, such as "Counting Game". Heading above the levels of that game, where the author chooses the one that a button starts.</note>
+      </trans-unit>
       <trans-unit id="LinkTargetChooser.Dialog.Title">
         <source xml:lang="en">Choose Link Target</source>
         <note>ID: LinkTargetChooser.Dialog.Title</note>
@@ -1420,6 +1425,21 @@ This version is specific to the Pashto language and used for digital publishing.
         <source xml:lang="en">Bloom could not finish bringing this book up to date. You can carry on, but some pages may not look right, including in anything you publish or share from this book. Bloom will try the update again later.</source>
         <note>ID: BookProcessor.UpdateFailedContinuing</note>
         <note>Shown in the "Update Book" progress dialog, under the error message, when Bloom's automatic update of a book's pages fails. Whatever the user was doing (editing, publishing, making a BloomPack, checking the book in to a Team Collection) goes ahead once they close the dialog. "Bloom" is the product name and must not be translated.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.Games.NewTheme" translate="no">
+        <source xml:lang="en">New…</source>
+        <note>ID: EditTab.Toolbox.Games.NewTheme</note>
+        <note>An item in the game "Theme" dropdown in the Games tool of the Edit tab's toolbox. Choosing it starts a brand-new game theme in the theme editor. The trailing ellipsis (…) signals that an editor will open.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.Games.CustomizeTheme" translate="no">
+        <source xml:lang="en">Customize…</source>
+        <note>ID: EditTab.Toolbox.Games.CustomizeTheme</note>
+        <note>An item in the game "Theme" dropdown in the Games tool of the Edit tab's toolbox. Choosing it creates a new game theme that starts as a copy of the theme currently applied, then opens it in the theme editor. The trailing ellipsis (…) signals that an editor will open.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.Games.EditThemeColors" translate="no">
+        <source xml:lang="en">Edit theme colors</source>
+        <note>ID: EditTab.Toolbox.Games.EditThemeColors</note>
+        <note>Tooltip (hover text) on the pencil/edit button next to the game "Theme" dropdown in the Games tool of the Edit tab's toolbox. Clicking the button opens the game theme editor to change the current theme's colors.</note>
       </trans-unit>
     </body>
   </file>

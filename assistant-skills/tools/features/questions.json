@@ -638,6 +638,56 @@
         "wants": "widget"
     },
     {
+        "person": "The game in my book was made with ActivePresenter, and I cannot translate the words in it.",
+        "words": "translate words inside widget",
+        "wants": "widget-to-game"
+    },
+    {
+        "person": "I have twelve pictures for my game and only room for five on the page.",
+        "words": "more pictures than fit on game page",
+        "wants": "game-drawer"
+    },
+    {
+        "person": "My pupils do not see that they must tap the start button of the game first.",
+        "words": "make start button pulse",
+        "wants": "game-attention"
+    },
+    {
+        "person": "How do I add a level?",
+        "words": "add a level",
+        "wants": "game-levels"
+    },
+    {
+        "person": "My class has only learned sums up to ten. I want to take the others out of the game.",
+        "words": "remove some sums from the counting game",
+        "wants": "game-levels"
+    },
+    {
+        "person": "Can the children pick how hard it is before they start?",
+        "words": "page where readers pick difficulty of game",
+        "wants": "game-menu"
+    },
+    {
+        "person": "I would like the children to see at the end how well they did.",
+        "words": "show score after last page of game",
+        "wants": "game-score-page"
+    },
+    {
+        "person": "A child who guesses until it is right gets the full score. That is not fair.",
+        "words": "fewer points after several tries in game",
+        "wants": "game-settings"
+    },
+    {
+        "person": "Do I have to publish to see whether my menu works?",
+        "words": "try menu buttons while editing",
+        "wants": "play-from-page"
+    },
+    {
+        "person": "The check mark in my game sits on top of the last picture. Can it go to the left?",
+        "words": "move check button game",
+        "wants": "game-buttons"
+    },
+    {
         "person": "Where do I write the couple of lines people see about the book on the website?",
         "words": "book description blurb online",
         "wants": "summary"

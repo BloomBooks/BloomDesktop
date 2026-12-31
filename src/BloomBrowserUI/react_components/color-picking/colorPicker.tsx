@@ -256,6 +256,10 @@ export const ColorPicker: React.FunctionComponent<IColorPickerProps> = (
                 align-items: center;
                 flex-direction: column;
                 overflow-x: hidden;
+                // The margin of a swatch would put it out of line with what is beside and above it.
+                .color-swatch {
+                    margin: 0;
+                }
             `}
         >
             {/* Keep the picker mounted during drags; remounting here breaks slider pointer capture. */}
@@ -316,8 +320,7 @@ export const ColorPicker: React.FunctionComponent<IColorPickerProps> = (
                     display: flex;
                     flex: 2;
                     flex-direction: column;
-                    padding: 0 0 0 8px;
-                    max-width: 209px; // 225px less margin and padding of 8px each
+                    width: 225px; // as the controls above
                 `}
                 className="swatch-section"
             >
@@ -326,7 +329,7 @@ export const ColorPicker: React.FunctionComponent<IColorPickerProps> = (
                         css={css`
                             display: flex;
                             flex-direction: row;
-                            margin-left: 8px;
+                            margin-bottom: 8px;
                         `}
                         onClick={() => {
                             if (props.onDefaultClick) props.onDefaultClick();
@@ -371,6 +374,7 @@ export const ColorPicker: React.FunctionComponent<IColorPickerProps> = (
                         display: flex;
                         flex-direction: row;
                         flex-wrap: wrap;
+                        gap: 8px;
                     `}
                     className="swatch-row"
                 >
