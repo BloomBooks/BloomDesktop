@@ -188,8 +188,44 @@ export function bookTileLabel(page: Page, bookId: string): Locator {
  * the tile.
  */
 export async function clickBookTile(page: Page, bookId: string): Promise<void> {
-    const tile = (await scrollToBookTile(page, bookId)).locator(".bookButton");
-    await realClick(tile);
+    // A tile can move between the moment its box is measured and the press. Bloom puts a book that
+    // it has just made at the end of the list, and moves it to its sorted place when it next sends
+    // the list, often just after the Collections tab comes back; the press then lands on the book
+    // that took the new one's place. So note which tile the press reached, and when it was another
+    // tile, measure again and press on the tile where it is now.
+    const tile = page.locator(
+        `${kBookTiles}[data-book-id="${bookId}"] .bookButton`,
+    );
+    for (let attempt = 1; ; attempt++) {
+        await scrollToBookTile(page, bookId);
+        await page.evaluate(() => {
+            const w = window as unknown as { e2eTilePressed?: string | null };
+            w.e2eTilePressed = undefined;
+            document.addEventListener(
+                "mousedown",
+                (event) => {
+                    w.e2eTilePressed =
+                        (event.target as Element | null)
+                            ?.closest(".book-button[data-book-id]")
+                            ?.getAttribute("data-book-id") ?? null;
+                },
+                { capture: true, once: true },
+            );
+        });
+        await realClick(tile);
+        const pressed = await page.evaluate(
+            () =>
+                (window as unknown as { e2eTilePressed?: string | null })
+                    .e2eTilePressed,
+        );
+        if (pressed === bookId) break;
+        if (attempt >= 3)
+            throw new Error(
+                `Three clicks on the tile of book ${bookId} each landed somewhere else ` +
+                    `(the last on ${pressed ? `the tile of book ${pressed}` : pressed === null ? "no tile" : "nothing that got the press"}), ` +
+                    `so the tiles kept moving under the pointer.`,
+            );
+    }
     await expect
         .poll(() => getSelectedBookId(page), {
             timeout: slowed(30000),
