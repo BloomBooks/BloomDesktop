@@ -18,6 +18,7 @@ namespace Bloom.CLI
         {
             // This task will be all the program does. We need to do enough setup so that
             // the download code can work, then tear it down.
+            UploadCommand.UseUtf8ConsoleOutput(); // for the path of the book, which has its title in it
             Program.SetUpErrorHandling();
             try
             {

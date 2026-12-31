@@ -29,7 +29,7 @@ commands that change or refresh a book exit with 2. Ask the person to close it, 
 | `lock` | Before `snapshot.mjs take` and before you change a book's files, each time | Nothing: when no Bloom has the collection open it says so, and you go on |
 | `refresh` | Right after you change a book's files while Bloom is running | Nothing |
 | `select` | When a new book that you made is ready, so that the person sees it (`turn-book.mjs` does it itself) | Open on this collection, in the Collection tab. Otherwise it changes nothing, and says so |
-| `sign-in` | When the person asked for something that needs their Bloom Library account, such as an upload. It opens the sign-in page in their browser and waits up to 100 seconds. If they are signed in already, it only says who they are | Open on any collection |
+| `sign-in` | When the person asked for something that needs their Bloom Library account, such as an upload. It opens the sign-in page in their browser and waits up to 100 seconds. If they are signed in already, it only says who they are, unless you add `--again` | Open on any collection |
 | `check` | Before you call a job done, above all if you added a page or a language | Closed or open |
 
 ## `finish`

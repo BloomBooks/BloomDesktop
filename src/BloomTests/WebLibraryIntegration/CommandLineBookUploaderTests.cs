@@ -142,7 +142,8 @@ namespace BloomTests.WebLibraryIntegration
             bool isTemplate = false,
             string lineage = "",
             string subscriptionCode = "",
-            string licensedContentId = null
+            string licensedContentId = null,
+            bool editingABlorgBook = false
         )
         {
             var dataDiv = "";
@@ -165,6 +166,7 @@ namespace BloomTests.WebLibraryIntegration
 
             var settings = CreateDefaultCollectionsSettings();
             settings.Subscription = new Subscription(subscriptionCode);
+            settings.EditingABlorgBook = editingABlorgBook;
             var book = CreateBook(settings);
             book.BookInfo.Copyright = copyright;
             book.BookInfo.IsSuitableForMakingShells = isTemplate;
@@ -268,6 +270,22 @@ namespace BloomTests.WebLibraryIntegration
         }
 
         /// <summary>
+        /// Somebody else, such as Bloom's staff, may correct a book that was published with a Pro subscription.
+        /// </summary>
+        [Test]
+        public void GetReasonCannotUploadSingleBook_CorrectingProBookOfSomeoneElse_ReturnsNull()
+        {
+            var model = MakeModel(subscriptionCode: kProCode, editingABlorgBook: true);
+            Assert.That(
+                model.CheckSubscriptionMatchBeforeUpload(),
+                Is.Not.Null,
+                "sanity check: it is the subscription of somebody else"
+            );
+
+            Assert.That(model.GetReasonCannotUploadSingleBook(), Is.Null);
+        }
+
+        /// <summary>
         /// A book with a restricted license may be uploaded only in the licensed languages.
         /// </summary>
         [Test]
@@ -335,6 +353,34 @@ namespace BloomTests.WebLibraryIntegration
                     permissions = new { reupload = canReupload },
                     count,
                 }
+            );
+        }
+
+        /// <summary>
+        /// From a collection that was made to correct a book, only that one is replaced, and not another with the
+        /// same instance ID.
+        /// </summary>
+        [Test]
+        public void GetReasonNotTheBookToCorrect_OnlyWhenAnotherBookWouldBeReplaced()
+        {
+            var existing = MakeExistingBook(kOwner, canReupload: true); // its id is abc123
+            Assert.That(
+                CommandLineBookUploader.GetReasonNotTheBookToCorrect(
+                    JObject.FromObject(new { databaseId = "xyz789" }),
+                    existing
+                ),
+                Does.Contain("/book/xyz789").And.Contain("/book/abc123")
+            );
+            Assert.That(
+                CommandLineBookUploader.GetReasonNotTheBookToCorrect(
+                    JObject.FromObject(new { databaseId = "abc123" }),
+                    existing
+                ),
+                Is.Null
+            );
+            Assert.That(
+                CommandLineBookUploader.GetReasonNotTheBookToCorrect(null, existing),
+                Is.Null
             );
         }
 

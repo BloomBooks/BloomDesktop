@@ -32,7 +32,7 @@ Bloom.exe upload "<book or collection>" -u <email> -d production --dry-run
 - **The person has to be signed in.** Do not send them to look for the button. Once they have asked for the upload, tell them
   that the sign-in page will open in their browser, and run `node <package>/tools/bloom/bloom.mjs sign-in`. It waits for them, and
   says who is signed in and to which site: use those for `-u` and `-d`. With Bloom closed, `Bloom.exe login -d production`
-  does the same.
+  does the same. If Bloom then says that the site did not accept the sign-in, it has expired: run `sign-in --again`.
 - `-d dev` goes to a test site with accounts of its own. A test version of Bloom can be set to sign in there. If the person wants
   the real site, they turn off "Use dev.BloomLibrary.org" in Bloom's menu, Bloom starts again, and you run `sign-in` again.
 - **Upload a book from its own collection, with the settings of that one.** Do not borrow those of another collection to get past a

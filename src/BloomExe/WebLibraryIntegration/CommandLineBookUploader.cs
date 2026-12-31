@@ -97,6 +97,27 @@ namespace Bloom.WebLibraryIntegration
         }
 
         /// <summary>
+        /// In a collection that was made to correct a book on the site, say so if the book that we would replace
+        /// is a different one. Several books there can have the same instance ID. Otherwise returns null.
+        /// </summary>
+        /// <param name="downloadForEditData">what the collection knows about its book, or null if it was not
+        /// made for correcting one</param>
+        /// <param name="existingBook">the book that we would replace, or null if there is none</param>
+        internal static string GetReasonNotTheBookToCorrect(
+            JObject downloadForEditData,
+            JObject existingBook
+        )
+        {
+            if (downloadForEditData == null || existingBook == null)
+                return null;
+            var idToCorrect = downloadForEditData["databaseId"].ToString();
+            var idFound = existingBook["id"].ToString();
+            if (idToCorrect == idFound)
+                return null;
+            return $"This collection was made to correct {BloomLibraryUrls.BloomLibraryDetailPageUrlFromBookId(idToCorrect)}, but this would replace another book: {BloomLibraryUrls.BloomLibraryDetailPageUrlFromBookId(idFound)}. Use Bloom's Publish > Web screen to choose which one to replace.";
+        }
+
+        /// <summary>
         /// Upload the book in the folder options.Path, or, for a dry run, say what would happen.
         /// </summary>
         /// <returns>true if the book was uploaded (or would have been, for a dry run). If not, the
@@ -202,6 +223,13 @@ namespace Bloom.WebLibraryIntegration
                 GetReasonSubscriptionIsNotEnough(
                     book.CollectionSettings.Subscription,
                     isKnownToBeNew: existingBook == null
+                )
+                ?? (existingBook == null ? model.CheckSubscriptionMatchBeforeUpload() : null)
+                ?? GetReasonNotTheBookToCorrect(
+                    BloomLibraryPublishModel.GetDownloadForEditData(
+                        book.CollectionSettings.FolderPath
+                    ),
+                    existingBook
                 )
                 ?? BloomLibraryPublishModel.GetReasonCannotReplaceExistingBook(
                     existingBook,

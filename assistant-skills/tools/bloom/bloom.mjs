@@ -46,7 +46,9 @@ const kUsage = `Asks Bloom about itself, and has it finish or check books and re
                                            it in Bloom's Collection tab. In another tab it does nothing.
   node bloom.mjs sign-in                   When the person wants something that needs their Bloom Library
                                            account: open the sign-in page in their browser, wait for them,
-                                           and say who is signed in, and to which site.
+                                           and say who is signed in, and to which site. With --again,
+                                           also when somebody is signed in: when an upload says that the
+                                           sign-in was not accepted, or the person wants another account.
   node bloom.mjs check <book folder>       Have Bloom publish a temporary copy, and say which pages and
                                            languages a reader would get. Changes nothing.
 
@@ -886,7 +888,7 @@ export async function select(folders) {
  * What "bloom.mjs sign-in" does. The person signs in on the site's own page, which tells Bloom. We never see a password.
  * We stop waiting before the time is up that an AI program gives a command, often two minutes.
  */
-export async function signIn(_, _options, timeToWait = 100000, pause = 1000) {
+export async function signIn(_, options, timeToWait = 100000, pause = 1000) {
     const [bloom, ...others] = (await runningBlooms()).filter(
         (b) => b.collectionFolder && b.isNewEnough,
     );
@@ -896,15 +898,23 @@ export async function signIn(_, _options, timeToWait = 100000, pause = 1000) {
         );
     const getStatus = () => ask(bloom.httpPort, "account/status");
     let status = await getStatus();
-    if (!status.email) {
+    if (!status.destination)
+        throw new PersonMustAct(
+            `Bloom ${bloom.version} is too old to do this. ${kUpdate}`,
+        );
+    // Each login has its own id, also when the same person signs in again.
+    const oldLogin = options.again ? status.loginId : undefined;
+    const isDone = () => status.email && status.loginId !== oldLogin;
+    if (!isDone()) {
         await ask(bloom.httpPort, "account/login", {});
         const giveUpAt = Date.now() + timeToWait;
-        while (!status.email && Date.now() < giveUpAt) {
+        while (!isDone() && Date.now() < giveUpAt) {
             await new Promise((resolve) => setTimeout(resolve, pause));
             status = await getStatus();
         }
     }
-    const { email, destination } = status;
+    const { destination } = status;
+    const email = isDone() ? status.email : "";
     const site =
         destination === "production"
             ? "bloomlibrary.org"
@@ -1367,6 +1377,7 @@ async function main(args) {
                 json: flag,
                 help: flag,
                 "replace-changed": flag,
+                again: flag,
                 bloom: text,
                 tool: text,
                 model: text,

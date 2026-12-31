@@ -92,18 +92,18 @@ for (const isInCollectionTab of [true, false])
         assert.equal(result.isSelected, isInCollectionTab);
     });
 
-for (const { name, before, after, opensPage, exitCode } of [
+for (const { name, before, after, again, opensPage, exitCode } of [
     {
         name: "already signed in",
-        before: "a@b.c",
-        after: "a@b.c",
+        before: "old",
+        after: "old",
         opensPage: false,
         exitCode: 0,
     },
     {
         name: "signs in",
         before: "",
-        after: "a@b.c",
+        after: "new",
         opensPage: true,
         exitCode: 0,
     },
@@ -114,44 +114,72 @@ for (const { name, before, after, opensPage, exitCode } of [
         opensPage: true,
         exitCode: 2,
     },
+    {
+        name: "signs in again",
+        before: "old",
+        after: "new",
+        again: true,
+        opensPage: true,
+        exitCode: 0,
+    },
+    {
+        name: "does not sign in again",
+        before: "old",
+        after: "old",
+        again: true,
+        opensPage: true,
+        exitCode: 2,
+    },
 ])
     test(`sign-in opens the page only when needed, and waits (${name})`, async (t) => {
+        const kEmail = "a@b.c";
         let pagesOpened = 0;
-        const bloom = http.createServer((request, response) => {
+        await startBloom(t, (request) => {
             if (request.url.includes("account/login")) {
                 assert.equal(request.method, "POST");
                 pagesOpened++;
-                response.end("OK");
-                return;
+                return "OK";
             }
-            response.end(
-                JSON.stringify(
-                    request.url.includes("account/status")
-                        ? {
-                              email: pagesOpened ? after : before,
-                              destination: "production",
-                          }
-                        : {
-                              editableCollectionFolder: "C:/books/Cats",
-                              executablePath: process.execPath,
-                          },
-                ),
-            );
+            const loginId = pagesOpened ? after : before;
+            return {
+                email: loginId && kEmail,
+                loginId,
+                destination: "production",
+            };
         });
-        await new Promise((resolve) => bloom.listen(0, "localhost", resolve));
-        process.env.BLOOM_ASSISTANT_HOST = `http://localhost:${bloom.address().port}`;
-        t.after(() => {
-            delete process.env.BLOOM_ASSISTANT_HOST;
-            bloom.close();
-        });
-        const done = await signIn([], {}, 100, 10);
+        const done = await signIn([], { again }, 100, 10);
         assert.equal(pagesOpened, opensPage ? 1 : 0);
         assert.equal(done.exitCode, exitCode);
-        assert.deepEqual(done.result, {
-            email: after,
-            destination: "production",
-        });
+        assert.equal(done.result.email, exitCode ? "" : kEmail);
+        assert.equal(done.result.destination, "production");
     });
+
+test("sign-in asks for a newer Bloom when this one does not say which site it uses", async (t) => {
+    await startBloom(t, () => ({ email: "a@b.c", loginId: "old" }));
+    await assert.rejects(signIn([], {}, 100, 10), /too old/);
+});
+
+/** Start a pretended Bloom, for which we then work. `answerAccount` answers what is asked of its account API. */
+async function startBloom(t, answerAccount) {
+    const bloom = http.createServer((request, response) =>
+        response.end(
+            JSON.stringify(
+                request.url.includes("/account/")
+                    ? answerAccount(request)
+                    : {
+                          editableCollectionFolder: "C:/books/Cats",
+                          executablePath: process.execPath,
+                      },
+            ),
+        ),
+    );
+    await new Promise((resolve) => bloom.listen(0, "localhost", resolve));
+    process.env.BLOOM_ASSISTANT_HOST = `http://localhost:${bloom.address().port}`;
+    t.after(() => {
+        delete process.env.BLOOM_ASSISTANT_HOST;
+        bloom.close();
+    });
+}
 
 const pictures = [
     { id: "p1:0", file: "cat.png", where: ["Front Cover", "Page 1"] },
