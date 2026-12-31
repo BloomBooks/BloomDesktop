@@ -2,8 +2,8 @@
 //
 // Selecting a book is setup for nearly every test rather than the thing under test, so these take
 // the fast, reliable path through Bloom's API (see the UI-vs-API policy in README.md). A test whose
-// subject IS the collection grid clicks the book tile instead, with helpers/realClick.ts, because
-// the tiles ignore a synthetic click.
+// subject IS the collection grid clicks the book tile instead, with clickBookTile, which presses the
+// mouse for real, because the tiles ignore a synthetic click.
 
 import { randomUUID } from "node:crypto";
 import * as fs from "fs";
@@ -190,7 +190,11 @@ export function bookTileLabel(page: Page, bookId: string): Locator {
  */
 export async function clickBookTile(page: Page, bookId: string): Promise<void> {
     const tile = (await scrollToBookTile(page, bookId)).locator(".bookButton");
-    await realClick(tile);
+    // Playwright's click, not realClick: a tile can move between the moment its box is measured
+    // and the press, because Bloom puts a book that it has just made at the end of the list and
+    // moves it to its sorted place when it next sends the list. Playwright's click checks that the
+    // press reaches this tile, and measures again when another element would get it.
+    await tile.click({ timeout: slowed(15000) });
     await expect
         .poll(() => getSelectedBookId(page), {
             timeout: slowed(30000),
