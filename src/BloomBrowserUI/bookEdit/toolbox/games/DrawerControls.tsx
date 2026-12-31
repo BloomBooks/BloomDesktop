@@ -20,6 +20,7 @@ import {
     kBackgroundImageClass,
     kBloomButtonClass,
 } from "../canvas/canvasElementConstants";
+import { kGameChoiceClass } from "./multipleChoiceAuthoring";
 import { WayToGetAttentionSetting } from "./WayToGetAttentionSetting";
 import { getCanvasElementManager } from "../canvas/canvasElementPageBridge";
 
@@ -40,6 +41,8 @@ export const DrawerControls: React.FunctionComponent<{
     }, [props.element]);
 
     const kind = getKind(props.element);
+    const canInvite = canInviteToTapOrDrag(props.element);
+    if (kind && kind !== "Picture" && !canInvite) return null;
     if (kind) {
         return (
             <ToolSettingsGroup
@@ -60,7 +63,7 @@ export const DrawerControls: React.FunctionComponent<{
                         }
                     />
                 )}
-                <GetAttentionSetting element={props.element} />
+                {canInvite && <GetAttentionSetting element={props.element} />}
             </ToolSettingsGroup>
         );
     }
@@ -249,6 +252,27 @@ function getKind(
         ? "Text"
         : undefined;
 }
+
+// What a tap does something on, on a page of a game, as in thingsToPress.ts of bloom-player. A text with a recording is not among them, though a tap plays it: titles and
+// questions have recordings, and the page reads them by itself.
+const kThingsToTap = [
+    `.${kBloomButtonClass}`,
+    `.${kGameChoiceClass}`,
+    "[data-sound]",
+    "[data-href]",
+    "[href]",
+    // Whatever the script of the game works with. A script needs no other elements.
+    "[data-game-role]",
+    ".bloom-videoContainer",
+].join(",");
+
+// Whether it makes sense to invite the reader to tap or drag the element: not for a text or a picture that is only there to be looked at. One that already does so keeps the
+// setting, so that the author can take it away.
+const canInviteToTapOrDrag = (element: HTMLElement): boolean =>
+    element.hasAttribute(kGetAttentionAttribute) ||
+    canBeDragged(element) ||
+    element.matches(kThingsToTap) ||
+    !!element.querySelector(kThingsToTap);
 
 // How the element invites the reader to tap or drag it. The author sees one round of what they choose.
 const GetAttentionSetting: React.FunctionComponent<{

@@ -64,29 +64,48 @@ const kPicture =
 const kSoundIcon =
     '<div class="bloom-svg bloom-imageContainer" data-icon-type="audio"><svg></svg></div>';
 
+const kText = '<div class="bloom-translationGroup"></div>';
+
 test.each([
-    ["a picture", `<div>${kPicture}</div>`],
-    [
-        "a picture that plays a sound",
-        `<div data-sound="a.mp3">${kPicture}</div>`,
-    ],
-])("%s has the settings of a picture", (_, html) => {
-    show(html);
-    expect(getSettings()).toEqual([
-        "SelectedPicture",
-        "ShowAsCard",
-        "GetAttention",
-    ]);
-});
+    ["to look at", "", false],
+    ["that plays a sound", 'data-sound="a.mp3"', true],
+    ["to drag", 'data-draggable-id="a"', true],
+    ["that is an answer", 'class="game-choice"', true],
+    ["that the script of the game uses", 'data-game-role="word"', true],
+    ["that already invites", 'data-get-attention="wiggle"', true],
+])(
+    "a picture or a text %s can invite the reader only if a tap or a drag does something",
+    (_, attributes, canInvite) => {
+        const invite = canInvite ? ["GetAttention"] : [];
+        show(`<div ${attributes}>${kPicture}</div>`);
+        expect(getSettings()).toEqual([
+            "SelectedPicture",
+            "ShowAsCard",
+            ...invite,
+        ]);
+        unmountRoot(container!);
+        document.body.innerHTML = "";
+        show(`<div ${attributes}>${kText}</div>`);
+        expect(getSettings()).toEqual(
+            canInvite ? ["SelectedText", ...invite] : [],
+        );
+    },
+);
 
 test.each([
     ["Button", `<div class="bloom-canvas-button">${kPicture}</div>`],
     ["Sound", `<div data-sound="a.mp3">${kSoundIcon}</div>`],
-    ["Text", '<div><div class="bloom-translationGroup"></div></div>'],
     ["Video", '<div><div class="bloom-videoContainer"></div></div>'],
 ])("a %s can't be a card", (kind, html) => {
     show(html);
     expect(getSettings()).toEqual([`Selected${kind}`, "GetAttention"]);
+});
+
+test("a text with a recording, such as a title, has none", () => {
+    show(
+        `<div><div class="bloom-translationGroup"><span class="audio-sentence"></span></div></div>`,
+    );
+    expect(getSettings()).toEqual([]);
 });
 
 test("the background of the page and a rectangle have none", () => {
@@ -106,7 +125,7 @@ const kMoves = [
 ];
 
 test("only something that can be dragged is offered the dragging hand", () => {
-    show(`<div>${kPicture}</div>`);
+    show(`<div data-sound="a.mp3">${kPicture}</div>`);
     expect(openList()).toEqual(kMoves);
     unmountRoot(container!);
     document.body.innerHTML = "";

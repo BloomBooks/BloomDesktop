@@ -363,7 +363,7 @@
             "agent": "files",
             "feature": "Game",
             "tier": "Pro",
-            "note": "Only one thing on a page should ask for attention, or none stands out. Readers need an up-to-date Bloom Reader."
+            "note": "The setting shows only for something that a tap or a drag does something with: a button, an answer, a piece to drag, a sound, a video, or whatever the script of the game uses. Only one thing on a page should ask for attention, or none stands out. Readers need an up-to-date Bloom Reader."
         },
         {
             "id": "game-buttons",
