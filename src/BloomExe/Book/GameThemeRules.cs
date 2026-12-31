@@ -1,12 +1,15 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using Bloom.SafeXml;
+using SIL.IO;
 
 namespace Bloom.Book
 {
     /// <summary>
-    /// Reads and writes the rules of game themes in the text of a stylesheet. The rule of the theme with
-    /// the slug "night-sky" is ".bloom-page.game-theme-night-sky { ... }".
+    /// Reads and writes the rules of game themes in the text of a stylesheet, and the class by which a page has
+    /// a theme. The rule of the theme with the slug "night-sky" is ".bloom-page.game-theme-night-sky { ... }".
     /// INVARIANT: such a rule contains only flat declarations (no nested braces). Both the rules that the
     /// theme editor writes and the factory themes honor it. A hand-edited rule containing "{" or "}"
     /// would not match correctly.
@@ -15,6 +18,25 @@ namespace Bloom.Book
     {
         /// <summary>What a page's theme class starts with. The rest of the class is the theme's slug.</summary>
         public const string kThemeClassPrefix = "game-theme-";
+
+        /// <summary>The slug of the page's theme, or null if its class names none.</summary>
+        public static string GetTheme(SafeXmlElement page) =>
+            page.GetClasses()
+                .FirstOrDefault(name =>
+                    name.StartsWith(kThemeClassPrefix, StringComparison.Ordinal)
+                )
+                ?.Substring(kThemeClassPrefix.Length);
+
+        /// <summary>Give the page this theme instead of any that it has.</summary>
+        public static void SetTheme(SafeXmlElement page, string slug)
+        {
+            HtmlDom.RemoveClassesBeginningWith(page, kThemeClassPrefix);
+            page.AddClass(kThemeClassPrefix + slug);
+        }
+
+        /// <summary>The text of a stylesheet, or "" if there is no such file.</summary>
+        public static string ReadStylesheet(string path) =>
+            RobustFile.Exists(path) ? RobustFile.ReadAllText(path) : "";
 
         /// <summary>
         /// Matches the rule of one theme. The slug has a boundary so that e.g. "blue" does not match

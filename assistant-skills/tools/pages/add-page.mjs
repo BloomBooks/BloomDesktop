@@ -24,7 +24,7 @@ import {
 import { runTool, ToolError } from "../lib/command.mjs";
 import { bloomFolders } from "../lib/installed-bloom.mjs";
 import { pageMillimeters } from "../lib/pictures.mjs";
-import { isUserStyles } from "../lib/styles.mjs";
+import { addRulesEdit, isUserStyles } from "../lib/styles.mjs";
 
 const kUsage = `Adds a page from one of Bloom's template books, such as a game, a quiz or a page for a video.
 
@@ -57,9 +57,17 @@ const labelOf = (page) => {
     return label ? rawText(label).replace(/\s+/g, " ").trim() : "";
 };
 const isPage = (n) => has(n, "bloom-page");
-export const orientationOf = (sizeClass) =>
+const orientationOf = (sizeClass) =>
     /Landscape$/.test(sizeClass) ? "landscape" : "portrait";
 export const kSizeClass = /^\w+(Portrait|Landscape)$/;
+
+/** Of the template pages of one name, the one for pages of this size. Some games have a page for each orientation. */
+export const forOrientation = (templates, sizeClass) =>
+    templates.find(
+        (t) =>
+            attr(t.page, "data-initial-page-orientation") ===
+            orientationOf(sizeClass),
+    ) ?? templates[0];
 
 /** Every page that Bloom offers under Add Page: { template, folder, name, page, html, document }. */
 export function readTemplatePages(browser = findBrowserFolder()) {
@@ -242,21 +250,9 @@ export function headEdits(source, document, html) {
         )
         .map((r) => r.text)
         .join("\n");
-    const block = all(document, isUserStyles)[0]?.sourceCodeLocation;
-    const edits = [];
-    if (rules && block) {
-        // Inside the CDATA mark, when there is one.
-        const css = html.slice(
-            block.startTag.endOffset,
-            block.endTag.startOffset,
-        );
-        const mark = css.search(/\/\*\]\]>\s*\*\//);
-        const at =
-            mark < 0
-                ? block.endTag.startOffset
-                : block.startTag.endOffset + mark;
-        edits.push({ start: at, end: at, text: `${rules}\n` });
-    } else if (rules)
+    const added = rules && addRulesEdit(document, html, `${rules}\n`);
+    const edits = added ? [added] : [];
+    if (rules && !added)
         atEnd = `<style type="text/css" title="userModifiedStyles">\n/*<![CDATA[*/\n${rules}\n/*]]>*/\n</style>\n${atEnd}`;
     if (atEnd) edits.push({ start: headEnd, end: headEnd, text: atEnd });
     return { edits, sheets };
@@ -303,6 +299,15 @@ export function filesFor(
     );
 }
 
+/** Copies such files into the book. */
+export function copyFiles(bookFolder, files) {
+    for (const { from, to } of files) {
+        const target = path.join(bookFolder, to);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.copyFileSync(from, target);
+    }
+}
+
 /** Adds the page, or plans it: { ids, name, template, after, files, notes }. */
 export function addPage(folder, name, options = {}) {
     const {
@@ -341,12 +346,7 @@ export function addPage(folder, name, options = {}) {
     // Of the pages with the same name, such as "Just Text", the usual one is Basic Book's.
     const usual = found.filter((p) => p.template === "Basic Book");
     if (usual.length) found = usual;
-    // Some games have a page for each orientation.
-    const wanted = orientationOf(sizeClass);
-    const source =
-        found.find(
-            (p) => attr(p.page, "data-initial-page-orientation") === wanted,
-        ) ?? found[0];
+    const source = forOrientation(found, sizeClass);
 
     const made = Array.from({ length: count }, () =>
         makePage(source, sizeClass),
@@ -370,12 +370,7 @@ export function addPage(folder, name, options = {}) {
             }`,
         );
     if (write) {
-        for (const { from, to } of files) {
-            fs.mkdirSync(path.dirname(path.join(folder, to)), {
-                recursive: true,
-            });
-            fs.copyFileSync(from, path.join(folder, to));
-        }
+        copyFiles(folder, files);
         fs.writeFileSync(file, applyEdits(html, edits));
     }
     return {

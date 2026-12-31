@@ -160,7 +160,6 @@ describe("the colors of cards and drawers", () => {
             const host: IGameThemeEditorHost = {
                 getCurrentThemeName: () => "mine",
                 getNewThemeName: () => null,
-                isFactoryTheme: () => false,
                 getThemeSource: () => "book",
                 getThemeLocations: () => ({
                     inCollection: false,

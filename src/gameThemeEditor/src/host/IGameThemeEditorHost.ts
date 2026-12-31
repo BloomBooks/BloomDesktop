@@ -4,8 +4,8 @@
 // from the host application; all coupling flows through this interface, which the host
 // supplies as a concrete object at mount() time.
 //
-// In Bloom, the host implementation lives in the editable-page iframe so that it can
-// recolor the live .bloom-page element directly (see gameThemeEditorHost.ts on the
+// In Bloom, the host implementation lives in the toolbox's frame, from which it recolors the
+// live .bloom-page element in the frame of the page (see gameThemeEditorHost.ts on the
 // Bloom side). But nothing here is Bloom-specific: a standalone harness can implement
 // IGameThemeEditorHost to drive the editor against any preview surface.
 
@@ -35,18 +35,13 @@ export interface IGameThemeEditorHost {
     getNewThemeName(): string | null;
 
     /**
-     * Whether the theme being edited is a built-in/factory theme (defined in the shipped games
-     * stylesheet, not in a book/collection custom stylesheet). Factory themes cannot be renamed.
-     */
-    isFactoryTheme(): boolean;
-
-    /**
-     * Where the theme being edited currently lives, so the editor can default to the matching
-     * Save button (e.g. a theme from the collection defaults to "Save to Collection").
+     * Where the page's theme currently lives, so the editor can default to the matching Save button
+     * (e.g. a theme from the collection defaults to "Save to Collection"). A "factory" theme is defined
+     * only in the shipped games stylesheet, and cannot be renamed.
      */
     getThemeSource(): "factory" | "collection" | "book" | "none";
 
-    /** Which custom stylesheets currently contain the theme, so the editor can offer to delete it. */
+    /** Which custom stylesheets currently contain the page's theme, so the editor can offer to delete it. */
     getThemeLocations(): { inCollection: boolean; inBook: boolean };
 
     /** Whether a theme with this slug already exists anywhere, so saving won't clobber another theme. */

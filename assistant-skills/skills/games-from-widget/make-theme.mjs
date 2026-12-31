@@ -1,28 +1,25 @@
 // Makes color themes for the new pages from the colors of the original, as Bloom's Game Theme Editor writes them: a flat rule in
 // customBookStyles2.css with only the colors that the editor knows. So the person can choose and change them in the Game Tool.
 
-import { sameHue, toHex, toLab } from "../../tools/lib/colors.mjs";
+import {
+    isHex,
+    labDistance,
+    rgbOf,
+    sameHue,
+    toHex,
+    toLab,
+} from "../../tools/lib/colors.mjs";
 import { chooseButtonColors, clearShare } from "./button-colors.mjs";
 import { contrastRatio } from "../../tools/lib/theme-contrast.mjs";
 import { builtInGameThemes } from "../../tools/validate/lib/advanced-games.mjs";
 
-/** #rrggbb as [red, green, blue, 1]. */
-const rgbOf = (hex) => [
-    ...[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)),
-    1,
-];
-const contrast = (a, b) => contrastRatio(rgbOf(a), rgbOf(b));
-/** How differently people see two colors. Two shades that nobody would tell apart at a glance are below 0.1. */
-const distance = (a, b) => {
-    const [x, y] = [a, b].map((c) => toLab(rgbOf(c).slice(0, 3)));
-    return Math.hypot(x.l - y.l, x.a - y.a, x.b - y.b);
-};
-const isHex = (color) => /^#[0-9a-f]{6}$/.test(color ?? "");
+const contrast = (a, b) => contrastRatio([...rgbOf(a), 1], [...rgbOf(b), 1]);
+const distance = (a, b) => labDistance(toLab(rgbOf(a)), toLab(rgbOf(b)));
 
 /** The nearest color of the same hue that differs enough from another one. */
 function readable(color, behind, least) {
     if (contrast(color, behind) >= least) return color;
-    return sameHue(rgbOf(color).slice(0, 3))
+    return sameHue(rgbOf(color))
         .map(toHex)
         .filter((c) => contrast(c, behind) >= least)
         .sort((a, b) => distance(a, color) - distance(b, color))[0];

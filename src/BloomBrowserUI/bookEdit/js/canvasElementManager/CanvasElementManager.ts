@@ -135,6 +135,7 @@ import {
     removeDetachedTargets,
 } from "./CanvasElementDraggableIntegration";
 import { CanvasElementDrawers } from "./CanvasElementDrawers";
+import { getCanvasDropPoint, rememberCanvasDrop } from "./lastCanvasDrop";
 import { GameButtonsObject } from "../gameButtons/GameButtonsObject";
 import { CanvasElementEditingSuspension } from "./CanvasElementEditingSuspension";
 import {
@@ -2370,19 +2371,7 @@ export class CanvasElementManager {
                 ev.dataTransfer.types.indexOf("text/x-bloom-canvas-element") >=
                     0
             ) {
-                (
-                    (window.top ?? window) as Window & {
-                        __bloomCanvasLastDrop?: {
-                            clientX: number;
-                            clientY: number;
-                            time: number;
-                        };
-                    }
-                ).__bloomCanvasLastDrop = {
-                    clientX: ev.clientX,
-                    clientY: ev.clientY,
-                    time: Date.now(),
-                };
+                rememberCanvasDrop(ev);
             }
             // test this so we don't interfere with dragging for text edit,
             // nor add canvas elements when something else is dragged
@@ -3199,12 +3188,7 @@ export class CanvasElementManager {
 
     // Puts a canvas element that was just dropped from a tool into the drawer that it was dropped on, if there is one.
     public putInDrawerUnderDrop(element: HTMLElement): void {
-        // Where the page last saw something dropped (setDragAndDropHandlers); the tool's own event knows only its own window.
-        const lastDrop = (
-            (window.top ?? window) as Window & {
-                __bloomCanvasLastDrop?: { clientX: number; clientY: number };
-            }
-        ).__bloomCanvasLastDrop;
+        const lastDrop = getCanvasDropPoint();
         if (lastDrop) this.drawers.putInDrawerAt(element, lastDrop);
     }
 

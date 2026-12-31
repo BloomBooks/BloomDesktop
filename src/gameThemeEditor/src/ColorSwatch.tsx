@@ -17,11 +17,8 @@ export const ColorSwatch: React.FunctionComponent<{
     /** palette offered by the picker (black, white, the theme's colors), as "#rrggbb". */
     swatches: string[];
     onChange: (hex: string) => void;
-    /** swatch edge length in px (default 24). */
-    size?: number;
     title?: string;
 }> = (props) => {
-    const size = props.size ?? 24;
     const buttonRef = useRef<HTMLButtonElement>(null);
     const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
 
@@ -40,8 +37,8 @@ export const ColorSwatch: React.FunctionComponent<{
                 css={css`
                     position: relative;
                     display: inline-block;
-                    width: ${size}px;
-                    height: ${size}px;
+                    width: 24px;
+                    height: 24px;
                     padding: 0;
                     border-radius: 4px;
                     border: 1px solid rgba(0, 0, 0, 0.35);

@@ -57,39 +57,28 @@ const gameWords = {
     drawerBack: "Back",
     drawerForward: "Show more",
 };
+const kGameWordIds: Record<keyof typeof gameWords, string> = {
+    next: "NextButton",
+    playAgain: "PlayAgainButton",
+    score: "Score",
+    drawerBack: "Drawer.Back",
+    drawerForward: "Drawer.ShowMore",
+};
 let gameWordsAsked = false;
 function askForGameWords(): void {
     if (gameWordsAsked) {
         return;
     }
     gameWordsAsked = true;
-    theOneLocalizationManager
-        .asyncGetText("EditTab.Toolbox.DragActivity.NextButton", "Next", "")
-        .then((words) => (gameWords.next = words));
-    theOneLocalizationManager
-        .asyncGetText(
-            "EditTab.Toolbox.DragActivity.PlayAgainButton",
-            "Play again",
-            "",
-        )
-        .then((words) => (gameWords.playAgain = words));
-    theOneLocalizationManager
-        .asyncGetText(
-            "EditTab.Toolbox.DragActivity.Score",
-            "Score: {0} of {1}",
-            "",
-        )
-        .then((words) => (gameWords.score = words));
-    theOneLocalizationManager
-        .asyncGetText("EditTab.Toolbox.DragActivity.Drawer.Back", "Back", "")
-        .then((words) => (gameWords.drawerBack = words));
-    theOneLocalizationManager
-        .asyncGetText(
-            "EditTab.Toolbox.DragActivity.Drawer.ShowMore",
-            "Show more",
-            "",
-        )
-        .then((words) => (gameWords.drawerForward = words));
+    for (const name of Object.keys(gameWords) as (keyof typeof gameWords)[]) {
+        theOneLocalizationManager
+            .asyncGetText(
+                "EditTab.Toolbox.DragActivity." + kGameWordIds[name],
+                gameWords[name],
+                "",
+            )
+            .then((words) => (gameWords[name] = words));
+    }
 }
 
 declare function GetSettings(): { languageForNewTextBoxes: string }; // C# injects this in the page's frame

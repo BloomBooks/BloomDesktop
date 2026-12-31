@@ -22,23 +22,25 @@ import {
     isGameThemeEditorOpen,
     subscribeGameThemeEditorOpen,
     getThemeSourceForSlug,
+    getThemeOfPage,
     isFactoryThemeSlug,
+    kDefaultTheme,
+    kGameThemePrefix,
+    kMissingThemeAttribute,
     resolveThemeHeaderColors,
+    switchPageToTheme,
 } from "./gameThemeEditorHost";
 
 // Sentinel values for the "New…" and "Customize…" items in the theme dropdown (not real themes).
 const kNewThemeValue = "__new_game_theme__";
 const kCustomizeThemeValue = "__customize_game_theme__";
 
-const kMissingThemeDataAttribute = "data-missing-game-theme";
-const kDefaultTheme = "blue-on-white";
-
 // The theme of the game page that the person was on last. There is a new ThemeChooser for each page, so it is here.
 let themeOfLastGamePage = "";
 
 const isMissingTheme = (themeName: string): boolean => {
     const page = getBloomPageElement();
-    const missingTheme = page?.getAttribute(kMissingThemeDataAttribute);
+    const missingTheme = page?.getAttribute(kMissingThemeAttribute);
     return missingTheme === themeName;
 };
 
@@ -63,11 +65,10 @@ export const ThemeChooser: React.FunctionComponent<{
     pageGeneration: number; // to force re-render when the page changes
 }> = (props) => {
     // The set of possible themes, derived from stylesheet rules that start with a dot
-    // followed by gameThemePrefix
+    // followed by kGameThemePrefix
     const [themes, setThemes] = useState<string[]>([]);
-    const gameThemePrefix = "game-theme-";
     // The theme of the current page, derived from any class on the .bloom-page that starts with
-    // gameThemePrefix, or "default" if there is none (but migration code and this tool makes sure
+    // kGameThemePrefix, or "default" if there is none (but migration code and this tool makes sure
     // that game pages always do).
     const [currentTheme, setCurrentThemeState] = useState("");
     const setCurrentTheme = (theme: string) => {
@@ -114,47 +115,38 @@ export const ThemeChooser: React.FunctionComponent<{
         return !!page && !isLegacyThemeCssLoaded(page.ownerDocument);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [props.pageGeneration]);
-    // Each dropdown item previews its theme by using that theme's header colors (the menu
-    // items only render while the dropdown is open, so this styling shows only then).
-    const headerColors = React.useMemo(() => {
-        const map: Record<string, { bg: string; color: string }> = {};
-        for (const theme of themes)
-            map[theme] = resolveThemeHeaderColors(theme);
-        return map;
+    // What the dropdown shows of each theme. An item previews its theme by using that theme's header colors.
+    // We only run the localization system on factory names; custom theme names are user-defined and not in
+    // our localization system, so looking them up just clutters the screen with "untranslated" warnings.
+    const themeItems = React.useMemo(
+        () =>
+            themes.map((name) => ({
+                name,
+                isFactory: isFactoryThemeSlug(name),
+                ...resolveThemeHeaderColors(name),
+            })),
+        // The themes of another page can have the same names and other colors.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [themes, props.pageGeneration]);
-    // Which themes are factory (built-in) vs custom. We only run the localization system on
-    // factory names; custom theme names are user-defined and not in our localization system, so
-    // looking them up just clutters the screen with "untranslated" warnings.
-    const themeIsFactory = React.useMemo(() => {
-        const map: Record<string, boolean> = {};
-        for (const theme of themes) map[theme] = isFactoryThemeSlug(theme);
-        return map;
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [themes, props.pageGeneration]);
-    // The dropdown lists factory themes first, then a divider and "New…", then the user's
-    // custom themes. Partition the (already sorted) themes accordingly.
-    const factoryThemes = React.useMemo(
-        () => themes.filter((theme) => themeIsFactory[theme]),
-        [themes, themeIsFactory],
-    );
-    const customThemes = React.useMemo(
-        () => themes.filter((theme) => !themeIsFactory[theme]),
-        [themes, themeIsFactory],
+        [themes, props.pageGeneration],
     );
     // Render one theme as a dropdown item, previewing it with its own header colors.
-    const renderThemeItem = (theme: string) => (
+    const renderThemeItem = ({
+        name: theme,
+        isFactory,
+        bg,
+        color,
+    }: (typeof themeItems)[number]) => (
         <MenuItem
             value={theme}
             key={theme}
             disabled={false}
             // Inline style so the theme's header colors win over MUI's hover/selected background.
             style={{
-                backgroundColor: headerColors[theme]?.bg || undefined,
-                color: headerColors[theme]?.color || undefined,
+                backgroundColor: bg || undefined,
+                color: color || undefined,
             }}
         >
-            {themeIsFactory[theme] ? (
+            {isFactory ? (
                 <Div
                     l10nKey={`EditTab.Toolbox.Games.Themes.${theme}`}
                     // Suppress the "untranslated" warning: dev-added source
@@ -201,27 +193,11 @@ export const ThemeChooser: React.FunctionComponent<{
         }
         const page = getBloomPageElement();
         if (page) {
-            // When all goes well, it should be enough to just remove the theme class that
-            // corresponds to the current theme. But when things go wrong, some other theme
-            // class might be hanging around, and having two of them produces unpredictable
-            // results. So play safe and remove any game theme class.
-            for (const className of Array.from(page.classList)) {
-                if (className.startsWith(gameThemePrefix)) {
-                    page.classList.remove(className);
-                }
-            }
-
-            if (isMissingTheme(newTheme)) {
-                // If selecting a missing theme, actually apply kDefaultTheme but show the missing theme as selected
-                page.classList.add(`${gameThemePrefix}${kDefaultTheme}`);
-                setCurrentTheme(newTheme);
-            } else {
-                // Clear any missing theme data when selecting an available theme
-                page.removeAttribute(kMissingThemeDataAttribute);
-                page.classList.add(`${gameThemePrefix}${newTheme}`);
-                setCurrentTheme(newTheme);
-                saveThemeOfGame(page, newTheme);
-            }
+            const isMissing = isMissingTheme(newTheme);
+            switchPageToTheme(page, isMissing ? kDefaultTheme : newTheme);
+            setCurrentTheme(newTheme);
+            if (isMissing) page.setAttribute(kMissingThemeAttribute, newTheme);
+            else saveThemeOfGame(page, newTheme);
         }
     };
     useEffect(() => {
@@ -229,12 +205,8 @@ export const ThemeChooser: React.FunctionComponent<{
         // The toolbox can finish loading before the page has its .bloom-page. Once the page is
         // ready, GameTool bumps pageGeneration, which runs this effect again.
         if (!page) return;
-        const missingThemeName = page.getAttribute(kMissingThemeDataAttribute);
-        const pageThemeName =
-            missingThemeName ||
-            Array.from(page.classList)
-                .find((c) => c.startsWith(gameThemePrefix))
-                ?.substring(gameThemePrefix.length);
+        const missingThemeName = page.getAttribute(kMissingThemeAttribute);
+        const pageThemeName = getThemeOfPage(page);
         if (
             !pageThemeName &&
             page.getAttribute("data-tool-id") === "game" &&
@@ -243,7 +215,7 @@ export const ThemeChooser: React.FunctionComponent<{
         ) {
             // it's a new game page and we've been on a game page this session.
             // Update the page to match the theme of the page we were on previously.
-            page.classList.add(`${gameThemePrefix}${themeOfLastGamePage}`);
+            page.classList.add(`${kGameThemePrefix}${themeOfLastGamePage}`);
             setCurrentTheme(themeOfLastGamePage);
             saveThemeOfGame(page, themeOfLastGamePage);
         } else {
@@ -257,7 +229,7 @@ export const ThemeChooser: React.FunctionComponent<{
         // come from gameThemes.less, but if a user defines one in customStyles.css, we will find it
         // and offer it.
         getVariationsOnClass(
-            gameThemePrefix,
+            kGameThemePrefix,
             page.ownerDocument,
             (stylesheetThemes) => {
                 // Ensure kDefaultTheme is always available
@@ -270,12 +242,11 @@ export const ThemeChooser: React.FunctionComponent<{
 
                 if (pageThemeName && !isThemeAvailableInStylesheets) {
                     // Theme is missing - store it and fall back to kDefaultTheme
-                    page.setAttribute(
-                        kMissingThemeDataAttribute,
-                        pageThemeName,
+                    page.setAttribute(kMissingThemeAttribute, pageThemeName);
+                    page.classList.remove(
+                        `${kGameThemePrefix}${pageThemeName}`,
                     );
-                    page.classList.remove(`${gameThemePrefix}${pageThemeName}`);
-                    page.classList.add(`${gameThemePrefix}${kDefaultTheme}`);
+                    page.classList.add(`${kGameThemePrefix}${kDefaultTheme}`);
                     setCurrentTheme(pageThemeName);
 
                     // Add the missing theme to the list for display
@@ -287,12 +258,12 @@ export const ThemeChooser: React.FunctionComponent<{
                 } else {
                     if (missingThemeName && isThemeAvailableInStylesheets) {
                         // Theme was missing; now it isn't.
-                        page.removeAttribute(kMissingThemeDataAttribute);
+                        page.removeAttribute(kMissingThemeAttribute);
                         page.classList.remove(
-                            `${gameThemePrefix}${kDefaultTheme}`,
+                            `${kGameThemePrefix}${kDefaultTheme}`,
                         );
                         page.classList.add(
-                            `${gameThemePrefix}${pageThemeName}`,
+                            `${kGameThemePrefix}${pageThemeName}`,
                         );
                     }
                     setThemes(availableThemes.sort());
@@ -367,7 +338,9 @@ export const ThemeChooser: React.FunctionComponent<{
                         `}
                     >
                         {/* Factory themes first, then a divider, then "New…", then custom themes. */}
-                        {factoryThemes.map(renderThemeItem)}
+                        {themeItems
+                            .filter((item) => item.isFactory)
+                            .map(renderThemeItem)}
                         <Divider />
                         {/* Not themes: "New…" starts from Blue On White; "Customize…" copies the
                         current theme. Both open the editor on a new, unsaved theme. */}
@@ -389,7 +362,9 @@ export const ThemeChooser: React.FunctionComponent<{
                                 Customize…
                             </Div>
                         </MenuItem>
-                        {customThemes.map(renderThemeItem)}
+                        {themeItems
+                            .filter((item) => !item.isFactory)
+                            .map(renderThemeItem)}
                     </ToolSelect>
                     {/* Non-developers can't change factory themes, so don't offer the edit button
                     for them on a factory theme (they can still use "New…" to make a copy). */}

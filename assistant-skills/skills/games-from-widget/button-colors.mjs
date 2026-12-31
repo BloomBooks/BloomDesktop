@@ -2,14 +2,18 @@
 // from what is behind the buttons, and does not look like an answer. The scene is measured by a program, so no AI looks at it.
 
 import { spawnSync } from "node:child_process";
-import { fromLab, sameHue, toHex, toLab } from "../../tools/lib/colors.mjs";
+import {
+    fromLab,
+    isHex,
+    labDistance,
+    rgbOf,
+    sameHue,
+    toHex,
+    toLab,
+} from "../../tools/lib/colors.mjs";
 import { contrastRatio } from "../../tools/lib/theme-contrast.mjs";
 
-const isHex = (color) => /^#[0-9a-f]{6}$/.test(color ?? "");
-export const rgbOf = (hex) =>
-    [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const contrast = (a, b) => contrastRatio([...a, 1], [...b, 1]);
-const apart = (a, b) => Math.hypot(a.l - b.l, a.a - b.a, a.b - b.b);
 
 /** The pixels of a .bmp picture without compression, from the upper left on: { width, height, pixels }. */
 function readBitmap(bytes) {
@@ -125,7 +129,7 @@ export function colorsIn({ width, height, scale, pixels }, box) {
     for (const { sum, n } of [...counts.values()].sort((a, b) => b.n - a.n)) {
         const rgb = sum.map((v) => Math.round(v / n));
         const lab = toLab(rgb);
-        const like = groups.find((g) => apart(g.lab, lab) < 0.07);
+        const like = groups.find((g) => labDistance(g.lab, lab) < 0.07);
         if (like) like.share += n / all;
         else groups.push({ rgb, lab, share: n / all });
     }
@@ -173,7 +177,7 @@ export function chooseButtonColors({ behind, scenes, own, pieces, page }) {
     /** How much of a scene has about this color. */
     const shareIn = (scene, lab) =>
         scene
-            .filter((c) => apart(c.lab, lab) < 0.08)
+            .filter((c) => labDistance(c.lab, lab) < 0.08)
             .reduce((sum, c) => sum + c.share, 0);
     // A color must belong to each of the scenes.
     const sources = scenes
@@ -191,7 +195,7 @@ export function chooseButtonColors({ behind, scenes, own, pieces, page }) {
         .sort((a, b) => b.wish - a.wish)
         .filter(
             (c, i, all) =>
-                !all.slice(0, i).some((d) => apart(c.lab, d.lab) < 0.05),
+                !all.slice(0, i).some((d) => labDistance(c.lab, d.lab) < 0.05),
         );
     const ownLab = isHex(own) ? toLab(rgbOf(own)) : undefined;
     if (ownLab?.strength >= 0.03)
@@ -205,7 +209,7 @@ export function chooseButtonColors({ behind, scenes, own, pieces, page }) {
                 const it = toLab(shade);
                 const fromPieces = Math.min(
                     1,
-                    ...labsOfPieces.map((p) => apart(p, it)),
+                    ...labsOfPieces.map((p) => labDistance(p, it)),
                 );
                 const color = toHex(shade);
                 const clear = clearShare(color, behind);
@@ -236,7 +240,7 @@ export function chooseButtonColors({ behind, scenes, own, pieces, page }) {
                     Math.min(it.strength, 0.2) * 4 +
                     (Math.min(0.2, hueFromBehind / shareOfAll) * 3 +
                         Math.min(least, 6) * 0.06) -
-                    apart(lab, it) * 1.2 +
+                    labDistance(lab, it) * 1.2 +
                     // Red says that something was wrong, unless the author chose it.
                     (isRed(it) && !(ownLab && isRed(ownLab)) ? -0.7 : 0) +
                     (isHex(page) && contrast(shade, rgbOf(page)) >= 3

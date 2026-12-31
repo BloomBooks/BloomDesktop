@@ -14,7 +14,7 @@ Bloom's Assistant uses too. That file is plain JavaScript that imports nothing.
 
 ## How it is consumed
 
-A host (in Bloom: the editable-page iframe — see
+A host (in Bloom: the toolbox's frame, which mounts the panel in the top window — see
 `BloomBrowserUI/bookEdit/toolbox/games/gameThemeEditorHost.ts`) does:
 
 ```ts
@@ -28,19 +28,10 @@ The host object owns everything application-specific:
   live page. The browser's native cascade (see `gamesThemes.less`'s `.apply-game-theme()`)
   derives every dependent variable, so the real game recolors instantly. There is
   deliberately **no preview component** in this project.
-- **Persistence** — `saveToCollection` / `saveToFactorySource` (developer-only) /
+- **Persistence** — `saveToBook` / `saveToCollection` / `saveToFactorySource` (developer-only) /
   `canSaveToFactorySource`.
 - **Seeding** — `readAppliedVariables` (computed colors) and `getThemeDefinition`
   (which variables a theme sets explicitly).
-
-## What this project intentionally does NOT contain
-
-Compared to the original standalone SPA it was ported from, the following were dropped
-because the host's browser does the work natively or they are not wanted:
-
-- the JS cascade-resolution engine (`resolveVariableValue`, derivation maps),
-- the CSS view and copy/paste-CSS parser,
-- the mock preview component, `html2canvas`, Tailwind, and the shadcn UI library.
 
 ## Build
 

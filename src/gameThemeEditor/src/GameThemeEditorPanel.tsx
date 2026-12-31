@@ -73,21 +73,26 @@ export const GameThemeEditorPanel: React.FunctionComponent<{
     // save write a new slug without deleting the original.
     const newThemeName = host.getNewThemeName();
     const isNewTheme = newThemeName !== null;
+    // Where the theme lives. This and the locations are read once, because reading them goes through all the page's
+    // stylesheets, and the panel renders with every move in the color picker. A new theme isn't saved anywhere yet.
+    const [themeSource] = useState(() =>
+        isNewTheme ? "none" : host.getThemeSource(),
+    );
+    const [locations] = useState(() =>
+        isNewTheme
+            ? { inCollection: false, inBook: false }
+            : host.getThemeLocations(),
+    );
     // Factory themes (shipped in source) can't be renamed and can only be saved back to source.
-    const isFactory = isNewTheme ? false : host.isFactoryTheme();
+    const isFactory = themeSource === "factory";
     // When renaming an existing custom theme, the slug to replace (empty for new themes/factory).
     const renameFromSlug = isNewTheme ? "" : startingSlug;
     // Default the Save button to wherever the theme already lives: a collection theme defaults to
     // "Save to Collection"; a factory theme to source; otherwise (book/new) to "Save to Book".
-    const themeSource = isNewTheme ? "none" : host.getThemeSource();
     let defaultTarget: "source" | "collection" | "book";
     if (isFactory) defaultTarget = "source";
     else if (themeSource === "collection") defaultTarget = "collection";
     else defaultTarget = "book";
-    // Where this (non-factory) theme can be deleted from. New themes aren't saved anywhere yet.
-    const locations = isNewTheme
-        ? { inCollection: false, inBook: false }
-        : host.getThemeLocations();
 
     const startingName = isNewTheme
         ? newThemeName
@@ -339,7 +344,7 @@ export const GameThemeEditorPanel: React.FunctionComponent<{
                 </div>
             </div>
 
-            {/* The three panes flow: a wide (short) dialog lays them out side by side; a tall,
+            {/* The two panes flow: a wide (short) dialog lays them out side by side; a tall,
                 thin dialog wraps them into a single column. Each pane has a flex-basis so wrapping
                 is driven by the available width. */}
             <div
@@ -474,7 +479,7 @@ export const GameThemeEditorPanel: React.FunctionComponent<{
     );
 };
 
-// Each of the three panes; flex-basis drives the wrap from a row (wide) to a column (thin).
+// Each of the two panes; flex-basis drives the wrap from a row (wide) to a column (thin).
 const paneStyle = css`
     flex: 1 1 300px;
     min-width: 260px;
@@ -483,7 +488,6 @@ const paneStyle = css`
     min-height: 0;
 `;
 
-// MUI-like buttons using Bloom's palette (contained = filled primary; outlined = bordered).
 // A borderless text button with a leading icon (for the Delete links). Neutral color, not red.
 const borderlessButtonStyle = css`
     border: none;
@@ -505,6 +509,7 @@ const borderlessButtonStyle = css`
     }
 `;
 
+// MUI-like buttons using Bloom's palette (contained = filled primary; outlined = bordered).
 const buttonStyle = (variant: "primary" | "outline") => css`
     padding: 6px 16px;
     font-size: 13px;
@@ -514,7 +519,7 @@ const buttonStyle = (variant: "primary" | "outline") => css`
     border-radius: 4px;
     cursor: pointer;
     white-space: nowrap;
-    border: 1px solid ${variant === "primary" ? bloom.blue : bloom.blue};
+    border: 1px solid ${bloom.blue};
     background: ${variant === "primary" ? bloom.blue : "transparent"};
     color: ${variant === "primary" ? "white" : bloom.blueText};
     &:hover:not(:disabled) {

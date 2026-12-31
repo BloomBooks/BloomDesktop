@@ -34,6 +34,7 @@ test("a page joins the one game to which all its links lead", () => {
         id,
         game,
         activity: "",
+        kind: "",
         isPlayedByScript: false,
         levels: [],
     });

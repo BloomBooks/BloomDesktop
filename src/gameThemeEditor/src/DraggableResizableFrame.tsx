@@ -9,7 +9,7 @@ import { bloom } from "./bloomTheme";
 // The title bar (class "gte-drag-handle") is the only drag region so that controls inside
 // the body remain clickable.
 //
-// The panel is mounted into the editable-page document, whose viewport can be smaller than
+// The panel is mounted into a document of the host's choosing, whose viewport can be smaller than
 // our desired size. So before rendering the Rnd we measure that document's window and clamp
 // the initial size/position to fit; otherwise an oversized panel pins horizontal dragging
 // (the element is wider than the bounds) and pushes the resize handles off-screen. We bound
@@ -73,7 +73,7 @@ export const DraggableResizableFrame: React.FunctionComponent<{
     };
 
     useLayoutEffect(() => {
-        // probeRef lives in the page document, so its window is the page iframe's window.
+        // probeRef lives in the document that the panel is mounted into, which is not that of this code.
         const win = probeRef.current?.ownerDocument?.defaultView;
         const vw = win?.innerWidth ?? 800;
         const vh = win?.innerHeight ?? 600;
@@ -98,7 +98,7 @@ export const DraggableResizableFrame: React.FunctionComponent<{
     }, [props.defaultWidth, props.defaultHeight]);
 
     if (!box) {
-        // Transient: a zero-impact node we use only to find the page document/window.
+        // Transient: a zero-impact node we use only to find the document/window that we are in.
         return <div ref={probeRef} />;
     }
 

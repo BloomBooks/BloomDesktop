@@ -6,6 +6,7 @@ import {
     themeChecks,
     type ThemeCheck,
 } from "../../../assistant-skills/tools/lib/theme-contrast.mjs";
+import { bloom } from "./bloomTheme";
 import { parseColorToRgba } from "./contrastUtils";
 
 // Fixed width (px) of the contrast verdict column, so the verdict lines up across every
@@ -44,6 +45,12 @@ const Verdict: React.FunctionComponent<{ pass: boolean }> = (props) =>
         </span>
     );
 
+// Width, height and corner radius (px) of the shapes that are not as large as a button.
+const kShapeSizes: Record<string, [number, number, number] | undefined> = {
+    bar: [56, 12, 2],
+    box: [16, 16, 3],
+};
+
 // A small "stage" showing the comparison background (bg) with, on it, either sample text in the
 // foreground color (text checks) or a shape resembling the object (graphic checks). This makes
 // the comparison concrete: e.g. a button's fill, or a checkbox outline, against the page color.
@@ -66,72 +73,39 @@ const Sample: React.FunctionComponent<{
         background-color: ${props.bg};
         overflow: hidden;
     `;
-    let inner: React.ReactNode;
-    if (props.check.kind !== "graphic") {
-        inner = (
-            <span
-                css={css`
-                    color: ${props.fg};
-                    font-weight: 600;
-                    font-size: 15px;
-                `}
-            >
-                {props.check.sampleText ?? "Aa"}
+    const { kind, shape, sampleText, outlined, dashed } = props.check;
+    if (kind !== "graphic") {
+        return (
+            <span css={stage}>
+                <span
+                    css={css`
+                        color: ${props.fg};
+                        font-weight: 600;
+                        font-size: 15px;
+                    `}
+                >
+                    {sampleText ?? "Aa"}
+                </span>
             </span>
         );
-    } else if (props.check.shape === "bar") {
-        inner = (
-            <span
-                css={css`
-                    width: 56px;
-                    height: 12px;
-                    border-radius: 2px;
-                    background-color: ${props.fg};
-                `}
-            />
-        );
-    } else if (props.check.shape === "box") {
-        inner = (
-            <span
-                css={css`
-                    width: 16px;
-                    height: 16px;
-                    border-radius: 3px;
-                    ${props.check.outlined
-                        ? `border: 2px ${props.check.dashed ? "dashed" : "solid"} ${props.fg};`
-                        : `background-color: ${props.fg};`}
-                `}
-            />
-        );
-    } else if (props.border) {
-        // A real button: its fill plus its border, both as they sit on the page.
-        inner = (
-            <span
-                css={css`
-                    width: 50px;
-                    height: 20px;
-                    border-radius: 4px;
-                    background-color: ${props.fg};
-                    border: 2px solid ${props.border};
-                `}
-            />
-        );
-    } else {
-        // button / draggable chip / drop target
-        inner = (
-            <span
-                css={css`
-                    width: 50px;
-                    height: 20px;
-                    border-radius: 4px;
-                    ${props.check.outlined
-                        ? `border: 2px ${props.check.dashed ? "dashed" : "solid"} ${props.fg};`
-                        : `background-color: ${props.fg};`}
-                `}
-            />
-        );
     }
-    return <span css={stage}>{inner}</span>;
+    // Anything else is a button, a draggable chip or a drop target.
+    const [width, height, radius] = kShapeSizes[shape ?? ""] ?? [50, 20, 4];
+    return (
+        <span css={stage}>
+            <span
+                css={css`
+                    width: ${width}px;
+                    height: ${height}px;
+                    border-radius: ${radius}px;
+                    ${outlined
+                        ? `border: 2px ${dashed ? "dashed" : "solid"} ${props.fg};`
+                        : `background-color: ${props.fg};`}
+                    ${props.border ? `border: 2px solid ${props.border};` : ""}
+                `}
+            />
+        </span>
+    );
 };
 
 const Row: React.FunctionComponent<{
@@ -169,7 +143,7 @@ const Row: React.FunctionComponent<{
             css={css`
                 cursor: pointer;
                 &:hover {
-                    outline: 2px solid #f3aa18;
+                    outline: 2px solid ${bloom.gold};
                     outline-offset: -2px;
                 }
             `}

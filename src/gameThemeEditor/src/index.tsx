@@ -27,8 +27,8 @@ const mountedByContainer = new WeakMap<HTMLElement, MountedEditor>();
  * Mount (or re-render) the editor into the given container, driven by the host.
  *
  * The container may live in a DIFFERENT document than the code calling mount() — in Bloom
- * the host runs in the toolbox iframe but mounts the panel into the editable-page iframe so
- * it can recolor the live page. So we give Emotion a cache anchored to the container's own
+ * the host runs in the toolbox iframe but mounts the panel into the top window, so that it can be
+ * dragged over the whole of it. So we give Emotion a cache anchored to the container's own
  * document head; otherwise the css-prop styles would be injected into the caller's document
  * and never reach the panel.
  */

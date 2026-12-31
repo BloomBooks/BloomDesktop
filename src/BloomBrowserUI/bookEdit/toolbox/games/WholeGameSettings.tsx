@@ -31,6 +31,8 @@ import {
     PageInfo,
 } from "./gamesOfBook";
 import { EditRoundsButton, ScriptedGameInfo } from "./ScriptedGameInfo";
+import { switchPageToTheme } from "./gameThemeEditorHost";
+import { parseWhatGameScriptUses } from "./scriptedGames";
 import { useLevelLabel } from "./useLevelLabel";
 
 const kNew = "new";
@@ -73,20 +75,14 @@ export const WholeGameSettings: React.FunctionComponent<{
         const newId = chosen === kNew ? crypto.randomUUID() : chosen;
         if (newId === oldId) return;
         page.setAttribute(kGameAttribute, newId);
+        // Bloom gives the class of the theme to the pages that are not being edited. This one needs it before the
+        // games change: ThemeChooser then gives the game the theme that it finds on the page.
+        const theme = getGamesOfBook()[newId]?.theme;
+        if (theme) switchPageToTheme(page, theme);
         await changeGamesOfBook(
             (games) => movePageToGame(games, oldId, newId, !!whatScriptUses),
             { [page.id]: newId },
         );
-        // Bloom gives the class of the theme to the pages that are not being edited.
-        const theme = getGamesOfBook()[newId].theme;
-        if (theme) {
-            page.classList.remove(
-                ...Array.from(page.classList).filter((name) =>
-                    name.startsWith("game-theme-"),
-                ),
-            );
-            page.classList.add("game-theme-" + theme);
-        }
         afterChange();
     };
 
@@ -124,7 +120,7 @@ export const WholeGameSettings: React.FunctionComponent<{
     // The page with the score is not played by the script, but shows the settings of its game as the others do.
     const whatGameUses =
         isUnplayed && game.script
-            ? (game.scriptUses ?? "").split(/\s+/)
+            ? parseWhatGameScriptUses(game.scriptUses)
             : whatScriptUses;
     const pagePart = (
         <>

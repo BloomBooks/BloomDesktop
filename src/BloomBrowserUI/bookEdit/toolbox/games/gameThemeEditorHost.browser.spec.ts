@@ -108,6 +108,10 @@ afterEach(() => {
     mocks.page?.remove();
     mocks.page = null;
     styles.splice(0).forEach((style) => style.remove());
+    // The rules of saved themes.
+    document
+        .querySelectorAll("[id^=gameThemeEditorSaved-]")
+        .forEach((style) => style.remove());
 });
 
 describe("the editor", () => {
@@ -161,6 +165,23 @@ describe("the editor", () => {
         expect(posted.shownVariables).toContain("--page-background-color");
         expect(posted.shownVariables).not.toContain("--game-own");
         expect(page.className).toBe("bloom-page game-theme-night");
+    });
+
+    it("does not save over a theme that was made since the page was loaded", async () => {
+        showPage('class="bloom-page game-theme-night"');
+        showNewGameThemeEditor("Saved");
+        await waitForEditor();
+        editorButton("Save to Book").click();
+        await vi.waitFor(() => expect(isGameThemeEditorOpen()).toBe(false));
+
+        showNewGameThemeEditor("Saved");
+        await waitForEditor();
+        editorButton("Save to Book").click();
+
+        await vi.waitFor(() =>
+            expect(editor()!.textContent).toContain("already exists"),
+        );
+        expect(axios.post).toHaveBeenCalledOnce();
     });
 
     it("stays open, with the page as it was, when Bloom could not save", async () => {

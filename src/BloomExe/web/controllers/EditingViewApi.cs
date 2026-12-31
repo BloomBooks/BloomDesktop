@@ -250,9 +250,10 @@ namespace Bloom.web.controllers
             var pages = book.OurHtmlDom.GetPageElements().ToList();
             if (request.HttpMethod == HttpMethods.Get)
             {
+                var gamesOfBook = GamesOfBook.Read(book.BookData);
                 var reply = new JObject
                 {
-                    ["games"] = GamesOfBook.Read(book.BookData),
+                    ["games"] = gamesOfBook,
                     ["pages"] = new JArray(
                         pages.Select(page => new JObject
                         {
@@ -263,14 +264,17 @@ namespace Bloom.web.controllers
                             ["isPlayedByScript"] = page.HasAttribute(
                                 GamesOfBook.kPlayedByScriptAttribute
                             ),
-                            // The levels that the page and its buttons start.
-                            ["levels"] = new JArray(
-                                page.SafeSelectNodes(
-                                        $"descendant-or-self::*[@{GamesOfBook.kLevelAttribute}]"
-                                    )
-                                    .Cast<SafeXmlElement>()
-                                    .Select(e => e.GetAttribute(GamesOfBook.kLevelAttribute))
-                            ),
+                            // The levels that the page and its buttons start. The Edit tab asks for all this each
+                            // time it shows a page, so a book without games is not searched for them.
+                            ["levels"] = gamesOfBook.HasValues
+                                ? new JArray(
+                                    page.SafeSelectNodes(
+                                            $"descendant-or-self::*[@{GamesOfBook.kLevelAttribute}]"
+                                        )
+                                        .Cast<SafeXmlElement>()
+                                        .Select(e => e.GetAttribute(GamesOfBook.kLevelAttribute))
+                                )
+                                : new JArray(),
                         })
                     ),
                 };

@@ -653,7 +653,7 @@ const sidesOf = (style) =>
         .join(" ");
 
 /** Next asks for attention when the page is finished. */
-function checkButtonsAttention(page, parts, say) {
+function checkButtonsAttention(page, parts, settings, say) {
     const way = page.attrs["data-game-buttons-attention"];
     if (way === undefined) return;
     const allowed = kWaysToGetAttention.filter((w) => !w.endsWith("-hand"));
@@ -665,12 +665,8 @@ function checkButtonsAttention(page, parts, say) {
         return say("This page has no Next that could ask for attention.");
     const uses = (page.attrs["data-game-script-uses"] ?? "").split(/\s+/);
     const isScripted = "data-game-script" in page.attrs;
-    let settings = {};
-    try {
-        settings = JSON.parse(page.attrs["data-game-settings"] || "{}") ?? {};
-    } catch {
-        return; // Another rule tells of it.
-    }
+    // Another rule tells of settings that cannot be read.
+    if (!settings) return;
     if (
         uses.includes("judges-nothing") ||
         (!isScripted && !setsAnySetting(settings))
@@ -692,7 +688,13 @@ export function checkButtons(page, add) {
             "data-pressed" in e.attrs
         )
             say("Bloom makes this part of the buttons anew. Take it out.", e);
-    checkButtonsAttention(page, parts, say);
+    let settings;
+    try {
+        settings = JSON.parse(page.attrs["data-game-settings"] || "{}") ?? {};
+    } catch {
+        // Another rule tells of it.
+    }
+    checkButtonsAttention(page, parts, settings, say);
     const given = Object.entries(kButtonPlaces).filter(
         ([, name]) => name in page.attrs,
     );
@@ -722,13 +724,7 @@ export function checkButtons(page, add) {
     }
 
     // What an older player knows.
-    let settings = {};
-    try {
-        settings = JSON.parse(page.attrs["data-game-settings"] || "{}") ?? {};
-    } catch {
-        // Another rule tells of it.
-    }
-    const hasShowAnswer = settings.offerShowAnswer !== false;
+    const hasShowAnswer = settings?.offerShowAnswer !== false;
     const checkStyle = (name, place, on) => {
         const button = buttonOf(name);
         if (!button || !place) return;
@@ -803,7 +799,7 @@ export function checkButtons(page, add) {
             (e.has("game-choice") || "data-draggable-id" in e.attrs) &&
             !("data-in-drawer" in e.attrs),
     );
-    if (settings.showCheckButton !== false)
+    if (settings?.showCheckButton !== false)
         warnOf(places.start, 50, [...targets, ...choices], "Check");
     if (!("data-game-script" in page.attrs)) {
         const answers = choices.filter((e) => e.has("game-choice"));

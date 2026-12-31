@@ -34,8 +34,11 @@ import { getGridPlace, getIndexAtGridPlace } from "./pageGridPlaces";
 import {
     GamesOfBook,
     getGamesOfBook,
+    getPagesOfBook,
+    listenForGames,
     loadGamesOfBook,
 } from "../toolbox/games/gamesOfBook";
+import { useMountEffect } from "../../utils/useMountEffect";
 import { postPageClicked } from "./postPageClicked";
 import LazyLoad, { forceCheck } from "react-lazyload";
 import { useL10n } from "../../react_components/l10nHooks";
@@ -467,18 +470,22 @@ const PageList: React.FunctionComponent<{ initialPageLayout: string }> = (
 ) => {
     const [realPageList, setRealPageList] = useState<IPage[]>([]);
     // The pages of a game have an outline around them while one of them is the page being edited.
-    const [gamesReloadValue, setGamesReloadValue] = useState(0);
     const [gameOfPages, setGameOfPages] = useState<Record<string, string>>({});
     const [games, setGames] = useState<GamesOfBook>({});
-    useEffect(() => {
-        if (!realPageList.length) return;
-        void loadGamesOfBook().then((pages) => {
+    useMountEffect(() =>
+        listenForGames(() => {
             setGames(getGamesOfBook());
             setGameOfPages(
-                Object.fromEntries(pages.map((page) => [page.id, page.game])),
+                Object.fromEntries(
+                    getPagesOfBook().map((page) => [page.id, page.game]),
+                ),
             );
-        });
-    }, [realPageList, gamesReloadValue]);
+        }),
+    );
+    // Other pages can be in other games, which nobody tells us.
+    useEffect(() => {
+        if (realPageList.length) void loadGamesOfBook();
+    }, [realPageList]);
     const [pageLayout, setPageLayout] = useState(props.initialPageLayout);
     // Whether the book reads from right to left, so that its spreads do too.
     const [isRightToLeft, setIsRightToLeft] = useState(false);
@@ -599,9 +606,6 @@ const PageList: React.FunctionComponent<{ initialPageLayout: string }> = (
                     // when we set up this function. Bumping this number triggers
                     // re-running a useEffect.
                     setReloadValue((oldReloadValue) => oldReloadValue + 1);
-                    break;
-                case "gamesChanged":
-                    setGamesReloadValue((old) => old + 1);
                     break;
                 case "pageListNeedsReset":
                     // Here we want to force a re-render to put the objects back in

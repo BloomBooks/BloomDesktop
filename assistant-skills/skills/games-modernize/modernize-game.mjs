@@ -25,12 +25,14 @@ import {
     runTool,
     ToolError,
 } from "../../tools/lib/command.mjs";
-import { isUserStyles } from "../../tools/lib/styles.mjs";
+import { addRulesEdit, isUserStyles } from "../../tools/lib/styles.mjs";
 import {
+    copyFiles,
     filesFor,
     findBrowserFolder,
+    forOrientation,
     headEdits,
-    orientationOf,
+    kSizeClass,
     readTemplatePages,
 } from "../../tools/pages/add-page.mjs";
 import { setsAnySetting } from "../../tools/validate/lib/advanced-games.mjs";
@@ -84,7 +86,8 @@ export function readOldGame(page) {
     if (!isQuiz && !only(page, "choices"))
         return problem("its answers are not where Bloom puts them");
     const isWord = !!only(page, "imageThenChoices");
-    const kind = isQuiz ? kinds : isWord ? kinds.word : kinds.picture;
+    const kindOfWords = isWord ? kinds.word : kinds.picture;
+    const kind = isQuiz ? kinds : kindOfWords;
 
     const choices = all(page, (n) =>
         has(n, isQuiz ? "checkbox-and-textbox-choice" : "player-button"),
@@ -436,9 +439,7 @@ function styleEdits(document, html, styles, isQuiz) {
         }
     }
     if (missing.length) {
-        const mark = css.search(/\/\*\]\]>\s*\*\//);
-        const end = mark < 0 ? block.endTag.startOffset : at(mark);
-        edits.push({ start: end, end, text: missing.join("") });
+        edits.push(addRulesEdit(document, html, missing.join("")));
     }
     return edits;
 }
@@ -538,17 +539,11 @@ export function modernize(folder, { pages: wanted, check, write }) {
             continue;
         }
         const sizeClass =
-            classes(page).find((c) => /^\w+(Portrait|Landscape)$/.test(c)) ??
-            "A5Portrait";
+            classes(page).find((c) => kSizeClass.test(c)) ?? "A5Portrait";
         const same = templates.filter(
             (t) => t.template === "Games" && t.name === game.kind.template,
         );
-        const source =
-            same.find(
-                (t) =>
-                    attr(t.page, "data-initial-page-orientation") ===
-                    orientationOf(sizeClass),
-            ) ?? same[0];
+        const source = forOrientation(same, sizeClass);
         if (!source)
             throw new ToolError(
                 `This Bloom has no page "${game.kind.template}".`,
@@ -581,16 +576,11 @@ export function modernize(folder, { pages: wanted, check, write }) {
         );
         document = parseBook(html, true);
         for (const f of filesFor(source, sheets, folder, browser))
-            toCopy.set(f.to, f.from);
+            toCopy.set(f.to, f);
     }
     result.files = [...toCopy.keys()];
     if (write && result.converted.length) {
-        for (const [to, from] of toCopy) {
-            fs.mkdirSync(path.dirname(path.join(folder, to)), {
-                recursive: true,
-            });
-            fs.copyFileSync(from, path.join(folder, to));
-        }
+        copyFiles(folder, toCopy.values());
         fs.writeFileSync(file, html);
     }
     return result;

@@ -296,7 +296,7 @@ export class CanvasElementDrawers {
 
     // The author starts to drag a canvas element. What is in a drawer comes out of it.
     public startDragging(element: HTMLElement): void {
-        if (this.canvases.length === 0) return;
+        if (!this.hasDrawers()) return;
         this.stateBefore = this.getState();
         if (!canGoInDrawer(element)) return;
         this.dragged = element;
@@ -309,8 +309,14 @@ export class CanvasElementDrawers {
 
     // The author starts to resize, crop or turn a canvas element.
     public startResizing(element: HTMLElement): void {
+        if (!this.hasDrawers()) return;
         this.stateBefore = this.getState();
         this.resized = element;
+    }
+
+    // Most pages have none, and then there is nothing to keep track of.
+    private hasDrawers(): boolean {
+        return this.canvases.some((canvas) => getDrawers(canvas).length > 0);
     }
 
     // The author lets go of what startDragging or startResizing got.

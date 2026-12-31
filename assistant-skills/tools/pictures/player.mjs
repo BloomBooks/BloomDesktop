@@ -165,6 +165,13 @@ function listThings() {
                 .split("/")
                 .pop(),
         ).slice(0, 60);
+    const kButtonNames = {
+        "check-button": "check",
+        "try-again-button": "try again",
+        "show-correct-button": "show answer",
+        "game-next-button": "next",
+        "game-play-again-button": "play again",
+    };
     const look = (doc, left, top) => {
         const page = doc.querySelector(".swiper-slide-active .bloom-page");
         const isPresenter = !!doc.querySelector(".ap-slide");
@@ -227,17 +234,9 @@ function listThings() {
                 else if (e.tagName === "BUTTON")
                     [kind, name] = [
                         "button",
-                        has("check-button")
-                            ? "check"
-                            : has("try-again-button")
-                              ? "try again"
-                              : has("show-correct-button")
-                                ? "show answer"
-                                : has("game-next-button")
-                                  ? "next"
-                                  : has("game-play-again-button")
-                                    ? "play again"
-                                    : "",
+                        Object.entries(kButtonNames).find(([c]) =>
+                            has(c),
+                        )?.[1] ?? "",
                     ];
                 else if (
                     has("bloom-canvas-element") ||
@@ -255,21 +254,24 @@ function listThings() {
                     (n) => n.nodeType === 3 && n.data.trim(),
                 );
                 const style = getComputedStyle(e);
-                kind = /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)
-                    ? "field"
-                    : e.draggable && e.tagName !== "IMG" && e.tagName !== "A"
-                      ? "piece"
-                      : e.matches(
-                              "button, a[href], [role=button], [onclick], label, summary",
-                          ) || style.cursor === "pointer"
-                        ? "button"
-                        : /^(grab|move)$/.test(style.cursor)
-                          ? "piece"
-                          : /^(IMG|VIDEO|CANVAS|svg)$/.test(e.tagName)
-                            ? "picture"
-                            : own
-                              ? "text"
-                              : "";
+                if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)) kind = "field";
+                else if (
+                    e.draggable &&
+                    e.tagName !== "IMG" &&
+                    e.tagName !== "A"
+                )
+                    kind = "piece";
+                else if (
+                    e.matches(
+                        "button, a[href], [role=button], [onclick], label, summary",
+                    ) ||
+                    style.cursor === "pointer"
+                )
+                    kind = "button";
+                else if (/^(grab|move)$/.test(style.cursor)) kind = "piece";
+                else if (/^(IMG|VIDEO|CANVAS|svg)$/.test(e.tagName))
+                    kind = "picture";
+                else if (own) kind = "text";
                 if (!kind || text.length > 300) continue;
                 name = short(
                     e.getAttribute("aria-label") ||
@@ -651,11 +653,11 @@ export const stateOf = (stage) =>
         return "playing";
     });
 
-/** What a page needs for a right answer: { activity, script, settings, mode, rights, wrongs, places, pieces, words }, in the page's own words. */
+/** What a page needs for a right answer: { activity, script, settings, tasks, roles, rights, wrongs, places, pieces }, in the page's own words. */
 export async function readAnswers(stage) {
     const found = await stage.tab.run(() => {
         const page = document.querySelector(".swiper-slide-active .bloom-page");
-        const { activity, choiceMode } = page.dataset;
+        const { activity } = page.dataset;
         const all = (selector) => [...page.querySelectorAll(selector)];
         const middle = (e) => {
             const box = e.getBoundingClientRect();
@@ -671,7 +673,6 @@ export async function readAnswers(stage) {
         }));
         return {
             activity,
-            mode: choiceMode,
             // What the scripts of games-from-widget need.
             roles: all("[data-game-role]").map((e) => ({
                 role: e.dataset.gameRole,

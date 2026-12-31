@@ -110,6 +110,8 @@ namespace Bloom.Book
         public static void RemoveGamesWithoutPages(HtmlDom dom, BookData data)
         {
             var games = Read(data);
+            if (!games.HasValues)
+                return;
             var used = new HashSet<string>(
                 dom.GetPageElements().Select(page => page.GetAttribute(kGameAttribute))
             );
@@ -134,31 +136,33 @@ namespace Bloom.Book
             Func<string, string> copyScript
         )
         {
-            var games = Read(to);
+            void BringScript(JObject game)
+            {
+                if (game["script"] != null)
+                    game["script"] = copyScript((string)game["script"]);
+            }
             var id = copy.GetAttribute(kGameAttribute);
             var source = string.IsNullOrEmpty(id) ? null : Read(from)[id] as JObject;
+            if (source == null && !IsGamePage(copy))
+            {
+                copy.RemoveAttribute(kGameAttribute);
+                return;
+            }
+            var games = Read(to);
             if (source == null)
             {
-                if (!IsGamePage(copy))
-                {
-                    copy.RemoveAttribute(kGameAttribute);
-                    return;
-                }
                 MakeGame(new[] { copy }, games);
-                var made = (JObject)games[copy.GetAttribute(kGameAttribute)];
-                if (made["script"] != null)
-                    made["script"] = copyScript((string)made["script"]);
+                BringScript((JObject)games[copy.GetAttribute(kGameAttribute)]);
                 Write(to, games);
                 return;
             }
-            if (from == to && games[id] != null)
+            if (from == to)
                 return;
             var game = (JObject)source.DeepClone();
-            if (game["script"] != null)
-                game["script"] = copyScript((string)game["script"]);
+            BringScript(game);
             // The theme can have a new name in this book.
-            if (GetTheme(copy) != null)
-                game["theme"] = GetTheme(copy);
+            if (GameThemeRules.GetTheme(copy) != null)
+                game["theme"] = GameThemeRules.GetTheme(copy);
 
             var levelsToPlay = GetLevelsToPlay(copy, game);
             var same = games
@@ -230,10 +234,15 @@ namespace Bloom.Book
             var missing = levels.Where(level => !ids.Contains((string)level["id"])).ToList();
             if (!missing.Any())
                 return false;
+            missing.ForEach(level => AddLevel(game, level));
+            return true;
+        }
+
+        private static void AddLevel(JObject game, JObject level)
+        {
             if (game["levels"] == null)
                 game["levels"] = new JArray();
-            missing.ForEach(((JArray)game["levels"]).Add);
-            return true;
+            ((JArray)game["levels"]).Add(level);
         }
 
         /// <summary>
@@ -282,7 +291,7 @@ namespace Bloom.Book
             if (buttons.Count != 1 || buttons[0].HasAttribute("data-href"))
                 return;
             var pattern = buttons[0];
-            var levels = game?["levels"] as JArray;
+            var levels = game == null ? new List<JObject>() : GetLevels(game).ToList();
             var playedPages = pages
                 .Where(page =>
                     game != null
@@ -293,13 +302,11 @@ namespace Bloom.Book
             // The levels are those of the game's script.
             var start =
                 playedPages.FirstOrDefault(page =>
-                    levels != null && page.HasAttribute(kPlayedByScriptAttribute)
+                    levels.Any() && page.HasAttribute(kPlayedByScriptAttribute)
                 ) ?? playedPages.FirstOrDefault();
             if (start != null)
             {
-                var ids = levels?.Select(level => (string)level["id"]).ToList();
-                if (ids == null || ids.Count == 0)
-                    ids = new List<string> { null };
+                var ids = levels.Select(level => (string)level["id"]).DefaultIfEmpty(null).ToList();
                 var isLandscape = menu.GetAttribute("data-initial-page-orientation") == "landscape";
                 var places = PlaceLevelButtons(ids.Count, isLandscape);
                 for (var i = 0; i < ids.Count; i++)
@@ -430,17 +437,10 @@ namespace Bloom.Book
             {
                 var id = page.GetAttribute(kGameAttribute);
                 var theme = string.IsNullOrEmpty(id) ? null : (string)games[id]?["theme"];
-                if (theme == null || theme == GetTheme(page))
+                if (theme == null || theme == GameThemeRules.GetTheme(page))
                     continue;
-                SetTheme(page, theme);
+                GameThemeRules.SetTheme(page, theme);
             }
-        }
-
-        private static void SetTheme(SafeXmlElement page, string theme)
-        {
-            foreach (var name in page.GetClasses().Where(IsThemeClass).ToList())
-                page.RemoveClass(name);
-            page.AddClass(GameThemeRules.kThemeClassPrefix + theme);
         }
 
         /// <summary>
@@ -459,12 +459,12 @@ namespace Bloom.Book
             foreach (var page in dom.GetPageElements())
             {
                 if (
-                    GetTheme(page) != oldName
+                    GameThemeRules.GetTheme(page) != oldName
                     && page.GetAttribute(kMissingThemeAttribute) != oldName
                 )
                     continue;
                 page.RemoveAttribute(kMissingThemeAttribute);
-                SetTheme(page, newName);
+                GameThemeRules.SetTheme(page, newName);
             }
         }
 
@@ -476,14 +476,6 @@ namespace Bloom.Book
                 || activity.StartsWith("drag-", StringComparison.Ordinal)
                 || activity == "multiple-choice";
         }
-
-        private static bool IsThemeClass(string name) =>
-            name.StartsWith(GameThemeRules.kThemeClassPrefix, StringComparison.Ordinal);
-
-        private static string GetTheme(SafeXmlElement page) =>
-            page.GetClasses()
-                .FirstOrDefault(IsThemeClass)
-                ?.Substring(GameThemeRules.kThemeClassPrefix.Length);
 
         private static JObject ReadSettings(SafeXmlElement page)
         {
@@ -519,8 +511,8 @@ namespace Bloom.Book
         // Moves from a page into its game what belongs there. What the game has already stays.
         private static void MoveIntoGame(SafeXmlElement page, JObject game)
         {
-            if (game["theme"] == null && GetTheme(page) != null)
-                game["theme"] = GetTheme(page);
+            if (game["theme"] == null && GameThemeRules.GetTheme(page) != null)
+                game["theme"] = GameThemeRules.GetTheme(page);
             var settings = ReadSettings(page);
             if (game["settings"] == null)
                 game["settings"] = new JObject();
@@ -552,9 +544,7 @@ namespace Bloom.Book
                     level["shuffleRounds"] = settings["shuffleTasks"];
                 if (settings["stopAfterTasks"] != null)
                     level["stopAfterRounds"] = settings["stopAfterTasks"];
-                if (game["levels"] == null)
-                    game["levels"] = new JArray();
-                ((JArray)game["levels"]).Add(level);
+                AddLevel(game, level);
                 page.SetAttribute(kLevelAttribute, (string)level["id"]);
                 settings.Remove("shuffleTasks");
                 settings.Remove("stopAfterTasks");
@@ -593,7 +583,7 @@ namespace Bloom.Book
                     kSettingsOfGame
                         .Select(name => settings[name]?.ToString())
                         .Append(page.GetAttribute(kScriptAttribute))
-                        .Append(GetTheme(page))
+                        .Append(GameThemeRules.GetTheme(page))
                 );
             }
             var description = DescribeGame(start);

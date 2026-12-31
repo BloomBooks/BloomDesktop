@@ -19,9 +19,14 @@ export function isScriptedGamePage(page: Element | null | undefined): boolean {
 
 // What the page says that its script uses (see kGameScriptUsesAttribute).
 export function getWhatGameScriptUses(page: Element): string[] {
-    return (page.getAttribute(kGameScriptUsesAttribute) ?? "")
-        .split(/\s+/)
-        .filter((name) => name);
+    return parseWhatGameScriptUses(page.getAttribute(kGameScriptUsesAttribute));
+}
+
+// The names in the value of that attribute, or in the scriptUses of a game (gamesOfBook.ts).
+export function parseWhatGameScriptUses(
+    names: string | null | undefined,
+): string[] {
+    return (names ?? "").split(/\s+/).filter((name) => name);
 }
 
 // True for a canvas element that the script of its page needs, so that the author must neither delete

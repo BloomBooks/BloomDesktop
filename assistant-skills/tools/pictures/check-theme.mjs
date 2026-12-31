@@ -3,7 +3,7 @@
 // Theme Editor uses. It needs Node 20 or later, and Microsoft Edge or Google Chrome. It never changes a book.
 
 import path from "node:path";
-import { sameHue, toHex, toLab } from "../lib/colors.mjs";
+import { labDistance, sameHue, toHex, toLab } from "../lib/colors.mjs";
 import { listOption, runTool, ToolError } from "../lib/command.mjs";
 import { outsideSandbox } from "../lib/sandbox.mjs";
 import {
@@ -151,10 +151,7 @@ const failing = (colors) =>
             !checkContrast(c, (v) => colors[v]).passes,
     );
 
-const distance = (p, q) => {
-    const [a, b] = [toLab(p), toLab(q)];
-    return Math.hypot(a.l - b.l, a.a - b.a, a.b - b.b);
-};
+const distance = (p, q) => labDistance(toLab(p), toLab(q));
 
 /** The best change of one variable that mends some of the checks and spoils none, or undefined. */
 function bestChange(colors, followers, mixes) {

@@ -722,7 +722,7 @@ const LevelBlock: React.FunctionComponent<{
 const RoundRow: React.FunctionComponent<{
     round: DraftRound;
     columns: RoundsColumn[];
-    // false when the rounds are shuffled, because their order then means nothing.
+    // Whether there is another place where it would mean something else.
     canMove: boolean;
     canDelete: boolean;
     takesFocus: boolean;
@@ -776,7 +776,7 @@ const RoundRow: React.FunctionComponent<{
             <td
                 css={css`
                     // Kept while there is no handle, so that the table does not jump when the author
-                    // checks the box to shuffle.
+                    // chooses to shuffle.
                     width: 24px;
                     && {
                         padding-inline-end: 2px;

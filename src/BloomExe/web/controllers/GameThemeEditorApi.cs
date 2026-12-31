@@ -142,29 +142,42 @@ namespace Bloom.web.controllers
         private void SaveTheme(ApiRequest request, string path)
         {
             var theme = request.RequiredPostObject<ThemeDto>();
-            string rule;
+            ReplyWithResultOf(
+                request,
+                () =>
+                {
+                    var rule = WriteThemeToFile(path, theme);
+                    UpdateStylesheetLinks();
+                    if (IsRename(theme))
+                    {
+                        var book = _bookSelection.CurrentSelection;
+                        GamesOfBook.RenameTheme(
+                            book.OurHtmlDom,
+                            book.BookData,
+                            theme.renameFrom,
+                            theme.slug
+                        );
+                        book.Save();
+                    }
+                    return rule;
+                }
+            );
+        }
+
+        /// <summary>Do this and reply with the text that it returns. When it fails, the editor shows the message.</summary>
+        private static void ReplyWithResultOf(ApiRequest request, Func<string> change)
+        {
+            string result;
             try
             {
-                rule = WriteThemeToFile(path, theme);
-                UpdateStylesheetLinks();
-                if (IsRename(theme))
-                {
-                    var book = _bookSelection.CurrentSelection;
-                    GamesOfBook.RenameTheme(
-                        book.OurHtmlDom,
-                        book.BookData,
-                        theme.renameFrom,
-                        theme.slug
-                    );
-                    book.Save();
-                }
+                result = change();
             }
             catch (Exception e)
             {
                 request.Failed(HttpStatusCode.InternalServerError, e.Message);
                 return;
             }
-            request.ReplyWithText(rule);
+            request.ReplyWithText(result);
         }
 
         private void HandleSaveToFactorySource(ApiRequest request)
@@ -179,27 +192,24 @@ namespace Bloom.web.controllers
                 );
                 return;
             }
-            string rule;
-            try
-            {
-                rule = WriteThemeToFile(path, theme);
-                // The .less source is what we just edited, but the live page does not load it: it
-                // loads the book folder's own copy of the compiled Games2027.css (placed there by
-                // BookStorage.UpdateSupportFiles when the book was opened). The LESS watcher will
-                // recompile output/.../Games2027.css, but that copy is only pulled into the book folder
-                // on the next book load, so without this the change vanishes the moment we navigate
-                // to another page. Upsert the same rule directly into the book's served copy so the
-                // change survives navigation. The next book load overwrites this with an identical
-                // recompiled-from-source version, so the two stay consistent.
-                if (RobustFile.Exists(BookGamesCssPath))
-                    WriteThemeToFile(BookGamesCssPath, theme);
-            }
-            catch (Exception e)
-            {
-                request.Failed(HttpStatusCode.InternalServerError, e.Message);
-                return;
-            }
-            request.ReplyWithText(rule);
+            ReplyWithResultOf(
+                request,
+                () =>
+                {
+                    var rule = WriteThemeToFile(path, theme);
+                    // The .less source is what we just edited, but the live page does not load it: it
+                    // loads the book folder's own copy of the compiled Games2027.css (placed there by
+                    // BookStorage.UpdateSupportFiles when the book was opened). The LESS watcher will
+                    // recompile output/.../Games2027.css, but that copy is only pulled into the book folder
+                    // on the next book load, so without this the change vanishes the moment we navigate
+                    // to another page. Upsert the same rule directly into the book's served copy so the
+                    // change survives navigation. The next book load overwrites this with an identical
+                    // recompiled-from-source version, so the two stay consistent.
+                    if (RobustFile.Exists(BookGamesCssPath))
+                        WriteThemeToFile(BookGamesCssPath, theme);
+                    return rule;
+                }
+            );
         }
 
         /// <summary>Upsert the theme's rule into the file at <paramref name="path"/>, and—when the
@@ -213,15 +223,16 @@ namespace Bloom.web.controllers
                 .Select(v => v.Key + ": " + v.Value)
                 .Concat(GetDeclarationsThatEditorDoesNotShow(path, theme))
                 .ToList();
-            var updated = GameThemeRules.Upsert(ReadFile(path), theme.slug, declarations);
+            var updated = GameThemeRules.Upsert(
+                GameThemeRules.ReadStylesheet(path),
+                theme.slug,
+                declarations
+            );
             if (IsRename(theme))
                 updated = GameThemeRules.Remove(updated, theme.renameFrom);
             RobustFile.WriteAllText(path, updated);
             return GameThemeRules.MakeRule(theme.slug, declarations);
         }
-
-        private static string ReadFile(string path) =>
-            RobustFile.Exists(path) ? RobustFile.ReadAllText(path) : "";
 
         private static bool IsRename(ThemeDto theme) =>
             !string.IsNullOrEmpty(theme.renameFrom) && theme.renameFrom != theme.slug;
@@ -242,7 +253,9 @@ namespace Bloom.web.controllers
                 CustomCollectionStylesPath,
                 BookGamesCssPath,
             }
-                .Select(p => GameThemeRules.GetDeclarations(ReadFile(p), theme.basedOn))
+                .Select(p =>
+                    GameThemeRules.GetDeclarations(GameThemeRules.ReadStylesheet(p), theme.basedOn)
+                )
                 .FirstOrDefault(d => d != null);
             return (declarations ?? new List<string>()).Where(d =>
                 !theme.shownVariables.Contains(d.Split(':')[0])

@@ -22,18 +22,12 @@ export type WritableGamePageSettings = Omit<
     showCheckButton: boolean;
     // What the reader gets for a question that took more than one try. bloom-player's readGamePageSettings explains each.
     scoring: string;
-    // The two that a scripted game's rounds have (EditRoundsDialog.tsx). bloom-player reads them with the rounds.
-    shuffleTasks: boolean;
-    // Undefined: every round is played.
-    stopAfterTasks: number | undefined;
 };
 
 const kDefaultSettings = {
     ...kDefaultGamePageSettings,
     showCheckButton: true,
     scoring: "anyTry",
-    shuffleTasks: false,
-    stopAfterTasks: undefined,
 };
 
 // The page's settings for the controls. A page whose settings bloom-player cannot read shows the
@@ -57,8 +51,6 @@ export function readWritableGamePageSettings(
         ...writable,
         showCheckButton: named.showCheckButton !== false,
         scoring: (named.scoring as string) ?? kDefaultSettings.scoring,
-        shuffleTasks: named.shuffleTasks === true,
-        stopAfterTasks: named.stopAfterTasks as number | undefined,
     };
 }
 

@@ -4071,20 +4071,12 @@ namespace Bloom.Book
             const string kCustomBookStyles = "customBookStyles2.css";
             if (sourceBookFolder == null || sourceBookFolder == FolderPath)
                 return false;
-            var themeClass = newPageDiv
-                .GetClasses()
-                .FirstOrDefault(c =>
-                    c.StartsWith(GameThemeRules.kThemeClassPrefix, StringComparison.Ordinal)
-                );
-            if (themeClass == null)
+            var slug = GameThemeRules.GetTheme(newPageDiv);
+            if (slug == null)
                 return false;
-            var slug = themeClass.Substring(GameThemeRules.kThemeClassPrefix.Length);
 
-            string ReadCss(string folder, string relativePath)
-            {
-                var path = Path.GetFullPath(Path.Combine(folder, relativePath));
-                return RobustFile.Exists(path) ? RobustFile.ReadAllText(path) : "";
-            }
+            string ReadCss(string folder, string relativePath) =>
+                GameThemeRules.ReadStylesheet(Path.GetFullPath(Path.Combine(folder, relativePath)));
             var collectionStyles = BookStorage.RelativePathToCollectionStyles(false);
             var sourceDeclarations = GameThemeRules.GetDeclarations(
                 ReadCss(sourceBookFolder, kCustomBookStyles),
@@ -4125,10 +4117,7 @@ namespace Bloom.Book
                 out var isFree
             );
             if (newSlug != slug)
-            {
-                newPageDiv.RemoveClass(themeClass);
-                newPageDiv.AddClass(GameThemeRules.kThemeClassPrefix + newSlug);
-            }
+                GameThemeRules.SetTheme(newPageDiv, newSlug);
             if (!isFree)
                 return false;
             RobustFile.WriteAllText(

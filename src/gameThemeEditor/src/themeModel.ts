@@ -1,13 +1,11 @@
 // The game-theme CSS custom properties the editor exposes, with friendly names and the
-// parent/child hierarchy that drives the outline tree. Ported from the standalone SPA's
-// theme-utils.ts (cssVariables + buildHierarchyTree).
+// parent/child hierarchy that drives the outline tree.
 //
-// We deliberately do NOT port that file's JS cascade-resolution engine
-// (resolveVariableValue / getDerivationMap / defaultValues). In the real host the browser
+// The hierarchy here is only for drawing the tree. In the real host the browser
 // resolves the cascade natively: gamesThemes.less's .apply-game-theme() defines every
 // derived variable as a var() chain rooted at the two "main" colors, so overriding a root
 // on the live page makes all descendants cascade automatically. We read the resolved values
-// back from the live page (getComputedStyle); the hierarchy here is only for drawing the tree.
+// back from the live page (getComputedStyle).
 
 export type { Theme } from "./host/IGameThemeEditorHost";
 

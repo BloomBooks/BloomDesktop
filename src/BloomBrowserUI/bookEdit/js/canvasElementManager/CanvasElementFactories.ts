@@ -30,6 +30,7 @@ import { CanvasSnapProvider } from "./CanvasSnapProvider";
 import { kVideoContainerClass } from "../videoUtils";
 import { adjustTarget as adjustTargetFromGameTool } from "../../toolbox/games/GameTool";
 import { giveDrawerNewId } from "./CanvasElementDrawers";
+import { getCanvasDropPoint } from "./lastCanvasDrop";
 import { putBubbleBefore } from "./CanvasElementBubbleLevelUtils";
 import { setCanvasElementPosition } from "./CanvasElementPositioning";
 import type { ITextColorInfo } from "./CanvasElementSharedTypes";
@@ -129,16 +130,8 @@ export class CanvasElementFactories {
         rightTopOffset?: string,
     ): HTMLElement | undefined {
         const topWindow = window.top ?? window;
-        type TopWindowWithCanvasDrop = Window & {
-            __bloomCanvasLastDrop?: {
-                clientX: number;
-                clientY: number;
-                time: number;
-            };
-        };
-        const lastDrop = (topWindow as TopWindowWithCanvasDrop)
-            .__bloomCanvasLastDrop;
-        if (lastDrop && Date.now() - lastDrop.time < 1000) {
+        const lastDrop = getCanvasDropPoint();
+        if (lastDrop) {
             return this.addCanvasElement(
                 lastDrop.clientX,
                 lastDrop.clientY,

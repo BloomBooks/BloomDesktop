@@ -2,8 +2,7 @@
 // rgb()/rgba(), and crucially color-mix() (which the targets use for transparency) — into exact
 // [r,g,b,a] bytes. We let the DOM resolve the color (so color-mix() etc. are evaluated; a
 // canvas alone can't), then read the painted pixel (so we don't depend on how getComputedStyle
-// happens to serialize it). This is why a faint, mostly-transparent target was wrongly scoring
-// high contrast: the color it was built from couldn't be parsed and fell back to opaque.
+// happens to serialize it).
 let probeEl: HTMLSpanElement | null = null;
 let pixelCtx: CanvasRenderingContext2D | null = null;
 const resolveCache = new Map<string, [number, number, number, number]>();
@@ -59,10 +58,4 @@ export function parseColorToRgba(
     const result: [number, number, number, number] = [r, g, b, a / 255];
     resolveCache.set(value, result);
     return result;
-}
-
-/** Parse any CSS color string to [r,g,b] 0-255 (alpha dropped). */
-export function parseColorToRgb(cssColor: string): [number, number, number] {
-    const [r, g, b] = parseColorToRgba(cssColor);
-    return [r, g, b];
 }

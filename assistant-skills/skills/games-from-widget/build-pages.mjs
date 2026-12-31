@@ -32,16 +32,17 @@ import {
     readCredit,
     withCreditOf,
 } from "../../tools/lib/pictures.mjs";
-import { toLab } from "../../tools/lib/colors.mjs";
+import { rgbOf, toLab } from "../../tools/lib/colors.mjs";
 import { isTranslatedFrom } from "../../tools/lib/source-languages.mjs";
-import { isUserStyles } from "../../tools/lib/styles.mjs";
+import { addRulesEdit, isUserStyles } from "../../tools/lib/styles.mjs";
 import {
+    copyFiles,
     filesFor,
     findBrowserFolder,
+    forOrientation,
     headEdits,
     kSizeClass,
     makePage,
-    orientationOf,
     readTemplatePages,
 } from "../../tools/pages/add-page.mjs";
 import { setsAnySetting } from "../../tools/validate/lib/advanced-games.mjs";
@@ -53,13 +54,7 @@ import {
     widthOf,
     withoutBoard,
 } from "./fit-words.mjs";
-import {
-    colorsIn,
-    drawScene,
-    isOpaque,
-    isStart,
-    rgbOf,
-} from "./button-colors.mjs";
+import { colorsIn, drawScene, isOpaque, isStart } from "./button-colors.mjs";
 import { marksOf, moveButtons, placeButtons } from "./place-buttons.mjs";
 import { chooseThemes, readThemeRules, writeThemeRule } from "./make-theme.mjs";
 import {
@@ -119,6 +114,8 @@ class BookFiles {
             write,
             notes: new Set(),
             copied: [],
+            sounds: new Map(),
+            ffmpeg: findFfmpeg(),
         });
     }
     find(file) {
@@ -169,6 +166,9 @@ class BookFiles {
                 0.04
         )
             stretch = `${shape.width}x${Math.round((shape.width * box[3]) / box[2])}!`;
+        let change = "stretched";
+        if (flip) change = "flipped";
+        if (turn) change = "turned";
         const gm = (turn || flip || stretch) && findGm();
         if (gm) {
             const made = spawnSync(
@@ -187,7 +187,7 @@ class BookFiles {
             ).stdout;
             if (made?.length) {
                 bytes = withCreditOf(bytes, made);
-                file = `${path.parse(file).name}-${turn ? "turned" : flip ? "flipped" : "stretched"}.png`;
+                file = `${path.parse(file).name}-${change}.png`;
             }
         }
         let credit = {};
@@ -198,10 +198,14 @@ class BookFiles {
         }
         return { name: this.place("", path.basename(file), bytes), credit };
     }
-    /** A sound for the page: { name, seconds, isMp3 }. Bloom records and speaks only .mp3. */
+    /** A sound for the page: { name, bytes, seconds, isMp3 }. Bloom records and speaks only .mp3. Many pages can have the same one. */
     sound(file) {
         const from = this.find(file);
-        const ffmpeg = findFfmpeg();
+        if (!this.sounds.has(from)) this.sounds.set(from, this.addSound(from));
+        return this.sounds.get(from);
+    }
+    addSound(from) {
+        const { ffmpeg } = this;
         const run = (args) =>
             spawnSync(ffmpeg, ["-hide_banner", ...args], {
                 maxBuffer: 1 << 28,
@@ -310,20 +314,15 @@ class Styles {
 /** Puts rules at the end of the book's own styles. */
 function addRules(html, rules) {
     if (!rules.length) return html;
-    const block = all(parseBook(html, true), isUserStyles)[0]
-        .sourceCodeLocation;
-    const css = html.slice(block.startTag.endOffset, block.endTag.startOffset);
-    const mark = css.search(/\/\*\]\]>\s*\*\//);
-    const at =
-        mark < 0 ? block.endTag.startOffset : block.startTag.endOffset + mark;
-    return `${html.slice(0, at)}${rules.join("\n")}\n${html.slice(at)}`;
+    const text = `${rules.join("\n")}\n`;
+    return applyEdits(html, [addRulesEdit(parseBook(html, true), html, text)]);
 }
 
 /** The inside of the page's canvas, and the marks of the page. */
 function drawPage(
     plan,
     page,
-    { id, idOf, size, lang, files, styles, notes, theme },
+    { id, idOf, size, lang, isOtherLanguage, files, styles, notes, theme },
 ) {
     const [width, height] = plan.from ?? [1280, 720];
     const scale = Math.min(size.width / width, size.height / height);
@@ -406,7 +405,7 @@ function drawPage(
                 }
             }
         }
-        return `<div class="bloom-translationGroup bloom-leadingElement" data-default-languages="${plan.isOtherLanguage ? lang : "V"}"><div class="bloom-editable ${style} bloom-content1 bloom-visibility-code-on${names}" lang="${lang}" contenteditable="true" tabindex="0" spellcheck="false" role="textbox"${recording}>${inner}</div></div>`;
+        return `<div class="bloom-translationGroup bloom-leadingElement" data-default-languages="${isOtherLanguage ? lang : "V"}"><div class="bloom-editable ${style} bloom-content1 bloom-visibility-code-on${names}" lang="${lang}" contenteditable="true" tabindex="0" spellcheck="false" role="textbox"${recording}>${inner}</div></div>`;
     };
 
     const parts = [];
@@ -657,7 +656,7 @@ function drawPage(
                         "drag-item-order-sentence",
                         "bloom-userCannotModifyStyles",
                     ],
-                    `<div class="bloom-translationGroup bloom-noAudio" data-default-languages="${plan.isOtherLanguage ? lang : "auto"}"><div class="bloom-editable ${styles.nameFor({ ...item.look, color: undefined, bold: false, align: "center" }, scale)} bloom-content1 bloom-visibility-code-on" lang="${lang}" contenteditable="true" tabindex="0" role="textbox"><p>${escapeHtml(item.order)}</p></div></div>`,
+                    `<div class="bloom-translationGroup bloom-noAudio" data-default-languages="${isOtherLanguage ? lang : "auto"}"><div class="bloom-editable ${styles.nameFor({ ...item.look, color: undefined, bold: false, align: "center" }, scale)} bloom-content1 bloom-visibility-code-on" lang="${lang}" contenteditable="true" tabindex="0" role="textbox"><p>${escapeHtml(item.order)}</p></div></div>`,
                     {
                         "data-hint":
                             "Type a sentence. The reader will be asked to sort the words.",
@@ -896,7 +895,7 @@ export function buildPages(folder, plan, { planFolder, after, write }) {
         throw new ToolError(
             "The language of this book is not known. Say it with --lang.",
         );
-    plan.isOtherLanguage = Boolean(ofCollection) && lang !== ofCollection;
+    const isOtherLanguage = Boolean(ofCollection) && lang !== ofCollection;
 
     const files = new BookFiles(folder, planFolder, write);
     const styles = new Styles(
@@ -976,18 +975,14 @@ export function buildPages(folder, plan, { planFolder, after, write }) {
     for (const { planned, page } of layouts) {
         page.theme = planned.theme;
         const same = templates.filter((t) => t.name === kPages[page.kind]);
-        const source =
-            same.find(
-                (t) =>
-                    attr(t.page, "data-initial-page-orientation") ===
-                    orientationOf(sizeClass),
-            ) ?? same[0];
+        const source = forOrientation(same, sizeClass);
         const made = makePage(source, sizeClass);
         const drawn = drawPage(plan, page, {
             id: page.id,
             idOf,
             size,
             lang,
+            isOtherLanguage,
             files,
             styles,
             notes,
@@ -1071,7 +1066,7 @@ export function buildPages(folder, plan, { planFolder, after, write }) {
         html = applyEdits(html, edits);
         document = parseBook(html, true);
         for (const f of filesFor(source, sheets, folder, browser))
-            toCopy.set(f.to, f.from);
+            toCopy.set(f.to, f);
     }
     // Bloom would show the new pages without a number until it brings the book up to date.
     const pagesNow = pagesOf();
@@ -1106,12 +1101,7 @@ export function buildPages(folder, plan, { planFolder, after, write }) {
             `${[themeCss.trimEnd(), ...[...added].map(([name, theme]) => writeThemeRule(name, theme))].filter(Boolean).join("\n\n")}\n`,
         );
     if (write) {
-        for (const [to, from] of toCopy) {
-            fs.mkdirSync(path.dirname(path.join(folder, to)), {
-                recursive: true,
-            });
-            fs.copyFileSync(from, path.join(folder, to));
-        }
+        copyFiles(folder, toCopy.values());
         fs.writeFileSync(file, html);
     }
     return {

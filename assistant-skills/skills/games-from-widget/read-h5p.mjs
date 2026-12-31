@@ -306,10 +306,7 @@ function layChoices(title, answers, picture) {
         : [];
     if (picture) items.push({ image: picture, box: [780, top, 460, 420] });
     if (answers.some((a) => a.image)) {
-        const across = Math.min(
-            answers.length,
-            answers.length > 4 ? 4 : answers.length,
-        );
+        const across = Math.min(4, answers.length);
         const down = Math.ceil(answers.length / across);
         const size = Math.min(1180 / across - 20, (620 - top) / down - 20);
         const left = (1280 - across * (size + 20)) / 2;

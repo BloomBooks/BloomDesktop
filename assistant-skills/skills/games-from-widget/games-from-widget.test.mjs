@@ -27,13 +27,8 @@ import {
 } from "./make-theme.mjs";
 import { findTroubles, lettersInOrder } from "./other-languages.mjs";
 import { marksOf, moveButtons, placeButtons } from "./place-buttons.mjs";
-import {
-    chooseButtonColors,
-    clearShare,
-    colorsIn,
-    rgbOf,
-} from "./button-colors.mjs";
-import { toLab } from "../../tools/lib/colors.mjs";
+import { chooseButtonColors, clearShare, colorsIn } from "./button-colors.mjs";
+import { rgbOf, toLab } from "../../tools/lib/colors.mjs";
 import { contrastRatio } from "../../tools/lib/theme-contrast.mjs";
 import { planH5p, readH5p } from "./read-h5p.mjs";
 import { findSameRules, tellDifferences } from "./read-rules.mjs";

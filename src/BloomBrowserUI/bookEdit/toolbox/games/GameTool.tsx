@@ -1326,7 +1326,7 @@ const DragActivityControls: React.FunctionComponent<{
                     </div>
                 </ToolSettingsGroup>
             )}
-            {(anyFixedInPlace || isMultipleChoice) && (
+            {isInGamePossible && (
                 <GamePageAdvancedSettings
                     part={part}
                     // Each page has its own settings.

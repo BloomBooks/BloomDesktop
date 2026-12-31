@@ -2,7 +2,7 @@
 // color strings ("white", "rgb(0,88,204)", "#0058cc", "#rrggbbaa", …) to/from the HSVA model
 // the picker edits, deduping swatches, and drawing transparency.
 
-import { parseColorToRgb, parseColorToRgba } from "./contrastUtils";
+import { parseColorToRgba } from "./contrastUtils";
 
 // CSS for a light/grey checkerboard, drawn behind a (possibly translucent) color so its
 // transparency is visible. Put the real color in a layer on top of an element with this.
@@ -84,12 +84,6 @@ const rgbToHsv = (r: number, g: number, b: number): Hsv => {
         if (h < 0) h += 360;
     }
     return { h, s: max === 0 ? 0 : d / max, v: max };
-};
-
-/** The HSV of any CSS color string. */
-export const colorToHsv = (cssColor: string): Hsv => {
-    const [r, g, b] = parseColorToRgb(cssColor);
-    return rgbToHsv(r, g, b);
 };
 
 /** "#rrggbb" for an HSV color. */

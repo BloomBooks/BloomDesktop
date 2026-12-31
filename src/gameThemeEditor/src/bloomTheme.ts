@@ -4,9 +4,6 @@
 export const bloom = {
     blue: "#1d94a4", // kBloomBlue — primary
     blueText: "#19818f", // kBloomBlueTextBackground — darker blue for contrast
-    purple: "#96668f", // kBloomPurple — secondary
-    red: "#d65649", // kBloomRed
     gold: "#f3aa18", // kBloomGold
-    panel: "#2e2e2e", // kPanelBackground
     fontStack: "Roboto, NotoSans, sans-serif", // kUiFontStack
 };

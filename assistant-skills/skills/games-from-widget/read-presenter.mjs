@@ -450,17 +450,16 @@ function findRoles({ objects, question }) {
     return objects.map(({ o }) => {
         if (o.k === kGroup || o.k === kHotspots) return "group";
         if (inQuestion.has(o)) {
-            if (question.type === "drag")
-                return o.dd?.length > 2 ? "place" : o.dd ? "piece" : "shape";
+            if (question.type === "drag") {
+                if (!o.dd) return "shape";
+                return o.dd.length > 2 ? "place" : "piece";
+            }
             if (question.type === "sequence") return "piece";
-            if (question.type === "hotspots")
-                return o.k === kPicture
-                    ? "picture"
-                    : o.k === 11
-                      ? "answer"
-                      : readWords(o)
-                        ? "words"
-                        : "shape";
+            if (question.type === "hotspots") {
+                if (o.k === kPicture) return "picture";
+                if (o.k === 11) return "answer";
+                return readWords(o) ? "words" : "shape";
+            }
             if (question.type === "type" && o.k !== 8)
                 return readWords(o) ? "words" : "shape";
             return "answer";
