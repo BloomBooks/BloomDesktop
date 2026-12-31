@@ -973,6 +973,21 @@
         <note>ID: EditTab.Toolbox.GameTool.WholeGame.Rename</note>
         <note>In the Game Tool. Tooltip of a button that lets the author change the name of the game. The dialog Edit Rounds has it for the name of a level.</note>
       </trans-unit>
+      <trans-unit id="EditTab.Toolbox.Games.NewTheme" translate="no">
+        <source xml:lang="en">New…</source>
+        <note>ID: EditTab.Toolbox.Games.NewTheme</note>
+        <note>An item in the game "Theme" dropdown in the Games tool of the Edit tab's toolbox. Choosing it starts a brand-new game theme in the theme editor. The trailing ellipsis (…) signals that an editor will open.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.Games.CustomizeTheme" translate="no">
+        <source xml:lang="en">Customize…</source>
+        <note>ID: EditTab.Toolbox.Games.CustomizeTheme</note>
+        <note>An item in the game "Theme" dropdown in the Games tool of the Edit tab's toolbox. Choosing it creates a new game theme that starts as a copy of the theme currently applied, then opens it in the theme editor. The trailing ellipsis (…) signals that an editor will open.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.Games.EditThemeColors" translate="no">
+        <source xml:lang="en">Edit theme colors</source>
+        <note>ID: EditTab.Toolbox.Games.EditThemeColors</note>
+        <note>Tooltip (hover text) on the pencil/edit button next to the game "Theme" dropdown in the Games tool of the Edit tab's toolbox. Clicking the button opens the game theme editor to change the current theme's colors.</note>
+      </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.LevelsAndRoundsButton" translate="no">
         <source xml:lang="en">Levels and Rounds...</source>
         <note>ID: EditTab.Toolbox.GameTool.LevelsAndRoundsButton</note>
@@ -992,6 +1007,11 @@
         <source xml:lang="en">Level</source>
         <note>ID: EditTab.Toolbox.GameTool.LevelOfPage</note>
         <note>What a screen reader says for a menu in the Game Tool with the levels of the game: the one that this page plays.</note>
+      </trans-unit>
+      <trans-unit id="LinkTargetChooser.GameLevel" translate="no">
+        <source xml:lang="en">{0} Level</source>
+        <note>ID: LinkTargetChooser.GameLevel</note>
+        <note>{0} is the name of a game, such as "Counting Game". Heading above the levels of that game, where the author chooses the one that a button starts.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.EditRounds.Play" translate="no">
         <source xml:lang="en">Play</source>
