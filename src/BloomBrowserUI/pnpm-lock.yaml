@@ -9,6 +9,7 @@ overrides:
   '@types/react-dom': 18.3.7
 
 patchedDependencies:
+  bloom-player@2.23.0-games-2027.17: 773622faa2f830b87b4d4f175264210fa8f8ae114eb65fab8011f07a9359bb5b
   react-collapse-pane@3.0.1: b2fc76db190e2170ae18ba6421a4fa13cf60765e58f84fb7f30eb57c276f4965
   react-lazyload@3.2.0: 58d02910254cd173457b91a21b81219cc32d1a4c8ddc9598a9125dd4c0acb9d6
 
@@ -99,7 +100,7 @@ importers:
         version: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/de57f54149fecdad1cb96989d2cda0d859cf069f(@types/react@18.3.31)(supports-color@5.5.0)
       bloom-player:
         specifier: games-2027
-        version: 2.23.0-games-2027.17
+        version: 2.23.0-games-2027.17(patch_hash=773622faa2f830b87b4d4f175264210fa8f8ae114eb65fab8011f07a9359bb5b)
       bloom-table:
         specifier: github:BloomBooks/bloom-table#dist-v0.1.18
         version: https://codeload.github.com/BloomBooks/bloom-table/tar.gz/9a6f2c4450052365d203f3c0d212bbb1e88269c0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/icons-material@5.11.0(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -9638,7 +9639,7 @@ snapshots:
       - debug
       - supports-color
 
-  bloom-player@2.23.0-games-2027.17: {}
+  bloom-player@2.23.0-games-2027.17(patch_hash=773622faa2f830b87b4d4f175264210fa8f8ae114eb65fab8011f07a9359bb5b): {}
 
   bloom-table@https://codeload.github.com/BloomBooks/bloom-table/tar.gz/9a6f2c4450052365d203f3c0d212bbb1e88269c0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/icons-material@5.11.0(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:

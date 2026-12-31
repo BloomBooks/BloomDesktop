@@ -140,15 +140,15 @@ describe("the Advanced controls", () => {
                 )!,
             );
         };
-        expect(page.hasAttribute("data-game-buttons-attention")).toBe(false);
+        expect(page.hasAttribute("data-next-button-animation")).toBe(false);
 
         choose("gentle-pulse");
-        expect(page.getAttribute("data-game-buttons-attention")).toBe(
+        expect(page.getAttribute("data-next-button-animation")).toBe(
             "gentle-pulse",
         );
 
         choose("none");
-        expect(page.hasAttribute("data-game-buttons-attention")).toBe(false);
+        expect(page.hasAttribute("data-next-button-animation")).toBe(false);
     });
 
     test("Next gets attention shows only while the page offers Next", () => {

@@ -48,7 +48,7 @@ namespace BloomTests.Book
         [TestCase("data-game-buttons", "right 2% top 3%")]
         [TestCase("data-game-buttons-wrong", "left 2% top 3%")]
         [TestCase("data-game-buttons-correct", "center 50% top 3%")]
-        [TestCase("data-game-buttons-attention", "gentle-pulse")]
+        [TestCase("data-next-button-animation", "gentle-pulse")]
         public void ProcessPageAfterEditing_CopiesMultipleChoiceOptions(string attr, string value)
         {
             var dom = new HtmlDom(

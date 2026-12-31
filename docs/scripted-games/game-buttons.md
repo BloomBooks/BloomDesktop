@@ -54,7 +54,7 @@ The page's settings decide (`data-game-settings`), not this. A page whose script
 
 ## Next asks for attention
 
-`data-game-buttons-attention` on the `bloom-page` makes Next move when it is the next thing to press: `gentle-pulse`, `strong-pulse` or `wiggle`, as for `data-get-attention` ([get-attention.md](get-attention.md)). Without it, nothing moves.
+`data-next-button-animation` on the `bloom-page` makes Next move when it is the next thing to press: `gentle-pulse`, `strong-pulse` or `wiggle`, as for `data-get-attention` ([get-attention.md](get-attention.md)). Without it, nothing moves.
 The author's way is "Next gets attention" in the Game Tool, on a page that offers Next.
 
 - It starts when the page is finished (a right answer, Show Answer, the last try, or `finishPage()` of a script) and everything that then plays has ended: a sound, narration, a video. Music that repeats does not count. A sound that a script plays
@@ -74,5 +74,5 @@ button with a picture of the author's own keeps it.
 - The attributes on a page without a `check-button game-button`.
 - The attributes with buttons whose `style` says something else than the table: an older player would show them there.
 - Buttons with a `style` that puts them off the page, or over something that the reader must see or touch. A warning.
-- `data-game-buttons-attention` with another value, or on a page that never shows Next.
+- `data-next-button-animation` with another value, or on a page that never shows Next.
 - Elements with the class `game-buttons-object` or `game-finished-buttons`, or `data-pressed`, in the saved HTML.

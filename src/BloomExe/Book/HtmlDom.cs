@@ -2416,7 +2416,7 @@ namespace Bloom.Book
                 "data-game-buttons",
                 "data-game-buttons-wrong",
                 "data-game-buttons-correct",
-                "data-game-buttons-attention",
+                "data-next-button-animation",
             };
             foreach (var attr in attrsToCopy)
             {

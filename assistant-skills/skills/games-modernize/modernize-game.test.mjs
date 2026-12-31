@@ -200,7 +200,7 @@ test("Choose Word from Image keeps the crop, the credit and the description of i
     assert.equal(attr(img, "data-creator"), "Ana");
     assert.equal(attr(page, "data-show-choice-markers"), "false");
     // Without Check it shows no Next at its end, although it shuffles.
-    assert.equal(attr(page, "data-game-buttons-attention"), undefined);
+    assert.equal(attr(page, "data-next-button-animation"), undefined);
     assert.deepEqual(
         checkBook(book).findings.filter((f) => f.rule === "game/buttons"),
         [],
@@ -233,10 +233,7 @@ test("Choose Image from Word turns each picture into an answer, but not an empty
 test("a page that shuffles and has Check shows Next at its end, which asks for a tap", (t) => {
     const { run, pageOf } = setUp(t, wordFromImage(1));
     run("--pages", "1", "--check-button", "--write");
-    assert.equal(
-        attr(pageOf(1), "data-game-buttons-attention"),
-        "gentle-pulse",
-    );
+    assert.equal(attr(pageOf(1), "data-next-button-animation"), "gentle-pulse");
 });
 
 test("a heading that nobody has edited yet gets a paragraph", (t) => {
@@ -270,7 +267,7 @@ test("--check-button brings Bloom's own way, with its faces for right and wrong"
     run("--pages", "1", "--check-button", "--write");
     const page = pageOf(1);
     assert.equal(attr(page, "data-game-settings"), undefined);
-    assert.equal(attr(page, "data-game-buttons-attention"), undefined);
+    assert.equal(attr(page, "data-next-button-animation"), undefined);
     assert.equal(all(page, (n) => has(n, "drag-item-correct")).length, 1);
     assert.equal(all(page, (n) => has(n, "drag-item-wrong")).length, 1);
 });

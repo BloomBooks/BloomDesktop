@@ -1653,7 +1653,7 @@ test("a start button beside a question does not pulse, because there is more to 
 test("Next asks for attention only on a page that shows it", (t) => {
     const items = [{ text: "Yes", answer: true, box: [60, 160, 300, 60] }];
     const mark = (page) =>
-        attr(buildOne(t, { items, ...page }), "data-game-buttons-attention");
+        attr(buildOne(t, { items, ...page }), "data-next-button-animation");
     assert.equal(
         mark({ kind: "choose", settings: { allowTriesPerTask: 2 } }),
         "gentle-pulse",

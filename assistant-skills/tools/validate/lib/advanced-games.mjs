@@ -654,12 +654,12 @@ const sidesOf = (style) =>
 
 /** Next asks for attention when the page is finished. */
 function checkButtonsAttention(page, parts, settings, say) {
-    const way = page.attrs["data-game-buttons-attention"];
+    const way = page.attrs["data-next-button-animation"];
     if (way === undefined) return;
     const allowed = kWaysToGetAttention.filter((w) => !w.endsWith("-hand"));
     if (!allowed.includes(way))
         say(
-            `data-game-buttons-attention="${way}" does nothing. It can be ${allowed.join(", ")}.`,
+            `data-next-button-animation="${way}" does nothing. It can be ${allowed.join(", ")}.`,
         );
     if (!parts.some((e) => e.has("check-button") && e.has("game-button")))
         return say("This page has no Next that could ask for attention.");

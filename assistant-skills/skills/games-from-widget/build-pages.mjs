@@ -929,7 +929,7 @@ function drawPage(
                     (describesRounds(from) ? " rounds" : ""),
             ...marksOf(page.places, size),
             // Next moves when it is the next thing to press. The player knows when.
-            "data-game-buttons-attention": offersNext(settings, from)
+            "data-next-button-animation": offersNext(settings, from)
                 ? "gentle-pulse"
                 : undefined,
             "data-game-tasks": page.tasks && JSON.stringify(page.tasks),

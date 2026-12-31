@@ -1622,7 +1622,7 @@ describe("canvases", () => {
         breaks(name, ["game/buttons"], html);
     const pulsing = (settings, way = "gentle-pulse") =>
         row(
-            `data-game-buttons-attention="${way}" data-game-settings='${JSON.stringify(settings)}'`,
+            `data-next-button-animation="${way}" data-game-settings='${JSON.stringify(settings)}'`,
             atRight,
         );
     allows("Next that pulses", pulsing({ allowTriesPerTask: 2 }));
@@ -1638,7 +1638,7 @@ describe("canvases", () => {
     const inGameWithNext = (settings) =>
         inGame(
             { settings },
-            'data-game="g1" data-game-buttons-attention="gentle-pulse"',
+            'data-game="g1" data-next-button-animation="gentle-pulse"',
             atRight + thing("tool") + target("tool"),
         );
     allows(

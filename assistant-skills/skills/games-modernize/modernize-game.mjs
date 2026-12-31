@@ -358,8 +358,8 @@ function makePage(html, page, game, source, places, { check }) {
             ? JSON.stringify(settings)
             : undefined,
         // Where the page shows Next at its end, that asks for a tap.
-        "data-game-buttons-attention":
-            attr(page, "data-game-buttons-attention") ??
+        "data-next-button-animation":
+            attr(page, "data-next-button-animation") ??
             (setsAnySetting(settings) ? "gentle-pulse" : undefined),
     };
     const startTagText = applyEdits(
