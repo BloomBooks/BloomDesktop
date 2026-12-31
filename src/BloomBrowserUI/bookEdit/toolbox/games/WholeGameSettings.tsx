@@ -29,7 +29,7 @@ import {
     loadGamesOfBook,
     PageInfo,
 } from "./gamesOfBook";
-import { EditRoundsButton, ScriptedGameInfo } from "./ScriptedGameInfo";
+import { ChangeGameWithAssistant, EditRoundsButton } from "./ScriptedGameInfo";
 import { setGameOfPage } from "./setGameOfPage";
 import { parseWhatGameScriptUses } from "./scriptedGames";
 import { useLevelLabel } from "./useLevelLabel";
@@ -165,6 +165,9 @@ export const WholeGameSettings: React.FunctionComponent<{
                         })).then(afterChange)
                     }
                 />
+                {whatGameUses && (
+                    <ChangeGameWithAssistant gameName={game.name} />
+                )}
                 <React.Fragment key={"theme " + gameId}>
                     {props.themeChooser}
                 </React.Fragment>
@@ -184,7 +187,6 @@ export const WholeGameSettings: React.FunctionComponent<{
                     />
                 )}
                 {whatGameUses?.includes("rounds") && <EditRoundsButton />}
-                {whatGameUses && <ScriptedGameInfo />}
             </ToolSettingsGroup>
             {hasHeadings && props.pageSettings && (
                 <>

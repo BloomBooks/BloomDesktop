@@ -1,8 +1,10 @@
 import { css } from "@emotion/react";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import * as React from "react";
 import BloomButton from "../../../react_components/bloomButton";
 import { useGetFeatureStatus } from "../../../react_components/featureStatus";
-import { Div, Span } from "../../../react_components/l10nComponents";
+import { Span } from "../../../react_components/l10nComponents";
+import { useL10n } from "../../../react_components/l10nHooks";
 import {
     getEditablePageBundleExports,
     getWorkspaceBundleExports,
@@ -32,41 +34,61 @@ export const EditRoundsButton: React.FunctionComponent = () => (
 );
 
 /**
- * Says that the game has a script (see scriptedGames.ts), which is why the usual options are not there, and who can change
- * it.
+ * For a game that a script plays (see scriptedGames.ts): only the Assistant can change what happens in it. This opens the
+ * Assistant with the beginning of a request, which the author finishes. Nothing while the author does not have the Assistant.
  */
-export const ScriptedGameInfo: React.FunctionComponent = () => {
+export const ChangeGameWithAssistant: React.FunctionComponent<{
+    gameName: string;
+}> = (props) => {
     const assistantIsAvailable = useGetFeatureStatus("AiAssistant")?.visible;
+    const startOfRequest = useL10n(
+        "Change how %0 works:",
+        "EditTab.Toolbox.GameTool.ChangeRulesWithAssistant.Request",
+        undefined,
+        props.gameName,
+    );
+    if (!assistantIsAvailable) return null;
     return (
-        <div className="tool-setting" data-testid="scripted-game-info">
-            <Div
-                className="tool-settings-text"
-                l10nKey="EditTab.Toolbox.GameTool.HasOwnRules"
-            >
-                This game has its own rules.
-            </Div>
-            {assistantIsAvailable && (
-                <button
-                    type="button"
-                    css={css`
-                        border: none;
-                        padding: 0;
-                        background: transparent;
-                        text-align: start;
-                        cursor: pointer;
-                        && span {
-                            color: #7fd3dd;
-                            font-size: 12px;
-                            text-decoration: underline;
-                        }
-                    `}
-                    onClick={() => getWorkspaceBundleExports().openAiChat()}
-                >
-                    <Span l10nKey="EditTab.Toolbox.GameTool.ChangeRulesWithAssistant">
-                        Change them with the Assistant
-                    </Span>
-                </button>
-            )}
-        </div>
+        <button
+            type="button"
+            data-testid="change-game-with-assistant"
+            css={css`
+                border: none;
+                padding: 0;
+                // Closer to the name of the game above it than to the setting below.
+                margin-top: -8px;
+                background: transparent;
+                text-align: start;
+                cursor: pointer;
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                color: #7fd3dd;
+                && span {
+                    color: inherit;
+                    font-size: 12px;
+                }
+                &:hover span {
+                    text-decoration: underline;
+                }
+            `}
+            onClick={() =>
+                getWorkspaceBundleExports().startMessageToAi(
+                    startOfRequest + " ",
+                )
+            }
+        >
+            <AutoAwesomeIcon
+                css={css`
+                    // The size that MUI gives an icon is stronger than a plain rule.
+                    && {
+                        font-size: 14px;
+                    }
+                `}
+            />
+            <Span l10nKey="EditTab.Toolbox.GameTool.ChangeRulesWithAssistant">
+                Change how this game works
+            </Span>
+        </button>
     );
 };

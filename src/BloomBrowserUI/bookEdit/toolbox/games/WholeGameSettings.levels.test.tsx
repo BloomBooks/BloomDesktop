@@ -24,7 +24,7 @@ vi.mock("../../../utils/WebSocketManager", () => ({
 }));
 vi.mock("./ScriptedGameInfo", () => ({
     EditRoundsButton: () => null,
-    ScriptedGameInfo: () => null,
+    ChangeGameWithAssistant: () => null,
 }));
 
 import { WholeGameSettings } from "./WholeGameSettings";

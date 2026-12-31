@@ -962,12 +962,18 @@
       <trans-unit id="EditTab.Toolbox.GameTool.HasOwnRules" translate="no">
         <source xml:lang="en">This game has its own rules.</source>
         <note>ID: EditTab.Toolbox.GameTool.HasOwnRules</note>
+        <note>Obsolete as of 6.6</note>
         <note>In the Game Tool, for a game that is played by a script of its own.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.ChangeRulesWithAssistant" translate="no">
-        <source xml:lang="en">Change them with the Assistant</source>
+        <source xml:lang="en">Change how this game works</source>
         <note>ID: EditTab.Toolbox.GameTool.ChangeRulesWithAssistant</note>
-        <note>In the Game Tool, a link below "This game has its own rules." It opens the Assistant, which is Bloom's AI helper.</note>
+        <note>In the Game Tool, a link below the name of the game. It opens the Assistant, which is Bloom's AI helper, so that the author can ask for a change, such as what counts as a right answer.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ChangeRulesWithAssistant.Request" translate="no">
+        <source xml:lang="en">Change how %0 works:</source>
+        <note>ID: EditTab.Toolbox.GameTool.ChangeRulesWithAssistant.Request</note>
+        <note>The beginning of a message to the Assistant, Bloom's AI helper, which the author finishes, such as "Change how Counting Game works: give two points for each answer". %0 is the name of the game.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.WholeGame.Rename" translate="no">
         <source xml:lang="en">Rename game</source>

@@ -14,6 +14,7 @@ import { useMonitorBookSelection } from "../../app/selectedBook";
 import { post, postJson } from "../../utils/bloomApi";
 import { useMountEffect } from "../../utils/useMountEffect";
 import { AiChatStatus, IUnsent, sendToAi } from "./aiChatConversation";
+import { openAiChat } from "./aiChatOpen";
 import { kChatBorder, kChatQuietText } from "./aiChatTheme";
 
 // The kinds of picture that both AIs can read.
@@ -46,7 +47,14 @@ export function addToMessage(words: string) {
         ...unsent,
         text: [unsent.text, words].filter((t) => t).join("\n"),
     };
-    showUnsent!(true);
+    showUnsent?.(true);
+}
+
+// Open the Assistant with the beginning of a message, which the person finishes. Does not add what is there already.
+export function startMessageToAi(words: string) {
+    if (unsent.text.includes(words)) focusMessageBox();
+    else addToMessage(words);
+    openAiChat();
 }
 
 // Let the person type the next message.
@@ -79,6 +87,9 @@ export const AiChatComposer: React.FunctionComponent<{
             // The browser puts the cursor at the end of a new text.
             if (andFocus) textArea.current!.focus();
         };
+        // The browser puts the cursor before a text that is there from the start.
+        const end = textArea.current!.value.length;
+        textArea.current!.setSelectionRange(end, end);
         return () => {
             showUnsent = undefined;
         };
