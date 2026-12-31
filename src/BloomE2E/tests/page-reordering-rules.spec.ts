@@ -26,6 +26,7 @@ import {
 } from "../helpers/nativeDialogs";
 import {
     dragPageOntoSlotOf,
+    dragPageToPlaceAfterLastPage,
     getPageListOrderOnScreen,
     movePageToSlotOf,
 } from "../helpers/pageList";
@@ -57,6 +58,39 @@ async function getBookParts(page: Page) {
         content: pages.slice(firstContent, lastContent + 1),
         back: pages.slice(lastContent + 1),
     };
+}
+
+/**
+ * Make a drag that Bloom must refuse, and check that it did: its message box says so, the page
+ * list shows the pages in their old order again, and Bloom kept the book's order.
+ */
+async function expectDragRefused(
+    page: Page,
+    bloomPid: number,
+    drag: () => Promise<void>,
+): Promise<void> {
+    const before = idsOf(await getPages(page));
+    const refusal = await getUiString(page, kRefusalId, kRefusalEnglish);
+
+    const foregroundBefore = await getForegroundWindow();
+    await drag();
+    const message = await readAndCloseMessageBox(
+        bloomPid,
+        slowed(30000),
+        foregroundBefore,
+    );
+    expect(message).toBe(refusal);
+
+    // The page list puts the thumbnails back where they were...
+    await expect
+        .poll(() => getPageListOrderOnScreen(page), {
+            timeout: slowed(30000),
+            message:
+                "the page list should show the pages in their old order again",
+        })
+        .toEqual(before);
+    // ...and Bloom kept the book's order.
+    expect(idsOf(await getPages(page))).toEqual(before);
 }
 
 // The book the tests reorder, and another book to leave it for.
@@ -166,35 +200,36 @@ test.describe("reordering pages", () => {
 
     for (const { name, pick } of refusedDrags) {
         test(`${name} [Test Case ID 350]`, async ({ page, bloomApp }) => {
-            const parts = await getBookParts(page);
-            const before = idsOf(parts.pages);
-            const { dragged, target } = pick(parts);
-            const refusal = await getUiString(
-                page,
-                kRefusalId,
-                kRefusalEnglish,
-            );
-
-            const foregroundBefore = await getForegroundWindow();
+            const { dragged, target } = pick(await getBookParts(page));
             // THE ACTION UNDER TEST: a real drag that Bloom must refuse.
-            await dragPageOntoSlotOf(page, dragged.id, target.id);
-            const message = await readAndCloseMessageBox(
-                bloomApp.bloomPid,
-                slowed(30000),
-                foregroundBefore,
+            await expectDragRefused(page, bloomApp.bloomPid, () =>
+                dragPageOntoSlotOf(page, dragged.id, target.id),
             );
-            expect(message).toBe(refusal);
-
-            // The page list puts the thumbnails back where they were...
-            await expect
-                .poll(() => getPageListOrderOnScreen(page), {
-                    timeout: slowed(30000),
-                    message:
-                        "the page list should show the pages in their old order again",
-                })
-                .toEqual(before);
-            // ...and Bloom kept the book's order.
-            expect(idsOf(await getPages(page))).toEqual(before);
         });
     }
+
+    // The list's grid has an empty place after the last page when that page is in the left
+    // column. A drop there counts as a drop in the last page's place, so Bloom must refuse it
+    // like any other drop after the back matter (BL-17673).
+    test("a content page cannot be dropped in the empty place after the outside back cover", async ({
+        page,
+        bloomApp,
+    }) => {
+        test.setTimeout(slowed(300000));
+        // The list starts with an empty place before the first page, so the last page is in the
+        // left column when the book has an even number of pages.
+        if ((await getPages(page)).length % 2 === 1)
+            await addPage(page, "Just Text");
+        const { content, back } = await getBookParts(page);
+        expect(
+            back.length,
+            "the book should end in back matter",
+        ).toBeGreaterThan(0);
+        const dragged = content[content.length - 1];
+
+        // THE ACTION UNDER TEST: a real drag into the empty place after the last page.
+        await expectDragRefused(page, bloomApp.bloomPid, () =>
+            dragPageToPlaceAfterLastPage(page, dragged.id),
+        );
+    });
 });

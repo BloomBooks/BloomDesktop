@@ -1077,7 +1077,11 @@ function onDragStop(
         return;
     }
     // Needs more smarts if we ever do other than two columns.
-    const newIndex = newItem.y * 2 + newItem.x;
+    // The grid has empty places after the last page (beside it, when it is in the left column,
+    // and in any row below), and a drop there gives a place that no page has. Such a drop means
+    // "after the last page", so it counts as a drop in the last page's place, which Bloom refuses
+    // when the last page is back matter. `layout` includes the placeholder, as newIndex does.
+    const newIndex = Math.min(newItem.y * 2 + newItem.x, layout.length - 1);
 
     postJson("pageList/pageMoved", { movedPageId, newIndex });
 }

@@ -20,6 +20,7 @@ import {
 } from "./bookMaking";
 import {
     pageMenuItem,
+    pageThumbnail,
     runPageMenuCommand,
     selectPage,
     type PageMenuCommand,
@@ -226,8 +227,60 @@ export async function dragPageOntoSlotOf(
     pageId: string,
     targetPageId: string,
 ): Promise<void> {
+    await dragThumbnail(page, pageId, thumbnail(page, targetPageId));
+}
+
+/**
+ * Drag a page's thumbnail into the empty place to the right of the last page, the way a person
+ * might try to put a page at the very end of the book, and return as soon as the mouse button is
+ * released. That place exists only when the last page (normally the outside back cover) is in
+ * the list's left column; the helper throws when it is not, so a test sets the number of pages
+ * first. Bloom refuses the drop when the last page is back matter, with the WinForms message box
+ * that readAndCloseMessageBox (nativeDialogs.ts) answers.
+ */
+export async function dragPageToPlaceAfterLastPage(
+    page: Page,
+    pageId: string,
+): Promise<void> {
+    const pages = await getPages(page);
+    if (pages.length < 2)
+        throw new Error(
+            `The book has ${pages.length} page(s); the empty place after the last page needs at least two.`,
+        );
+    const last = thumbnail(page, pages[pages.length - 1].id);
+    // The page before the last one ends the row above, in the right column, so its middle gives
+    // the x of the empty place. Its grid cell is enough for that, drawn or not.
+    const beforeLast = pageThumbnail(page, pages[pages.length - 2].id);
+    await dragThumbnail(page, pageId, last, async () => {
+        const lastBox = (await last.boundingBox())!;
+        const rightColumnBox = (await beforeLast.boundingBox())!;
+        if (rightColumnBox.x <= lastBox.x)
+            throw new Error(
+                "The last page is in the right column of the page list, so there is no empty place after it. Give the book one page more or fewer.",
+            );
+        return {
+            x: rightColumnBox.x + rightColumnBox.width / 2,
+            y: lastBox.y + lastBox.height / 2,
+        };
+    });
+}
+
+/**
+ * Press on a page's thumbnail and release at `endPoint()`, a point that lies over or beside the
+ * thumbnail `target` and is, unless given, the middle of `target`. Both thumbnails are first
+ * scrolled until their middles are on screen, as a person would scroll, and `endPoint` is worked
+ * out after that scrolling.
+ */
+async function dragThumbnail(
+    page: Page,
+    pageId: string,
+    target: Locator,
+    endPoint = async () => {
+        const to = (await target.boundingBox())!;
+        return { x: to.x + to.width / 2, y: to.y + to.height / 2 };
+    },
+): Promise<void> {
     const source = thumbnail(page, pageId);
-    const target = thumbnail(page, targetPageId);
     await source.waitFor({ state: "visible", timeout: slowed(30000) });
     await target.waitFor({ state: "visible", timeout: slowed(30000) });
     // In a small window the page list scrolls, and a thumbnail Playwright calls visible may be
@@ -266,12 +319,10 @@ export async function dragPageOntoSlotOf(
             );
     }
     const from = (await source.boundingBox())!;
-    const to = (await target.boundingBox())!;
     const startX = from.x + from.width / 2;
     const startY = from.y + from.height / 2;
-    const endX = to.x + to.width / 2;
-    const endY = to.y + to.height / 2;
-    // A real drag: press, travel in steps so the grid sees the movement, release over the target.
+    const { x: endX, y: endY } = await endPoint();
+    // A real drag: press, travel in steps so the grid sees the movement, release at the end point.
     await page.mouse.move(startX, startY);
     await page.mouse.down();
     await page.mouse.move(startX + 5, startY + 5, { steps: 2 });
