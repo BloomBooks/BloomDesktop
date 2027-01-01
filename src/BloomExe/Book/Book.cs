@@ -3943,9 +3943,7 @@ namespace Bloom.Book
             var fileCopier = new PageFileCopier(templatePage.Book.FolderPath, FolderPath);
             stylesChanged |= CopyGameThemeIfNeeded(fileCopier, newPageDiv);
 
-            // Before the page is cloned, because an image or a sound can get another name here.
-            fileCopier.CopyImages(newPageDiv);
-            fileCopier.CopySounds(newPageDiv);
+            fileCopier.CopySharedFiles(newPageDiv);
 
             // This is the only part that needs repeating if we're adding multiple pages at a time.
             var firstPageAdded = newPageDiv; // temporarily
@@ -3958,9 +3956,7 @@ namespace Bloom.Book
                 BookStarter.UniqueifyIds(clonedDiv);
                 elementOfPageBefore.ParentNode.InsertAfter(clonedDiv, elementOfPageBefore);
 
-                fileCopier.CopyAndRenameAudioFiles(clonedDiv);
-                fileCopier.CopyAndRenameVideoFiles(clonedDiv);
-                fileCopier.CopyWidgetFilesIfNeeded(clonedDiv);
+                fileCopier.CopyUnsharedFiles(clonedDiv);
                 ApplyWaterMarkIfNeeded(clonedDiv);
                 if (gameId != null)
                 {
@@ -3987,8 +3983,6 @@ namespace Bloom.Book
 
             //similarly, if the page has stylesheet files we don't have, copy them
             CopyMissingStylesheetFiles(templatePage);
-
-            fileCopier.CopyScripts(newPageDiv);
 
             if (IsSuitableForMakingShells)
             {

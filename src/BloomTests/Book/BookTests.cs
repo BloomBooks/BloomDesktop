@@ -2819,10 +2819,13 @@ namespace BloomTests.Book
             }
         }
 
-        [TestCase(true)]
-        [TestCase(false)]
+        [TestCase(true, 1)]
+        [TestCase(false, 1)]
+        [TestCase(true, 3)]
+        [TestCase(false, 3)]
         public void InsertPageAfter_FromAnotherBook_CopiesWidget(
-            bool simulateWidgetWithSameNameExists
+            bool simulateWidgetWithSameNameExists,
+            int numberToAdd
         )
         {
             var htmlSourceBook =
@@ -2875,9 +2878,9 @@ namespace BloomTests.Book
                     );
 
                 //SUT
-                book.InsertPageAfter(existingPage, sourcePage);
+                book.InsertPageAfter(existingPage, sourcePage, numberToAdd);
 
-                AssertPageCount(book, original + 1);
+                AssertPageCount(book, original + numberToAdd);
 
                 // Verify files were copied
                 var newActivitiesFolderPath = Path.Combine(book.FolderPath, "activities");
@@ -2904,22 +2907,26 @@ namespace BloomTests.Book
                     Is.EqualTo("This is a fake widget file in a subfolder")
                 );
 
+                // All the new pages share one copy of the widget.
+                Assert.That(
+                    Directory.GetDirectories(newActivitiesFolderPath),
+                    Has.Length.EqualTo(simulateWidgetWithSameNameExists ? 2 : 1)
+                );
+
                 // Verify the dom is correct
-                var newPage = book.GetPages().Last();
-                Assert.AreNotEqual(existingPage, newPage);
-                Assert.AreNotEqual(existingPage.Id, newPage.Id);
-                var newDivNode = newPage.GetDivNodeForThisPage();
-                var newWidgetContainer =
-                    newDivNode.GetElementsByTagName("div")[0] as SafeXmlElement;
-                var newWidgetIframe =
-                    newWidgetContainer.GetElementsByTagName("iframe")[0] as SafeXmlElement;
-                var src = newWidgetIframe.GetAttribute("src");
                 var expectedNewActivityFolderEncoded =
                     "my%20Wid%25et" + (simulateWidgetWithSameNameExists ? "1" : "");
-                Assert.That(
-                    src,
-                    Is.EqualTo($@"activities/{expectedNewActivityFolderEncoded}/index.htm")
-                );
+                foreach (var newPage in book.GetPages().Skip(original))
+                {
+                    Assert.AreNotEqual(existingPage.Id, newPage.Id);
+                    var newWidgetIframe = HtmlDom
+                        .GetWidgetIframes(newPage.GetDivNodeForThisPage())
+                        .Single();
+                    Assert.That(
+                        newWidgetIframe.GetAttribute("src"),
+                        Is.EqualTo($@"activities/{expectedNewActivityFolderEncoded}/index.htm")
+                    );
+                }
             }
         }
 

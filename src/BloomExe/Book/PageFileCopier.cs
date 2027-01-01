@@ -30,9 +30,30 @@ namespace Bloom.Book
         }
 
         /// <summary>
+        /// Copy the files that all copies of a page can share: images, sounds, widgets and scripts. Call this once, before
+        /// the page is cloned, because a file can get a new name here, and then the page gets that name too.
+        /// </summary>
+        public void CopySharedFiles(SafeXmlElement newPageDiv)
+        {
+            CopyImages(newPageDiv);
+            CopySounds(newPageDiv);
+            CopyWidgetFilesIfNeeded(newPageDiv);
+            CopyScripts(newPageDiv);
+        }
+
+        /// <summary>
+        /// Copy the files that each copy of a page needs for itself: recordings and videos. Call this for each clone.
+        /// </summary>
+        public void CopyUnsharedFiles(SafeXmlElement clonedPageDiv)
+        {
+            CopyAndRenameAudioFiles(clonedPageDiv);
+            CopyAndRenameVideoFiles(clonedPageDiv);
+        }
+
+        /// <summary>
         /// Copy the images of a page from another book to this one. An image that gets a new name here gets it on the page too.
         /// </summary>
-        public void CopyImages(SafeXmlElement newPageDiv)
+        private void CopyImages(SafeXmlElement newPageDiv)
         {
             if (_sourceFolder == _bookFolder)
                 return;
@@ -75,7 +96,7 @@ namespace Bloom.Book
         /// Copy the sounds of a game page, and of what is on it, to this book. A sound that gets a new name here gets it on the
         /// page too.
         /// </summary>
-        public void CopySounds(SafeXmlElement newPageDiv)
+        private void CopySounds(SafeXmlElement newPageDiv)
         {
             CopySound(newPageDiv, "data-correct-sound");
             CopySound(newPageDiv, "data-wrong-sound");
@@ -129,7 +150,7 @@ namespace Bloom.Book
         /// <summary>
         /// Give each recorded text of a page a new id, and copy its recording under that id.
         /// </summary>
-        public void CopyAndRenameAudioFiles(SafeXmlElement newpageDiv)
+        private void CopyAndRenameAudioFiles(SafeXmlElement newpageDiv)
         {
             foreach (var audioElement in HtmlDom.SelectRecordableDivOrSpans(newpageDiv).ToList())
             {
@@ -161,7 +182,7 @@ namespace Bloom.Book
         /// <summary>
         /// Copy the videos of a page, each under a new name, also when the page comes from the same book.
         /// </summary>
-        public void CopyAndRenameVideoFiles(SafeXmlElement newpageDiv)
+        private void CopyAndRenameVideoFiles(SafeXmlElement newpageDiv)
         {
             foreach (var source in newpageDiv.SafeSelectNodes(".//video/source").ToList())
             {
@@ -207,7 +228,7 @@ namespace Bloom.Book
         /// <summary>
         /// Copy the widgets of a page from another book. A widget that gets a new name here gets it on the page too.
         /// </summary>
-        public void CopyWidgetFilesIfNeeded(SafeXmlElement newPageDiv)
+        private void CopyWidgetFilesIfNeeded(SafeXmlElement newPageDiv)
         {
             if (_sourceFolder == _bookFolder)
             {
@@ -246,7 +267,7 @@ namespace Bloom.Book
         /// <summary>
         /// Copy the scripts that a page itself links to.
         /// </summary>
-        public void CopyScripts(SafeXmlElement newPageDiv)
+        private void CopyScripts(SafeXmlElement newPageDiv)
         {
             foreach (SafeXmlElement scriptElt in newPageDiv.SafeSelectNodes(".//script[@src]"))
             {
