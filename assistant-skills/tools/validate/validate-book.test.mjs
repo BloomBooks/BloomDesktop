@@ -1283,13 +1283,17 @@ describe("canvases", () => {
             `<div class="bloom-cell" data-content-type="image"${id && ` data-game-media-id="${id}"`}><img src="a.png" alt=""/></div>` +
             `<div class="bloom-cell" data-content-type="text"${others}></div><div class="bloom-cell" data-content-type="video"></div>`;
         // The problems with the game when its first level has these, and the Game Media page these rows.
-        const problems = (level, rows = row("cow") + row("dog")) =>
+        const problems = (
+            level,
+            rows = row("cow") + row("dog"),
+            hide = "bloom-hide-in-player",
+        ) =>
             rulesFor(
                 inGame({
                     levels: [{ ...kGame.levels[0], ...level }, kGame.levels[1]],
                 }).replace(
                     "</body>",
-                    `<div class="bloom-page bloom-game-media-page" id="media" data-tool-id="game" data-game="g1"><div class="marginBox"><div class="bloom-table game-media-table">${rows}</div></div></div></body>`,
+                    `<div class="bloom-page ${hide} bloom-game-media-page" id="media" data-tool-id="game" data-game="g1"><div class="marginBox"><div class="bloom-table game-media-table">${rows}</div></div></div></body>`,
                 ),
                 moduleFiles,
             ).filter((rule) => rule === "game/configuration");
@@ -1300,6 +1304,10 @@ describe("canvases", () => {
         const uses = { mediaPage: "media", rounds: [round("cow"), round()] };
         test("allows a level that uses a Game Media page", () =>
             assert.deepEqual(problems(uses), []));
+        test("game/configuration: a Game Media page that readers would see", () =>
+            assert.deepEqual(problems(uses, undefined, ""), [
+                "game/configuration",
+            ]));
         for (const [name, level, rows] of [
             ["a row without its page", { rounds: [round("cow")] }],
             [

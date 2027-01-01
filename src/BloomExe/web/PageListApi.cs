@@ -246,12 +246,10 @@ namespace Bloom.web
             // pages from user-editable content pages.
             result.isXMatter = page.IsXMatter;
             // No link can lead to such a page, because readers never see it.
-            result.isGameMedia = IsGameMedia(page);
+            result.isHiddenInPlayer = page.GetDivNodeForThisPage()
+                .HasClass(HtmlDom.kHideInPlayerClass);
             return result;
         }
-
-        private static bool IsGameMedia(IPage page) =>
-            page.GetDivNodeForThisPage().HasClass(GamesOfBook.kMediaPageClass);
 
         /// <summary>
         /// What to show for the page in a list of pages: its number, or what it is called, in the UI language.
@@ -386,7 +384,7 @@ namespace Bloom.web
             answer.content = GetReadOnlyPageContent(page, fullSizePictures, keepVideos);
             // The author may have changed the name since the page list got its captions. A Game Media
             // page has no number, so its caption does not depend on the pages before it.
-            if (IsGameMedia(page))
+            if (page.GetDivNodeForThisPage().HasClass(GamesOfBook.kMediaPageClass))
             {
                 var unusedPageNumber = 0;
                 answer.caption = GetCaption(page, ref unusedPageNumber);

@@ -19,7 +19,7 @@ The image on the page itself still shows in the Edit tab and on paper, and where
 ## In the file
 
 Add the page with `node <package>/tools/pages/add-page.mjs "<book>" "Game Media" --write`, beside the pages of the game, and give it the `data-game` of its game. Do not
-give it `data-activity`. Its name is the text in `.game-media-name-field`.
+give it `data-activity`. Keep its class `bloom-hide-in-player`, which hides it from readers. Its name is the text in `.game-media-name-field`.
 
 Each row is three `.bloom-cell` in a row, for the image, the text and the video, and no more or fewer. Copy a whole row for another. The first cell of each has
 `data-game-media-id`, a new GUID for every row, by which a round names it: never change one, and never copy one. Write the number of rows in `data-row-heights` of the table, such as `90px,90px,90px,90px`.

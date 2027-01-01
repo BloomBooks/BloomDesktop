@@ -36,6 +36,14 @@ namespace Bloom.Book
     public partial class HtmlDom
     {
         public const string RelativePathAttrName = "data-base";
+
+        /// <summary>
+        /// The class of a page that is published in a BloomPUB, for the player to take things from, but that the player does not
+        /// show, such as a Game Media page. A PDF has the page unless it also has bloom-nonprinting. (A page with bloom-noreader
+        /// is not in a BloomPUB at all.)
+        /// </summary>
+        public const string kHideInPlayerClass = "bloom-hide-in-player";
+
         public static readonly char[] kHtmlClassDelimiters = new char[] { ' ' };
         private static readonly Regex s_regexBangImportant = new Regex(
             "\\s*!\\s*important\\s*",

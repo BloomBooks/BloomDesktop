@@ -28,7 +28,7 @@ namespace BloomTests.Book
             + @"<div id='away' data-href='#elsewhere'></div></div></div>
             <div class='bloom-page numberedPage game-theme-blue' id='play' data-tool-id='game' data-game='g' data-activity='drag-image-to-target' data-played-by-script='true' data-game-level='l1'
                 data-game-settings='{""addScoreTo"":""fruit"",""goToPageWhenFinished"":""end""}'><div class='marginBox'></div></div>
-            <div class='bloom-page bloom-game-media-page bloom-nonprinting' id='media' data-tool-id='game' data-game='g'><div class='marginBox'>
+            <div class='bloom-page bloom-hide-in-player bloom-game-media-page bloom-nonprinting' id='media' data-tool-id='game' data-game='g'><div class='marginBox'>
                 <div data-game-media-id='row1'><div data-sound='moo.mp3'><img src='cow.png'/></div></div></div></div>
             <div class='bloom-page game-theme-blue' id='end' data-tool-id='game' data-game='g'><div class='marginBox'><a href='#menu'>again</a></div></div>";
 

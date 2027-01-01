@@ -1662,7 +1662,7 @@ namespace Bloom.Publish.Epub
             )
             {
                 // Nobody misses a page that no reader ever sees.
-                if (!pageElement.HasClass(GamesOfBook.kMediaPageClass))
+                if (!pageElement.HasClass(HtmlDom.kHideInPlayerClass))
                     PublishHelper.CollectPageLabel(pageElement, _omittedPageLabels);
                 return false;
             }

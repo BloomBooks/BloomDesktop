@@ -2799,7 +2799,7 @@ namespace BloomTests.Publish.BloomPub
                 <div class='bloom-cell' data-content-type='text'><div class='bloom-translationGroup' data-default-languages='V'><div class='bloom-editable bloom-visibility-code-on' lang='xyz'><p></p></div></div></div>
                 <div class='bloom-cell' data-content-type='video'><div class='bloom-videoContainer'>{video}</div></div>";
             var bodyContent =
-                $@"<div class='bloom-page bloom-game-media-page bloom-nonprinting A5Portrait' id='media' data-tool-id='game' data-game='g'>
+                $@"<div class='bloom-page bloom-hide-in-player bloom-game-media-page bloom-nonprinting A5Portrait' id='media' data-tool-id='game' data-game='g'>
                     <div class='marginBox'><div class='bloom-table game-media-table' data-column-widths='fill,fill,fill' data-row-heights='90px,90px,90px'>
                         {Row("photo", "big%20photo%20(1).jpg", "data-sound='moo.mp3'")}
                         {Row("sign", "placeHolder.png", "", "<video><source src='video/sign.mp4'/></video>")}

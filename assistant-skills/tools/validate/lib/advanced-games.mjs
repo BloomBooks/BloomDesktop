@@ -298,6 +298,8 @@ export function checkGameMediaPage(page, add) {
     const cells = (table?.children ?? []).filter((e) => e.has("bloom-cell"));
     const types = ["image", "text", "video"];
     const say = (message) => add("game/configuration", message, page);
+    if (!page.has("bloom-hide-in-player"))
+        say("A Game Media page needs the class bloom-hide-in-player, or readers see it.");
     if (
         !cells.length ||
         cells.length % 3 ||

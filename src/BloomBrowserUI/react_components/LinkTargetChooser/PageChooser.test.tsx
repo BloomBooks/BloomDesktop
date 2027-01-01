@@ -13,7 +13,7 @@ vi.mock("../../utils/bloomApi", async (importOriginal) => ({
                         {
                             key: "media",
                             caption: "Game Media",
-                            isGameMedia: true,
+                            isHiddenInPlayer: true,
                         },
                         { key: "credits", caption: "Credits", isXMatter: true },
                     ],
@@ -33,7 +33,7 @@ afterEach(() => {
     container.remove();
 });
 
-test("no link can lead to a Game Media page, which readers never see", () => {
+test("no link can lead to a page that readers never see, such as Game Media", () => {
     container = document.body.appendChild(document.createElement("div"));
     const onPagesLoaded = vi.fn();
     act(() =>

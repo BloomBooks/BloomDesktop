@@ -908,10 +908,10 @@ namespace BloomTests.Publish.Epub
         }
 
         /// <summary>
-        /// The author hears of a page that is left out, except for one of Game Media, which no reader ever sees.
+        /// The author hears of a page that is left out, except for one that no reader ever sees, such as Game Media.
         /// </summary>
         [Test]
-        public void OmittedPages_AreReported_ExceptGameMediaPages()
+        public void OmittedPages_AreReported_ExceptThoseThatReadersNeverSee()
         {
             string Page(string classes, string label) =>
                 $"<div class='bloom-page {classes}'><div class='pageLabel'>{label}</div><div class='marginBox'></div></div>";
@@ -919,7 +919,7 @@ namespace BloomTests.Publish.Epub
                 "This is some text",
                 "en",
                 extraPages: Page("bloom-nonprinting", "Quiz")
-                    + Page("bloom-nonprinting bloom-game-media-page", "Game Media")
+                    + Page("bloom-nonprinting bloom-hide-in-player", "Game Media")
             );
             var progress = new ProgressThatKeepsMessages();
 

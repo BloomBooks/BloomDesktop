@@ -33,6 +33,7 @@ Each page is a `<div>` with the class `bloom-page`, directly in `<body>`.
 | `bloom-interactive-page` | a game or a quiz. See [games](../skills/games/SKILL.md) |
 | `bloom-nonprinting` | shown on screens only |
 | `bloom-noreader` | printed only |
+| `bloom-hide-in-player` | in the published book, but never shown on a screen, such as [Game Media](../skills/games-scripted/game-media.md). With `bloom-nonprinting`, not printed either |
 | `cover`, `coverColor` | has the cover's color |
 
 `bloom-monolingual`, `bloom-bilingual` and `bloom-trilingual` say how many languages show. Bloom sets them.
