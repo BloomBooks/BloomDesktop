@@ -15,8 +15,8 @@ moving `master`. Its state lives in `docs/retire-ckeditor/`, not in any session'
    - `docs/retire-ckeditor/PLAN.md` — the staged plan (Stages 0–6). Authoritative for *what* to
      do. §0 is a one-page summary of where the project stands. §10 holds the settled decisions and what the first review changed — **do not re-litigate
      anything settled there**; if you think a settled point is wrong, say so explicitly to the
-     user rather than quietly changing course. §10 also lists the questions that still wait for
-     the developer: work that depends on one of them waits too. §11 records what BL-6681 itself
+     user rather than quietly changing course. When a question waits for the developer, §10
+     lists it after the decisions, and work that depends on it waits too. §11 records what BL-6681 itself
      asks for, and what on it is already obsolete. §12 holds the experiments that check the plan.
    - `docs/retire-ckeditor/BEHAVIOR-INVENTORY.md` if it exists — the behaviours that must survive.
 
