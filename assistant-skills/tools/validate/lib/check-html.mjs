@@ -5,6 +5,7 @@ import {
     languagesOfBook,
     languagesOfGroup,
 } from "../../lib/shown-languages.mjs";
+import { isPlaceholder } from "../../lib/pictures.mjs";
 import { RULES_BY_ID } from "./rules.mjs";
 import {
     checkButtons,
@@ -12,6 +13,8 @@ import {
     checkForTranslators,
     checkAttention,
     checkGameConfiguration,
+    checkGameMedia,
+    checkGameMediaPage,
     checkNamesOfGames,
     checkTargetMarks,
     readGames,
@@ -113,10 +116,6 @@ const BLOCKS_THAT_END_A_PARAGRAPH = new Set([
     "h5",
     "h6",
 ]);
-
-/** Pictures that Bloom supplies when a book lacks them. */
-export const isPlaceholder = (src) =>
-    /(^|\/)placeHolder[^/]*\.(png|svg)$/i.test(src);
 
 /** Whether a string has anything a reader would see. */
 export const hasVisibleText = (text) =>
@@ -229,7 +228,9 @@ export const checkHtml = (
     const pageIds = new Set(pages.map((page) => page.id).filter(Boolean));
     const pagesById = new Map(pageEls.map((el) => [el.attrs.id, el]));
     const games = readGames(dataDivs[0], add);
+    if (games) checkGameMedia(pagesById, games, add);
     for (const page of pageEls) {
+        checkGameMediaPage(page, add);
         checkGameConfiguration(page, pageIds, add);
         if (games) {
             checkNamesOfGames(page, pagesById, games, add);

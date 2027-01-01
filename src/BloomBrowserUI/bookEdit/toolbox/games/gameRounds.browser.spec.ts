@@ -15,6 +15,7 @@ const makePage = (id: string, game: string, isPlayedByScript: boolean) => ({
     game,
     activity: "",
     isPlayedByScript,
+    isGameMedia: false,
     levels: [],
 });
 

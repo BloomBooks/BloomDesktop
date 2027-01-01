@@ -33,44 +33,11 @@ namespace BloomTests.Book
         }
 
         /// <summary>Make a book with one page, in a folder such as "one/source" of our collections.</summary>
-        private Bloom.Book.Book MakeBook(string relativePath, string pageAttributes)
-        {
-            var folder = Path.Combine(_collections.FolderPath, relativePath);
-            Directory.CreateDirectory(folder);
-            // Without this file, a book has the legacy look.
-            File.WriteAllText(
-                Path.Combine(folder, "appearance.json"),
-                "{\"cssThemeName\":\"default\"}"
+        private Bloom.Book.Book MakeBook(string relativePath, string pageAttributes) =>
+            CreateBookInFolder(
+                Path.Combine(_collections.FolderPath, relativePath),
+                $"<div id='page1' {pageAttributes}><div class='marginBox'></div></div>"
             );
-            File.WriteAllText(
-                Path.Combine(folder, Path.GetFileName(relativePath) + ".htm"),
-                XmlHtmlConverter.CreateHtmlString(
-                    $"<div id='page1' {pageAttributes}><div class='marginBox'></div></div>",
-                    null
-                )
-            );
-            var settings = CreateDefaultCollectionsSettings();
-            var storage = new BookStorage(
-                folder,
-                new BloomFileLocator(
-                    settings,
-                    new XMatterPackFinder(new string[] { }),
-                    ProjectContext.GetFactoryFileLocations(),
-                    ProjectContext.GetFoundFileLocations(),
-                    ProjectContext.GetAfterXMatterFileLocations()
-                ),
-                new BookRenamedEvent(),
-                settings
-            );
-            return new Bloom.Book.Book(
-                new BookInfo(folder, true),
-                storage,
-                _templateFinder.Object,
-                settings,
-                _pageListChangedEvent,
-                new BookRefreshEvent()
-            );
-        }
 
         private Bloom.Book.Book MakeSourceBook(string theme = "night-sky") =>
             MakeBook(

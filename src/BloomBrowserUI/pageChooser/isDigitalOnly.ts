@@ -1,0 +1,10 @@
+/** Whether a reader sees the page only in a digital book, and not in a PDF. */
+export function isDigitalOnly(templatePage: HTMLElement): boolean {
+    const classes = templatePage.classList;
+    return (
+        classes.contains("bloom-nonprinting") &&
+        !classes.contains("bloom-noreader") &&
+        // No reader ever sees it, as with a Game Media page.
+        !classes.contains("bloom-hide-in-player")
+    );
+}

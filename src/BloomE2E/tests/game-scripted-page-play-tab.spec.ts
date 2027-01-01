@@ -326,7 +326,6 @@ test("In the Start tab of a scripted game, the author can delete what they added
     await giveGamePageAScript(page, book, kFillTheBowlScript);
 
     const toolbox = page.frameLocator("#toolbox");
-    await expect(toolbox.getByTestId("scripted-game-info")).toBeVisible();
     await expect(toolbox.getByText("Objects that do not Move")).toBeVisible();
     await expect(toolbox.getByText("Objects to Drag")).toHaveCount(0);
 

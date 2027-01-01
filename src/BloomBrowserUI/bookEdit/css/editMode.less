@@ -1808,7 +1808,9 @@ svg.bloom-videoControl {
 }
 
 // If the background image hasn't been set in a game, we don't want to show the placeholder image.
-.bloom-page[data-tool-id="game"]:not([data-activity="simple-dom-choice"]) {
+.bloom-page[data-tool-id="game"]:not([data-activity="simple-dom-choice"]):not(
+        .bloom-game-media-page
+    ) {
     .bloom-canvas
         .bloom-backgroundImage.bloom-canvas-element:has(
             img[src="placeHolder.png"]

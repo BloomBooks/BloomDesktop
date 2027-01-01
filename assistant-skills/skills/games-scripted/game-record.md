@@ -9,6 +9,7 @@ Each page of a game has the game's id: `data-game="<id>"`. The game itself is on
 ```
 
 - **A level is a list of rounds.** It has no name, and knows nothing of pages. Bloom calls it "Level 1" by its order. Levels that differ only in their rounds share one page: do not make a page for each.
+- **`mediaPage` on a level and `media` on a round** say where the images of the rounds come from: [game-media.md](game-media.md).
 - **What starts a level**: `data-game-level="<level id>"`, on a button beside its ordinary `data-href="#<page id>"`, or on a page, for a reader who comes without such a button. Without it, or when the level is gone, the first level plays.
 - **The script plays the pages with `data-played-by-script="true"`.** Any other game page in the game, such as a quiz, plays as its own kind does. A game has one script.
 - **What the page keeps**: what is on it, the level that it starts, `goToPageWhenFinished`, and settings that are not in the list below.

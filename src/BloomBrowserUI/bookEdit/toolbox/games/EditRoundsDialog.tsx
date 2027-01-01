@@ -67,9 +67,13 @@ import {
     LevelOfGame,
     loadGamesOfBook,
 } from "./gamesOfBook";
+import { GameMediaSet, loadGameMediaSets } from "./gameMediaSets";
+import { RoundMediaChooser } from "./RoundMediaChooser";
 import { useLevelLabel } from "./useLevelLabel";
 
 const kErrorColor = "#d32f2f";
+// In the menu of sets, which needs a value for it.
+const kNoSet = "none";
 
 // Everything on the first line of a round is centered in this height, whatever stands under it.
 const kLineHeight = "32px";
@@ -106,6 +110,8 @@ type DraftLevel = {
     play: WayToPlay;
     // For "random": how many rounds, as it stands in the field.
     limit: string;
+    // The set from which the rounds take their images. Undefined: the image of the page.
+    mediaSet?: GameMediaSet;
 };
 
 const kId = "EditTab.Toolbox.GameTool.EditRounds.";
@@ -138,6 +144,7 @@ export const EditRoundsDialog: React.FunctionComponent<{
     // The ids of the levels that a page or a button starts.
     usedLevels: string[];
     columns: RoundsColumn[];
+    mediaSets: GameMediaSet[];
     // The dialog stays until this is done. When it fails, the author sees the error and the dialog stays open.
     onSave: (levels: LevelOfGame[]) => Promise<void>;
     dialogEnvironment?: IBloomDialogEnvironmentParams;
@@ -160,6 +167,10 @@ export const EditRoundsDialog: React.FunctionComponent<{
             rounds: readDraftRounds(level.rounds, props.columns),
             play: getWayToPlay(level),
             limit: String(level.stopAfterRounds ?? ""),
+            // The page of the set can be gone.
+            mediaSet: props.mediaSets.find(
+                (set) => set.pageId === level.mediaPage,
+            ),
         })),
     );
     const changeLevel = (id: string, change: Partial<DraftLevel>) =>
@@ -179,7 +190,7 @@ export const EditRoundsDialog: React.FunctionComponent<{
         changeLevel(draft.id, { rounds: [...draft.rounds, added] });
     };
     const addLevel = () => {
-        const { rounds } = drafts[drafts.length - 1];
+        const { rounds, mediaSet } = drafts[drafts.length - 1];
         const added = copyRound(rounds[rounds.length - 1], props.columns);
         addedKey.current = added.key;
         setDrafts([
@@ -189,6 +200,7 @@ export const EditRoundsDialog: React.FunctionComponent<{
                 rounds: [added],
                 play: "inOrder",
                 limit: "",
+                mediaSet,
             },
         ]);
     };
@@ -241,11 +253,12 @@ export const EditRoundsDialog: React.FunctionComponent<{
         const saving = props.onSave(
             drafts.map((draft) => ({
                 id: draft.id,
-                rounds: makeRows(draft.rounds, props.columns),
+                rounds: makeRows(forgetMediaOfOtherSets(draft), props.columns),
                 ...(draft.play !== "inOrder" && { shuffleRounds: true }),
                 ...(draft.play === "random" && {
                     stopAfterRounds: Number(draft.limit),
                 }),
+                ...(draft.mediaSet && { mediaPage: draft.mediaSet.pageId }),
             })),
         );
         void wrapAxios(
@@ -272,8 +285,8 @@ export const EditRoundsDialog: React.FunctionComponent<{
                 style: {
                     position: "absolute",
                     top: "4vh",
-                    left: "max(8px, calc(50% - 300px))",
-                    width: "min(600px, calc(100vw - 16px))",
+                    left: "max(8px, calc(50% - 340px))",
+                    width: "min(680px, calc(100vw - 16px))",
                     height: "min(640px, 90vh)",
                     minWidth: 360,
                     minHeight: 320,
@@ -327,6 +340,7 @@ export const EditRoundsDialog: React.FunctionComponent<{
                                     number={i + 1}
                                     isOnlyLevel={drafts.length === 1}
                                     columns={props.columns}
+                                    mediaSets={props.mediaSets}
                                     addedKey={addedKey.current}
                                     onChange={(change) =>
                                         changeLevel(draft.id, change)
@@ -420,6 +434,16 @@ const Dropdown: React.FunctionComponent<{
 // Levels have texts for ids, and rounds have numbers (DraftRound.key).
 const isLevel = (id: UniqueIdentifier): boolean => typeof id === "string";
 
+// The rounds of a level, which name only rows of the set that it uses now. It can have used another, and a round can have come
+// from another level.
+function forgetMediaOfOtherSets(level: DraftLevel): DraftRound[] {
+    return level.rounds.map((round) =>
+        level.mediaSet?.items.some((item) => item.id === round.media)
+            ? round
+            : { ...round, media: undefined },
+    );
+}
+
 /** The levels after a round has gone to the place of another. A level keeps its last round. */
 export function moveRound<T extends { rounds: { key: number }[] }>(
     levels: T[],
@@ -478,12 +502,13 @@ const LevelBlock: React.FunctionComponent<{
     number: number;
     isOnlyLevel: boolean;
     columns: RoundsColumn[];
+    mediaSets: GameMediaSet[];
     addedKey?: number;
     onChange: (change: Partial<DraftLevel>) => void;
     onAddRound: () => void;
     onDelete: () => void;
 }> = (props) => {
-    const { rounds, play } = props.draft;
+    const { rounds, play, mediaSet } = props.draft;
     const {
         attributes,
         listeners,
@@ -497,6 +522,8 @@ const LevelBlock: React.FunctionComponent<{
     const moveLabel = useL10n("Drag to change the order", kId + "MoveRound");
     const deleteLabel = useL10n("Delete this level", kId + "DeleteLevel");
     const playLabel = useL10n("Play", kId + "Play");
+    const mediaLabel = useL10n("Game Media", kId + "GameMedia");
+    const noMediaLabel = useL10n("None", kId + "GameMedia.None");
     const playLabels: Record<WayToPlay, string> = {
         inOrder: useL10n("All, in this order", kId + "Play.InOrder"),
         shuffled: useL10n("All, shuffled", kId + "Play.Shuffled"),
@@ -524,9 +551,11 @@ const LevelBlock: React.FunctionComponent<{
                     css`
                         display: flex;
                         align-items: center;
-                        gap: 8px;
+                        flex-wrap: wrap;
+                        gap: 6px 8px;
                         min-height: 44px;
-                        padding: 0 8px;
+                        box-sizing: border-box;
+                        padding: 6px 8px;
                         background: #eef4f5;
                     `,
                 ]}
@@ -557,6 +586,39 @@ const LevelBlock: React.FunctionComponent<{
                             {levelLabel}
                         </span>
                     </>
+                )}
+                {props.mediaSets.length > 0 && (
+                    <label
+                        css={css`
+                            display: flex;
+                            align-items: center;
+                            gap: 8px;
+                            margin-inline-start: ${props.isOnlyLevel
+                                ? 0
+                                : "12px"};
+                        `}
+                    >
+                        <span>{mediaLabel}</span>
+                        <Dropdown
+                            label={mediaLabel}
+                            testId="media-set"
+                            value={mediaSet?.pageId ?? kNoSet}
+                            choices={[
+                                { value: kNoSet, label: noMediaLabel },
+                                ...props.mediaSets.map((set) => ({
+                                    value: set.pageId,
+                                    label: set.name,
+                                })),
+                            ]}
+                            onChange={(value) =>
+                                props.onChange({
+                                    mediaSet: props.mediaSets.find(
+                                        (set) => set.pageId === value,
+                                    ),
+                                })
+                            }
+                        />
+                    </label>
                 )}
                 <label
                     css={css`
@@ -667,6 +729,7 @@ const LevelBlock: React.FunctionComponent<{
                             {props.columns.map((column) => (
                                 <th key={column.name}>{column.label}</th>
                             ))}
+                            {mediaSet && <th>{mediaSet.name}</th>}
                             <th />
                         </tr>
                     </thead>
@@ -680,6 +743,7 @@ const LevelBlock: React.FunctionComponent<{
                                     key={round.key}
                                     round={round}
                                     columns={props.columns}
+                                    mediaSet={mediaSet}
                                     // Into another level, or to another place in one whose order matters.
                                     canMove={
                                         rounds.length > 1 &&
@@ -740,6 +804,7 @@ const LevelBlock: React.FunctionComponent<{
 const RoundRow: React.FunctionComponent<{
     round: DraftRound;
     columns: RoundsColumn[];
+    mediaSet?: GameMediaSet;
     // Whether there is another place where it would mean something else.
     canMove: boolean;
     canDelete: boolean;
@@ -849,6 +914,15 @@ const RoundRow: React.FunctionComponent<{
                     />
                 </td>
             ))}
+            {props.mediaSet && (
+                <td>
+                    <RoundMediaChooser
+                        set={props.mediaSet}
+                        value={props.round.media}
+                        onChange={(media) => props.onChange({ media })}
+                    />
+                </td>
+            )}
             <td>
                 <div css={onFirstLine}>
                     <IconButton
@@ -1168,10 +1242,14 @@ function describeAllowedNumbers(column: RoundsColumn): string {
 export async function showEditRoundsDialog(): Promise<void> {
     const page = document.querySelector<HTMLElement>(".bloom-page")!;
     const pages = await loadGamesOfBook();
-    const columns = await loadRoundsColumns(
-        page,
-        theOneLocalizationManager.getCurrentUILocale(),
-    );
+    const [columns, mediaSets] = await Promise.all([
+        loadRoundsColumns(page, theOneLocalizationManager.getCurrentUILocale()),
+        loadGameMediaSets(
+            page.getAttribute(kGameAttribute)!,
+            getGameOfPage(page)!.levels!,
+            pages,
+        ),
+    ]);
     let root = page.querySelector<HTMLElement>(".edit-rounds-root");
     if (!root) {
         root = document.createElement("div");
@@ -1186,6 +1264,7 @@ export async function showEditRoundsDialog(): Promise<void> {
             usedLevels={pages.flatMap((one) => one.levels)}
             levels={getGameOfPage(page)!.levels!}
             columns={columns}
+            mediaSets={mediaSets}
             onSave={(levels) =>
                 changeGame(page.getAttribute(kGameAttribute)!, (game) => ({
                     ...game,

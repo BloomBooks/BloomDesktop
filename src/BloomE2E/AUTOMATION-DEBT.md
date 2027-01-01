@@ -337,7 +337,7 @@ Delete that cleared the box first.
 
 The manual case "Copy Page Preserves Everything" (Test Case ID 348) ends by copying a page from
 one running Bloom into a second one. Bloom's page clipboard is a pair of fields on the one
-`EditingModel` instance (`_pageDivFromCopyPage`, `_bookPathFromCopyPage`), not the Windows
+`EditingModel` instance (`_copiedPageDivs`, `_bookPathFromCopyPage`), not the Windows
 clipboard, so nothing crosses a process boundary; the feature is known not to work in 6.5. The
 e2e fixture is also built around one Bloom per worker, so a test could not stage it today even
 if the feature worked. The automated test therefore covers the within-book and between-books

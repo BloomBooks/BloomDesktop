@@ -8,15 +8,24 @@ import type { GamesOfBook } from "./gamesOfBook";
 const bloom = vi.hoisted(() => ({
     games: {} as GamesOfBook,
     page: undefined as HTMLElement | undefined,
+    // The list offers only the games that have pages.
+    pages: [{ id: "another-page", game: "other" }],
 }));
 vi.mock("../../../utils/bloomApi", async (importOriginal) => ({
     ...(await importOriginal<object>()),
     getAsync: async (url: string) => ({
-        data: url === "editView/games" ? { games: bloom.games, pages: [] } : "",
+        data:
+            url === "editView/games"
+                ? { games: bloom.games, pages: bloom.pages }
+                : "",
     }),
     postJsonAsync: async (_url: string, data: { games: GamesOfBook }) => {
         bloom.games = data.games;
     },
+}));
+vi.mock("../../../react_components/featureStatus", async (original) => ({
+    ...(await original<object>()),
+    useGetFeatureStatus: () => ({ visible: true }),
 }));
 vi.mock("../../../utils/WebSocketManager", () => ({
     default: { addListener: () => {} },

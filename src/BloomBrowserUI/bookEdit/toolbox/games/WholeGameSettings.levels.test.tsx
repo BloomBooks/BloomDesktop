@@ -22,9 +22,8 @@ vi.mock("../../../utils/WebSocketManager", () => ({
         ) => bloom.listeners.push(listener),
     },
 }));
-vi.mock("./ScriptedGameInfo", () => ({
-    EditRoundsButton: () => null,
-    ScriptedGameInfo: () => null,
+vi.mock("./ChangeGameWithAssistant", () => ({
+    ChangeGameWithAssistant: () => null,
 }));
 
 import { WholeGameSettings } from "./WholeGameSettings";

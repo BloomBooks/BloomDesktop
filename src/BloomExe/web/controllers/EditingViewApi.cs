@@ -263,6 +263,7 @@ namespace Bloom.web.controllers
                             ["isPlayedByScript"] = page.HasAttribute(
                                 GamesOfBook.kPlayedByScriptAttribute
                             ),
+                            ["isGameMedia"] = page.HasClass(GamesOfBook.kMediaPageClass),
                             // The levels that the page and its buttons start. The Edit tab asks for all this each
                             // time it shows a page, so a book without games is not searched for them.
                             ["levels"] = gamesOfBook.HasValues

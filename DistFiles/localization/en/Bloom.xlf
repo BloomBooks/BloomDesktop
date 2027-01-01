@@ -1447,6 +1447,11 @@
         <note>ID: EditTab.CopyImageIPMetadataQuestion</note>
         <note>get this after you edit the metadata of an image</note>
       </trans-unit>
+      <trans-unit id="EditTab.CopyGame" translate="no">
+        <source xml:lang="en">Copy Game</source>
+        <note>ID: EditTab.CopyGame</note>
+        <note>In the menu of a page that is part of a game with several pages, below "Copy Page". It copies all the pages of the game.</note>
+      </trans-unit>
       <trans-unit id="EditTab.CopyPage">
         <source xml:lang="en">Copy Page</source>
         <note>ID: EditTab.CopyPage</note>
@@ -2193,6 +2198,11 @@
       <trans-unit id="EditTab.PasteButton.ToolTipWhenDisabled">
         <source xml:lang="en">There is nothing on the Clipboard that you can paste here.</source>
         <note>ID: EditTab.PasteButton.ToolTipWhenDisabled</note>
+      </trans-unit>
+      <trans-unit id="EditTab.PasteGame" translate="no">
+        <source xml:lang="en">Paste Game</source>
+        <note>ID: EditTab.PasteGame</note>
+        <note>In the menu of a page, in place of "Paste Page" after the author has used "Copy Game". It adds all the pages of that game.</note>
       </trans-unit>
       <trans-unit id="EditTab.PastePage">
         <source xml:lang="en">Paste Page</source>

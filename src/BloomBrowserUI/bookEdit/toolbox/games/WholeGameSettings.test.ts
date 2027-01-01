@@ -35,6 +35,7 @@ test("a page joins the one game to which all its links lead", () => {
         game,
         activity: "",
         isPlayedByScript: false,
+        isGameMedia: false,
         levels: [],
     });
     const pages = [page("p1", "count"), page("story", "")];

@@ -1,3 +1,4 @@
+import { isDigitalOnly } from "./isDigitalOnly";
 import { css } from "@emotion/react";
 
 import * as React from "react";
@@ -364,14 +365,6 @@ export const PageChooserDialog: React.FunctionComponent<
         }
         const text = (queryResult as Element).textContent;
         return text ? text : "";
-    };
-
-    const isDigitalOnly = (templatePageDiv: HTMLElement): boolean => {
-        const classList = templatePageDiv.classList;
-        return (
-            classList.contains("bloom-nonprinting") &&
-            !classList.contains("bloom-noreader")
-        );
     };
 
     const learnMoreLink = selectedTemplatePageDiv

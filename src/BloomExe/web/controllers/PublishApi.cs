@@ -728,13 +728,7 @@ namespace Bloom.web.controllers
                 int pageNum = 0;
                 var labelData = modifiedBook
                     .GetPages()
-                    .Select(p =>
-                    {
-                        var caption = p.GetCaptionOrPageNumber(ref pageNum, out string i18nId);
-                        if (!string.IsNullOrEmpty(i18nId))
-                            caption = I18NApi.GetTranslationDefaultMayNotBeEnglish(i18nId, caption);
-                        return caption;
-                    })
+                    .Select(p => PageListApi.GetCaption(p, ref pageNum))
                     .ToArray();
                 dynamic messageBundle = new DynamicJson();
                 messageBundle.labels = labelData;

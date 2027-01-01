@@ -80,6 +80,15 @@ namespace BloomTests.web
         }
 
         /// <summary>
+        /// The caption of a numbered page is its number, which has no translation.
+        /// </summary>
+        [Test]
+        public void GetTranslationDefaultMayNotBeEnglish_Number_IsReturnedAsItIs()
+        {
+            Assert.That(I18NApi.GetTranslationDefaultMayNotBeEnglish("12", ""), Is.EqualTo("12"));
+        }
+
+        /// <summary>
         /// A page label of Bloom's own templates is Bloom's UI, so the pseudo-locale still
         /// transforms it.
         /// </summary>

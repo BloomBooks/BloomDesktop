@@ -122,13 +122,17 @@ namespace BloomTests.web
         /// <summary>
         /// The content GetReadOnlyPageContent makes for a page with this HTML.
         /// </summary>
-        private static string GetPageContent(string pageHtml, bool fullSizePictures)
+        private static string GetPageContent(
+            string pageHtml,
+            bool fullSizePictures,
+            bool keepVideos = false
+        )
         {
             var dom = SafeXmlDocument.Create();
             dom.LoadXml(pageHtml);
             var page = new Mock<IPage>();
             page.Setup(p => p.GetDivNodeForThisPage()).Returns((SafeXmlElement)dom.FirstChild);
-            return PageListApi.GetReadOnlyPageContent(page.Object, fullSizePictures);
+            return PageListApi.GetReadOnlyPageContent(page.Object, fullSizePictures, keepVideos);
         }
 
         [Test]
@@ -159,6 +163,20 @@ namespace BloomTests.web
             Assert.That(content, Does.Not.Contain("iframe src"));
             Assert.That(content, Does.Not.Contain("index.html"));
             Assert.That(content, Does.Contain("bloom-widgetContainer"));
+        }
+
+        // The page list does without videos. The dialog of a game's rounds shows those of its Game Media.
+        [TestCase(false)]
+        [TestCase(true)]
+        public void GetReadOnlyPageContent_HasVideosOnlyWhenAskedForThem(bool keepVideos)
+        {
+            const string page =
+                "<div class='bloom-page' id='page1'><div class='bloom-videoContainer'><video><source src='video/sign.mp4'/></video></div></div>";
+
+            var content = GetPageContent(page, false, keepVideos);
+
+            Assert.That(content, Does.Contain("bloom-videoContainer"));
+            Assert.That(content.Contains("video/sign.mp4"), Is.EqualTo(keepVideos));
         }
 
         [Test]

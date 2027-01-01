@@ -295,6 +295,44 @@ namespace BloomTests.Book
             return book;
         }
 
+        /// <summary>
+        /// Make an editable book with these pages in this folder, which gets its file. For a test that needs several books.
+        /// </summary>
+        protected Bloom.Book.Book CreateBookInFolder(string folder, string pages)
+        {
+            Directory.CreateDirectory(folder);
+            // Without this file, a book has the legacy look.
+            File.WriteAllText(
+                Path.Combine(folder, "appearance.json"),
+                "{\"cssThemeName\":\"default\"}"
+            );
+            File.WriteAllText(
+                Path.Combine(folder, Path.GetFileName(folder) + ".htm"),
+                XmlHtmlConverter.CreateHtmlString(pages, null)
+            );
+            var settings = CreateDefaultCollectionsSettings();
+            var storage = new BookStorage(
+                folder,
+                new BloomFileLocator(
+                    settings,
+                    new XMatterPackFinder(new string[] { }),
+                    ProjectContext.GetFactoryFileLocations(),
+                    ProjectContext.GetFoundFileLocations(),
+                    ProjectContext.GetAfterXMatterFileLocations()
+                ),
+                new BookRenamedEvent(),
+                settings
+            );
+            return new Bloom.Book.Book(
+                new BookInfo(folder, true),
+                storage,
+                _templateFinder.Object,
+                settings,
+                _pageListChangedEvent,
+                new BookRefreshEvent()
+            );
+        }
+
         protected virtual Bloom.Book.Book CreateBook(bool bringBookUpToDate = false)
         {
             var book = CreateBook(CreateDefaultCollectionsSettings());

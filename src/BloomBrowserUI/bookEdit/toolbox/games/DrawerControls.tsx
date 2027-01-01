@@ -20,6 +20,7 @@ import {
     kBackgroundImageClass,
     kBloomButtonClass,
 } from "../canvas/canvasElementConstants";
+import { kGameChoiceClass } from "./multipleChoiceAuthoring";
 import { WayToGetAttentionSetting } from "./WayToGetAttentionSetting";
 import { getCanvasElementManager } from "../canvas/canvasElementPageBridge";
 
@@ -40,11 +41,14 @@ export const DrawerControls: React.FunctionComponent<{
     }, [props.element]);
 
     const kind = getKind(props.element);
+    const canInvite = canInviteToTapOrDrag(props.element);
     if (kind) {
+        // That an image can be a card is the only other thing to set.
+        if (kind !== "Picture" && !canInvite) return null;
         return (
             <ToolSettingsGroup
                 testId="card-settings"
-                heading={`Selected ${kind}`}
+                heading={`Selected ${kind === "Picture" ? "Image" : kind}`}
                 headingL10nKey={`${kIds}Selected${kind}`}
             >
                 {kind === "Picture" && (
@@ -60,7 +64,7 @@ export const DrawerControls: React.FunctionComponent<{
                         }
                     />
                 )}
-                <GetAttentionSetting element={props.element} />
+                {canInvite && <GetAttentionSetting element={props.element} />}
             </ToolSettingsGroup>
         );
     }
@@ -98,7 +102,7 @@ export const DrawerControls: React.FunctionComponent<{
                     onChange={(background) => change({ background })}
                 />
                 <BloomCheckbox
-                    label="Show pictures as cards"
+                    label="Show images as cards"
                     l10nKey={kIds + "Drawer.Cards"}
                     checked={options.showsCards}
                     onCheckChanged={(showsCards) =>
@@ -250,13 +254,37 @@ function getKind(
         : undefined;
 }
 
+// What a tap does something on, on a page of a game, as in thingsToPress.ts of bloom-player. A text with a recording is not
+// among them, though a tap plays it: titles and questions have recordings, and the page reads them by itself.
+const kThingsToTap = [
+    `.${kBloomButtonClass}`,
+    `.${kGameChoiceClass}`,
+    "[data-sound]",
+    "[data-href]",
+    "[href]",
+    // Whatever the script of the game works with. A script needs no other elements.
+    "[data-game-role]",
+    ".bloom-videoContainer",
+].join(",");
+
+// Whether it makes sense to invite the reader to tap or drag the element: not for a text or an image that is only there to be
+// looked at. One that already does so keeps the setting, so that the author can take it away.
+function canInviteToTapOrDrag(element: HTMLElement): boolean {
+    return (
+        element.hasAttribute(kGetAttentionAttribute) ||
+        canBeDragged(element) ||
+        element.matches(kThingsToTap) ||
+        !!element.querySelector(kThingsToTap)
+    );
+}
+
 // How the element invites the reader to tap or drag it. The author sees one round of what they choose.
 const GetAttentionSetting: React.FunctionComponent<{
     element: HTMLElement;
 }> = (props) => (
     <WayToGetAttentionSetting
         testId="drawer-setting-getAttention"
-        label="Get attention"
+        label="Animate until touched"
         l10nKey={kIds + "GetAttention"}
         value={props.element.getAttribute(kGetAttentionAttribute)}
         isOffered={(way) => !way.isAboutDragging || canBeDragged(props.element)}

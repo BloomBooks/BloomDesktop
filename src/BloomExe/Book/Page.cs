@@ -148,9 +148,16 @@ namespace Bloom.Book
             }
         }
 
+        /// <summary>
+        /// The number of the page if it shows one, and otherwise what to call it. A Game Media page is called what its author
+        /// named it, so that the author can tell several apart.
+        /// </summary>
+        /// <param name="pageNumber">The number of the page before; this makes it that of this page, if it counts</param>
+        /// <param name="captionI18nId">The id by which to translate the result. Null for what is not translated.</param>
         public string GetCaptionOrPageNumber(ref int pageNumber, out string captionI18nId)
         {
-            string outerXml = _getDivNodeForThisPageMethod(this).OuterXml;
+            var pageDiv = _getDivNodeForThisPageMethod(this);
+            string outerXml = pageDiv.OuterXml;
 
             //at the moment, I can't remember why this is even needed (it works fine without it), but we might as well honor it in code
             if (outerXml.Contains("bloom-startPageNumbering"))
@@ -168,6 +175,15 @@ namespace Bloom.Book
             {
                 captionI18nId = pageNumber.ToString();
                 return pageNumber.ToString();
+            }
+            if (pageDiv.HasClass(GamesOfBook.kMediaPageClass))
+            {
+                var name = GamesOfBook.GetNameOfMediaPage(pageDiv);
+                if (name != "")
+                {
+                    captionI18nId = null;
+                    return name;
+                }
             }
             // This phrase is too long to use as a page label.
             // We can generalize this if we get others.

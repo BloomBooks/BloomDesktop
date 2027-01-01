@@ -3,6 +3,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import { IconButton, MenuItem } from "@mui/material";
 import * as React from "react";
 import { useState } from "react";
+import BloomButton from "../../../react_components/bloomButton";
 import { Div } from "../../../react_components/l10nComponents";
 import { useL10n } from "../../../react_components/l10nHooks";
 import { useMountEffect } from "../../../utils/useMountEffect";
@@ -29,7 +30,7 @@ import {
     loadGamesOfBook,
     PageInfo,
 } from "./gamesOfBook";
-import { EditRoundsButton, ScriptedGameInfo } from "./ScriptedGameInfo";
+import { ChangeGameWithAssistant } from "./ChangeGameWithAssistant";
 import { setGameOfPage } from "./setGameOfPage";
 import { parseWhatGameScriptUses } from "./scriptedGames";
 import { useLevelLabel } from "./useLevelLabel";
@@ -95,13 +96,21 @@ export const WholeGameSettings: React.FunctionComponent<{
     const gameId = props.page.getAttribute(kGameAttribute) ?? "";
     const games = getGamesOfBook();
     const game = games[gameId];
+    const hasOtherPage = (id: string) =>
+        pages.some((other) => other.game === id && other.id !== props.page.id);
+    // Not a game that no page is in, such as one made by accident. Bloom removes it when the book is opened the next time.
+    const gamesWithPages = Object.fromEntries(
+        Object.entries(games).filter(
+            ([id]) => id === gameId || hasOtherPage(id),
+        ),
+    );
     // An ordinary page of the book, or a page that Bloom has yet to put in a game.
     if (!game) {
         if (isUnplayed) {
             return (
                 <GameChooser
                     gameId=""
-                    games={games}
+                    games={gamesWithPages}
                     hasLabel={true}
                     canBeNew={false}
                     canBeNone={true}
@@ -118,10 +127,7 @@ export const WholeGameSettings: React.FunctionComponent<{
             </>
         );
     }
-    const hasOtherPages = pages.some(
-        (other) => other.id !== props.page.id && other.game === gameId,
-    );
-    const hasHeadings = hasOtherPages || isUnplayed;
+    const hasHeadings = hasOtherPage(gameId) || isUnplayed;
     // A page that is not played by the script shows the settings of its game as the others do.
     const whatGameUses =
         isUnplayed && game.script
@@ -142,29 +148,40 @@ export const WholeGameSettings: React.FunctionComponent<{
                 heading="Game"
                 headingL10nKey={hasHeadings ? kId : undefined}
             >
-                <GameChooser
-                    key={gameId}
-                    gameId={gameId}
-                    // A page cannot be played by the script of another game.
-                    games={Object.fromEntries(
-                        Object.entries(games).filter(
-                            ([, other]) =>
-                                !props.whatScriptUses ||
-                                !other.script ||
-                                other.script === game.script,
-                        ),
-                    )}
-                    hasLabel={!hasHeadings}
-                    canBeNew={!isUnplayed}
-                    canBeNone={isUnplayed}
-                    onChoose={(id) => void chooseGame(id)}
-                    onRename={(name) =>
-                        void changeGame(gameId, (old) => ({
-                            ...old,
-                            name,
-                        })).then(afterChange)
-                    }
-                />
+                {/* Which game it is, apart from the settings of that game. */}
+                <div
+                    css={css`
+                        display: flex;
+                        flex-direction: column;
+                        gap: 8px;
+                        margin-bottom: 12px;
+                    `}
+                >
+                    <GameChooser
+                        key={gameId}
+                        gameId={gameId}
+                        // A page cannot be played by the script of another game.
+                        games={Object.fromEntries(
+                            Object.entries(gamesWithPages).filter(
+                                ([, other]) =>
+                                    !props.whatScriptUses ||
+                                    !other.script ||
+                                    other.script === game.script,
+                            ),
+                        )}
+                        hasLabel={!hasHeadings}
+                        canBeNew={!isUnplayed}
+                        canBeNone={isUnplayed}
+                        onChoose={(id) => void chooseGame(id)}
+                        onRename={(name) =>
+                            void changeGame(gameId, (old) => ({
+                                ...old,
+                                name,
+                            })).then(afterChange)
+                        }
+                    />
+                    <ChangeGameWithAssistant gameName={game.name} />
+                </div>
                 <React.Fragment key={"theme " + gameId}>
                     {props.themeChooser}
                 </React.Fragment>
@@ -184,7 +201,6 @@ export const WholeGameSettings: React.FunctionComponent<{
                     />
                 )}
                 {whatGameUses?.includes("rounds") && <EditRoundsButton />}
-                {whatGameUses && <ScriptedGameInfo />}
             </ToolSettingsGroup>
             {hasHeadings && props.pageSettings && (
                 <>
@@ -256,6 +272,29 @@ const Divider: React.FunctionComponent = () => (
     />
 );
 
+// Opens the table of the rounds of a scripted game.
+const EditRoundsButton: React.FunctionComponent = () => (
+    <div className="tool-setting">
+        <BloomButton
+            css={css`
+                // The toolbox colors every span.
+                && span {
+                    color: white;
+                }
+            `}
+            l10nKey="EditTab.Toolbox.GameTool.LevelsAndRoundsButton"
+            enabled={true}
+            hasText={true}
+            data-testid="edit-rounds"
+            onClick={() =>
+                getEditablePageBundleExports()!.showEditRoundsDialog()
+            }
+        >
+            Levels and Rounds...
+        </BloomButton>
+    </div>
+);
+
 // Which game the page is in, with a button to change its name.
 const GameChooser: React.FunctionComponent<{
     gameId: string;
@@ -269,7 +308,7 @@ const GameChooser: React.FunctionComponent<{
     onRename: (name: string) => void;
 }> = (props) => {
     const [newName, setNewName] = useState<string>();
-    const rename = useL10n("Rename", kId + ".Rename");
+    const rename = useL10n("Rename game", kId + ".Rename");
     // "" for a page that is in no game yet.
     const oldName = props.games[props.gameId]?.name ?? "";
     const finish = () => {
@@ -304,23 +343,24 @@ const GameChooser: React.FunctionComponent<{
                         </MenuItem>
                     )}
                 </ToolSelect>
-                <IconButton
-                    disabled={!props.gameId}
-                    size="small"
-                    aria-label={rename}
-                    title={rename}
-                    data-testid="rename-game"
-                    onClick={() => setNewName(oldName)}
-                    css={css`
-                        color: white !important;
-                        flex-shrink: 0;
-                        // What is drawn of it ends where the dropdowns below do.
-                        padding: 2px;
-                        margin-right: -4px;
-                    `}
-                >
-                    <EditIcon fontSize="small" />
-                </IconButton>
+                {props.gameId && (
+                    <IconButton
+                        size="small"
+                        aria-label={rename}
+                        title={rename}
+                        data-testid="rename-game"
+                        onClick={() => setNewName(oldName)}
+                        css={css`
+                            color: white !important;
+                            flex-shrink: 0;
+                            // What is drawn of it ends where the dropdowns below do.
+                            padding: 2px;
+                            margin-right: -4px;
+                        `}
+                    >
+                        <EditIcon fontSize="small" />
+                    </IconButton>
+                )}
             </div>
         ) : (
             <ToolInput

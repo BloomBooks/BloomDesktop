@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Web;
 using System.Xml;
 using Bloom;
@@ -1428,6 +1429,43 @@ namespace BloomTests.Book
                         + "contains(text(), 'http://creativecommons.org/licenses/by/4.0/')]",
                     1
                 );
+        }
+
+        /// <summary>
+        /// The pages of the new book get new ids. What leads from one page to another goes on leading to it.
+        /// </summary>
+        [Test]
+        public void CreateBookOnDiskFromTemplate_BookWithAGame_LinksAndGameUseTheNewPageIds()
+        {
+            var source = GetShellBookFolder(
+                @"<div id='bloomDataDiv'><div data-book='games' lang='*'>[{""id"":""g"",""name"":""Fruit"",""scriptUses"":"""",""levels"":[{""id"":""l"",""mediaPage"":""media"",""rounds"":[{}]}]}]</div></div>
+                <div class='bloom-page' id='menu' data-game='g'><div data-href='#play'></div><a href='#menu'>menu</a><div data-href='https://sil.org/#play'></div></div>
+                <div class='bloom-page' id='play' data-game='g' data-activity='drag-image-to-target' data-game-settings='{""goToPageWhenFinished"":""menu""}'></div>
+                <div class='bloom-page bloom-game-media-page' id='media' data-game='g'></div>"
+            );
+
+            var path = GetPathToHtml(
+                _starter.CreateBookOnDiskFromTemplate(source, _projectFolder.Path)
+            );
+
+            var dom = new HtmlDom(XmlHtmlConverter.GetXmlDomFromHtmlFile(path, false));
+            var pages = dom.GetPageElements()
+                .Where(p => p.GetAttribute("data-game") == "g")
+                .ToList();
+            Assert.That(pages.Count, Is.EqualTo(3));
+            var ids = pages.Select(p => p.GetAttribute("id")).ToList();
+            Assert.That(ids, Has.None.AnyOf("menu", "play", "media"), "sanity check");
+            Assert.That(
+                pages[0]
+                    .SafeSelectNodes(".//*[@data-href or @href]")
+                    .Cast<SafeXmlElement>()
+                    .Select(e => e.GetAttribute("data-href") + e.GetAttribute("href")),
+                Is.EqualTo(new[] { "#" + ids[1], "#" + ids[0], "https://sil.org/#play" })
+            );
+            Assert.That(pages[1].GetAttribute("data-game-settings"), Does.Contain(ids[0]));
+            var games = dom.SelectSingleNode("//div[@data-book='games']").InnerText;
+            Assert.That(games, Does.Contain($"\"mediaPage\":\"{ids[2]}\""));
+            Assert.That(games, Does.Contain("\"scriptUses\":\"\""));
         }
 
         private string GetFolderPathToCreatedBook(string sourceBookName)

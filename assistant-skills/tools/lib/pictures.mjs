@@ -9,6 +9,10 @@ import { attr, attrEdit, bookFile, closest, has, readText } from "./books.mjs";
 import { escapeHtml, unescapeXml } from "./command.mjs";
 import { crc32 } from "./crc32.mjs";
 
+/** Images that Bloom supplies when a book lacks them. */
+export const isPlaceholder = (src) =>
+    /(^|\/)placeHolder[^/]*\.(png|svg)$/i.test(src);
+
 // ---- the parts of a file ----
 
 export const isPng = (b) => b.length > 8 && b.readUInt32BE(0) === 0x89504e47;

@@ -22,7 +22,11 @@ import {
 import { announceSettingsClosed } from "../onlineServices/useConnectService";
 import * as workspaceFrames from "../../bookEdit/js/workspaceFrames";
 import { getTestRoot, removeTestRoot } from "../../utils/testHelper";
-import { AiChatComposer, SelectedBook } from "./AiChatComposer";
+import {
+    AiChatComposer,
+    SelectedBook,
+    startMessageToAi,
+} from "./AiChatComposer";
 import { kAiChatExampleGroups } from "./aiChatExampleGroups";
 import { describeAge } from "./AiChatList";
 import { AiChatMessages } from "./AiChatMessages";
@@ -3230,6 +3234,28 @@ describe("what the person has typed and not sent", () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it("begins with the words that another part of Bloom starts it with, once, after what is there", () => {
+        setAiChatOpen(false);
+        const page = show(<Composer status="idle" />);
+        const box = page.querySelector("textarea")!;
+        type(page, "Hello");
+        act(() => startMessageToAi("Change how Counting works: "));
+        act(() => startMessageToAi("Change how Counting works: "));
+        expect(box.value).toBe("Hello\nChange how Counting works: ");
+        expect(document.activeElement).toBe(box);
+        type(page, "");
+        act(() => root!.unmount());
+
+        // The Assistant is closed, or shows its settings.
+        startMessageToAi("Change how Counting works: ");
+        const later = show(<Composer status="idle" />);
+        const laterBox = later.querySelector("textarea")!;
+        expect(laterBox.value).toBe("Change how Counting works: ");
+        expect(laterBox.selectionStart).toBe(laterBox.value.length);
+        type(later, "");
+        setAiChatOpen(false);
     });
 
     it("has what no AI got before it, once", () => {

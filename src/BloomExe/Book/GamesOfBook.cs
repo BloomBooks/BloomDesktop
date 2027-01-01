@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Bloom.SafeXml;
+using Bloom.Spreadsheet;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -20,6 +22,12 @@ namespace Bloom.Book
 
         // On a button that starts a level: the number to show on it.
         private const string kLevelNumberAttribute = "data-level-number";
+
+        // On a page that holds images, words and videos for the rounds of its game (gameMediaPage.ts).
+        public const string kMediaPageClass = "bloom-game-media-page";
+
+        // In a level: the id of the page of that kind from which its rounds take what they show.
+        private const string kMediaPage = "mediaPage";
 
         // On a page or a button: the id of the level that it starts.
         public const string kLevelAttribute = "data-game-level";
@@ -122,7 +130,8 @@ namespace Bloom.Book
         /// A page was copied, from this book or another. The copy is in the same game, and starts the same level. When this
         /// book does not have the game, the game comes along. A game with the same id can play differently here, because the
         /// books are copies of each other or an earlier page brought it. Then the page gets a game of its own. A page that is
-        /// in no game yet, such as one from a template, gets a new one.
+        /// in no game yet, such as one from a template, gets a new one. A page that is not itself played, such as a menu,
+        /// does not bring its game to a book that has games: there it is for the nearest of those.
         /// </summary>
         /// <param name="copyScript">Makes sure that this book has the script, and returns its name here</param>
         public static void PageWasCopied(
@@ -160,19 +169,37 @@ namespace Bloom.Book
             if (GameThemeRules.GetTheme(copy) != null)
                 game["theme"] = GameThemeRules.GetTheme(copy);
 
-            var levelsToPlay = GetLevelsToPlay(copy, game);
+            var pagesHere = GetPagesOfBookWith(copy);
             var same = games
                 .Properties()
-                .FirstOrDefault(other =>
-                    (other.Name == id || (string)other.Value[kCopyOf] == id)
-                    && PlaysTheSame((JObject)other.Value, game)
-                );
-            if (same != null)
+                .Where(other => other.Name == id || (string)other.Value[kCopyOf] == id)
+                .Select(other =>
+                    (
+                        name: other.Name,
+                        here: (JObject)other.Value,
+                        copied: UseMediaPagesOfGame(game, other.Name, pagesHere)
+                    )
+                )
+                .FirstOrDefault(pair => PlaysTheSame(pair.here, pair.copied));
+            if (same.name != null)
             {
-                copy.SetAttribute(kGameAttribute, same.Name);
-                if (AddMissingLevels((JObject)same.Value, levelsToPlay))
+                copy.SetAttribute(kGameAttribute, same.name);
+                if (AddMissingLevels(same.here, GetLevelsToPlay(copy, same.copied)))
                     Write(to, games);
                 WriteThemesOnPages(new[] { copy }, games);
+                LinkToCopiesInSameGame(copy, pagesHere);
+                return;
+            }
+            var nearest = IsPlayed(copy) ? null : FindGameOfNearestPage(copy, pagesHere);
+            if (nearest != null)
+            {
+                copy.RemoveAttribute(kGameAttribute);
+                // An ordinary page that its author had put in the game stays in none here.
+                if (IsFromGamesTemplate(copy))
+                {
+                    JoinGame(copy, nearest, games);
+                    LeadLevelButtonsToGame(copy, games[nearest] as JObject, pagesHere);
+                }
                 return;
             }
             if (games[id] != null)
@@ -181,7 +208,7 @@ namespace Bloom.Book
                 id = Guid.NewGuid().ToString();
                 copy.SetAttribute(kGameAttribute, id);
             }
-            games[id] = game;
+            games[id] = UseMediaPagesOfGame(game, id, pagesHere);
             Write(to, games);
         }
 
@@ -192,16 +219,286 @@ namespace Bloom.Book
         public static void KeepPageInGame(SafeXmlElement oldPage, SafeXmlElement newPage)
         {
             var id = oldPage.GetAttribute(kGameAttribute);
-            if (
-                string.IsNullOrEmpty(id)
-                || !string.IsNullOrEmpty(oldPage.GetAttribute("data-activity"))
-                || !string.IsNullOrEmpty(newPage.GetAttribute("data-activity"))
-            )
+            if (string.IsNullOrEmpty(id) || IsPlayed(oldPage) || IsPlayed(newPage))
                 return;
             newPage.SetAttribute(kGameAttribute, id);
             var theme = GameThemeRules.GetTheme(oldPage);
             if (theme != null)
                 GameThemeRules.SetTheme(newPage, theme);
+        }
+
+        private static List<SafeXmlElement> GetPagesOfBookWith(SafeXmlElement page) =>
+            page.SafeSelectNodes("/html/body/div[contains(@class,'bloom-page')]")
+                .Cast<SafeXmlElement>()
+                .ToList();
+
+        // The id of the page from which this one was copied, in this book or another. "" if it is no copy.
+        private static string GetIdOfOriginal(SafeXmlElement page) =>
+            page.GetAttribute("data-pagelineage").Split(';').Last();
+
+        // The page among these that is a copy of the page with this id, or is that page, in a book that is itself a copy.
+        private static SafeXmlElement FindCopyOfPage(
+            string id,
+            IEnumerable<SafeXmlElement> pages
+        ) =>
+            pages.FirstOrDefault(page => page.GetAttribute("id") == id)
+            ?? pages.FirstOrDefault(page => GetIdOfOriginal(page) == id);
+
+        /// <summary>The id of the game that the page is in, or "".</summary>
+        public static string GetGameId(IPage page) =>
+            page.GetDivNodeForThisPage().GetAttribute(kGameAttribute);
+
+        /// <summary>The game that this page is in, or null when it is in none.</summary>
+        public static JObject GetGame(IPage page) =>
+            (JObject)Read(page.Book.BookData)[GetGameId(page)];
+
+        /// <summary>
+        /// The pages to copy with the game that this page is in, in order: those in the game, and the Game Media pages that it
+        /// uses, which can be in the game from which its author split it. Empty when the page is in no game.
+        /// </summary>
+        public static List<IPage> GetPagesToCopyWithGame(IPage page)
+        {
+            var game = GetGame(page);
+            if (game == null)
+                return new List<IPage>();
+            var gameId = GetGameId(page);
+            var mediaPages = GetMediaPages(game).ToHashSet();
+            return page
+                .Book.GetPages()
+                .Where(p => (GetGameId(p) == gameId || mediaPages.Contains(p.Id)) && !p.IsXMatter)
+                .ToList();
+        }
+
+        private static List<SafeXmlElement> GetPagesOfGame(
+            string gameId,
+            IEnumerable<SafeXmlElement> pages
+        ) => pages.Where(page => page.GetAttribute(kGameAttribute) == gameId).ToList();
+
+        /// <summary>The name that the author typed on this Game Media page, or "" when there is none.</summary>
+        public static string GetNameOfMediaPage(SafeXmlElement page)
+        {
+            var name = page.SafeSelectNodes(
+                    ".//div[contains(@class, 'game-media-name-field')]/div[contains(@class, 'bloom-visibility-code-on')]"
+                )
+                .Cast<SafeXmlElement>()
+                .FirstOrDefault();
+            if (name == null)
+                return "";
+            // All on one line. Bloom puts an invisible U+200C after the line break that Shift+Enter makes.
+            return Regex
+                .Replace(
+                    MarkedUpText.ParseXml(name.InnerXml).PlainText(),
+                    @"(^|\s)[\s\u200C]*",
+                    " "
+                )
+                .Trim();
+        }
+
+        /// <summary>The ids of the Game Media pages from which the levels of the game take their images.</summary>
+        public static IEnumerable<string> GetMediaPages(JObject game) =>
+            GetLevels(game)
+                .Select(level => (string)level[kMediaPage])
+                .Where(id => id != null)
+                .Distinct();
+
+        // The game from another book, whose levels use the copies of its Game Media pages that this game here already has.
+        private static JObject UseMediaPagesOfGame(
+            JObject game,
+            string gameHere,
+            List<SafeXmlElement> pagesHere
+        )
+        {
+            var pages = GetPagesOfGame(gameHere, pagesHere);
+            var result = (JObject)game.DeepClone();
+            ReplaceStrings(
+                result,
+                GetMediaPages(game)
+                    .Select(id => (id, page: FindCopyOfPage(id, pages)))
+                    .Where(pair => pair.page != null)
+                    .ToDictionary(pair => pair.id, pair => pair.page.GetAttribute("id"))
+            );
+            return result;
+        }
+
+        // The pages of a game came to this book one by one: what leads from one to another leads to its copy here.
+        private static void LinkToCopiesInSameGame(
+            SafeXmlElement copy,
+            List<SafeXmlElement> pagesHere
+        )
+        {
+            var idsHere = pagesHere.Select(page => page.GetAttribute("id")).ToHashSet();
+            var pages = GetPagesOfGame(copy.GetAttribute(kGameAttribute), pagesHere);
+            var newIds = pages
+                .GroupBy(GetIdOfOriginal)
+                .Where(group => group.Key != "" && !idsHere.Contains(group.Key))
+                .ToDictionary(group => group.Key, group => group.First().GetAttribute("id"));
+            BookStarter.LeadLinksToNewPageIds(pages, newIds);
+            pages.ForEach(page => UseNewPageIdsInSettings(page, newIds));
+        }
+
+        // Lead the Next of the page to the page that now has one of these ids.
+        private static void UseNewPageIdsInSettings(
+            SafeXmlElement page,
+            Dictionary<string, string> newIds
+        )
+        {
+            var settings = ReadSettings(page);
+            if (!settings.HasValues)
+                return;
+            ReplaceStrings(settings, newIds);
+            WriteSettings(page, settings);
+        }
+
+        /// <summary>
+        /// All pages of a new book have got ids of their own, in place of those of the book from which it was made: use them
+        /// in its games. BookStarter.LeadLinksToNewPageIds does the links.
+        /// </summary>
+        /// <param name="newIds">The new id of each page, by its id in the other book</param>
+        public static void UseNewPageIds(
+            HtmlDom dom,
+            BookData data,
+            Dictionary<string, string> newIds
+        )
+        {
+            foreach (var page in dom.GetPageElements())
+                UseNewPageIdsInSettings(page, newIds);
+            var games = Read(data);
+            if (!games.HasValues)
+                return;
+            ReplaceStrings(games, newIds);
+            Write(data, games);
+        }
+
+        /// <summary>
+        /// The ids of the Game Media pages from which the levels of this page's game take their images, and which the
+        /// game does not have in this book. Empty for a page that is not played.
+        /// </summary>
+        public static List<string> GetMissingMediaPages(SafeXmlElement page, BookData data)
+        {
+            if (
+                !page.HasAttribute(kPlayedByScriptAttribute)
+                || !(Read(data)[page.GetAttribute(kGameAttribute)] is JObject game)
+            )
+                return new List<string>();
+            var pages = GetPagesOfGame(page.GetAttribute(kGameAttribute), GetPagesOfBookWith(page));
+            return GetMediaPages(game).Where(id => FindCopyOfPage(id, pages) == null).ToList();
+        }
+
+        /// <summary>Game Media pages of the game have come to this book: its levels name them by their ids here.</summary>
+        /// <param name="newIds">The id here of each page, by its id in the other book</param>
+        public static void UseMediaPages(
+            BookData data,
+            string gameId,
+            Dictionary<string, string> newIds
+        )
+        {
+            var games = Read(data);
+            ReplaceStrings(games[gameId], newIds);
+            Write(data, games);
+        }
+
+        /// <summary>
+        /// Add a copy of a game to the book, for copies of all its pages. It has no pages yet, and its name is one that no
+        /// other game of the book has.
+        /// </summary>
+        /// <returns>the id of the copy</returns>
+        public static string AddCopyOfGame(
+            JObject original,
+            BookData data,
+            Func<string, string> copyScript
+        )
+        {
+            var games = Read(data);
+            var game = (JObject)original.DeepClone();
+            game.Remove(kCopyOf);
+            if (game["script"] != null)
+                game["script"] = copyScript((string)game["script"]);
+            game["name"] = MakeUnique(
+                (string)game["name"],
+                games.Properties().Select(other => (string)other.Value["name"]).ToHashSet(),
+                " "
+            );
+            var id = Guid.NewGuid().ToString();
+            games[id] = game;
+            Write(data, games);
+            return id;
+        }
+
+        // "Fruit", or else "Fruit 2", "Fruit 3"...
+        private static string MakeUnique(string name, HashSet<string> taken, string separator)
+        {
+            if (!taken.Contains(name))
+                return name;
+            var number = 2;
+            while (taken.Contains(name + separator + number))
+                number++;
+            return name + separator + number;
+        }
+
+        /// <summary>
+        /// The pages of a copied game are all in the book: what led from one page of the original to another leads to the copy
+        /// of that page. The copy keeps a score of its own.
+        /// </summary>
+        /// <param name="newIds">The id of each copy, by the id of its original</param>
+        public static void LinkPagesOfCopiedGame(
+            string gameId,
+            Dictionary<string, string> newIds,
+            HtmlDom dom,
+            BookData data
+        )
+        {
+            var allPages = dom.GetPageElements().ToList();
+            var copies = GetPagesOfGame(gameId, allPages);
+            List<string> GetScores(IEnumerable<SafeXmlElement> pages) =>
+                pages
+                    .Select(page => (string)ReadSettings(page)["addScoreTo"])
+                    .Where(score => score != null)
+                    .ToList();
+            var used = GetScores(allPages).ToHashSet();
+            // Scores that the original keeps apart stay apart.
+            var newScores = new Dictionary<string, string>();
+            foreach (var score in GetScores(copies).Intersect(GetScores(allPages.Except(copies))))
+            {
+                newScores[score] = MakeUnique(score, used, "-");
+                used.Add(newScores[score]);
+            }
+
+            BookStarter.LeadLinksToNewPageIds(copies, newIds);
+            foreach (var page in copies)
+            {
+                UseNewPageIdsInSettings(page, newIds);
+                var settings = ReadSettings(page);
+                var score = (string)settings["addScoreTo"];
+                if (score == null || !newScores.TryGetValue(score, out var newScore))
+                    continue;
+                settings["addScoreTo"] = newScore;
+                WriteSettings(page, settings);
+            }
+
+            var games = Read(data);
+            var game = (JObject)games[gameId];
+            ReplaceStrings(game, newIds);
+            // The theme can have a new name in this book.
+            var theme = copies
+                .Where(page => !page.HasClass(kMediaPageClass))
+                .Select(GameThemeRules.GetTheme)
+                .FirstOrDefault(t => t != null);
+            if (theme != null)
+                game["theme"] = theme;
+            Write(data, games);
+        }
+
+        // Replaces each string in the JSON that is one of these keys.
+        private static void ReplaceStrings(JToken json, Dictionary<string, string> replacements)
+        {
+            var values = ((JContainer)json)
+                .Descendants()
+                .OfType<JValue>()
+                .Where(value => value.Type == JTokenType.String)
+                .ToList();
+            foreach (var value in values)
+                if (replacements.TryGetValue((string)value, out var replacement))
+                    value.Value = replacement;
         }
 
         private static IEnumerable<JObject> GetLevels(JObject game) =>
@@ -269,44 +566,58 @@ namespace Bloom.Book
         public static void JoinGameOfNearestPage(SafeXmlElement added, HtmlDom dom, BookData data)
         {
             if (
-                added.GetAttribute("data-tool-id") != "game"
-                || !string.IsNullOrEmpty(added.GetAttribute("data-activity"))
+                !IsFromGamesTemplate(added)
+                || IsPlayed(added)
                 || !string.IsNullOrEmpty(added.GetAttribute(kGameAttribute))
             )
                 return;
-            var isMenu = added.SafeSelectNodes($".//div[@{kLevelNumberAttribute}]").Length > 0;
             var pages = dom.GetPageElements().ToList();
-            var index = pages.IndexOf(added);
-            var before = pages.Take(index).Reverse();
-            var after = pages.Skip(index + 1);
-            var id = (isMenu ? after.Concat(before) : before.Concat(after))
-                .Select(page => page.GetAttribute(kGameAttribute))
-                .FirstOrDefault(game => !string.IsNullOrEmpty(game));
             var games = Read(data);
+            var id = FindGameOfNearestPage(added, pages);
             if (id != null)
-            {
-                added.SetAttribute(kGameAttribute, id);
-                WriteThemesOnPages(new[] { added }, games);
-            }
-            if (isMenu)
+                JoinGame(added, id, games);
+            if (IsMenu(added))
                 MakeLevelButtons(added, id == null ? null : games[id] as JObject, pages);
         }
 
-        // The template's menu has one button. Put one like it there for each level of the game, or none when there is
-        // nothing to play yet. A game without levels is played as if it had one.
-        private static void MakeLevelButtons(
+        // Whether the reader plays the page. A menu, an explanation or a page with the score is only looked at.
+        private static bool IsPlayed(SafeXmlElement page) =>
+            !string.IsNullOrEmpty(page.GetAttribute("data-activity"))
+            || page.HasAttribute(kPlayedByScriptAttribute);
+
+        private static bool IsFromGamesTemplate(SafeXmlElement page) =>
+            page.GetAttribute("data-tool-id") == "game";
+
+        private static SafeXmlElement[] GetLevelButtons(SafeXmlElement page) =>
+            page.SafeSelectElements($".//div[@{kLevelNumberAttribute}]");
+
+        private static bool IsMenu(SafeXmlElement page) => GetLevelButtons(page).Any();
+
+        // The id of the game of the nearest of the other pages that is in one, or null when none is.
+        private static string FindGameOfNearestPage(SafeXmlElement page, List<SafeXmlElement> pages)
+        {
+            var index = pages.IndexOf(page);
+            var before = pages.Take(index).Reverse();
+            var after = pages.Skip(index + 1);
+            return (IsMenu(page) ? after.Concat(before) : before.Concat(after))
+                .Select(other => other.GetAttribute(kGameAttribute))
+                .FirstOrDefault(game => !string.IsNullOrEmpty(game));
+        }
+
+        private static void JoinGame(SafeXmlElement page, string gameId, JObject games)
+        {
+            page.SetAttribute(kGameAttribute, gameId);
+            WriteThemesOnPages(new[] { page }, games);
+        }
+
+        // The page on which the levels of the game are played, or null when there is none yet, and the ids of the levels. A
+        // game without levels is played as if it had one, whose id is null.
+        private static (SafeXmlElement start, List<string> ids) GetStartsOfLevels(
             SafeXmlElement menu,
             JObject game,
             List<SafeXmlElement> pages
         )
         {
-            var buttons = menu.SafeSelectNodes($".//div[@{kLevelNumberAttribute}]")
-                .Cast<SafeXmlElement>()
-                .ToList();
-            // Only the template's button leads nowhere.
-            if (buttons.Count != 1 || buttons[0].HasAttribute("data-href"))
-                return;
-            var pattern = buttons[0];
             var levels = game == null ? new List<JObject>() : GetLevels(game).ToList();
             var playedPages = pages
                 .Where(page =>
@@ -320,18 +631,69 @@ namespace Bloom.Book
                 playedPages.FirstOrDefault(page =>
                     levels.Any() && page.HasAttribute(kPlayedByScriptAttribute)
                 ) ?? playedPages.FirstOrDefault();
+            return (
+                start,
+                levels.Select(level => (string)level["id"]).DefaultIfEmpty(null).ToList()
+            );
+        }
+
+        private static void LeadToLevel(
+            SafeXmlElement button,
+            int index,
+            SafeXmlElement start,
+            string levelId
+        )
+        {
+            button.SetAttribute(kLevelNumberAttribute, (index + 1).ToString());
+            button.SetAttribute("data-href", "#" + start.GetAttribute("id"));
+            if (levelId != null)
+                button.SetAttribute(kLevelAttribute, levelId);
+            else
+                button.RemoveAttribute(kLevelAttribute);
+        }
+
+        // A menu came from the game of another book: its buttons start the levels of this game instead, in order. A button for
+        // which there is no level goes away. Where there are more levels, the author adds the buttons, because the menu has a
+        // design of its own.
+        private static void LeadLevelButtonsToGame(
+            SafeXmlElement menu,
+            JObject game,
+            List<SafeXmlElement> pages
+        )
+        {
+            var (start, ids) = GetStartsOfLevels(menu, game, pages);
+            var buttons = GetLevelButtons(menu);
+            for (var i = 0; i < buttons.Length; i++)
+            {
+                if (start != null && i < ids.Count)
+                    LeadToLevel(buttons[i], i, start, ids[i]);
+                else
+                    buttons[i].ParentNode.RemoveChild(buttons[i]);
+            }
+        }
+
+        // The template's menu has one button. Put one like it there for each level of the game, or none when there is
+        // nothing to play yet. A game without levels is played as if it had one.
+        private static void MakeLevelButtons(
+            SafeXmlElement menu,
+            JObject game,
+            List<SafeXmlElement> pages
+        )
+        {
+            var buttons = GetLevelButtons(menu);
+            // Only the template's button leads nowhere.
+            if (buttons.Length != 1 || buttons[0].HasAttribute("data-href"))
+                return;
+            var pattern = buttons[0];
+            var (start, ids) = GetStartsOfLevels(menu, game, pages);
             if (start != null)
             {
-                var ids = levels.Select(level => (string)level["id"]).DefaultIfEmpty(null).ToList();
                 var isLandscape = menu.GetAttribute("data-initial-page-orientation") == "landscape";
                 var places = PlaceLevelButtons(ids.Count, isLandscape);
                 for (var i = 0; i < ids.Count; i++)
                 {
                     var button = (SafeXmlElement)pattern.CloneNode(true);
-                    button.SetAttribute(kLevelNumberAttribute, (i + 1).ToString());
-                    button.SetAttribute("data-href", "#" + start.GetAttribute("id"));
-                    if (ids[i] != null)
-                        button.SetAttribute(kLevelAttribute, ids[i]);
+                    LeadToLevel(button, i, start, ids[i]);
                     button.SetAttribute("style", places[i]);
                     // Each object of a canvas has a layer of its own. The template's button has the top one.
                     button.SetAttribute(
@@ -507,6 +869,14 @@ namespace Bloom.Book
             }
         }
 
+        private static void WriteSettings(SafeXmlElement page, JObject settings)
+        {
+            if (settings.HasValues)
+                page.SetAttribute(kSettingsAttribute, settings.ToString(Formatting.None));
+            else
+                page.RemoveAttribute(kSettingsAttribute);
+        }
+
         private static void MakeGame(IEnumerable<SafeXmlElement> pages, JObject games)
         {
             var id = Guid.NewGuid().ToString();
@@ -565,10 +935,7 @@ namespace Bloom.Book
                 settings.Remove("shuffleTasks");
                 settings.Remove("stopAfterTasks");
             }
-            if (settings.HasValues)
-                page.SetAttribute(kSettingsAttribute, settings.ToString(Formatting.None));
-            else
-                page.RemoveAttribute(kSettingsAttribute);
+            WriteSettings(page, settings);
             RemoveWhatGameHolds(page);
         }
 

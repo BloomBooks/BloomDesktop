@@ -1209,3 +1209,114 @@
         user-select: none;
     }
 }
+
+// Images, words and videos for the rounds of a game. Readers never see this page, so it looks like a part of Bloom and not like paper, it
+// has nothing of the theme of its game, and it can be as long as its table.
+.bloom-page.bloom-game-media-page {
+    height: auto !important;
+    max-height: none !important;
+    background: #3a3a3a !important;
+    color: #f1f1f1;
+    border-radius: 12px;
+    font-family: Roboto, sans-serif;
+    .marginBox {
+        position: relative !important;
+        top: 0 !important;
+        left: 0 !important;
+        width: 100% !important;
+        height: auto !important;
+        min-height: inherit;
+        box-sizing: border-box;
+        background: transparent !important;
+        // The room at the right is for the buttons of a row.
+        padding: 16px 40px 16px 18px;
+    }
+    .game-media-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+    .game-media-heading {
+        font-size: 18px;
+        font-weight: bold;
+        line-height: 1.2;
+    }
+    .game-media-note {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13px;
+        color: #ffd479;
+        &::before {
+            content: "";
+            width: 18px;
+            height: 18px;
+            background: center / contain no-repeat
+                url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffd479' d='M12 7a5 5 0 0 1 4.640 6.830l2.920 2.920A11.800 11.800 0 0 0 23 12c-1.730-4.390-6-7.500-11-7.500-1.400 0-2.740.250-3.980.700l2.160 2.160A4.900 4.900 0 0 1 12 7zM2 4.270l2.740 2.740A11.800 11.800 0 0 0 1 12c1.730 4.390 6 7.500 11 7.500 1.550 0 3.030-.300 4.380-.840l3.350 3.340L21 20.730 3.270 3zM7.530 9.800l1.550 1.550A3 3 0 0 0 12.650 14.920l1.550 1.550A5 5 0 0 1 7.530 9.800z'/%3E%3C/svg%3E");
+        }
+    }
+    .game-media-name {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 14px;
+        font-size: 13px;
+    }
+    .game-media-name-field {
+        flex: 1;
+        height: auto;
+        min-height: 28px;
+        border: 2px solid #d8d8d8;
+        border-radius: 4px;
+        .bloom-editable {
+            min-height: 28px;
+            padding: 3px 8px;
+            box-sizing: border-box;
+            font-size: 12pt !important;
+            color: #f1f1f1 !important;
+            background: transparent !important;
+        }
+    }
+    .game-media-columns {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        margin-top: 14px;
+        font-size: 13px;
+        font-weight: bold;
+        text-align: center;
+        > div {
+            padding-bottom: 6px;
+        }
+    }
+    .game-media-table {
+        height: auto !important;
+        // The sizes that the table works out fit its rows into the height that it has.
+        grid-template-rows: none !important;
+        grid-auto-rows: 90px;
+        row-gap: 8px !important;
+        .bloom-cell {
+            --this-padding: 4px;
+            min-width: 0;
+            // White, because most images and words are made for that.
+            background: white !important;
+            border: none !important;
+            color: black;
+            &:nth-child(3n + 1) {
+                border-radius: 6px 0 0 6px !important;
+            }
+            &:nth-child(3n) {
+                border-radius: 0 6px 6px 0 !important;
+            }
+        }
+        .bloom-editable {
+            text-align: center;
+            color: black !important;
+        }
+        .bloom-editable.bloom-visibility-code-on {
+            display: flex !important;
+            flex-direction: column;
+            justify-content: center;
+        }
+    }
+}

@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { withScriptedGameChangesUndone } from "bloom-player";
 import {
     preparePageForPlay,
@@ -45,6 +45,12 @@ describe("play mode and touch-action", () => {
 
 // In the browser project because the page's script is a real module, which jsdom cannot import.
 describe("a page that a script plays", () => {
+    // C# injects this in Bloom. Play asks it for the language of the texts.
+    beforeEach(() => {
+        vi.stubGlobal("GetSettings", () => ({ languageForNewTextBoxes: "en" }));
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
     let frame: HTMLIFrameElement | undefined;
     afterEach(() => {
         frame?.remove();

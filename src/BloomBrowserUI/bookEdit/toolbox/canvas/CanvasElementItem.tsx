@@ -443,7 +443,7 @@ export const CanvasElementCardItem: React.FunctionComponent<{
         <BloomTooltip
             tip={{
                 l10nKey: "EditTab.Toolbox.DragActivity.Card.Tooltip",
-                english: "Card: a picture with a border",
+                english: "Card: an image with a border",
             }}
         >
             <CanvasElementSvgItem

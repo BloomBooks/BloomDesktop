@@ -21,15 +21,15 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 | remove-empty-panes | root, many-books | 7,344 | page-layout |
 | black-and-white | root, many-books | 7,093 | redraw-pictures-with-ai, page-size |
 | big-book | root, many-books | 6,756 | page-size, fonts-and-styles, redraw-pictures-with-ai |
-| games-scripted | root, games | 5,981 | games-quiz, games-drag, games-colors |
-| games-colors | root, games | 5,955 |  |
-| games-from-widget | root, games | 5,937 |  |
+| games-scripted | root, games | 5,999 | games-quiz, games-drag, games-colors |
+| games-colors | root, games | 5,962 |  |
+| games-from-widget | root, games | 5,944 |  |
 | many-books | root | 5,741 |  |
-| games-drag | root, games | 5,719 |  |
+| games-drag | root, games | 5,726 |  |
 | pictures | root | 5,707 | picture-bubbles-and-buttons, redraw-pictures-with-ai |
 | upload-to-bloom-library | root, check-before-publishing | 5,470 | get-books-from-bloom-library |
-| games-quiz | root, games | 5,390 | games-modernize |
-| games-modernize | root, games | 5,371 |  |
+| games-quiz | root, games | 5,397 | games-modernize |
+| games-modernize | root, games | 5,378 |  |
 | add-or-remove-pages | root | 5,265 | page-layout, check-before-publishing |
 | recordings | root | 5,181 |  |
 | text-and-languages | root | 5,180 | recordings |
@@ -37,9 +37,9 @@ The root and the skills on the way to this one, in tokens. The pages that are on
 | page-layout | root | 5,050 | remove-empty-panes |
 | fonts-and-styles | root | 5,015 | games-colors, make-text-fit |
 | book-theme-and-colors | root | 4,893 | page-layout |
-| games-widget | root, games | 4,859 | games-from-widget |
+| games-widget | root, games | 4,866 | games-from-widget |
 | check-before-publishing | root | 4,631 |  |
-| games | root | 4,583 | add-or-remove-pages |
+| games | root | 4,590 | add-or-remove-pages |
 | front-and-back-matter | root | 4,528 | book-theme-and-colors, fonts-and-styles, pictures |
 | redraw-pictures-with-ai | root | 4,457 |  |
 | decodable-and-leveled-readers | root | 4,199 |  |

@@ -91,6 +91,20 @@ interface IPageMenuItem {
     addEllipsis?: boolean;
 }
 
+/**
+ * Most pages are in no game, so Copy Game shows only where the game has other pages to copy. There is one Paste command,
+ * named after what was copied.
+ */
+function hideGameItemsNotNeeded(items: IPageMenuItem[]): IPageMenuItem[] {
+    const isEnabled = (id: string) =>
+        !!items.find((item) => item.id === id)?.enabled;
+    const unusedPaste = isEnabled("pasteGame") ? "pastePage" : "pasteGame";
+    return items.filter(
+        (item) =>
+            item.id !== unusedPaste && (item.id !== "copyGame" || item.enabled),
+    );
+}
+
 interface IContextMenuPoint {
     mouseX: number;
     mouseY: number;
@@ -499,9 +513,21 @@ const PageList: React.FunctionComponent<{ initialPageLayout: string }> = (
             icon: <ContentCopyIcon style={pageThumbnailMenuIconStyle} />,
         },
         {
+            id: "copyGame",
+            label: "Copy Game",
+            l10nId: "EditTab.CopyGame",
+            icon: <ContentCopyIcon style={pageThumbnailMenuIconStyle} />,
+        },
+        {
             id: "pastePage",
             label: "Paste Page",
             l10nId: "EditTab.PastePage",
+            icon: <ContentPasteIcon style={pageThumbnailMenuIconStyle} />,
+        },
+        {
+            id: "pasteGame",
+            label: "Paste Game",
+            l10nId: "EditTab.PasteGame",
             icon: <ContentPasteIcon style={pageThumbnailMenuIconStyle} />,
         },
         {
@@ -800,7 +826,7 @@ const PageList: React.FunctionComponent<{ initialPageLayout: string }> = (
             const hostFrameRect = (
                 window.frameElement as HTMLElement | null
             )?.getBoundingClientRect();
-            setContextMenuItems(menuItems);
+            setContextMenuItems(hideGameItemsNotNeeded(menuItems));
             setContextMenuPoint({
                 mouseX: (hostFrameRect?.left ?? 0) + x - 2,
                 mouseY: (hostFrameRect?.top ?? 0) + y - 4,

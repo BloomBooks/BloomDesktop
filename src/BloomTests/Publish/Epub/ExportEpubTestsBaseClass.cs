@@ -200,7 +200,8 @@ namespace BloomTests.Publish.Epub
             BookInfo.HowToPublishImageDescriptions howToPublishImageDescriptions =
                 BookInfo.HowToPublishImageDescriptions.None,
             Action<EpubMaker> extraInit = null,
-            bool unpaginated = true
+            bool unpaginated = true,
+            WebSocketProgress progress = null
         )
         {
             // BringBookUpToDate is done on entering the Publish tab, outside the scope of these tests.
@@ -217,7 +218,7 @@ namespace BloomTests.Publish.Epub
                 maker.Unpaginated = unpaginated;
                 maker.PublishImageDescriptions = howToPublishImageDescriptions;
                 extraInit?.Invoke(maker);
-                maker.SaveEpub(epubPath, new NullWebSocketProgress());
+                maker.SaveEpub(epubPath, progress ?? new NullWebSocketProgress());
             }
             Assert.That(File.Exists(epubPath));
             _epub = new ZipFile(epubPath);

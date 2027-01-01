@@ -12,7 +12,12 @@ const bloom = vi.hoisted(() => ({
 }));
 vi.mock("../../../utils/bloomApi", async (importOriginal) => ({
     ...(await importOriginal<object>()),
-    getAsync: async () => ({ data: { games: bloom.games, pages: [] } }),
+    getAsync: async () => ({
+        data: {
+            games: bloom.games,
+            pages: [{ id: "played", game: "g", levels: [] }],
+        },
+    }),
     postJsonAsync: async (
         _url: string,
         data: { games: GamesOfBook; gameOfPages: Record<string, string> },
@@ -20,6 +25,10 @@ vi.mock("../../../utils/bloomApi", async (importOriginal) => ({
         bloom.games = data.games;
         bloom.gameOfPages = data.gameOfPages;
     },
+}));
+vi.mock("../../../react_components/featureStatus", async (original) => ({
+    ...(await original<object>()),
+    useGetFeatureStatus: () => ({ visible: true }),
 }));
 vi.mock("../../../utils/WebSocketManager", () => ({
     default: { addListener: () => {} },
@@ -79,9 +88,13 @@ const choose = async (value: string) => {
 
 test("an ordinary page can go into a game, with its theme, and out of it, without", async () => {
     await show('<div class="bloom-page" id="p"></div>');
+    const hasRename = () =>
+        !!document.querySelector('[data-testid="rename-game"]');
+    expect(hasRename()).toBe(false);
 
     await choose("g");
     expect(page.getAttribute("data-game")).toBe("g");
+    expect(hasRename()).toBe(true);
     expect(page.className).toBe("bloom-page game-theme-green");
     expect(bloom.gameOfPages).toEqual({ p: "g" });
 
@@ -99,6 +112,15 @@ test("a page of the Games template keeps its theme when it goes out of its game"
     await choose("none");
     expect(page.hasAttribute("data-game")).toBe(false);
     expect(page.className).toBe("bloom-page game-theme-green");
+});
+
+test("a game without pages is not offered", async () => {
+    bloom.games.leftover = { name: "Leftover", settings: {} };
+    await show('<div class="bloom-page" id="p"></div>');
+    expect(openList().map((one) => one.getAttribute("data-value"))).toEqual([
+        "none",
+        "g",
+    ]);
 });
 
 test("a page that is played cannot be in no game", async () => {

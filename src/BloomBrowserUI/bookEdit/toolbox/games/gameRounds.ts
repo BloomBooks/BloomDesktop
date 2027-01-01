@@ -1,7 +1,12 @@
-import { GameScriptModule, kGameScriptAttribute, TaskRow } from "bloom-player";
+import { GameScriptModule, kGameScriptAttribute } from "bloom-player";
 
-import { getAsync } from "../../../utils/bloomApi";
-import { getGameOfPage, getPagesOfBook, kGameAttribute } from "./gamesOfBook";
+import {
+    getGameOfPage,
+    getPagesOfBook,
+    kGameAttribute,
+    loadSavedPage,
+    RoundOfGame,
+} from "./gamesOfBook";
 
 // The rounds of a scripted game, for the dialog in which the author edits them (EditRoundsDialog.tsx).
 // Each level of the game has them (gamesOfBook.ts): a row of values for each round, which bloom-player gives to the
@@ -52,9 +57,11 @@ export type DraftRound = {
     // For React, since rounds can be alike.
     key: number;
     isPlayed: boolean;
+    // The id of the item that it takes from the set of its level. Undefined: any.
+    media?: string;
     values: Record<string, DraftValue>;
     // The row as the page has it, for what the dialog does not show.
-    row: TaskRow;
+    row: RoundOfGame;
 };
 
 type ScriptWithRounds = GameScriptModule & {
@@ -92,12 +99,7 @@ async function getPlayedPage(page: HTMLElement): Promise<HTMLElement> {
             other.isPlayedByScript &&
             other.game === page.getAttribute(kGameAttribute),
     );
-    if (!played) return page;
-    const { data } = await getAsync(
-        `pageList/pageContent?page-id=${encodeURIComponent(played.id)}`,
-    );
-    // The pictures of a document made this way do not load.
-    return new DOMParser().parseFromString(data.content, "text/html").body;
+    return played ? loadSavedPage(played.id) : page;
 }
 
 export function makeRoundsColumns(
@@ -196,12 +198,13 @@ export function pickWords(
 let lastKey = 0;
 
 export function readDraftRounds(
-    rows: TaskRow[],
+    rows: RoundOfGame[],
     columns: RoundsColumn[],
 ): DraftRound[] {
-    return (rows.length ? rows : [{}]).map((row: TaskRow) => ({
+    return (rows.length ? rows : [{}]).map((row) => ({
         key: ++lastKey,
-        isPlayed: !(row as TaskRow & { skip?: boolean }).skip,
+        isPlayed: !row.skip,
+        media: row.media,
         values: Object.fromEntries(
             columns.map((column) => [
                 column.name,
@@ -235,8 +238,15 @@ export function copyRound(
     columns
         .filter((column) => column.type === "text")
         .forEach((column) => (values[column.name] = {}));
-    const { id: _, ...row } = round.row as TaskRow & { id?: string };
-    return { ...round, key: ++lastKey, isPlayed: true, values, row };
+    const { id: _, ...row } = round.row;
+    return {
+        ...round,
+        key: ++lastKey,
+        isPlayed: true,
+        media: undefined,
+        values,
+        row,
+    };
 }
 
 // Whether one number or one choice, as it stands in its field, is one that the script allows.
@@ -276,9 +286,9 @@ export function isRoundValid(
 export function makeRows(
     rounds: DraftRound[],
     columns: RoundsColumn[],
-): TaskRow[] {
+): RoundOfGame[] {
     return rounds.map((round) => {
-        const { skip: _, ...rest } = round.row as TaskRow & { skip?: boolean };
+        const { skip: _, media: __, ...rest } = round.row;
         const values = { ...rest.values };
         columns.forEach((column) => {
             const value = round.values[column.name];
@@ -294,7 +304,8 @@ export function makeRows(
             id: crypto.randomUUID(),
             ...rest,
             values,
+            ...(round.media && { media: round.media }),
             ...(!round.isPlayed && { skip: true }),
-        } as TaskRow;
+        };
     });
 }

@@ -230,11 +230,7 @@ namespace Bloom.web
         dynamic GetPageObject(IPage page, ref int pageNumber)
         {
             dynamic result = new ExpandoObject();
-            string captionI18nId;
-            var caption = page.GetCaptionOrPageNumber(ref pageNumber, out captionI18nId);
-            if (!string.IsNullOrEmpty(captionI18nId))
-                caption = I18NApi.GetTranslationDefaultMayNotBeEnglish(captionI18nId, caption);
-            result.caption = caption;
+            result.caption = GetCaption(page, ref pageNumber);
 
             // We'd like to answer XmlHtmlConverter.ConvertElementToHtml5(page.GetDivNodeForThisPage());
             // But it's too slow...as much as 80ms/page for picture dictionary pages
@@ -249,7 +245,21 @@ namespace Bloom.web
             // (xmatter) rather than the main content. The UI uses this to distinguish template
             // pages from user-editable content pages.
             result.isXMatter = page.IsXMatter;
+            // No link can lead to such a page, because readers never see it.
+            result.isHiddenInPlayer = page.GetDivNodeForThisPage()
+                .HasClass(HtmlDom.kHideInPlayerClass);
             return result;
+        }
+
+        /// <summary>
+        /// What to show for the page in a list of pages: its number, or what it is called, in the UI language.
+        /// </summary>
+        internal static string GetCaption(IPage page, ref int pageNumber)
+        {
+            var caption = page.GetCaptionOrPageNumber(ref pageNumber, out var captionI18nId);
+            if (!string.IsNullOrEmpty(captionI18nId))
+                caption = I18NApi.GetTranslationDefaultMayNotBeEnglish(captionI18nId, caption);
+            return caption;
         }
 
         internal void ClearPagesCache()
@@ -369,7 +379,16 @@ namespace Bloom.web
             // The page list shows pages small, and its pictures are made small to match. The All Pages
             // view (bookGridView.ts) shows them at full size, so it asks for the pictures themselves.
             var fullSizePictures = request.GetParamOrNull("full-size") == "true";
-            answer.content = GetReadOnlyPageContent(page, fullSizePictures);
+            // The Game Tool reads which videos a Game Media page has (gameMediaSets.ts).
+            var keepVideos = request.GetParamOrNull("videos") == "true";
+            answer.content = GetReadOnlyPageContent(page, fullSizePictures, keepVideos);
+            // The author may have changed the name since the page list got its captions. A Game Media
+            // page has no number, so its caption does not depend on the pages before it.
+            if (page.GetDivNodeForThisPage().HasClass(GamesOfBook.kMediaPageClass))
+            {
+                var unusedPageNumber = 0;
+                answer.caption = GetCaption(page, ref unusedPageNumber);
+            }
             request.ReplyWithJson(answer);
         }
 
@@ -386,12 +405,16 @@ namespace Bloom.web
         }
 
         /// <summary>
-        /// The page's HTML as the page list and the All Pages view show it: read-only and without its
-        /// videos. Unless <paramref name="fullSizePictures"/> is true, it is for a thumbnail, so its
+        /// The page's HTML as the page list and the All Pages view show it: read-only and, unless
+        /// <paramref name="keepVideos"/> is true, without its videos. Unless <paramref name="fullSizePictures"/> is true, it is for a thumbnail, so its
         /// pictures are marked to be served small (see MarkPicturesToBeServedSmall) and it has no
         /// widgets (see RemoveWidgetFrames).
         /// </summary>
-        internal static string GetReadOnlyPageContent(IPage page, bool fullSizePictures)
+        internal static string GetReadOnlyPageContent(
+            IPage page,
+            bool fullSizePictures,
+            bool keepVideos = false
+        )
         {
             if (page == null)
             {
@@ -399,11 +422,8 @@ namespace Bloom.web
             }
 
             var pageElement = page.GetDivNodeForThisPage().CloneNode(true) as SafeXmlElement;
-            var videos = pageElement.SafeSelectNodes(".//video").Cast<SafeXmlElement>().ToArray();
-            foreach (var video in videos)
-            {
-                video.ParentNode.RemoveChild(video);
-            }
+            if (!keepVideos)
+                pageElement.DeleteNodes(".//video");
 
             if (!fullSizePictures)
             {
