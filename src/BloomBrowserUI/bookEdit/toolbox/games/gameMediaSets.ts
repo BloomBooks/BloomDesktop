@@ -1,4 +1,5 @@
 import { isPlaceHolderImage } from "../../js/bloomImages";
+import { mapVisibleText } from "../../js/textHighlightManager";
 import {
     kGameMediaRowIdAttribute,
     LevelOfGame,
@@ -23,12 +24,15 @@ export type GameMediaSet = {
     items: GameMediaItem[];
 };
 
+// The text that shows in this box, all on one line.
 function getText(within: Element | null | undefined): string | undefined {
-    return (
-        within
-            ?.querySelector(".bloom-editable.bloom-visibility-code-on")
-            ?.textContent?.trim() || undefined
+    const box = within?.querySelector(
+        ".bloom-editable.bloom-visibility-code-on",
     );
+    if (!box) return undefined;
+    // Bloom puts an invisible U+200C after the line break that Shift+Enter makes.
+    const text = mapVisibleText(box).text.replace(/(^|\s)[\s\u200C]*/g, " ");
+    return text.trim() || undefined;
 }
 
 function readSet(pageId: string, page: Element): GameMediaSet {

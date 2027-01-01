@@ -230,11 +230,7 @@ namespace Bloom.web
         dynamic GetPageObject(IPage page, ref int pageNumber)
         {
             dynamic result = new ExpandoObject();
-            string captionI18nId;
-            var caption = page.GetCaptionOrPageNumber(ref pageNumber, out captionI18nId);
-            if (!string.IsNullOrEmpty(captionI18nId))
-                caption = I18NApi.GetTranslationDefaultMayNotBeEnglish(captionI18nId, caption);
-            result.caption = caption;
+            result.caption = GetCaption(page, ref pageNumber);
 
             // We'd like to answer XmlHtmlConverter.ConvertElementToHtml5(page.GetDivNodeForThisPage());
             // But it's too slow...as much as 80ms/page for picture dictionary pages
@@ -250,8 +246,22 @@ namespace Bloom.web
             // pages from user-editable content pages.
             result.isXMatter = page.IsXMatter;
             // No link can lead to such a page, because readers never see it.
-            result.isGameMedia = page.GetDivNodeForThisPage().HasClass(GamesOfBook.kMediaPageClass);
+            result.isGameMedia = IsGameMedia(page);
             return result;
+        }
+
+        private static bool IsGameMedia(IPage page) =>
+            page.GetDivNodeForThisPage().HasClass(GamesOfBook.kMediaPageClass);
+
+        /// <summary>
+        /// What to show for the page in a list of pages: its number, or what it is called, in the UI language.
+        /// </summary>
+        internal static string GetCaption(IPage page, ref int pageNumber)
+        {
+            var caption = page.GetCaptionOrPageNumber(ref pageNumber, out var captionI18nId);
+            if (!string.IsNullOrEmpty(captionI18nId))
+                caption = I18NApi.GetTranslationDefaultMayNotBeEnglish(captionI18nId, caption);
+            return caption;
         }
 
         internal void ClearPagesCache()
@@ -374,6 +384,13 @@ namespace Bloom.web
             // The Game Tool reads which videos a Game Media page has (gameMediaSets.ts).
             var keepVideos = request.GetParamOrNull("videos") == "true";
             answer.content = GetReadOnlyPageContent(page, fullSizePictures, keepVideos);
+            // The author may have changed the name since the page list got its captions. A Game Media
+            // page has no number, so its caption does not depend on the pages before it.
+            if (IsGameMedia(page))
+            {
+                var unusedPageNumber = 0;
+                answer.caption = GetCaption(page, ref unusedPageNumber);
+            }
             request.ReplyWithJson(answer);
         }
 

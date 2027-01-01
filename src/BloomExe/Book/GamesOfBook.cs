@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Bloom.SafeXml;
+using Bloom.Spreadsheet;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -250,6 +252,26 @@ namespace Bloom.Book
             string gameId,
             IEnumerable<SafeXmlElement> pages
         ) => pages.Where(page => page.GetAttribute(kGameAttribute) == gameId).ToList();
+
+        /// <summary>The name that the author typed on this Game Media page, or "" when there is none.</summary>
+        public static string GetNameOfMediaPage(SafeXmlElement page)
+        {
+            var name = page.SafeSelectNodes(
+                    ".//div[contains(@class, 'game-media-name-field')]/div[contains(@class, 'bloom-visibility-code-on')]"
+                )
+                .Cast<SafeXmlElement>()
+                .FirstOrDefault();
+            if (name == null)
+                return "";
+            // All on one line. Bloom puts an invisible U+200C after the line break that Shift+Enter makes.
+            return Regex
+                .Replace(
+                    MarkedUpText.ParseXml(name.InnerXml).PlainText(),
+                    @"(^|\s)[\s\u200C]*",
+                    " "
+                )
+                .Trim();
+        }
 
         /// <summary>The ids of the Game Media pages from which the levels of the game take their images.</summary>
         public static IEnumerable<string> GetMediaPages(JObject game) =>

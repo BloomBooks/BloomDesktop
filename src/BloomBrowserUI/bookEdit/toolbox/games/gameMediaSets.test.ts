@@ -65,6 +65,15 @@ test("the sets are those of the game's own media pages, without the empty rows",
     ]);
 });
 
+test("a name or text on several lines has a space between them", async () => {
+    mocks.pages.animals = `<div class="bloom-page bloom-game-media-page">
+        <div class="game-media-name-field"><div class="bloom-editable bloom-visibility-code-on"><p>Wild</p><p>animals</p></div></div>
+        ${row("cow", "cow.png", '<p>a <b>c</b>ow<span class="bloom-linebreak"></span>\u200Ceats</p>')}</div>`;
+    const [set] = await loadGameMediaSets("g", [], [info("animals", "g")]);
+    expect(set.name).toBe("Wild animals");
+    expect(set.items[0].text).toBe("a cow eats");
+});
+
 test("a set of another game is offered where a level uses it, as after its author made a new game of a page", async () => {
     const sets = await loadGameMediaSets(
         "new",

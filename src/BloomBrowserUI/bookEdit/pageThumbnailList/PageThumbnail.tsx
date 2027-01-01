@@ -33,6 +33,8 @@ export const PageThumbnail: React.FunctionComponent<{
             props.left ? "left" : "right"
         }"><div class="marginBox">content</div></div>`,
     );
+    // A Game Media page is captioned with the name typed on it, so its caption comes again with its content.
+    const [captionFromContent, setCaptionFromContent] = useState<string>();
     // This is something of a hack. When the page content needs to be reloaded,
     // an event comes to the parent list. Using the key, it will look up our callback
     // function and call it. This increments the value. A new value in reloadValue
@@ -88,6 +90,7 @@ export const PageThumbnail: React.FunctionComponent<{
                 }
 
                 setContent(htmlContent);
+                setCaptionFromContent(response.data.caption);
             },
             (_error) => {
                 // Handle errors gracefully (e.g., when a page is deleted or moved while
@@ -135,7 +138,9 @@ export const PageThumbnail: React.FunctionComponent<{
                             <div className="pageOverflowsMarker" />
                         )}
                     </div>
-                    <div className="thumbnailCaption">{props.page.caption}</div>
+                    <div className="thumbnailCaption">
+                        {captionFromContent ?? props.page.caption}
+                    </div>
                 </>
             )}
         </div>

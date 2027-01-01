@@ -263,6 +263,11 @@ body {
     // BL336 leave space for 3 lines of caption
     font-size: 9pt;
     line-height: 1.3em;
+    // The name that an author gives a Game Media page can be of any length.
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow-wrap: break-word;
 }
 
 html,

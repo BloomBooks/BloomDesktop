@@ -775,7 +775,7 @@
         <note>The name of the Show Answer button of a game page. That button has only an image. The name shows in a list, after "Game buttons:".</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.NextGetsAttention" translate="no">
-        <source xml:lang="en">Draw attention to the 'Next' button</source>
+        <source xml:lang="en">Next gets attention</source>
         <note>ID: EditTab.Toolbox.DragActivity.NextGetsAttention</note>
         <note>Obsolete as of 6.6</note>
         <note>A setting of a game page, in the Game Tool: how its Next button invites the reader to press it once the page is finished. The choices are None, Gentle pulse, Strong pulse and Wiggle.</note>

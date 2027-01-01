@@ -76,6 +76,20 @@ describe("page thumbnail captions", () => {
         ["left", true],
         ["right", true],
     ] as const)("%s column, selected: %s", (column, selected) => {
+        it("a longer caption is cut off after three lines", () => {
+            const { caption } = layOutListItem(
+                "A5Portrait",
+                column,
+                selected,
+                "Animals of the forest and of the river that children know well",
+            );
+            const lineHeight = parseFloat(getComputedStyle(caption).lineHeight);
+            expect(caption.scrollHeight).toBeGreaterThan(lineHeight * 4);
+            expect(
+                Math.round(caption.getBoundingClientRect().height / lineHeight),
+            ).toBe(3);
+        });
+
         it.each(kLayouts)(
             "%s captions sit just below the thumbnail and end before the next row",
             (layout) => {
