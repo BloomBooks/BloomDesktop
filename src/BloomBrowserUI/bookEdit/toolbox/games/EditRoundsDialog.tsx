@@ -436,12 +436,13 @@ const isLevel = (id: UniqueIdentifier): boolean => typeof id === "string";
 
 // The rounds of a level, which name only rows of the set that it uses now. It can have used another, and a round can have come
 // from another level.
-const forgetMediaOfOtherSets = (level: DraftLevel): DraftRound[] =>
-    level.rounds.map((round) =>
+function forgetMediaOfOtherSets(level: DraftLevel): DraftRound[] {
+    return level.rounds.map((round) =>
         level.mediaSet?.items.some((item) => item.id === round.media)
             ? round
             : { ...round, media: undefined },
     );
+}
 
 /** The levels after a round has gone to the place of another. A level keeps its last round. */
 export function moveRound<T extends { rounds: { key: number }[] }>(

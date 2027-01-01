@@ -4067,10 +4067,20 @@ namespace Bloom.Book
                     IsFolderOfBloomTemplate(sourceBookFolder)
                         || ImageUtils.IsPlaceholderImageFilename(fileName)
                 );
-                if (newName != fileName)
-                    HtmlDom.SetImageElementUrl(
-                        element,
-                        UrlPathString.CreateFromUnencodedString(newName)
+                if (newName == fileName)
+                    continue;
+                var newUrl = UrlPathString.CreateFromUnencodedString(newName);
+                if (element.Name.Equals("img", StringComparison.OrdinalIgnoreCase))
+                    HtmlDom.SetImageElementUrl(element, newUrl);
+                else
+                    // A background. The rest of the style, such as a size, stays.
+                    element.SetAttribute(
+                        "style",
+                        Regex.Replace(
+                            element.GetAttribute("style"),
+                            @"(background-image:\s*url\()(['""]?).*?\2\)",
+                            match => $"{match.Groups[1].Value}'{newUrl.UrlEncoded}')"
+                        )
                     );
             }
         }

@@ -21,22 +21,23 @@ import {
 import "./gameMediaPage.less";
 
 const kId = "EditTab.GameMedia.";
-const localize = (
+function localize(
     id: string,
     english: string,
     show: (text: string) => void,
-) => {
+): void {
     show(english);
     void theOneLocalizationManager
         .asyncGetText(kId + id, english, "")
         .then(show);
-};
+}
 
 const kColumnTypes = ["image", "text", "video"];
 
 /** Whether the table is that of a Game Media Page, whose columns are fixed. */
-export const isGameMediaTable = (table: Element): boolean =>
-    !!table.closest("." + kGameMediaPageClass);
+export function isGameMediaTable(table: Element): boolean {
+    return !!table.closest("." + kGameMediaPageClass);
+}
 
 const kIcons = {
     add: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",

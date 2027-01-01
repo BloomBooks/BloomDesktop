@@ -175,6 +175,7 @@ namespace BloomTests.Book
             Assert.That(ids, Has.No.Member("media"));
         }
 
+        /// <summary>The copy shares nothing with the original, also when it is pasted in the middle of it.</summary>
         [TestCase("menu")]
         [TestCase("play")]
         public void PasteGame_SameBook_MakesAnIndependentGameAfterTheLastPageOfTheOriginal(
@@ -210,6 +211,7 @@ namespace BloomTests.Book
             );
         }
 
+        /// <summary>The script, the images and the sounds come along.</summary>
         [Test]
         public void PasteGame_OtherBook_BringsAllThatItNeeds_EachTimeAGameOfItsOwn()
         {
@@ -240,6 +242,7 @@ namespace BloomTests.Book
             );
         }
 
+        /// <summary>The rounds of the page take their images from that page.</summary>
         [Test]
         public void PastePage_PlayedPage_OtherBook_BringsItsMediaPageOnce()
         {
@@ -262,6 +265,7 @@ namespace BloomTests.Book
             Assert.That(File.Exists(Path.Combine(destination.FolderPath, "cow.png")), Is.True);
         }
 
+        /// <summary>The pages of a game can be pasted one by one, in any order.</summary>
         [TestCase("media", "play")]
         [TestCase("menu", "play")]
         public void PastePage_OneAfterAnother_BookWithoutGames_MakesOneGame(
@@ -287,6 +291,7 @@ namespace BloomTests.Book
             );
         }
 
+        /// <summary>The same, for the buttons of a menu.</summary>
         [TestCase("menu", "play")]
         [TestCase("play", "menu")]
         public void PastePage_OneAfterAnother_OtherBook_MenuLeadsToTheCopyOfItsPage(
@@ -308,6 +313,30 @@ namespace BloomTests.Book
             Assert.That(
                 LinksOf(menu),
                 Is.EqualTo(new[] { "#" + IdOf(play), "#" + IdOf(play), "#elsewhere" })
+            );
+        }
+
+        /// <summary>An image can be a background, as on pages of older books. The rest of its style stays.</summary>
+        [Test]
+        public void PastePage_BackgroundImageGetsANewName_KeepsTheRestOfItsStyle()
+        {
+            var source = MakeBook(
+                "source",
+                "<div class='bloom-page' id='old'><div class='marginBox'><div class='bloom-imageContainer' style=\"width: 50%; background-image:url('a%20(1).png'); height: 9px\"></div></div></div>",
+                "{}"
+            );
+            var destination = MakeBook("destination", kOrdinaryPage, "{}");
+            File.WriteAllText(Path.Combine(source.FolderPath, "a (1).png"), "one");
+            File.WriteAllText(Path.Combine(destination.FolderPath, "a (1).png"), "another");
+
+            var page = PastePage(source, "old", destination, "ordinary").Single();
+
+            Assert.That(
+                page.SafeSelectNodes(".//div[@style]")
+                    .Cast<SafeXmlElement>()
+                    .Single()
+                    .GetAttribute("style"),
+                Is.EqualTo("width: 50%; background-image:url('a%20(1)-2.png'); height: 9px")
             );
         }
 
@@ -342,6 +371,7 @@ namespace BloomTests.Book
             );
         }
 
+        /// <summary>As for an image.</summary>
         [Test]
         public void PastePage_OtherBookHasAnotherSoundOfThatName_ThePageKeepsItsOwnSound()
         {
@@ -365,6 +395,7 @@ namespace BloomTests.Book
             Assert.That(File.ReadAllText(PathOf("moo.mp3")), Is.EqualTo("a door"));
         }
 
+        /// <summary>A new name for one score must not be that of another.</summary>
         [Test]
         public void PasteGame_ScoresThatTheOriginalKeepsApart_StayApart()
         {
@@ -390,7 +421,7 @@ namespace BloomTests.Book
             );
         }
 
-        // Each game keeps its own Game Media page, because the author of one can change it.
+        /// <summary>Each game keeps its own Game Media page, because the author of one can change it.</summary>
         [TestCase("PasteGame")]
         [TestCase("PasteMediaPage")]
         public void PastePage_PlayedPage_MediaPageIsInAnotherGameThere_BringsItsOwn(string before)
@@ -408,6 +439,7 @@ namespace BloomTests.Book
             CheckMediaPageIsInItsGame(added, destination);
         }
 
+        /// <summary>The ids of the pages are the same in both books.</summary>
         [Test]
         public void PastePage_PlayedPage_CopyOfTheBookWhoseGameDiffers_BringsItsMediaPage()
         {
@@ -439,6 +471,7 @@ namespace BloomTests.Book
             );
         }
 
+        /// <summary>A duplicate must not count as a copy of its original.</summary>
         [Test]
         public void PastePage_PlayedPage_TwoMediaPagesOfWhichOneWasDuplicated_EachLevelKeepsItsOwn()
         {
@@ -472,6 +505,7 @@ namespace BloomTests.Book
             );
         }
 
+        /// <summary>The author wants the menu or the ending for the game that is there.</summary>
         [TestCase("menu")]
         [TestCase("media")]
         [TestCase("end")]
@@ -497,6 +531,7 @@ namespace BloomTests.Book
             Assert.That(button.GetAttribute("data-game-level"), Is.EqualTo("x1"));
         }
 
+        /// <summary>Only Paste Game makes another game.</summary>
         [TestCase("menu")]
         [TestCase("play")]
         [TestCase("media")]

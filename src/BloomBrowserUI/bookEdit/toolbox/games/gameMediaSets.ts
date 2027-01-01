@@ -23,10 +23,13 @@ export type GameMediaSet = {
     items: GameMediaItem[];
 };
 
-const getText = (within: Element | null | undefined) =>
-    within
-        ?.querySelector(".bloom-editable.bloom-visibility-code-on")
-        ?.textContent?.trim() || undefined;
+function getText(within: Element | null | undefined): string | undefined {
+    return (
+        within
+            ?.querySelector(".bloom-editable.bloom-visibility-code-on")
+            ?.textContent?.trim() || undefined
+    );
+}
 
 function readSet(pageId: string, page: Element): GameMediaSet {
     const items = Array.from(
@@ -56,12 +59,12 @@ function readSet(pageId: string, page: Element): GameMediaSet {
  * The sets of this game, in the order of the pages, as the book was last saved. One that a level uses can be in the game from
  * which the author split this one.
  */
-export const loadGameMediaSets = (
+export function loadGameMediaSets(
     gameId: string,
     levels: LevelOfGame[],
     pages: PageInfo[],
-): Promise<GameMediaSet[]> =>
-    Promise.all(
+): Promise<GameMediaSet[]> {
+    return Promise.all(
         pages
             .filter(
                 (page) =>
@@ -71,3 +74,4 @@ export const loadGameMediaSets = (
             )
             .map(async ({ id }) => readSet(id, await loadSavedPage(id))),
     );
+}

@@ -71,11 +71,11 @@ export const RoundMediaChooser: React.FunctionComponent<{
     value: string | undefined;
     onChange: (value: string | undefined) => void;
 }> = (props) => {
-    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    const [anchor, setAnchor] = useState<HTMLElement>();
     const noImage = useL10n("no image", kId + "NoImage");
     const chosen = props.set.items.find((item) => item.id === props.value);
     const choose = (value: string | undefined) => {
-        setAnchor(null);
+        setAnchor(undefined);
         props.onChange(value);
     };
     return (
@@ -109,7 +109,7 @@ export const RoundMediaChooser: React.FunctionComponent<{
             <Menu
                 open={!!anchor}
                 anchorEl={anchor}
-                onClose={() => setAnchor(null)}
+                onClose={() => setAnchor(undefined)}
             >
                 <MenuItem selected={!chosen} onClick={() => choose(undefined)}>
                     <Item size={40} />

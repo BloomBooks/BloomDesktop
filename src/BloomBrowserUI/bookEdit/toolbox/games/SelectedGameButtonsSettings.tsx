@@ -9,10 +9,11 @@ import { ToolSettingsGroup } from "../ToolSettings";
 import { WayToGetAttentionSetting } from "./WayToGetAttentionSetting";
 
 // The Next of the row of game buttons that the author has selected on the page (GameButtonsObject.ts), if it has one.
-const findSelectedNextButton = (page: HTMLElement) =>
-    page.ownerDocument.querySelector<HTMLElement>(
+function findSelectedNextButton(page: HTMLElement): HTMLElement | null {
+    return page.ownerDocument.querySelector<HTMLElement>(
         ".game-buttons-object.game-buttons-selected .game-next-button",
     );
+}
 
 /**
  * What can be set for the selected buttons of a game page: how Next gets the reader's attention. Nothing while no Next is

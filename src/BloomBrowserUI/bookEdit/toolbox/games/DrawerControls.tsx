@@ -269,11 +269,14 @@ const kThingsToTap = [
 
 // Whether it makes sense to invite the reader to tap or drag the element: not for a text or an image that is only there to be
 // looked at. One that already does so keeps the setting, so that the author can take it away.
-const canInviteToTapOrDrag = (element: HTMLElement): boolean =>
-    element.hasAttribute(kGetAttentionAttribute) ||
-    canBeDragged(element) ||
-    element.matches(kThingsToTap) ||
-    !!element.querySelector(kThingsToTap);
+function canInviteToTapOrDrag(element: HTMLElement): boolean {
+    return (
+        element.hasAttribute(kGetAttentionAttribute) ||
+        canBeDragged(element) ||
+        element.matches(kThingsToTap) ||
+        !!element.querySelector(kThingsToTap)
+    );
+}
 
 // How the element invites the reader to tap or drag it. The author sees one round of what they choose.
 const GetAttentionSetting: React.FunctionComponent<{
