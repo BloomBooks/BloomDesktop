@@ -4345,8 +4345,8 @@ namespace Bloom.Book
                 // a real progress: "Update Book" (CollectionModel.BringBookUpToDateAsync) and the
                 // automatic page layout update both run BookProcessor.ProcessBook on a worker thread
                 // behind the React progress dialog, and DoUpdatesOfAllBooks runs on
-                // ProgressDialogBackground's worker, so all of them arrive here with InvokeRequired
-                // true and simply use the progress they were given. A future UI-thread caller
+                // ProgressDialogBackground's worker, so all of them arrive here off the UI thread
+                // and simply use the progress they were given. A future UI-thread caller
                 // passing a progress that does not pump would need the dialog branch below instead.
                 var haveSomewhereToReport = progress != null && !(progress is NullProgress);
                 var shell = Shell.GetShellOrOtherOpenForm();
@@ -4358,7 +4358,7 @@ namespace Bloom.Book
                     Program.RunningUnitTests
                     || haveSomewhereToReport
                     || shell == null
-                    || shell.InvokeRequired
+                    || !UiThread.Current.IsOnUiThread
                 )
                 {
                     if (progress == null)
@@ -4379,7 +4379,7 @@ namespace Bloom.Book
                 }
                 else
                 {
-                    // InvokeRequired was false, so we are on the shell's own thread and may create
+                    // We are on the UI thread, which owns the shell, so we may create
                     // the dialog right here; no marshalling needed.
                     success = ShrinkImagesBehindProgressDialog();
                 }

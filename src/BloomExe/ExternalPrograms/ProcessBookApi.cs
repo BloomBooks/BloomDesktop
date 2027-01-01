@@ -447,18 +447,30 @@ namespace Bloom.ExternalPrograms
         /// / UpdateThumbnailAsync) touches WinForms and so must happen on the UI thread. We use the
         /// synchronous Invoke (not BeginInvoke) so the refresh has completed before we report the job
         /// "done" and so its ordering relative to the rest of the job is preserved.
+        ///
+        /// UiThread.Current outlives Bloom's main window, and runs the action on the calling thread
+        /// once Bloom's message loop has ended. So when the action's turn comes, this throws instead
+        /// of running it if the collection has closed or if the main window is gone.
         /// </summary>
-        internal void InvokeOnUiThread(Action action)
+        /// <param name="closingCount">CollectionClosings.Count from when the caller began
+        /// its work, for work that must not go on in a collection that opened since. If null, only a
+        /// collection that closes after this call counts.</param>
+        /// <exception cref="InvalidOperationException">The collection has closed, or the main window is
+        /// gone.</exception>
+        internal static void InvokeOnUiThread(Action action, int? closingCount = null)
         {
-            var shell = Shell.GetShellOrNull();
-            if (shell == null || shell.IsDisposed)
-                throw new InvalidOperationException(
-                    "Bloom cannot show the change to the book, because its main window is gone."
-                );
-            if (shell.InvokeRequired)
-                shell.Invoke(action);
-            else
-                action();
+            CollectionClosings.InvokeUnlessCollectionClosedSince(
+                closingCount ?? CollectionClosings.Count,
+                () =>
+                {
+                    var shell = Shell.GetShellOrNull();
+                    if (shell == null || shell.IsDisposed)
+                        throw new InvalidOperationException(
+                            "Bloom did not finish this, because its main window is gone."
+                        );
+                    action();
+                }
+            );
         }
 
         /// <summary>

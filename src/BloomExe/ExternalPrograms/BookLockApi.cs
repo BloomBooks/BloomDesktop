@@ -216,13 +216,14 @@ namespace Bloom.ExternalPrograms
         }
 
         /// <summary>
-        /// Do something when its turn comes on the UI thread. Nothing happens if Bloom's window is gone.
+        /// Do something when its turn comes on the UI thread. Nothing happens if Bloom's window is gone, or if
+        /// the collection closes first.
         /// </summary>
         private static void SoonOnUiThread(Action action)
         {
             var shell = Shell.GetShellOrNull();
             if (shell != null && !shell.IsDisposed && shell.IsHandleCreated)
-                shell.BeginInvoke(action);
+                BloomApiHandler.RunOffTheApiLock(action);
         }
 
         /// <summary>

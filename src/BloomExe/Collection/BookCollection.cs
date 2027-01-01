@@ -39,7 +39,7 @@ namespace Bloom.Collection
         private TeamCollectionManager _tcManager;
 
         private readonly BookSelection _bookSelection;
-        private Timer _folderChangeDebounceTimer;
+        private IUiTimer _folderChangeDebounceTimer;
         private static HashSet<string> _changingFolders = new HashSet<string>();
         private BloomWebSocketServer _webSocketServer;
 
@@ -117,7 +117,7 @@ namespace Bloom.Collection
                             _folderChangeDebounceTimer.Stop();
                             _folderChangeDebounceTimer.Dispose();
                         }
-                        _folderChangeDebounceTimer = new Timer();
+                        _folderChangeDebounceTimer = UiThread.Current.CreateTimer();
                         _folderChangeDebounceTimer.Tick += (o, args) =>
                         {
                             try
@@ -185,7 +185,7 @@ namespace Bloom.Collection
         // it's unlikely the same book can be downloaded again within 10 seconds.
         private static void RemoveFromChangingFoldersLater(string fullPath)
         {
-            var waitTimer = new Timer();
+            var waitTimer = UiThread.Current.CreateTimer();
             waitTimer.Interval = 10000;
             waitTimer.Tick += (sender1, args1) =>
             {
@@ -202,6 +202,11 @@ namespace Bloom.Collection
         // version of a book arriving from BL.
         public static void TemporariliyIgnoreChangesToFolder(string fullPath)
         {
+            // Only the folder watcher of the downloaded-books collection reads this list, and its
+            // handler needs an open Shell, which a console verb never has. A console verb also has
+            // no UI thread to tick the timer that takes the folder off the list again.
+            if (Program.RunningInConsoleMode)
+                return;
             _changingFolders.Add(fullPath);
             RemoveFromChangingFoldersLater(fullPath);
         }

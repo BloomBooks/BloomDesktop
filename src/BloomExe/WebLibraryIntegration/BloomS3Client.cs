@@ -11,6 +11,7 @@ using System.Threading;
 using Amazon.S3;
 using Amazon.S3.Model;
 using Amazon.S3.Transfer;
+using Bloom.Utils;
 using BloomTemp;
 using L10NSharp;
 using SIL.Code;
@@ -485,21 +486,15 @@ namespace Bloom.WebLibraryIntegration
             float progressStep = 1.0F;
             float progress = 0.0F;
             if (downloadProgress != null)
-                downloadProgress.Invoke(
-                    (Action)(
-                        () =>
-                        {
-                            // We cannot change ProgressRangeMaximum here because the worker thread is already active.
-                            // So we calculate a step value instead.  See https://issues.bloomlibrary.org/youtrack/issue/BL-5443.
-                            progressStep =
-                                (float)(
-                                    downloadProgress.ProgressRangeMaximum
-                                    - downloadProgress.Progress
-                                ) / (float)totalItems;
-                            progress = (float)downloadProgress.Progress;
-                        }
-                    )
-                );
+                UiThread.Current.Invoke(() =>
+                {
+                    // We cannot change ProgressRangeMaximum here because the worker thread is already active.
+                    // So we calculate a step value instead.  See https://issues.bloomlibrary.org/youtrack/issue/BL-5443.
+                    progressStep =
+                        (float)(downloadProgress.ProgressRangeMaximum - downloadProgress.Progress)
+                        / (float)totalItems;
+                    progress = (float)downloadProgress.Progress;
+                });
             // We actually don't need any credentials to download the files we are dealing with because they are public read,
             // but it simplifies the code a bit to just reuse the existing IAmazonS3 object.
             using (var transferUtility = new TransferUtility(GetAmazonS3WithAccessKey(bucketName)))
@@ -526,15 +521,11 @@ namespace Bloom.WebLibraryIntegration
                         // updates to a disposed progress dialog.
                         if (downloadProgress.CancellationPending())
                             return null;
-                        downloadProgress.Invoke(
-                            (Action)(
-                                () =>
-                                {
-                                    progress += progressStep;
-                                    downloadProgress.Progress = (int)progress;
-                                }
-                            )
-                        );
+                        UiThread.Current.Invoke(() =>
+                        {
+                            progress += progressStep;
+                            downloadProgress.Progress = (int)progress;
+                        });
                     }
                 }
             }

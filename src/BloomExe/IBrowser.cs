@@ -305,7 +305,7 @@ namespace Bloom
 
         public void OnOpenPageInEdge(object sender, EventArgs e)
         {
-            Debug.Assert(!InvokeRequired);
+            Debug.Assert(UiThread.Current.IsOnUiThread);
             ProcessExtra.SafeStartInFront("msedge", $"{Url}");
             // intentionally letting any errors just escape, give us an error
         }
@@ -316,7 +316,7 @@ namespace Bloom
         /// </summary>
         public async void OnCopyPageHtml(object sender, EventArgs e)
         {
-            Debug.Assert(!InvokeRequired);
+            Debug.Assert(UiThread.Current.IsOnUiThread);
             var html = await GetStringFromJavascriptAsync(
                 "document.getElementsByClassName('bloom-page')[0]?.outerHTML"
             );
@@ -343,7 +343,7 @@ namespace Bloom
 
         protected void AdjustContextMenu(IMenuItemAdder adder)
         {
-            Debug.Assert(!InvokeRequired);
+            Debug.Assert(UiThread.Current.IsOnUiThread);
 
             ContextMenuLocation = PointToClient(Cursor.Position);
 

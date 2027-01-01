@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Windows.Forms;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Collection;
@@ -50,7 +49,6 @@ namespace Bloom.Publish.Epub
         private const string kWebsocketState_LicenseOK = "publish/licenseOK";
 
         public EpubMaker EpubMaker { get; private set; }
-        public static Control ControlForInvoke { get; set; }
 
         public PublishEpubApi(
             BookThumbNailer thumbNailer,
@@ -199,15 +197,7 @@ namespace Bloom.Publish.Epub
                         return;
                     }
                 }
-                string destPath = null;
-                if (ControlForInvoke != null && ControlForInvoke.InvokeRequired)
-                {
-                    ControlForInvoke.Invoke((Action)(() => destPath = getSaveAsPath(request)));
-                }
-                else
-                {
-                    destPath = getSaveAsPath(request);
-                }
+                var destPath = UiThread.Current.Invoke(() => getSaveAsPath(request));
                 if (string.IsNullOrEmpty(destPath))
                 {
                     // No output path means the user cancelled the file chooser dialog.

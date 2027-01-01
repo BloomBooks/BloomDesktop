@@ -17,9 +17,12 @@ namespace Bloom
     /// to stop the developer in their tracks, not the program, so this listener replaces the default
     /// one and restores the old behaviour: write the failure to Bloom's log, break into a debugger if
     /// there is one, and otherwise put up a dialog offering to quit, attach a debugger, or carry on.
-    /// E2e runs have nobody to answer a dialog, so they log and carry on. Other automated modes
+    /// E2e runs have nobody to answer a dialog, and a Bloom started with --dont-disturb is driven by
+    /// something other than the person at the keyboard, so both log and carry on (and a console
+    /// verb also writes the failure to the console's error stream). Other automated modes
     /// (harvester, console verbs) run Release builds, where this listener does not exist; a Debug
-    /// build in one of those modes has a developer behind it who wants to see the assert.
+    /// build in one of those modes, without --dont-disturb, has a developer behind it who wants to
+    /// see the assert.
     ///
     /// This exists only in Debug builds. Debug.Assert itself compiles out of Release, and Install is
     /// [Conditional("DEBUG")] as well, so a Release Bloom never has this listener: whatever the runtime
@@ -62,10 +65,16 @@ namespace Bloom
                 Debugger.Break();
                 return;
             }
-            // The flags are set during argument parsing, some way into Main; the command line itself
-            // is there from the first instruction, so an e2e run is recognized even for an assert
-            // that fires during early startup.
-            if (Program.RunningE2eTests || Environment.GetCommandLineArgs().Contains("--e2e"))
+            // Nobody is there to answer a dialog under --e2e, and under --dont-disturb it would come up
+            // in front of whatever the person at the keyboard is doing. The flags are set while Main
+            // parses the arguments, so for an assert before that look at the command line itself.
+            var commandLineArgs = Environment.GetCommandLineArgs();
+            if (
+                Program.RunningE2eTests
+                || Program.StartupDontDisturb
+                || commandLineArgs.Contains("--e2e")
+                || commandLineArgs.Contains("--dont-disturb")
+            )
                 return;
 
             // ServiceNotification: no owner window, so this works from the server worker threads

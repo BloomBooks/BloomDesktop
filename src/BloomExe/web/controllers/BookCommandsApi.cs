@@ -212,25 +212,15 @@ namespace Bloom.web.controllers
             // but just in case, the handler is careful about how it removes itself to prevent this.
             if (oldCount == 0) // otherwise, we must already have a subscription
             {
-                // I can't find any documentation indicating that we must use Invoke here, but if we don't,
-                // it doesn't work: the event handler is never called. So I'm going to compromise and let
-                // the first call to this (and the first after we empty the queue) do so. (There may be a race
-                // condition in which more than one thread does it, but that's OK because we remove before adding.)
-                var formToInvokeOn = Application
-                    .OpenForms.Cast<Form>()
-                    .FirstOrDefault(f => f is Shell);
-                if (formToInvokeOn != null)
+                // The removal and the addition run together on the UI thread, so that the handler is
+                // subscribed exactly once when they finish. We let the first call to this (and the first
+                // after we empty the queue) do so. (There may be a race condition in which more than one
+                // thread does it, but that's OK because we remove before adding.)
+                UiThread.Current.Invoke(() =>
                 {
-                    formToInvokeOn.Invoke(
-                        (Action)(
-                            () =>
-                            {
-                                Application.Idle -= EnhanceButtonNeedingSlowUpdate;
-                                Application.Idle += EnhanceButtonNeedingSlowUpdate;
-                            }
-                        )
-                    );
-                }
+                    UiThread.Current.Idle -= EnhanceButtonNeedingSlowUpdate;
+                    UiThread.Current.Idle += EnhanceButtonNeedingSlowUpdate;
+                });
             }
         }
 
@@ -243,7 +233,7 @@ namespace Bloom.web.controllers
 
             if (!_buttonsNeedingSlowUpdate.TryDequeue(out item))
             {
-                Application.Idle -= EnhanceButtonNeedingSlowUpdate;
+                UiThread.Current.Idle -= EnhanceButtonNeedingSlowUpdate;
                 // If you ignore threading, it would seem we could just return here.
                 // And given that we're invoking for subscriptions, I think it would be OK.
                 // But if we were ever able to subscribe on a different thread,
@@ -258,7 +248,7 @@ namespace Bloom.web.controllers
                     // added between the TryDeque and removing the handler above), and it is
                     // harmless...if we don't need it, we'll just do one more cycle of
                     // running this handler, finding no items, and removing the handler.
-                    Application.Idle += EnhanceButtonNeedingSlowUpdate;
+                    UiThread.Current.Idle += EnhanceButtonNeedingSlowUpdate;
                 }
                 else
                 {

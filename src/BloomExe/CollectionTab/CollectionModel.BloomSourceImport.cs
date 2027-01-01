@@ -240,11 +240,7 @@ namespace Bloom.CollectionTab
         /// </summary>
         private void SelectBookOnUiThread(Book.Book book)
         {
-            var form = Shell.GetShellOrOtherOpenForm();
-            if (form != null && form.InvokeRequired)
-                form.Invoke((Action)(() => SelectBook(book)));
-            else
-                SelectBook(book);
+            UiThread.Current.Invoke(() => SelectBook(book));
         }
 
         /// <summary>

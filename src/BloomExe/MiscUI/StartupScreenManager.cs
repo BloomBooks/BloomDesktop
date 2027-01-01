@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
+using Bloom.Utils;
 using SIL.IO;
 using SIL.Reporting;
 
@@ -56,7 +57,7 @@ namespace Bloom.MiscUI
             // than Bloom itself possibly could. As soon as we have our real splash screen up,
             // we want to take the next opportunity to get rid of it.
             AddStartupAction(() => CloseFastSplashScreen());
-            Application.Idle += DoStartupAction;
+            UiThread.Current.Idle += DoStartupAction;
         }
 
         /// <summary>
@@ -188,14 +189,14 @@ namespace Bloom.MiscUI
             DoLastOfAllAfterClosingSplashScreen != null;
 
         /// <summary>
-        /// Where it all happens. This method, invoked as a handler of Application.Idle,
+        /// Where it all happens. This method, invoked as a handler of UiThread.Current.Idle,
         /// picks one of _startupActions to run next, if one is not already running.
         /// They are done in the order added, except that high priority ones go first.
         /// If there are none, and the minimum time has expired, it closes the splash screen.
         /// </summary>
         /// <remarks>
         /// Internal rather than private only so that a test can drive one step of the queue without an
-        /// Application.Idle pump; see StartupScreenManagerTests.
+        /// idle event; see StartupScreenManagerTests.
         /// </remarks>
         internal static void DoStartupAction(object sender, EventArgs e)
         {
@@ -237,7 +238,7 @@ namespace Bloom.MiscUI
                     // Stand down first. If closing the splash screen throws, we still want to be out of
                     // the idle queue: otherwise we would come straight back here on the next idle event
                     // and throw again, forever. (BL-16678)
-                    Application.Idle -= DoStartupAction;
+                    UiThread.Current.Idle -= DoStartupAction;
                     CloseSplashScreen();
                 }
                 return;
@@ -347,7 +348,7 @@ namespace Bloom.MiscUI
         /// </summary>
         /// <remarks>
         /// This is not about hiding the error -- we report it as loudly as we can -- it is about not
-        /// letting it wedge startup. DoStartupAction runs from Application.Idle and returns immediately
+        /// letting it wedge startup. DoStartupAction runs from UiThread.Current.Idle and returns immediately
         /// while _current is set, so an exception used to leave the queue dead for the rest of the run:
         /// the splash screen never closed, no later action ever ran (including the one that offers the
         /// Open/Create Collections dialog when a collection won't open), nothing went on to call
@@ -421,7 +422,7 @@ namespace Bloom.MiscUI
         {
             _startupActions.Clear();
             _current = null;
-            Application.Idle -= DoStartupAction;
+            UiThread.Current.Idle -= DoStartupAction;
         }
 
         public static void ConsiderCurrentTaskDone()
@@ -476,7 +477,7 @@ namespace Bloom.MiscUI
 
         public static void EnableProcessing()
         {
-            Application.Idle += DoStartupAction;
+            UiThread.Current.Idle += DoStartupAction;
         }
 
         enum StartupActionPriority

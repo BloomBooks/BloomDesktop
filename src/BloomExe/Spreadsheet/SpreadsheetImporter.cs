@@ -7,7 +7,6 @@ using System.Linq;
 using System.Security;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Forms;
 using System.Xml;
 using Bloom.Book;
 using Bloom.Collection;
@@ -118,10 +117,6 @@ namespace Bloom.Spreadsheet
             _book = book;
             _tcManager = teamCollectionManager;
         }
-
-        // If the import is not done on the main UI thread, a control should be passed that can be used to
-        // invoke things (currently browser operations) that must be done on that thread.
-        public Control ControlForInvoke { get; set; }
 
         /// <summary>
         /// If true, bloom-editable elements in matched translation groups which do
@@ -248,8 +243,6 @@ namespace Bloom.Spreadsheet
 
         private Browser _browser;
 
-        delegate Task<Browser> GetBrowserDelegate();
-
         /// <summary>
         /// Get a brower with certain functions that spreadsheet import needs made available
         /// </summary>
@@ -263,21 +256,12 @@ namespace Bloom.Spreadsheet
         /// This means that you can simply open the root file (output/browser/spreadsheet/spreadsheetFunctions.html)
         /// and try your RunJavascript inputs in the console.
         /// Remember to escape any single quotes in data strings passed to RunJavascript!
+        /// Call this, and use the browser that it returns, on the UI thread.
         /// </remarks>
         protected virtual async Task<Browser> GetBrowserAsync()
         {
             if (_browser == null)
             {
-                if (ControlForInvoke != null && ControlForInvoke.InvokeRequired)
-                {
-                    // Invoke returns whatever the delegate returned, and this delegate is async, so what
-                    // comes back is the Task it returned at its first await -- not a Browser. Casting it
-                    // straight to Browser was an InvalidCastException waiting to happen, and would also
-                    // have handed back a browser that did not exist yet. Await the Task instead, the way
-                    // GetMd5Async does below. (BL-16773)
-                    return await (Task<Browser>)
-                        ControlForInvoke.Invoke(new GetBrowserDelegate(GetBrowserAsync));
-                }
                 // Todo Linux: I'm choosing not to do BrowserMaker.MakeBrowser here, because
                 // the Gecko code to try to determine that the browser has fully loaded everything
                 // is more complicated, and I'm not sure this functionality is needed on Linux,
@@ -288,10 +272,10 @@ namespace Bloom.Spreadsheet
                 //
                 // This browser is created on whatever thread we are on, and is then used across the
                 // awaits below, so that thread has to be an STA thread with a message loop or WebView2
-                // cannot initialize at all. In the app, ControlForInvoke is set and the block above put
-                // us on the UI thread. (The commented-out console `spreadsheetImport` verb had no
-                // ControlForInvoke and relied instead on Program.RunConsoleCommandLoop's STA message
-                // loop; see SpreadsheetImportCommand.cs and ConsoleCommandLoopTests. BL-16773)
+                // cannot initialize at all. In the app, our caller put us on the UI thread. (With
+                // no UI, as for the commented-out console `spreadsheetImport` verb, UiThread.Current
+                // runs everything inline, and the verb relied instead on Program.RunConsoleCommandLoop's
+                // STA message loop; see SpreadsheetImportCommand.cs and ConsoleCommandLoopTests. BL-16773)
 #if __MonoCS__
                 _browser = new GeckoFxBrowser();
 #else
@@ -391,15 +375,11 @@ namespace Bloom.Spreadsheet
         {
             if (_browser == null)
                 return;
-            Action disposeBrowser = () =>
+            UiThread.Current.Invoke(() =>
             {
                 _browser.Dispose();
                 _browser = null;
-            };
-            if (ControlForInvoke != null && ControlForInvoke.InvokeRequired)
-                ControlForInvoke.Invoke(disposeBrowser);
-            else
-                disposeBrowser();
+            });
         }
 
         private async Task<List<string>> ImportContentAsync(
@@ -2166,12 +2146,7 @@ namespace Bloom.Spreadsheet
                 string[] fragments = new string[0];
                 if (text.Length > 0) // if not, we get a spurious empty string instead of an empty array.
                 {
-                    Func<Task> runJs = async () =>
-                        fragments = await GetSentenceFragmentsAsync(text);
-                    if (ControlForInvoke != null && ControlForInvoke.InvokeRequired)
-                        await (Task)ControlForInvoke.Invoke(runJs);
-                    else
-                        await runJs();
+                    fragments = await GetSentenceFragmentsAsync(text);
                 }
 
                 paraFragments.Add(Tuple.Create(para, fragments));
@@ -2361,13 +2336,19 @@ namespace Bloom.Spreadsheet
             }
         }
 
+        /// <summary>
+        /// Split the text into fragments, each starting with 's' if it is a sentence and ' ' if it
+        /// is not, with the spreadsheet bundle in the browser, on the UI thread, where the browser
+        /// lives.
+        /// </summary>
         protected virtual async Task<string[]> GetSentenceFragmentsAsync(string text)
         {
-            return (
+            var fragments = await UiThread.Current.InvokeAsync(async () =>
                 await (await GetBrowserAsync()).GetStringFromJavascriptAsync(
                     $"spreadsheetBundle.split('{text}')"
                 )
-            ).Split('\n');
+            );
+            return fragments.Split('\n');
         }
 
         /// <summary>
@@ -2472,18 +2453,16 @@ namespace Bloom.Spreadsheet
             return "";
         }
 
-        delegate Task<string> ElementStringTask(SafeXmlElement elt);
-
+        /// <summary>
+        /// Get the MD5 hash of the element's text, as the spreadsheet bundle in the browser computes
+        /// it, on the UI thread, where the browser lives.
+        /// </summary>
         protected virtual async Task<string> GetMd5Async(SafeXmlElement elt)
         {
-            if (ControlForInvoke != null && ControlForInvoke.InvokeRequired)
-            {
-                var result =
-                    (Task<string>)ControlForInvoke.Invoke(new ElementStringTask(GetMd5Async), elt);
-                return await (result);
-            }
-            return await (await GetBrowserAsync()).GetStringFromJavascriptAsync(
-                $"spreadsheetBundle.getMd5('{elt.InnerText.Replace("'", "\\'")}')"
+            return await UiThread.Current.InvokeAsync(async () =>
+                await (await GetBrowserAsync()).GetStringFromJavascriptAsync(
+                    $"spreadsheetBundle.getMd5('{elt.InnerText.Replace("'", "\\'")}')"
+                )
             );
         }
 

@@ -1894,21 +1894,16 @@ namespace Bloom.AiChat
         /// </summary>
         /// <param name="files">what goes with the report</param>
         private static void ShowProblemReportDialog(string details, string[] files) =>
-            Shell
-                .GetShellOrOtherOpenForm()
-                .Invoke(
-                    (Action)(
-                        () =>
-                            ProblemReportApi.ShowProblemDialog(
-                                null,
-                                null,
-                                details,
-                                ProblemLevel.kUser,
-                                "Feedback about the Assistant",
-                                additionalPathsToInclude: files
-                            )
-                    )
-                );
+            ProcessBookApi.InvokeOnUiThread(() =>
+                ProblemReportApi.ShowProblemDialog(
+                    null,
+                    null,
+                    details,
+                    ProblemLevel.kUser,
+                    "Feedback about the Assistant",
+                    additionalPathsToInclude: files
+                )
+            );
 
         /// <summary>
         /// Save the page that is open. If that fails, say in the chat what we did not do because of it, and

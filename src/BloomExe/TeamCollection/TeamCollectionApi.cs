@@ -52,7 +52,12 @@ namespace Bloom.TeamCollection
             _currentBookCollectionSelection = currentBookCollectionSelection;
             _settings = settings;
             _tcManager = tcManager;
-            _tcManager.CurrentCollection?.SetupMonitoringBehavior();
+            // A console verb (upload, for one, on a Team Collection) has no UI thread to raise
+            // Idle, so the changes the repo watchers queued would never be handled; and handling a
+            // teammate's change in the middle of an unattended command could copy a book from the
+            // repo over the one being worked on, or put up a dialog that nobody is there to answer.
+            if (!Program.RunningInConsoleMode)
+                _tcManager.CurrentCollection?.SetupMonitoringBehavior();
             _bookSelection = bookSelection;
             _socketServer = socketServer;
             _bookServer = bookServer;
@@ -856,7 +861,7 @@ namespace Bloom.TeamCollection
                     );
                 }
                 BookHistory.SetPendingCheckinMessage(_bookSelection.CurrentSelection, "");
-                UpdateUiForBook(reloadFromDisk: false, renamedTo: updatedBookFolder);
+                UpdateUiForBook();
                 // We need to do this after updating the rest of the UI, so the button we're
                 // looking for has been adjusted.
                 _tcManager.CurrentCollection.UpdateBookStatus(finalBookName, true);
@@ -1106,7 +1111,7 @@ namespace Bloom.TeamCollection
 
                 UpdateUiForBook();
 
-                Application.Idle += OnIdleConnectionCheck;
+                UiThread.Current.DoOnceOnIdle(OnIdleConnectionCheck);
             }
             catch (Exception e)
             {
@@ -1141,10 +1146,8 @@ namespace Bloom.TeamCollection
             }
         }
 
-        private void OnIdleConnectionCheck(object sender, EventArgs e)
+        private void OnIdleConnectionCheck()
         {
-            Application.Idle -= OnIdleConnectionCheck;
-
             // BL-10704: In case the Internet went away while we were trying to CheckIn a book...
             // This will at least signal to the user in the Dropbox case, that while his checkin
             // may have succeeded, his colleagues won't know about it until the Internet is up again.
@@ -1313,33 +1316,11 @@ namespace Bloom.TeamCollection
         // Called when we cause the book's status to change, so things outside the HTML world, like visibility of the
         // "Edit this book" button, can change appropriately. Pretending the user chose a different book seems to
         // do all the necessary stuff for now.
-        private void UpdateUiForBook(bool reloadFromDisk = false, string renamedTo = null)
+        private void UpdateUiForBook()
         {
             // Todo: This is not how we want to do this. Probably the UI should listen for changes to the status of books,
             // whether selected or not, talking to the repo directly.
-            if (Form.ActiveForm == null)
-            {
-                // On Linux (at least for Bionic), Form.ActiveForm can sometimes be null when
-                // this executes.  The following loop seems to be as simple a fix as possible.
-                foreach (var form in Application.OpenForms)
-                {
-                    if (form is Shell shell)
-                    {
-                        shell.Invoke((Action)(() => _bookSelection.InvokeSelectionChanged(false)));
-                        return;
-                    }
-                }
-            }
-            Form.ActiveForm.Invoke(
-                (Action)(
-                    () =>
-                    {
-                        if (reloadFromDisk)
-                            _bookSelection.CurrentSelection.ReloadFromDisk(renamedTo);
-                        _bookSelection.InvokeSelectionChanged(false);
-                    }
-                )
-            );
+            UiThread.Current.Invoke(() => _bookSelection.InvokeSelectionChanged(false));
         }
     }
 }

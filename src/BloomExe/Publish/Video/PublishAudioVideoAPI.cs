@@ -7,6 +7,7 @@ using System.Windows.Forms;
 using Bloom.Api;
 using Bloom.MiscUI;
 using Bloom.ToPalaso;
+using Bloom.Utils;
 using Bloom.web.controllers;
 using L10NSharp;
 using SIL.PlatformUtilities;
@@ -306,7 +307,7 @@ namespace Bloom.Publish.Video
                     _recordVideoWindow?.SetBook(request.CurrentBook);
 
                     // If we bring up the dialog inside this API call, it may time out.
-                    Application.Idle += SaveVideoOnIdle;
+                    UiThread.Current.DoOnceOnIdle(SaveVideoOnIdle);
                     request.PostSucceeded();
                 },
                 true,
@@ -606,9 +607,8 @@ namespace Bloom.Publish.Video
             }
         }
 
-        private void SaveVideoOnIdle(object sender, EventArgs e)
+        private void SaveVideoOnIdle()
         {
-            Application.Idle -= SaveVideoOnIdle;
             _recordVideoWindow.SaveVideo();
         }
     }

@@ -109,6 +109,20 @@ namespace Bloom
 
         public static SynchronizationContext MainContext { get; private set; }
 
+        /// <summary>
+        /// Once the main message loop has ended, send UI-thread work inline again (as UiThread.Current
+        /// does when there is no UI) and stop the WinForms UI thread object, so that nothing waits for a
+        /// loop that will not run again. Call on the main thread. Safe to call more than once.
+        /// </summary>
+        private static void EndUiThread()
+        {
+            if (UiThread.Current is WinFormsUiThread winFormsUiThread)
+            {
+                UiThread.Current = new NoUiThread();
+                winFormsUiThread.Dispose();
+            }
+        }
+
         internal static int? StartupVitePort { get; private set; }
         internal static string StartupLabel { get; private set; }
         internal static bool StartupAutomation { get; private set; }
@@ -303,6 +317,11 @@ namespace Bloom
                 WebView2Browser.CleanupWebView2UserFolders();
                 return exitCode;
             }
+
+            // From here on this thread is the UI thread. Set before anything can add an Idle handler:
+            // the splash screen, the collection chooser and StartupScreenManager all do so before
+            // Application.Run starts.
+            UiThread.Current = new WinFormsUiThread();
 
             if (!ValidateStartupVitePort(out var startupViteErrorMessage))
             {
@@ -795,6 +814,8 @@ namespace Bloom
             }
             finally
             {
+                // Covers the ways out of Main that never reach the end of Run.
+                EndUiThread();
                 // Check memory one final time for the benefit of developers.  The user won't see anything.
                 //Bloom.Utils.MemoryManagement.CheckMemory(true, "Bloom finished and exiting", false);
                 ReleaseBloomToken();
@@ -1902,7 +1923,7 @@ namespace Bloom
                     var shell = _projectContext.ProjectWindow as Shell;
                     if (shell != null)
                     {
-                        shell.Invoke((Action)(() => shell.FinishPuttingShellInFront()));
+                        UiThread.Current.Invoke(shell.FinishPuttingShellInFront);
                     }
                 }
             };
@@ -1975,6 +1996,7 @@ namespace Bloom
             }
             finally
             {
+                EndUiThread();
                 if (FileMeddlerManager.IsMeddling)
                     FileMeddlerManager.Stop();
                 WebView2Browser.CleanupWebView2UserFolders();
@@ -2739,12 +2761,12 @@ namespace Bloom
                 // (AI suggests that using BeginInvoke might be more reliable, but we're closing
                 // all the controls we could invoke on. There shouldn't be anything competing
                 // for idle time.)
-                Application.Idle += new EventHandler(OpenCollectionChosenInDialog);
+                UiThread.Current.DoOnceOnIdle(OpenCollectionChosenInDialog);
                 return;
             }
             else if (((Shell)sender).UserWantsToOpeReopenProject)
             {
-                Application.Idle += new EventHandler(ReopenProject);
+                UiThread.Current.DoOnceOnIdle(ReopenProject);
             }
             else if (((Shell)sender).QuitForVersionUpdate)
             {
@@ -2756,9 +2778,8 @@ namespace Bloom
             }
         }
 
-        private static void ReopenProject(object sender, EventArgs e)
+        private static void ReopenProject()
         {
-            Application.Idle -= ReopenProject;
             if (!OpenCollection(Settings.Default.MruProjects.Latest))
             {
                 // Fall back to letting the user choose again, exactly as OpenCollectionChosenInDialog
@@ -2772,9 +2793,8 @@ namespace Bloom
             }
         }
 
-        private static void OpenCollectionChosenInDialog(object sender, EventArgs e)
+        private static void OpenCollectionChosenInDialog()
         {
-            Application.Idle -= OpenCollectionChosenInDialog;
             var pathToOpen = _collectionPathToOpenAfterCurrentProjectClosed;
             _collectionPathToOpenAfterCurrentProjectClosed = null;
             // pathToOpen is null when CloseCurrentCollectionAndChooseAnother closed the shell:

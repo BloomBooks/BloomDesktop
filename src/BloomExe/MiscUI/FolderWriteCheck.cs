@@ -263,11 +263,7 @@ namespace Bloom.MiscUI
                     logicalHeight: 380
                 );
             }
-            var uiForm = Shell.GetShellOrOtherOpenForm();
-            if (uiForm != null && uiForm.InvokeRequired)
-                uiForm.Invoke((Action)Show);
-            else
-                Show();
+            UiThread.Current.Invoke(Show);
         }
 
         private static void Cleanup(string testPath)

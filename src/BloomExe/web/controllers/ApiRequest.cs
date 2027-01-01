@@ -8,7 +8,6 @@ using System.Net;
 using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
 using System.Web;
-using System.Windows.Forms;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.Utils;
@@ -86,6 +85,9 @@ namespace Bloom.Api
         public readonly Book.Book CurrentBook;
         public NameValueCollection Parameters;
 
+        /// <summary>
+        /// Make a request for <paramref name="requestinfo"/>.
+        /// </summary>
         public ApiRequest(
             IRequestInfo requestinfo,
             CollectionSettings currentCollectionSettings,
@@ -253,6 +255,10 @@ namespace Bloom.Api
             }
         }
 
+        /// <summary>
+        /// Run the endpoint's handler for the request and see that it replied. A failure is
+        /// reported and the request failed rather than thrown.
+        /// </summary>
         public static async Task<bool> Handle(
             BaseEndpointRegistration endpointRegistration,
             IRequestInfo info,
@@ -287,26 +293,7 @@ namespace Bloom.Api
                             : null
                     )
                     {
-                        // This runs on the server thread, while the UI thread may be opening or closing forms.
-                        var formForSynchronizing = endpointRegistration.HandleOnUIThread
-                            ? Bloom.Shell.GetShellOrOtherOpenForm()
-                            : null;
-                        if (
-                            formForSynchronizing != null
-                            && !formForSynchronizing.IsDisposed
-                            && formForSynchronizing.InvokeRequired
-                        )
-                        {
-                            await InvokeWithErrorHandling(
-                                endpointRegistration,
-                                formForSynchronizing,
-                                request
-                            );
-                        }
-                        else
-                        {
-                            await endpointRegistration.Handle(request);
-                        }
+                        await RunHandler(endpointRegistration, request);
                     }
                 }
                 if (!info.HaveFullyProcessedRequest)
@@ -357,17 +344,40 @@ namespace Bloom.Api
             return true;
         }
 
-        // If you just Invoke(), the stack trace of any generated exception gets lost.
-        // The stacktrace instead just ends with the invoke(), which isn't useful. So here we wrap
-        // the call to the handler in a delegate that catches the exception and saves it
-        // in our local scope, where we can then use it for error reporting.
-        private static async Task<bool> InvokeWithErrorHandling(
+        /// <summary>
+        /// Run the endpoint's handler: on the UI thread, through <see cref="UiThread.Current"/>, when
+        /// the endpoint asks for the UI thread and the caller is on some other thread; otherwise on
+        /// the calling thread. If a collection closes while the handler waits for the UI thread, the
+        /// handler does not run and the request fails.
+        /// </summary>
+        internal static async Task RunHandler(
             BaseEndpointRegistration endpointRegistration,
-            Form formForSynchronizing,
+            ApiRequest request
+        )
+        {
+            if (endpointRegistration.HandleOnUIThread && !UiThread.Current.IsOnUiThread)
+            {
+                await InvokeWithErrorHandling(endpointRegistration, request);
+            }
+            else
+            {
+                await endpointRegistration.Handle(request);
+            }
+        }
+
+        // We wrap the call to the handler in a function that catches the handler's exception and saves
+        // it in our local scope, where we can then use it for error reporting. If the exception came
+        // back through InvokeAsync instead, an ObjectDisposedException from the handler would look the
+        // same as the one that means that the UI thread shut down, which we do not report.
+        private static async Task InvokeWithErrorHandling(
+            BaseEndpointRegistration endpointRegistration,
             ApiRequest request
         )
         {
             Exception handlerException = null;
+            // Read just before the handler is queued, so a collection that closes earlier, while the
+            // request waits for an API lock, does not stop the request.
+            var closingCount = CollectionClosings.Count;
 
             // The scope is what ends the reported block, and it has to be, for two reasons that both used
             // to bite here (BL-16612). First, the await below can resume on a different thread than the one
@@ -380,31 +390,37 @@ namespace Bloom.Api
             {
                 try
                 {
-                    // This will block until the UI thread is done invoking this.
-                    await (Task)
-                        formForSynchronizing.Invoke(
-                            new Func<ApiRequest, Task>(
-                                async (req) =>
-                                {
-                                    try
-                                    {
-                                        await endpointRegistration.Handle(req);
-                                    }
-                                    catch (Exception error)
-                                    {
-                                        handlerException = error;
-                                    }
-                                }
-                            ),
-                            request
-                        );
+                    // The handler starts on the UI thread, and this thread waits for it there only up
+                    // to its first await that does not complete at once; the await here then waits
+                    // for the rest of it, which also runs on the UI thread.
+                    await UiThread.Current.InvokeAsync(async () =>
+                    {
+                        // This runs on the UI thread, which is also where a collection closes, so
+                        // the comparison cannot change before the handler starts. A collection that
+                        // closed while the handler waited has disposed what the handler would use.
+                        if (CollectionClosings.CollectionClosedSince(closingCount))
+                        {
+                            request.Failed(
+                                "The collection closed before this API request could be handled"
+                            );
+                            return;
+                        }
+                        try
+                        {
+                            await endpointRegistration.Handle(request);
+                        }
+                        catch (Exception error)
+                        {
+                            handlerException = error;
+                        }
+                    });
                 }
                 catch (ObjectDisposedException)
                 {
-                    // The form was disposed between the IsDisposed check and the actual Invoke call.
-                    // This can happen when Bloom reloads after a UI language change. Fail silently.
-                    request.Failed("Shell disposed during API request handling");
-                    return false;
+                    // The UI thread shut down before the handler could run on it, as happens when
+                    // Bloom is closing. Fail silently.
+                    request.Failed("The UI thread shut down during API request handling");
+                    return;
                 }
             }
 
@@ -413,7 +429,6 @@ namespace Bloom.Api
                 AddDetails(handlerException, endpointRegistration, request);
                 ExceptionDispatchInfo.Capture(handlerException).Throw();
             }
-            return true;
         }
 
         /// <summary>

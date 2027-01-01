@@ -5,9 +5,9 @@ using System.Dynamic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Windows.Forms;
 using Bloom.Api;
 using Bloom.Book;
+using Bloom.Utils;
 using Newtonsoft.Json;
 using SIL.IO;
 using SIL.PlatformUtilities;
@@ -252,143 +252,116 @@ namespace Bloom.web.controllers
             // but adding the handler to the idle event definitely does, and invoking this whole block
             // ensures that everything to do with the idle event, including creating the thumbnail,
             // happens on that thread, and saves us worrying about locking the list.
-            Application
-                .OpenForms.Cast<Form>()
-                .First(x => x is Shell)
-                .Invoke(
-                    (Action)(
-                        () =>
+            UiThread.Current.Invoke(() =>
+            {
+                _idleUpdates.Add(async () =>
+                {
+                    // We don't have an image, or we want to make a fresh one
+                    var templatesDirectoryInTemplateBook = Path.GetDirectoryName(
+                        expectedPathOfThumbnailImage
+                    );
+                    var bookPath = Path.GetDirectoryName(templatesDirectoryInTemplateBook);
+                    var templateBook = _bookFactory(
+                        new BookInfo(bookPath, false),
+                        _storageFactory(new BookInfo(bookPath, false))
+                    );
+
+                    //note: the caption is used here as a key to find the template page.
+                    var caption = Path.GetFileNameWithoutExtension(expectedPathOfThumbnailImage)
+                        .Trim();
+                    var isLandscape = caption.EndsWith("-landscape", StringComparison.Ordinal); // matches string in PageChooserDialog.tsx
+                    if (isLandscape)
+                        caption = caption.Substring(0, caption.Length - "-landscape".Length);
+                    var isSquare = caption.EndsWith("-square", StringComparison.Ordinal);
+                    if (isSquare)
+                        caption = caption.Substring(0, caption.Length - "-square".Length);
+
+                    // The Trim is needed because template may now be created by users editing the pageLabel div, and those
+                    // labels typically include a trailing newline.
+                    IPage templatePage = templateBook
+                        .GetPages()
+                        .FirstOrDefault(page => page.Caption.Trim() == caption);
+                    if (templatePage == null)
+                        templatePage = templateBook.GetPages().FirstOrDefault(); // may get something useful?? or throw??
+
+                    Image thumbnail = await _thumbNailer.GetThumbnailForPage(
+                        templateBook,
+                        templatePage,
+                        isLandscape,
+                        isSquare,
+                        mustRegenerate
+                    );
+
+                    // lock to avoid BL-3781 where we got a "Object is currently in use elsewhere" while doing the Clone() below.
+                    // Note: it would appear that the clone isn't even needed, since it was added in the past to overcome this
+                    // same contention problem (but, in hindsight, only partially, see?). But for some reason if we just lock the image
+                    // until it is saved, we get all gray rectangles. So for now, we just quickly do the clone and unlock.
+                    var resultPath = "";
+                    Bitmap clone;
+                    // Review: the coarse lock(SyncObj) in BloomServer.ProcessRequestAsync() may have removed the need for this finer grained lock.
+                    lock (thumbnail)
+                    {
+                        clone = new Bitmap((Image)thumbnail.Clone());
+                    }
+
+                    using (clone)
+                    {
+                        try
                         {
-                            _idleUpdates.Add(async () =>
-                            {
-                                // We don't have an image, or we want to make a fresh one
-                                var templatesDirectoryInTemplateBook = Path.GetDirectoryName(
-                                    expectedPathOfThumbnailImage
-                                );
-                                var bookPath = Path.GetDirectoryName(
-                                    templatesDirectoryInTemplateBook
-                                );
-                                var templateBook = _bookFactory(
-                                    new BookInfo(bookPath, false),
-                                    _storageFactory(new BookInfo(bookPath, false))
-                                );
-
-                                //note: the caption is used here as a key to find the template page.
-                                var caption = Path.GetFileNameWithoutExtension(
-                                        expectedPathOfThumbnailImage
-                                    )
-                                    .Trim();
-                                var isLandscape = caption.EndsWith(
-                                    "-landscape",
-                                    StringComparison.Ordinal
-                                ); // matches string in PageChooserDialog.tsx
-                                if (isLandscape)
-                                    caption = caption.Substring(
-                                        0,
-                                        caption.Length - "-landscape".Length
-                                    );
-                                var isSquare = caption.EndsWith(
-                                    "-square",
-                                    StringComparison.Ordinal
-                                );
-                                if (isSquare)
-                                    caption = caption.Substring(
-                                        0,
-                                        caption.Length - "-square".Length
-                                    );
-
-                                // The Trim is needed because template may now be created by users editing the pageLabel div, and those
-                                // labels typically include a trailing newline.
-                                IPage templatePage = templateBook
-                                    .GetPages()
-                                    .FirstOrDefault(page => page.Caption.Trim() == caption);
-                                if (templatePage == null)
-                                    templatePage = templateBook.GetPages().FirstOrDefault(); // may get something useful?? or throw??
-
-                                Image thumbnail = await _thumbNailer.GetThumbnailForPage(
-                                    templateBook,
-                                    templatePage,
-                                    isLandscape,
-                                    isSquare,
-                                    mustRegenerate
-                                );
-
-                                // lock to avoid BL-3781 where we got a "Object is currently in use elsewhere" while doing the Clone() below.
-                                // Note: it would appear that the clone isn't even needed, since it was added in the past to overcome this
-                                // same contention problem (but, in hindsight, only partially, see?). But for some reason if we just lock the image
-                                // until it is saved, we get all gray rectangles. So for now, we just quickly do the clone and unlock.
-                                var resultPath = "";
-                                Bitmap clone;
-                                // Review: the coarse lock(SyncObj) in BloomServer.ProcessRequestAsync() may have removed the need for this finer grained lock.
-                                lock (thumbnail)
-                                {
-                                    clone = new Bitmap((Image)thumbnail.Clone());
-                                }
-
-                                using (clone)
-                                {
-                                    try
-                                    {
-                                        //if the directory doesn't exist in the template's directory, make it (i.e. "templates/").
-                                        Directory.CreateDirectory(templatesDirectoryInTemplateBook);
-                                        //save this thumbnail so that we don't have to generate it next time
-                                        clone.Save(pngpath);
-                                        resultPath = pngpath;
-                                    }
-                                    catch (Exception)
-                                    {
-                                        var folder = Path.GetDirectoryName(altpath);
-                                        Directory.CreateDirectory(folder);
-                                        clone.Save(altpath);
-                                        resultPath = altpath;
-                                    }
-                                }
-                                // Send a notification so the Add Page dialog can update the thumbnail(s) of this page.
-                                var props = new DynamicJson();
-                                // same object, but the function call wants it to be DynamicJson,
-                                // while it's easier to set the props when it is typed as dynamic.
-                                dynamic props1 = props;
-                                // Strip off the parameter that we no longer need so that the dialog code can use the path.
-                                // See BL-13722 for what happens if we don't do this.
-                                var path = expectedPathOfThumbnailImage.Replace(
-                                    "?generateThumbnailIfNecessary=true",
-                                    ""
-                                );
-                                props1.src = path.ToLocalhost()
-                                    .Replace(
-                                        BloomServer.ServerUrlWithBloomPrefixEndingInSlash,
-                                        BloomServer.ServerUrlWithBloomPrefixEndingInSlash
-                                            + "api/pageTemplateThumbnail?path="
-                                    );
-                                _webSocketServer.SendBundle(
-                                    "page-chooser",
-                                    "thumbnail-updated",
-                                    props
-                                );
-                            });
-
-                            // Each update must run to completion before another starts; otherwise, we get into a situation
-                            // where we are trying to navigate two browsers at the same time and get into trouble.
-                            async void Handler(object sender, EventArgs args)
-                            {
-                                if (_currentIdleUpdate != null)
-                                    return;
-                                if (_idleUpdates.Count == 0)
-                                {
-                                    Application.Idle -= Handler;
-                                    return;
-                                }
-
-                                _currentIdleUpdate = _idleUpdates[0];
-                                _idleUpdates.RemoveAt(0);
-                                await _currentIdleUpdate();
-                                _currentIdleUpdate = null;
-                            }
-
-                            Application.Idle += Handler;
+                            //if the directory doesn't exist in the template's directory, make it (i.e. "templates/").
+                            Directory.CreateDirectory(templatesDirectoryInTemplateBook);
+                            //save this thumbnail so that we don't have to generate it next time
+                            clone.Save(pngpath);
+                            resultPath = pngpath;
                         }
-                    )
-                );
+                        catch (Exception)
+                        {
+                            var folder = Path.GetDirectoryName(altpath);
+                            Directory.CreateDirectory(folder);
+                            clone.Save(altpath);
+                            resultPath = altpath;
+                        }
+                    }
+                    // Send a notification so the Add Page dialog can update the thumbnail(s) of this page.
+                    var props = new DynamicJson();
+                    // same object, but the function call wants it to be DynamicJson,
+                    // while it's easier to set the props when it is typed as dynamic.
+                    dynamic props1 = props;
+                    // Strip off the parameter that we no longer need so that the dialog code can use the path.
+                    // See BL-13722 for what happens if we don't do this.
+                    var path = expectedPathOfThumbnailImage.Replace(
+                        "?generateThumbnailIfNecessary=true",
+                        ""
+                    );
+                    props1.src = path.ToLocalhost()
+                        .Replace(
+                            BloomServer.ServerUrlWithBloomPrefixEndingInSlash,
+                            BloomServer.ServerUrlWithBloomPrefixEndingInSlash
+                                + "api/pageTemplateThumbnail?path="
+                        );
+                    _webSocketServer.SendBundle("page-chooser", "thumbnail-updated", props);
+                });
+
+                // Each update must run to completion before another starts; otherwise, we get into a situation
+                // where we are trying to navigate two browsers at the same time and get into trouble.
+                async void Handler(object sender, EventArgs args)
+                {
+                    if (_currentIdleUpdate != null)
+                        return;
+                    if (_idleUpdates.Count == 0)
+                    {
+                        UiThread.Current.Idle -= Handler;
+                        return;
+                    }
+
+                    _currentIdleUpdate = _idleUpdates[0];
+                    _idleUpdates.RemoveAt(0);
+                    await _currentIdleUpdate();
+                    _currentIdleUpdate = null;
+                }
+
+                UiThread.Current.Idle += Handler;
+            });
 
             isGenerating = true;
             if (tempPath != null)

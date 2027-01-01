@@ -122,7 +122,8 @@ namespace Bloom
             form.TopMost = true;
             form.Activate();
             ProcessExtra.ForceWindowToForeground(form.Handle);
-            var timer = new Timer { Interval = 1500 };
+            var timer = UiThread.Current.CreateTimer();
+            timer.Interval = 1500;
             timer.Tick += (s, e) =>
             {
                 timer.Dispose();

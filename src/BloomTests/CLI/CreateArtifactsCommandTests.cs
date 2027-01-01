@@ -1,4 +1,5 @@
 using System.IO;
+using System.Threading.Tasks;
 using Bloom;
 using Bloom.Book;
 using Bloom.CLI;
@@ -157,7 +158,7 @@ namespace BloomTests.CLI
                     System.IO.Path.Combine(bookFolderPath, "book.xmatter"),
                     "invalid"
                 );
-                var result = CreateArtifactsCommand.HandleInternal(
+                var result = RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -237,7 +238,7 @@ namespace BloomTests.CLI
                     System.IO.Path.Combine(bookFolderPath, "book.xmatter"),
                     "invalid"
                 );
-                var result = CreateArtifactsCommand.HandleInternal(
+                var result = RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -314,7 +315,7 @@ namespace BloomTests.CLI
                     "test setup: epub output should not exist before the run"
                 );
 
-                var result = CreateArtifactsCommand.HandleInternal(
+                var result = RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -386,7 +387,7 @@ namespace BloomTests.CLI
                 );
 
                 var jsonOutputPath = Path.Combine(testFolder.FolderPath, "texts.json");
-                var result = CreateArtifactsCommand.HandleInternal(
+                var result = RunAndCheckNothingIsLeftWaiting(
                     new CreateArtifactsParameters()
                     {
                         BookPath = bookFolderPath,
@@ -403,6 +404,25 @@ namespace BloomTests.CLI
                 // Text content comes from bloom-content1 div
                 Assert.That(jsonContent, Is.EqualTo(@"[{""en"":""Hello"",""es"":""Hola""}]"));
             }
+        }
+
+        /// <summary>
+        /// Run the createArtifacts verb, as the harvester does for every uploaded book, and check
+        /// that it left nothing waiting for the UI thread (see
+        /// <see cref="ConsoleVerbTesting.RunAndCheckNothingIsLeftWaiting"/>).
+        /// </summary>
+        private static CreateArtifactsExitCode RunAndCheckNothingIsLeftWaiting(
+            CreateArtifactsParameters parameters
+        )
+        {
+            // The verb is synchronous, so the task has already completed.
+            return ConsoleVerbTesting
+                .RunAndCheckNothingIsLeftWaiting(
+                    "createArtifacts",
+                    () => Task.FromResult(CreateArtifactsCommand.HandleInternal(parameters))
+                )
+                .GetAwaiter()
+                .GetResult();
         }
     }
 }

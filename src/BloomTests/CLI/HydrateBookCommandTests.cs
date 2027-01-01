@@ -76,6 +76,29 @@ namespace BloomTests.CLI
             _testFolder.Dispose();
         }
 
+        /// <summary>
+        /// Hydrate, run as a console verb, leaves nothing waiting for a UI thread that a console
+        /// verb does not have (see <see cref="ConsoleVerbTesting.RunAndCheckNothingIsLeftWaiting"/>).
+        /// </summary>
+        [Test]
+        public async Task Hydrate_LeavesNothingWaitingForTheUiThread()
+        {
+            var code = await ConsoleVerbTesting.RunAndCheckNothingIsLeftWaiting(
+                "hydrate",
+                () =>
+                    HydrateBookCommand.Handle(
+                        new HydrateParameters()
+                        {
+                            Path = _bookFolder.FolderPath,
+                            Preset = "shellbook",
+                            VernacularTag = "en",
+                        }
+                    )
+            );
+
+            Assert.AreEqual(0, code, "SANITY: hydrate should have succeeded");
+        }
+
         [Test]
         public async Task BogusPath_Returns1()
         {

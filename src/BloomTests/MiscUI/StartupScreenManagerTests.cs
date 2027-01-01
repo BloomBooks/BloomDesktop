@@ -1,6 +1,8 @@
 using System;
 using Bloom;
 using Bloom.MiscUI;
+using Bloom.Utils;
+using BloomTests.Utils;
 using NUnit.Framework;
 
 namespace BloomTests.MiscUI
@@ -9,7 +11,7 @@ namespace BloomTests.MiscUI
     public class StartupScreenManagerTests
     {
         /// <summary>
-        /// Run one step of the queue, the way an Application.Idle event would.
+        /// Run one step of the queue, the way an idle event from UiThread.Current would.
         /// </summary>
         private static void Tick()
         {
@@ -106,6 +108,33 @@ namespace BloomTests.MiscUI
 
             Assert.That(firstCount, Is.EqualTo(1));
             Assert.That(secondCount, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// Adding an action subscribes the queue to the UI thread's Idle event, so the action runs
+        /// when the UI thread next goes idle.
+        /// </summary>
+        [Test]
+        public void AddStartupAction_RunsWhenUiThreadGoesIdle()
+        {
+            var uiThread = new FakeUiThread();
+            using (UiThread.ReplaceForTests(uiThread))
+            {
+                var ran = false;
+                StartupScreenManager.AddStartupAction(() => ran = true);
+                Assert.That(
+                    uiThread.HasIdleHandlers,
+                    Is.True,
+                    "adding an action should have subscribed the queue to Idle"
+                );
+                Assert.That(ran, Is.False, "the action must wait for the UI thread to go idle");
+
+                uiThread.RaiseIdle();
+
+                Assert.That(ran, Is.True, "the action should have run when Idle was raised");
+                // Unsubscribe from this FakeUiThread while it is still current.
+                StartupScreenManager.ClearQueueForTests();
+            }
         }
 
         /// <summary>

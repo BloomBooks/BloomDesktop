@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Book;
 using Bloom.Collection;
+using Bloom.Utils;
 
 namespace Bloom.Api
 {
@@ -68,18 +69,25 @@ namespace Bloom.Api
         /// they load (image sizing, language tips, etc.), and those calls would block behind the
         /// handler. Deferring with BeginInvoke lets the handler return and release the lock first.
         /// The same goes for an action that starts from another thread, such as a progress dialog
-        /// reporting itself closed, and has to touch the UI. When there is no shell form (e.g.
+        /// reporting itself closed, and has to touch the UI. When there is no UI thread (e.g.
         /// under test) the action runs inline.
+        /// If the collection closes between this call and the moment the queued action comes up,
+        /// the action does not run: it would work on a project that has been disposed.
         /// </remarks>
         public static void RunOffTheApiLock(Action action)
         {
-            var form = Shell.GetShellOrOtherOpenForm();
-            if (form == null || !form.IsHandleCreated)
+            var closingCount = CollectionClosings.Count;
+            UiThread.Current.BeginInvoke(() =>
             {
+                if (CollectionClosings.CollectionClosedSince(closingCount))
+                {
+                    SIL.Reporting.Logger.WriteEvent(
+                        "RunOffTheApiLock skipped an action because the collection closed before it could run"
+                    );
+                    return;
+                }
                 action();
-                return;
-            }
-            form.BeginInvoke(action);
+            });
         }
 
         /// <summary>
@@ -129,7 +137,8 @@ namespace Bloom.Api
         }
 
         /// <summary>
-        /// Clear all handlers that were not marked as application level handlers
+        /// Clear all handlers that were not marked as application level handlers, and record that a
+        /// collection has closed.
         /// </summary>
         public void ClearProjectLevelHandlers()
         {
@@ -142,9 +151,13 @@ namespace Bloom.Api
                         _exactEndpointRegistrations.Remove(key);
                     }
                 }
+                CollectionClosings.RecordClosing();
             }
         }
 
+        /// <summary>
+        /// Clear every handler, application-level ones included.
+        /// </summary>
         public void ClearEndpointHandlers()
         {
             lock (_endpointRegistrationsLock)
@@ -429,6 +442,10 @@ namespace Bloom.Api
             NonFatalProblem.Report(ModalIf.Beta, PassiveIf.All, userMsg, detailMsg);
         }
 
+        /// <summary>
+        /// Handle a request whose endpoint has been found, noting it for the Freeze Doctor while it
+        /// runs.
+        /// </summary>
         private async Task<bool> ProcessRequestAsync(
             BaseEndpointRegistration endpointRegistration,
             IRequestInfo info,
@@ -456,6 +473,9 @@ namespace Bloom.Api
             }
         }
 
+        /// <summary>
+        /// Take whichever API lock the request needs, if any, and handle the request.
+        /// </summary>
         private async Task<bool> ProcessRequestInnerAsync(
             BaseEndpointRegistration endpointRegistration,
             IRequestInfo info,

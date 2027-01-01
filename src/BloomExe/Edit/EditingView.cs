@@ -53,8 +53,8 @@ namespace Bloom.Edit
         private BloomWebSocketServer _webSocketServer;
         private ZoomModel _zoomModel;
         private PageListApi _pageListApi;
-        private Timer _editButtonsUpdateTimer;
-        private Timer _saveZoomSettingTimer;
+        private IUiTimer _editButtonsUpdateTimer;
+        private IUiTimer _saveZoomSettingTimer;
 
         /// <summary>How long the zoom must hold still before we write it to the settings file.</summary>
         private const int kSaveZoomSettingDelayMs = 2000;
@@ -87,15 +87,6 @@ namespace Bloom.Edit
 
         public bool IsDisposed => _mainBrowser?.IsDisposed ?? false;
         public bool IsHandleCreated => _mainBrowser?.IsHandleCreated ?? false;
-        public bool InvokeRequired => _mainBrowser?.InvokeRequired ?? false;
-
-        public object Invoke(Delegate method)
-        {
-            if (_mainBrowser == null)
-                throw new InvalidOperationException("Main browser is not available.");
-
-            return _mainBrowser.Invoke(method);
-        }
 
         public void Refresh()
         {
@@ -134,13 +125,13 @@ namespace Bloom.Edit
             _bookRenamedEvent = bookRenamedEvent;
             _webSocketServer = model.EditModelSocketServer;
             _pageListApi = pageListApi;
-            _editButtonsUpdateTimer = new Timer();
+            _editButtonsUpdateTimer = UiThread.Current.CreateTimer();
             _editButtonsUpdateTimer.Tick += _editButtonsUpdateTimer_Tick;
             // A Ctrl+mousewheel spin changes the zoom many times a second. A write of the
             // settings file on each change holds the UI thread while the browser process tries
             // to call into it, which can freeze Bloom for minutes (BL-16762, BL-16763). So we
             // write once, after the zoom stops. See SetZoom() and SaveZoomSettingNow().
-            _saveZoomSettingTimer = new Timer();
+            _saveZoomSettingTimer = UiThread.Current.CreateTimer();
             _saveZoomSettingTimer.Interval = kSaveZoomSettingDelayMs;
             _saveZoomSettingTimer.Tick += (sender, e) => SaveZoomSettingNow();
 
@@ -217,11 +208,7 @@ namespace Bloom.Edit
         /// </summary>
         private void HandleBookRenamedOnUiThread(KeyValuePair<string, string> oldToNewPath)
         {
-            var form = Shell.GetShellOrOtherOpenForm();
-            if (form != null && form.InvokeRequired)
-                form.Invoke((Action)(() => HandleBookRenamed(oldToNewPath)));
-            else
-                HandleBookRenamed(oldToNewPath);
+            UiThread.Current.Invoke(() => HandleBookRenamed(oldToNewPath));
         }
 
         /// <summary>

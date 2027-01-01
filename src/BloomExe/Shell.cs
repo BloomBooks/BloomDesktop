@@ -127,7 +127,7 @@ namespace Bloom
                         return;
                     try
                     {
-                        this.Invoke((Action)this.Activate);
+                        UiThread.Current.Invoke(this.Activate);
                     }
                     catch (Exception e)
                     {
@@ -409,14 +409,7 @@ namespace Bloom
         {
             if (GetShellOrOtherOpenForm() is Shell shell)
             {
-                shell.Invoke(
-                    (Action)(
-                        () =>
-                        {
-                            shell.FinishPuttingShellInFront();
-                        }
-                    )
-                );
+                UiThread.Current.Invoke(shell.FinishPuttingShellInFront);
             }
         }
 
@@ -666,13 +659,16 @@ namespace Bloom
         {
             if (!BookUpload.SetUserChoiceOfDevWebSite(useDevSite))
                 return;
-            Application.Idle -= RestartForWebSiteChange;
-            Application.Idle += RestartForWebSiteChange;
+            UiThread.Current.Idle -= RestartForWebSiteChange;
+            UiThread.Current.Idle += RestartForWebSiteChange;
         }
 
+        /// <summary>
+        /// Idle handler that SetUseDevBloomLibrary adds: it removes itself and restarts Bloom.
+        /// </summary>
         private void RestartForWebSiteChange(object sender, EventArgs e)
         {
-            Application.Idle -= RestartForWebSiteChange;
+            UiThread.Current.Idle -= RestartForWebSiteChange;
             Program.RestartBloom(false);
         }
 

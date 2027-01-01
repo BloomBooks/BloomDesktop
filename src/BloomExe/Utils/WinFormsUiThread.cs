@@ -1,0 +1,443 @@
+using System;
+using System.Runtime.ExceptionServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace Bloom.Utils
+{
+    /// <summary>
+    /// The <see cref="IUiThread"/> for the WinForms message loop of the thread that creates it.
+    /// </summary>
+    /// <remarks>
+    /// Work gets onto the UI thread through a hidden control of our own, created on that thread, rather
+    /// than through Program.MainContext or one of the open forms:
+    /// - Program.MainContext is only set by a startup action once Application.Run is pumping, but Idle
+    ///   handlers are added, and the splash screen and collection chooser run, well before that.
+    /// - Console mode deliberately leaves Program.MainContext unset (see Program.RunConsoleCommandLoop),
+    ///   and code keyed off it changes behavior, so this class must not depend on it or set it.
+    /// - An open form can close, and be disposed, at any moment; this control lives until
+    ///   <see cref="Dispose"/>, which Program calls once the main message loop has ended.
+    /// Creating the control does not install a WindowsFormsSynchronizationContext on the thread, so making
+    /// this object changes nothing about where an await resumes.
+    /// </remarks>
+    public sealed class WinFormsUiThread : IUiThread, IDisposable
+    {
+        private readonly int _uiThreadId;
+        private readonly MarshalingControl _marshalingControl;
+
+        // Completes when Dispose runs, once the UI thread has stopped running queued work. A thread
+        // waiting in Invoke then gives up rather than waiting forever for a message loop that has
+        // ended, and a task from InvokeAsync completes even though the function's remaining code can
+        // no longer run.
+        private readonly TaskCompletionSource _shutDown = new TaskCompletionSource();
+
+        /// <summary>
+        /// Make the UI thread object for the calling thread, which must be the one that runs (or will
+        /// run) the WinForms message loop. Work queued before that loop starts runs once it does.
+        /// </summary>
+        public WinFormsUiThread()
+        {
+            _uiThreadId = Environment.CurrentManagedThreadId;
+            var previousAutoInstall = WindowsFormsSynchronizationContext.AutoInstall;
+            WindowsFormsSynchronizationContext.AutoInstall = false;
+            try
+            {
+                _marshalingControl = new MarshalingControl { Visible = false };
+                // Reading Handle creates the window, on this thread, which is what makes BeginInvoke
+                // deliver to this thread.
+                _ = _marshalingControl.Handle;
+            }
+            finally
+            {
+                WindowsFormsSynchronizationContext.AutoInstall = previousAutoInstall;
+            }
+        }
+
+        /// <inheritdoc />
+        public bool IsOnUiThread => Environment.CurrentManagedThreadId == _uiThreadId;
+
+        /// <inheritdoc />
+        public void Invoke(Action action)
+        {
+            if (IsOnUiThread)
+            {
+                action();
+                return;
+            }
+            RunOnUiThreadAndWait(action);
+        }
+
+        /// <inheritdoc />
+        public T Invoke<T>(Func<T> func)
+        {
+            if (IsOnUiThread)
+                return func();
+            T result = default;
+            RunOnUiThreadAndWait(() => result = func());
+            return result;
+        }
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// What keeps the function's continuations on the UI thread is the
+        /// WindowsFormsSynchronizationContext that is current while the function starts: each await
+        /// captures it and posts its continuation back through it. WinForms installs one on a thread
+        /// as its message loop starts, as a Control is made, and when the thread runs a callback
+        /// queued by BeginInvoke and finds no context current. (It does all three only while
+        /// WindowsFormsSynchronizationContext.AutoInstall is on, as Bloom leaves it.) So a function
+        /// started from another thread, which runs in such a callback, has one, even before
+        /// Application.Run, as while the splash screen pumps with DoEvents; and so does each of its
+        /// continuations, which arrive the same way. A function started inline on the UI thread
+        /// before any of that has happened would have none, so
+        /// <see cref="StartWithUiContext"/> supplies one while the function starts.
+        ///
+        /// A continuation that the function has queued on the UI thread is dropped, unrun, when the
+        /// message loop is torn down, so the function's own task would then never complete. The task
+        /// returned here is therefore the function's own only when the function has finished by the
+        /// time it returns to its caller. Otherwise it is a separate one, which takes the function's
+        /// outcome once the function has finished, and fails with ObjectDisposedException when
+        /// Dispose runs while the function has not started or not finished.
+        /// </remarks>
+        public Task InvokeAsync(Func<Task> func)
+        {
+            return InvokeAsyncCore(func, Task.FromException).Unwrap();
+        }
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// See <see cref="InvokeAsync(Func{Task})"/> for what keeps continuations on the UI thread,
+        /// and when the returned task is not the function's own.
+        /// </remarks>
+        public Task<T> InvokeAsync<T>(Func<Task<T>> func)
+        {
+            return InvokeAsyncCore(func, Task.FromException<T>).Unwrap();
+        }
+
+        /// <summary>
+        /// Start <paramref name="func"/> on the UI thread. The result is the function's own task once
+        /// that has completed, or a task that <paramref name="makeFailedTask"/> makes: from the
+        /// exception that the function threw instead of returning a task, or from an
+        /// ObjectDisposedException if this object is disposed before the function has finished.
+        /// </summary>
+        private Task<TTask> InvokeAsyncCore<TTask>(
+            Func<TTask> func,
+            Func<Exception, TTask> makeFailedTask
+        )
+            where TTask : Task
+        {
+            try
+            {
+                // Once the UI thread has shut down the function must not run, even when called on
+                // that thread, where Invoke would still run it inline.
+                if (_shutDown.Task.IsCompleted)
+                    throw MakeShutDownException();
+                var started = Invoke(() => (TTask)StartWithUiContext(func));
+                if (started.IsCompleted)
+                    return Task.FromResult(started);
+                // The continuation must not run synchronously: the thread that completes either task
+                // (the UI thread, for one, or Dispose) would then run the awaiting caller's code.
+                // It looks at the function's task, not at which task WhenAny saw complete first,
+                // because a function that has finished keeps its own outcome even at shutdown.
+                return Task.WhenAny(started, _shutDown.Task)
+                    .ContinueWith(
+                        _ =>
+                            started.IsCompleted ? started : makeFailedTask(MakeShutDownException()),
+                        TaskScheduler.Default
+                    );
+            }
+            catch (Exception e)
+            {
+                return Task.FromResult(makeFailedTask(e));
+            }
+        }
+
+        /// <summary>
+        /// Call <paramref name="func"/>, which runs up to its first incomplete await, with a
+        /// WindowsFormsSynchronizationContext current, so that its awaits resume on this thread.
+        /// Call it on the UI thread. When the thread already has one current, it is left alone;
+        /// otherwise one is current only for this call, so where other code's awaits resume is
+        /// unchanged.
+        /// </summary>
+        private static Task StartWithUiContext(Func<Task> func)
+        {
+            var previous = SynchronizationContext.Current;
+            if (previous is WindowsFormsSynchronizationContext)
+                return func();
+            SynchronizationContext.SetSynchronizationContext(
+                new WindowsFormsSynchronizationContext()
+            );
+            try
+            {
+                return func();
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(previous);
+            }
+        }
+
+        /// <inheritdoc />
+        public void BeginInvoke(Action action)
+        {
+            Post(action);
+        }
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// WinForms keeps Application.Idle per thread, so a handler is always attached to it on the UI
+        /// thread: directly when the caller is on the UI thread, and through the queue otherwise.
+        /// </remarks>
+        public event EventHandler Idle
+        {
+            add
+            {
+                if (IsOnUiThread)
+                    Application.Idle += value;
+                else
+                    Post(() => Application.Idle += value);
+            }
+            remove
+            {
+                if (IsOnUiThread)
+                    Application.Idle -= value;
+                else
+                    Post(() => Application.Idle -= value);
+            }
+        }
+
+        /// <inheritdoc />
+        public IUiTimer CreateTimer()
+        {
+            return new WinFormsUiTimer(this);
+        }
+
+        /// <summary>
+        /// Stop delivering work to the UI thread. Call it on the UI thread, once its message loop has
+        /// ended. A thread waiting in Invoke then gets an ObjectDisposedException, as do later calls to
+        /// Invoke and BeginInvoke from other threads. Every task from InvokeAsync that has not
+        /// completed will then complete, on the thread pool: with its function's outcome when the
+        /// function has finished, and otherwise with an ObjectDisposedException.
+        /// </summary>
+        public void Dispose()
+        {
+            // The control is disposed after this, so that a thread whose queued call the disposal
+            // completes, unrun, finds the shutdown already marked.
+            if (_shutDown.TrySetResult())
+                _marshalingControl.Dispose();
+        }
+
+        /// <summary>
+        /// Queue the action on the UI thread, then wait for it to run there or for the UI thread to
+        /// shut down. Rethrows, with its original stack trace, any exception the action threw.
+        /// </summary>
+        private void RunOnUiThreadAndWait(Action action)
+        {
+            ExceptionDispatchInfo failure = null;
+            var ran = false;
+            var pending = Post(() =>
+            {
+                try
+                {
+                    action();
+                }
+                catch (Exception e)
+                {
+                    failure = ExceptionDispatchInfo.Capture(e);
+                }
+                finally
+                {
+                    Volatile.Write(ref ran, true);
+                }
+            });
+            WaitHandle.WaitAny(
+                new[] { pending.AsyncWaitHandle, ((IAsyncResult)_shutDown.Task).AsyncWaitHandle }
+            );
+            // The pending handle alone does not show that the action ran: disposing the hidden control
+            // completes every queued call without running it. So ask whether it ran. Work that
+            // finished just as the thread shut down still counts as done.
+            if (!Volatile.Read(ref ran))
+                throw MakeShutDownException();
+            failure?.Throw();
+        }
+
+        /// <summary>
+        /// Queue the action on the UI thread through the hidden control.
+        /// </summary>
+        private IAsyncResult Post(Action action)
+        {
+            if (_shutDown.Task.IsCompleted)
+                throw MakeShutDownException();
+            try
+            {
+                return _marshalingControl.BeginInvoke(action);
+            }
+            // The control's window goes when the thread's message loop is torn down, which can be a
+            // moment before Program calls Dispose.
+            catch (InvalidOperationException)
+                when (_shutDown.Task.IsCompleted || !_marshalingControl.IsHandleCreated)
+            {
+                throw MakeShutDownException();
+            }
+        }
+
+        /// <summary>
+        /// The exception for work that can no longer reach the UI thread.
+        /// </summary>
+        private static ObjectDisposedException MakeShutDownException()
+        {
+            return new ObjectDisposedException(
+                nameof(WinFormsUiThread),
+                "The UI thread has shut down, so work can no longer be run on it."
+            );
+        }
+
+        /// <summary>
+        /// The hidden control that work is queued through. Its window may only be made on the UI
+        /// thread.
+        /// </summary>
+        /// <remarks>
+        /// WinForms destroys the window as the message loop is torn down. A BeginInvoke from another
+        /// thread that is part way through at that moment checks that the window exists and then reads
+        /// Control.Handle to post its message, and reading Handle makes a new window, on the calling
+        /// thread, when there is none. Such a window would receive work that no one ever runs, and the
+        /// UI thread's Dispose of the control throws while it is being made. Refusing here makes that
+        /// BeginInvoke throw ObjectDisposedException instead; the entry WinForms had already queued
+        /// for it is never run, since no window is left to deliver it.
+        /// </remarks>
+        private sealed class MarshalingControl : Control
+        {
+            // The thread that makes the control is the UI thread.
+            private readonly int _uiThreadId = Environment.CurrentManagedThreadId;
+
+            /// <summary>
+            /// Make the window, on the UI thread only.
+            /// </summary>
+            /// <exception cref="ObjectDisposedException">Called on any other thread.</exception>
+            protected override void CreateHandle()
+            {
+                if (Environment.CurrentManagedThreadId != _uiThreadId)
+                    throw MakeShutDownException();
+                base.CreateHandle();
+            }
+        }
+
+        /// <summary>
+        /// A WinForms Timer that is always started, stopped and disposed on the UI thread, so that it
+        /// ticks there.
+        /// </summary>
+        /// <remarks>
+        /// A WinForms Timer ticks on the thread that starts it, so one started from a worker thread would
+        /// never tick. This wrapper changes the timer on the UI thread: at once when the caller is on
+        /// it, and otherwise by queuing the change there without waiting for it. Waiting could deadlock,
+        /// because the UI thread may itself be waiting for the worker (an API call, for one).
+        /// A change made on the UI thread overtakes those still in the queue, so the timer ends up as
+        /// its last caller asked only if every caller is on the same thread.
+        /// </remarks>
+        private sealed class WinFormsUiTimer : IUiTimer
+        {
+            private readonly WinFormsUiThread _owner;
+            private readonly System.Windows.Forms.Timer _timer = new System.Windows.Forms.Timer();
+
+            // The values last set, which the getters return. _timer itself has them only once a
+            // change queued by a worker has run.
+            private volatile int _interval;
+            private volatile bool _enabled;
+
+            // True once Dispose has been called, on any thread.
+            private volatile bool _disposed;
+
+            /// <summary>
+            /// Make a stopped timer whose ticks are delivered on <paramref name="owner"/>'s thread.
+            /// </summary>
+            public WinFormsUiTimer(WinFormsUiThread owner)
+            {
+                _owner = owner;
+                _interval = _timer.Interval;
+                _timer.Tick += (sender, args) =>
+                {
+                    // A Dispose called on a worker may still be in the queue.
+                    if (!_disposed)
+                        Tick?.Invoke(this, args);
+                };
+            }
+
+            /// <inheritdoc />
+            public int Interval
+            {
+                get => _interval;
+                set
+                {
+                    // Checked here so that the caller gets the exception, not the UI thread's queue.
+                    if (value <= 0)
+                        throw new ArgumentOutOfRangeException(
+                            nameof(value),
+                            value,
+                            "The interval must be greater than zero."
+                        );
+                    _interval = value;
+                    RunNowOrQueue(() => _timer.Interval = value);
+                }
+            }
+
+            /// <inheritdoc />
+            public bool Enabled
+            {
+                get => _enabled && !_disposed;
+                set
+                {
+                    if (_disposed)
+                        return;
+                    _enabled = value;
+                    // Enabling a disposed WinForms Timer would start it again, so look at _disposed
+                    // when the change runs: the UI thread may have disposed the timer meanwhile.
+                    RunNowOrQueue(() => _timer.Enabled = value && !_disposed);
+                }
+            }
+
+            /// <inheritdoc />
+            public event EventHandler Tick;
+
+            /// <inheritdoc />
+            public void Start()
+            {
+                Enabled = true;
+            }
+
+            /// <inheritdoc />
+            public void Stop()
+            {
+                Enabled = false;
+            }
+
+            /// <summary>
+            /// Stop the timer for good and release its window. After the UI thread has shut down this
+            /// runs on the calling thread, since nothing can tick any more.
+            /// </summary>
+            public void Dispose()
+            {
+                _disposed = true;
+                try
+                {
+                    RunNowOrQueue(_timer.Dispose);
+                }
+                catch (ObjectDisposedException)
+                {
+                    _timer.Dispose();
+                }
+            }
+
+            /// <summary>
+            /// Run <paramref name="change"/> on the UI thread: at once when the caller is on it, and
+            /// otherwise through its queue, without waiting.
+            /// </summary>
+            private void RunNowOrQueue(Action change)
+            {
+                if (_owner.IsOnUiThread)
+                    change();
+                else
+                    _owner.BeginInvoke(change);
+            }
+        }
+    }
+}
