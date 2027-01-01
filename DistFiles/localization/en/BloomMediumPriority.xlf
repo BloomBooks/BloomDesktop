@@ -940,6 +940,11 @@
         <note>ID: TemplateBooks.PageLabel.Game Media</note>
         <note>In the Add Page dialog, the name of a page that holds images, words and videos for the rounds of a game. Readers never see such a page.</note>
       </trans-unit>
+      <trans-unit id="TemplateBooks.PageDescription.Game Media" translate="no">
+        <source xml:lang="en">Holds images for the rounds of a game to take from. Readers never see this page.</source>
+        <note>ID: TemplateBooks.PageDescription.Game Media</note>
+        <note>In the Add Page dialog, below the name of the page "Game Media". A round is one question of a game.</note>
+      </trans-unit>
       <trans-unit id="TemplateBooks.PageLabel.Score Page" translate="no">
         <source xml:lang="en">Score Page</source>
         <note>ID: TemplateBooks.PageLabel.Score Page</note>

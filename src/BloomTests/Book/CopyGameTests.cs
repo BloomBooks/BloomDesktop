@@ -295,6 +295,112 @@ namespace BloomTests.Book
             );
         }
 
+        [TestCase("menu", "play")]
+        [TestCase("play", "menu")]
+        public void PastePage_OneAfterAnother_OtherBook_MenuLeadsToTheCopyOfItsPage(
+            string firstPage,
+            string secondPage
+        )
+        {
+            var source = MakeSource();
+            var destination = MakeBook("destination", kOrdinaryPage, "{}");
+
+            PastePage(source, firstPage, destination, "ordinary");
+            PastePage(source, secondPage, destination, "ordinary");
+
+            var pages = Pages(destination);
+            var play = pages.Single(p => p.HasAttribute("data-played-by-script"));
+            var menu = pages.Single(p =>
+                p.SafeSelectNodes(".//div[@data-level-number]").Length > 0
+            );
+            Assert.That(
+                LinksOf(menu),
+                Is.EqualTo(new[] { "#" + IdOf(play), "#" + IdOf(play), "#elsewhere" })
+            );
+        }
+
+        // Each game keeps its own Game Media page, because the author of one can change it.
+        [TestCase("PasteGame")]
+        [TestCase("PasteMediaPage")]
+        public void PastePage_PlayedPage_MediaPageIsInAnotherGameThere_BringsItsOwn(string before)
+        {
+            var source = MakeSource();
+            var destination = MakeBook("destination", kOtherGamePage, "{'o':" + kOtherGame + "}");
+            if (before == "PasteGame")
+                PasteGame(source, destination, "other");
+            else
+                PastePage(source, "media", destination, "other");
+
+            var added = PastePage(source, "play", destination, "other");
+
+            Assert.That(added.Count, Is.EqualTo(2));
+            CheckMediaPageIsInItsGame(added, destination);
+        }
+
+        [Test]
+        public void PastePage_PlayedPage_CopyOfTheBookWhoseGameDiffers_BringsItsMediaPage()
+        {
+            var source = MakeSource();
+            var destination = MakeBook(
+                "destination",
+                kPagesOfGame,
+                "{'g':" + kGame.Replace("'howMany':1", "'howMany':9") + "}"
+            );
+
+            var added = PastePage(source, "play", destination, "end");
+
+            Assert.That(added.Count, Is.EqualTo(2));
+            Assert.That(GameOf(added[0]), Is.Not.EqualTo("g"));
+            CheckMediaPageIsInItsGame(added, destination);
+        }
+
+        private static void CheckMediaPageIsInItsGame(
+            List<SafeXmlElement> playedAndMedia,
+            Bloom.Book.Book book
+        )
+        {
+            Assert.That(GameOf(playedAndMedia[1]), Is.EqualTo(GameOf(playedAndMedia[0])));
+            Assert.That(
+                GamesOfBook
+                    .Read(book.BookData)[GameOf(playedAndMedia[0])]["levels"]
+                    .Select(level => (string)level["mediaPage"]),
+                Has.All.EqualTo(IdOf(playedAndMedia[1]))
+            );
+        }
+
+        [Test]
+        public void PastePage_PlayedPage_TwoMediaPagesOfWhichOneWasDuplicated_EachLevelKeepsItsOwn()
+        {
+            // "media2" was made with Duplicate Page.
+            var source = MakeBook(
+                "source",
+                kPagesOfGame
+                    + "<div class='bloom-page bloom-game-media-page' id='media2' data-pagelineage='media' data-tool-id='game' data-game='g'><div class='marginBox'></div></div>",
+                "{'g':"
+                    + kGame.Replace("'l1','mediaPage':'media'", "'l1','mediaPage':'media2'")
+                    + "}"
+            );
+            var destination = MakeBook("destination", kOrdinaryPage, "{}");
+
+            var first = PastePage(source, "play", destination, "ordinary");
+            var second = PastePage(source, "play", destination, "ordinary");
+
+            Assert.That(first.Count, Is.EqualTo(3));
+            Assert.That(second.Count, Is.EqualTo(1));
+            var games = GamesOfBook.Read(destination.BookData);
+            Assert.That(games.Count, Is.EqualTo(1));
+            string OriginalOf(string id) =>
+                Pages(destination)
+                    .Single(p => IdOf(p) == id)
+                    .GetAttribute("data-pagelineage")
+                    .Split(';')
+                    .Last();
+            Assert.That(
+                games["g"]["levels"].Select(level => OriginalOf((string)level["mediaPage"])),
+                Is.EqualTo(new[] { "media2", "media" })
+            );
+        }
+
         [TestCase("menu")]
         [TestCase("media")]
         [TestCase("end")]

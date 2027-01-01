@@ -14,11 +14,13 @@ using Bloom.Publish;
 using Bloom.Publish.Epub;
 using Bloom.SafeXml;
 using Bloom.SubscriptionAndFeatures;
+using Bloom.web;
 using Bloom.web.controllers;
 using ICSharpCode.SharpZipLib.Zip;
 using NUnit.Framework;
 using SIL.Extensions;
 using SIL.PlatformUtilities;
+using SIL.Progress;
 using BloomBook = Bloom.Book.Book;
 
 namespace BloomTests.Publish.Epub
@@ -895,6 +897,36 @@ namespace BloomTests.Publish.Epub
                     _ns,
                     1
                 );
+        }
+
+        private class ProgressThatKeepsMessages : NullWebSocketProgress
+        {
+            public readonly List<string> Messages = new List<string>();
+
+            public override void MessageWithoutLocalizing(string message, ProgressKind kind) =>
+                Messages.Add(message);
+        }
+
+        /// <summary>
+        /// The author hears of a page that is left out, except for one of Game Media, which no reader ever sees.
+        /// </summary>
+        [Test]
+        public void OmittedPages_AreReported_ExceptGameMediaPages()
+        {
+            string Page(string classes, string label) =>
+                $"<div class='bloom-page {classes}'><div class='pageLabel'>{label}</div><div class='marginBox'></div></div>";
+            var book = SetupBookLong(
+                "This is some text",
+                "en",
+                extraPages: Page("bloom-nonprinting", "Quiz")
+                    + Page("bloom-nonprinting bloom-game-media-page", "Game Media")
+            );
+            var progress = new ProgressThatKeepsMessages();
+
+            MakeEpub("output", "OmittedPages", book, progress: progress);
+
+            Assert.That(progress.Messages, Has.Member("1 Quiz"));
+            Assert.That(progress.Messages, Has.None.Contains("Game Media"));
         }
 
         [Test]

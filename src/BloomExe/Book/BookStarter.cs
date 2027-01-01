@@ -327,6 +327,7 @@ namespace Bloom.Book
             );
 
             //If this is a shell book, make elements to hold the vernacular
+            var newPageIds = new Dictionary<string, string>();
             foreach (
                 SafeXmlElement div in storage.Dom.RawDom.SafeSelectNodes(
                     "//div[contains(@class,'bloom-page')]"
@@ -336,9 +337,13 @@ namespace Bloom.Book
                 var sourceDiv =
                     sourceDom.SelectSingleNode("//div[@id='" + div.GetAttribute("id") + "']")
                     as SafeXmlElement;
+                var oldId = div.GetAttribute("id");
                 SetupIdAndLineage(sourceDiv, div);
+                if (!string.IsNullOrEmpty(oldId))
+                    newPageIds[oldId] = div.GetAttribute("id");
                 SetupPage(div, bookData);
             }
+            GamesOfBook.UseNewPageIds(storage.Dom, bookData, newPageIds);
 
             ClearAwayDraftText(storage.Dom.RawDom);
 

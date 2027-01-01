@@ -2969,7 +2969,14 @@ namespace Bloom.Edit
         /// <summary>
         /// Whether Copy Game would do something that Copy Page does not: the game has more pages than this one.
         /// </summary>
-        public bool CanCopyGame(IPage page) => CanCopyPage && GetPagesOfSameGame(page).Count > 1;
+        public bool CanCopyGame(IPage page) =>
+            CanCopyPage && GetPagesOfSameGame(page).Count > 1 && GetGameOfPage(page) != null;
+
+        private static JObject GetGameOfPage(IPage page) =>
+            (JObject)
+                GamesOfBook.Read(page.Book.BookData)[
+                    page.GetDivNodeForThisPage().GetAttribute(GamesOfBook.kGameAttribute)
+                ];
 
         /// <summary>
         /// Remember all the pages of the game that this page is in, and the game itself, for Paste Game.
@@ -2978,11 +2985,7 @@ namespace Bloom.Edit
         {
             if (!SaveCurrentPageAndBook())
                 return;
-            var gameId = page.GetDivNodeForThisPage().GetAttribute(GamesOfBook.kGameAttribute);
-            CopyPages(
-                GetPagesOfSameGame(page),
-                (JObject)GamesOfBook.Read(page.Book.BookData)[gameId]
-            );
+            CopyPages(GetPagesOfSameGame(page), GetGameOfPage(page));
         }
 
         private void CopyPages(List<IPage> pages, JObject game)
