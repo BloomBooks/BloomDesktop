@@ -3884,7 +3884,7 @@ namespace Bloom.Book
             var gameId = GamesOfBook.AddCopyOfGame(
                 game,
                 BookData,
-                script => CopyGameScriptIfNeeded(script, pages[0].Book.FolderPath)
+                new PageFileCopier(pages[0].Book.FolderPath, FolderPath).CopyGameScriptIfNeeded
             );
             var newIds = InsertPagesOfGameAfter(previous, pages, gameId);
             GamesOfBook.LinkPagesOfCopiedGame(gameId, newIds, OurHtmlDom, BookData);
@@ -3940,11 +3940,12 @@ namespace Bloom.Book
             HtmlDom.MakePageWithTemplateStatus(IsSuitableForMakingShells, newPageDiv);
             var elementOfPageBefore = FindPageDiv(pageBefore);
 
-            stylesChanged |= CopyGameThemeIfNeeded(newPageDiv, templatePage.Book?.FolderPath);
+            var fileCopier = new PageFileCopier(templatePage.Book.FolderPath, FolderPath);
+            stylesChanged |= CopyGameThemeIfNeeded(fileCopier, newPageDiv);
 
             // Before the page is cloned, because an image or a sound can get another name here.
-            CopyImages(newPageDiv, templatePage.Book.FolderPath);
-            CopySounds(newPageDiv, templatePage.Book.FolderPath);
+            fileCopier.CopyImages(newPageDiv);
+            fileCopier.CopySounds(newPageDiv);
 
             // This is the only part that needs repeating if we're adding multiple pages at a time.
             var firstPageAdded = newPageDiv; // temporarily
@@ -3957,9 +3958,9 @@ namespace Bloom.Book
                 BookStarter.UniqueifyIds(clonedDiv);
                 elementOfPageBefore.ParentNode.InsertAfter(clonedDiv, elementOfPageBefore);
 
-                CopyAndRenameAudioFiles(clonedDiv, templatePage.Book.FolderPath);
-                CopyAndRenameVideoFiles(clonedDiv, templatePage.Book.FolderPath);
-                CopyWidgetFilesIfNeeded(clonedDiv, templatePage.Book.FolderPath);
+                fileCopier.CopyAndRenameAudioFiles(clonedDiv);
+                fileCopier.CopyAndRenameVideoFiles(clonedDiv);
+                fileCopier.CopyWidgetFilesIfNeeded(clonedDiv);
                 ApplyWaterMarkIfNeeded(clonedDiv);
                 if (gameId != null)
                 {
@@ -3971,7 +3972,7 @@ namespace Bloom.Book
                         clonedDiv,
                         templatePage.Book?.BookData ?? _bookData,
                         _bookData,
-                        script => CopyGameScriptIfNeeded(script, templatePage.Book?.FolderPath)
+                        fileCopier.CopyGameScriptIfNeeded
                     );
                     GamesOfBook.JoinGameOfNearestPage(clonedDiv, OurHtmlDom, _bookData);
                 }
@@ -3987,32 +3988,7 @@ namespace Bloom.Book
             //similarly, if the page has stylesheet files we don't have, copy them
             CopyMissingStylesheetFiles(templatePage);
 
-            // And the same for scripts (but we currently only worry about ones in the page itself)
-            foreach (SafeXmlElement scriptElt in newPageDiv.SafeSelectNodes(".//script[@src]"))
-            {
-                var fileName = scriptElt.GetAttribute("src");
-                if (string.IsNullOrEmpty(fileName))
-                    continue;
-                var destinationPath = Path.Combine(FolderPath, fileName);
-                // In other similar operations above we don't overwrite an existing file (e.g., images, css).
-                // But our general policy for JS is to go with the latest from our templates.
-                // So we copy the smart page's current code; the page content may
-                // be specific to it. Of course, if the book contains existing pages that expect
-                // an old version of this code, anything could happen. Maintainers of released
-                // smart pages will need to consider this. But this will sure help while developing
-                // new smart pages.
-                // Note that if it's important for old pages to keep using old JS, the maintainer
-                // of the quiz page can simply rename the JS file; this code will copy the new JS
-                // and any copies of the old page will keep using the old JS which will still be around.
-                // But only this strategy allows the code to be updated (e.g., to make the old and new
-                // versions of the page work properly together).
-                var sourcePath = Path.Combine(templatePage.Book.FolderPath, fileName);
-                // Don't try to copy a file over itself.  (See https://issues.bloomlibrary.org/youtrack/issue/BL-7349.)
-                if (sourcePath == destinationPath)
-                    continue;
-                if (RobustFile.Exists(sourcePath))
-                    RobustFile.Copy(sourcePath, destinationPath, true);
-            }
+            fileCopier.CopyScripts(newPageDiv);
 
             if (IsSuitableForMakingShells)
             {
@@ -4043,90 +4019,6 @@ namespace Bloom.Book
             return newPage.Id;
         }
 
-        /// <summary>
-        /// Copy the images of a page from another book to this one. An image that gets a new name here gets it on the page too.
-        /// </summary>
-        private void CopyImages(SafeXmlElement newPageDiv, string sourceBookFolder)
-        {
-            if (sourceBookFolder == FolderPath)
-                return;
-            foreach (
-                var element in HtmlDom
-                    .SelectChildImgAndBackgroundImageElements(newPageDiv)
-                    .Cast<SafeXmlElement>()
-            )
-            {
-                var fileName = HtmlDom.GetImageElementUrl(element).PathOnly.NotEncoded;
-                var sourcePath = Path.Combine(sourceBookFolder, Path.GetFileName(fileName));
-                if (!RobustFile.Exists(sourcePath))
-                    continue;
-                var newName = CopyFileUnderFreeName(
-                    sourcePath,
-                    FolderPath,
-                    fileName,
-                    IsFolderOfBloomTemplate(sourceBookFolder)
-                        || ImageUtils.IsPlaceholderImageFilename(fileName)
-                );
-                if (newName == fileName)
-                    continue;
-                var newUrl = UrlPathString.CreateFromUnencodedString(newName);
-                if (element.Name.Equals("img", StringComparison.OrdinalIgnoreCase))
-                    HtmlDom.SetImageElementUrl(element, newUrl);
-                else
-                    // A background. The rest of the style, such as a size, stays.
-                    element.SetAttribute(
-                        "style",
-                        Regex.Replace(
-                            element.GetAttribute("style"),
-                            @"background-image\s*:\s*url\((['""]?).*?\1\)",
-                            $"background-image:url('{newUrl.UrlEncoded}')",
-                            RegexOptions.IgnoreCase
-                        )
-                    );
-            }
-        }
-
-        // Bloom's own templates can have newer versions of files that this book has already, such as the sounds of a game.
-        private static bool IsFolderOfBloomTemplate(string bookFolder) =>
-            bookFolder.StartsWith(
-                BloomFileLocator.FactoryTemplateBookDirectory,
-                StringComparison.Ordinal
-            );
-
-        /// <summary>
-        /// Make sure that a folder of this book has a file of another book. If it has another file of that name, such as
-        /// "image1.png", the file gets a new name.
-        /// </summary>
-        /// <param name="anyOfThatNameWillDo">a file of that name that this book has is good enough, whatever is in it</param>
-        /// <returns>The name of the file in this book</returns>
-        private static string CopyFileUnderFreeName(
-            string sourcePath,
-            string folder,
-            string fileName,
-            bool anyOfThatNameWillDo = false
-        )
-        {
-            var extension = Path.GetExtension(fileName);
-            string GetPath(string name) => Path.Combine(folder, name + extension);
-            var newName = GetNameWithSameContentOrFree(
-                Path.ChangeExtension(fileName, null),
-                name =>
-                {
-                    if (!RobustFile.Exists(GetPath(name)))
-                        return null;
-                    return anyOfThatNameWillDo || HaveSameContent(sourcePath, GetPath(name));
-                },
-                out var isFree
-            );
-            if (isFree)
-                RobustFile.Copy(sourcePath, GetPath(newName));
-            return newName + extension;
-        }
-
-        private static bool HaveSameContent(string path, string otherPath) =>
-            new FileInfo(path).Length == new FileInfo(otherPath).Length
-            && RobustFile.ReadAllBytes(path).SequenceEqual(RobustFile.ReadAllBytes(otherPath));
-
         private void ApplyWaterMarkIfNeeded(SafeXmlElement clonedDiv)
         {
             if (this.IsPlayground)
@@ -4135,149 +4027,20 @@ namespace Bloom.Book
             }
         }
 
-        private void CopyWidgetFilesIfNeeded(SafeXmlElement newPageDiv, string sourceBookFolder)
-        {
-            if (sourceBookFolder == FolderPath)
-            {
-                // Copying within same book. Reuse the same widget.
-                return;
-            }
-
-            foreach (var widgetIframe in HtmlDom.GetWidgetIframes(newPageDiv))
-            {
-                var widgetSource = UrlPathString.CreateFromUrlEncodedString(
-                    widgetIframe.GetAttribute("src")
-                );
-                var sourcePath = Path.Combine(sourceBookFolder, widgetSource.NotEncoded);
-                if (RobustFile.Exists(sourcePath))
-                {
-                    // This combo (create/add) unfortunately needlessly zips and unzips
-                    // the widget contents, but it does other things we need like guaranteeing
-                    // a unique name and not duplicating activities.
-                    var wdgtFilePath = WidgetHelper.CreateWidgetFromHtmlFolder(
-                        sourcePath,
-                        ensureIndexHtmlFileName: false
-                    );
-                    var newRelativePath = WidgetHelper
-                        .AddWidgetFilesToBookFolder(FolderPath, wdgtFilePath)
-                        .UrlEncodedForHttpPath;
-                    if (widgetSource.UrlEncodedForHttpPath != newRelativePath)
-                    {
-                        // This means the existing book had an activity with the same name
-                        // but different content. We got a new, unique name and need to update the dom.
-                        widgetIframe.SetAttribute("src", newRelativePath);
-                    }
-                }
-            }
-        }
-
         /// <summary>
-        /// Make sure that this book has the script of a game that comes from another book. If this book has another file
-        /// of that name, the script gets a new name.
+        /// Make sure that this book has the rule of the page's game theme, if this book can use one that somebody made.
         /// </summary>
-        /// <param name="fileName">The plain name of a file beside the book's HTML, not URL-encoded</param>
-        /// <returns>The name of the script in this book</returns>
-        private string CopyGameScriptIfNeeded(string fileName, string sourceBookFolder)
+        /// <returns>true if a rule was added to this book</returns>
+        private bool CopyGameThemeIfNeeded(PageFileCopier fileCopier, SafeXmlElement newPageDiv)
         {
-            if (string.IsNullOrEmpty(fileName) || fileName != Path.GetFileName(fileName))
-                return fileName;
-            if (sourceBookFolder == null || sourceBookFolder == FolderPath)
-                return fileName;
-            var sourcePath = Path.Combine(sourceBookFolder, fileName);
-            if (!RobustFile.Exists(sourcePath))
-                return fileName;
-
-            return CopyFileUnderFreeName(sourcePath, FolderPath, fileName);
-        }
-
-        /// <summary>
-        /// If the page has a game theme that somebody made, whose rule this book does not have, add the rule
-        /// to this book's customBookStyles2.css. If this book has another theme of that name, the theme
-        /// gets a new name on the page.
-        /// </summary>
-        /// <returns>true if a rule was added</returns>
-        private bool CopyGameThemeIfNeeded(SafeXmlElement newPageDiv, string sourceBookFolder)
-        {
-            const string kCustomBookStyles = "customBookStyles2.css";
-            if (sourceBookFolder == null || sourceBookFolder == FolderPath)
-                return false;
-            var slug = GameThemeRules.GetTheme(newPageDiv);
-            if (slug == null)
-                return false;
-
-            string ReadCss(string folder, string relativePath) =>
-                GameThemeRules.ReadStylesheet(Path.GetFullPath(Path.Combine(folder, relativePath)));
-            var collectionStyles = BookStorage.RelativePathToCollectionStyles(false);
-            var sourceDeclarations = GameThemeRules.GetDeclarations(
-                ReadCss(sourceBookFolder, kCustomBookStyles),
-                slug
-            );
-            // Books of the same collection share its stylesheet.
-            if (
-                sourceDeclarations == null
-                && Path.GetDirectoryName(sourceBookFolder) != Path.GetDirectoryName(FolderPath)
-            )
-                sourceDeclarations = GameThemeRules.GetDeclarations(
-                    ReadCss(sourceBookFolder, collectionStyles),
-                    slug
-                );
-            // One of Bloom's own themes, or one that the source book does not have either.
-            if (sourceDeclarations == null)
-                return false;
             // The legacy theme does not use customBookStyles2.css.
             if (BookInfo.AppearanceSettings.UsingLegacy)
                 return false;
-
-            // In the order in which they count. The last is where Bloom's own themes are; this book may
-            // not have got its copy yet.
-            var ownStylesheets = new[]
-            {
-                ReadCss(FolderPath, kCustomBookStyles),
-                ReadCss(FolderPath, collectionStyles),
-                ReadCss(sourceBookFolder, BookStorage.kGamesCssName),
-            };
-            var newSlug = GetNameWithSameContentOrFree(
-                slug,
-                name =>
-                    ownStylesheets
-                        .Select(css => GameThemeRules.GetDeclarations(css, name))
-                        .FirstOrDefault(d => d != null)
-                        ?.ToHashSet()
-                        .SetEquals(sourceDeclarations),
-                out var isFree
-            );
-            if (newSlug != slug)
-                GameThemeRules.SetTheme(newPageDiv, newSlug);
-            if (!isFree)
+            if (!fileCopier.CopyGameThemeIfNeeded(newPageDiv))
                 return false;
-            RobustFile.WriteAllText(
-                Path.Combine(FolderPath, kCustomBookStyles),
-                GameThemeRules.Upsert(ownStylesheets[0], newSlug, sourceDeclarations)
-            );
             // The file may be new. Without this, the pages would not link to it until the book is reopened.
             CheckWhichCustomStylesheetsExist();
             return true;
-        }
-
-        /// <summary>
-        /// Of name, name-2, name-3 and so on, the first that is not taken, or is taken by the same content.
-        /// </summary>
-        /// <param name="isSameContent">whether what has this name in our book has the content that we want,
-        /// or null if the name is free</param>
-        private static string GetNameWithSameContentOrFree(
-            string name,
-            Func<string, bool?> isSameContent,
-            out bool isFree
-        )
-        {
-            for (var i = 1; ; i++)
-            {
-                var candidate = i == 1 ? name : name + "-" + i;
-                var isSame = isSameContent(candidate);
-                isFree = isSame == null;
-                if (isSame != false)
-                    return candidate;
-            }
         }
 
         /// <summary>
@@ -4304,61 +4067,6 @@ namespace Bloom.Book
                 var installedPath = Storage.GetSupportingFile(sheetName);
                 if (!string.IsNullOrEmpty(installedPath))
                     RobustFile.Copy(installedPath, destinationPath);
-            }
-        }
-
-        /// <summary>
-        /// Copy the sounds of a game page, and of what is on it, to this book. A sound that gets a new name here gets it on the
-        /// page too.
-        /// </summary>
-        private void CopySounds(SafeXmlElement newPageDiv, string sourceBookFolder)
-        {
-            CopySound(newPageDiv, "data-correct-sound", sourceBookFolder);
-            CopySound(newPageDiv, "data-wrong-sound", sourceBookFolder);
-            foreach (SafeXmlElement soundElt in newPageDiv.SafeSelectNodes(".//div[@data-sound]"))
-                CopySound(soundElt, "data-sound", sourceBookFolder);
-        }
-
-        private void CopySound(SafeXmlElement element, string attrName, string sourceBookFolder)
-        {
-            // Used verbatim as a file name below: the sound attributes hold a plain, NOT
-            // URL-encoded, name -- see the encoding conventions note on UrlPathString.
-            var fileName = element.GetAttribute(attrName);
-            // For some sound attrs (e.g., data-correct-sound), 'none' is a valid value of the
-            // attribute but signifies we don't want a default sound. So we don't want to copy.
-            if (string.IsNullOrEmpty(fileName) || fileName == "none")
-                return;
-            var audioFolder = Path.Combine(FolderPath, "audio");
-            var destPath = Path.Combine(audioFolder, fileName);
-            var sourcePath = Path.Combine(sourceBookFolder, "audio", fileName);
-            if (sourcePath == destPath && RobustFile.Exists(destPath))
-                return;
-            Directory.CreateDirectory(audioFolder);
-            if (RobustFile.Exists(sourcePath))
-            {
-                var newName = CopyFileUnderFreeName(
-                    sourcePath,
-                    audioFolder,
-                    fileName,
-                    IsFolderOfBloomTemplate(sourceBookFolder)
-                );
-                if (newName != fileName)
-                    element.SetAttribute(attrName, newName);
-            }
-            else if (!RobustFile.Exists(destPath))
-            {
-                // maybe a built-in sound? We could build these into BloomPlayer so we don't
-                // need to embed them in books, but then BP's sound list has to be kept up-to-date,
-                // and it costs us space in the BP installer instead of in books, and extra complexity
-                // in BP and when playing games here.
-                sourcePath = Path.Combine(
-                    FileLocationUtilities.DirectoryOfApplicationOrSolution,
-                    BloomFileLocator.BrowserRoot,
-                    "sounds",
-                    fileName
-                );
-                if (RobustFile.Exists(sourcePath))
-                    RobustFile.Copy(sourcePath, destPath);
             }
         }
 
@@ -4441,78 +4149,6 @@ namespace Bloom.Book
             // the important code paths. If the code stops being shared, we should extend test
             // coverage appropriately.
             return InsertPageAfter(page, page, numberToAdd);
-        }
-
-        private void CopyAndRenameAudioFiles(SafeXmlElement newpageDiv, string sourceBookFolder)
-        {
-            foreach (var audioElement in HtmlDom.SelectRecordableDivOrSpans(newpageDiv).ToList())
-            {
-                var oldId = audioElement.GetAttribute("id");
-                var id = HtmlDom.SetNewHtmlIdValue(audioElement);
-                if (string.IsNullOrEmpty(oldId))
-                    continue;
-                var sourceAudioFilePath = Path.Combine(
-                    Path.Combine(sourceBookFolder, "audio"),
-                    oldId + ".wav"
-                );
-                var newAudioFolderPath = Path.Combine(FolderPath, "audio");
-                var newAudioFilePath = Path.Combine(newAudioFolderPath, id + ".wav");
-                Directory.CreateDirectory(newAudioFolderPath);
-                if (RobustFile.Exists(sourceAudioFilePath))
-                {
-                    RobustFile.Copy(sourceAudioFilePath, newAudioFilePath);
-                }
-
-                var mp3Path = Path.ChangeExtension(sourceAudioFilePath, "mp3");
-                var newMp3Path = Path.ChangeExtension(newAudioFilePath, "mp3");
-                if (RobustFile.Exists(mp3Path))
-                {
-                    RobustFile.Copy(mp3Path, newMp3Path);
-                }
-            }
-        }
-
-        private void CopyAndRenameVideoFiles(SafeXmlElement newpageDiv, string sourceBookFolder)
-        {
-            foreach (var source in newpageDiv.SafeSelectNodes(".//video/source").ToList())
-            {
-                var src = source.GetAttribute("src");
-                // old source may have a param, too, but we don't currently need to keep it.
-                string timings;
-                src = SignLanguageApi.StripTimingFromVideoUrl(src, out timings);
-                if (String.IsNullOrWhiteSpace(src))
-                    continue;
-                var oldVideoPath = Path.Combine(sourceBookFolder, src);
-                // If the video file doesn't exist, don't bother adjusting anything.
-                // If it does exist, copy it with a new name based on the current one, similarly
-                // to how we've been renaming image files that already exist in the book's folder.
-                if (RobustFile.Exists(oldVideoPath))
-                {
-                    var extension = Path.GetExtension(src);
-                    var oldFileName = Path.GetFileNameWithoutExtension(src);
-                    int count = 0;
-                    string newVideoPath;
-                    do
-                    {
-                        ++count;
-                        var newFileName =
-                            oldFileName + "-" + count.ToString(CultureInfo.InvariantCulture);
-                        newVideoPath = Path.Combine(FolderPath, "video", newFileName + extension);
-                    } while (RobustFile.Exists(newVideoPath));
-
-                    Directory.CreateDirectory(Path.GetDirectoryName(newVideoPath));
-                    RobustFile.Copy(oldVideoPath, newVideoPath, false);
-
-                    source.SetAttribute(
-                        "src",
-                        "video/"
-                            + UrlPathString
-                                .CreateFromUnencodedString(Path.GetFileName(newVideoPath))
-                                .UrlEncoded
-                            + (string.IsNullOrEmpty(timings) ? "" : "#t=" + timings)
-                    );
-                }
-            }
         }
 
         public void DeletePage(IPage page)
