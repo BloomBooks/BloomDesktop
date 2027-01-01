@@ -4078,8 +4078,9 @@ namespace Bloom.Book
                         "style",
                         Regex.Replace(
                             element.GetAttribute("style"),
-                            @"(background-image:\s*url\()(['""]?).*?\2\)",
-                            match => $"{match.Groups[1].Value}'{newUrl.UrlEncoded}')"
+                            @"background-image\s*:\s*url\((['""]?).*?\1\)",
+                            $"background-image:url('{newUrl.UrlEncoded}')",
+                            RegexOptions.IgnoreCase
                         )
                     );
             }

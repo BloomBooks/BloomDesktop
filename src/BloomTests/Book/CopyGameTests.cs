@@ -317,12 +317,15 @@ namespace BloomTests.Book
         }
 
         /// <summary>An image can be a background, as on pages of older books. The rest of its style stays.</summary>
-        [Test]
-        public void PastePage_BackgroundImageGetsANewName_KeepsTheRestOfItsStyle()
+        [TestCase("background-image:url('a%20(1).png')")]
+        [TestCase("background-image : URL('a%20(1).png')")]
+        public void PastePage_BackgroundImageGetsANewName_KeepsTheRestOfItsStyle(string background)
         {
             var source = MakeBook(
                 "source",
-                "<div class='bloom-page' id='old'><div class='marginBox'><div class='bloom-imageContainer' style=\"width: 50%; background-image:url('a%20(1).png'); height: 9px\"></div></div></div>",
+                "<div class='bloom-page' id='old'><div class='marginBox'><div class='bloom-imageContainer' style=\"width: 50%; "
+                    + background
+                    + "; height: 9px\"></div></div></div>",
                 "{}"
             );
             var destination = MakeBook("destination", kOrdinaryPage, "{}");
