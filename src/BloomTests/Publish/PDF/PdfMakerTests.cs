@@ -378,7 +378,7 @@ namespace BloomTests.Publish.PDF
                 },
                 null,
                 eventArgs,
-                showFailureInMessageBox: false
+                null
             );
             return eventArgs.Result as System.Exception;
         }

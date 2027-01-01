@@ -97,6 +97,8 @@ namespace Bloom.Publish
                 _makePdfBackgroundWorker_RunWorkerCompleted;
         }
 
+        public PublishView View { get; set; }
+
         bool _pdfSucceeded;
         public bool PdfGenerationSucceeded
         {
@@ -349,8 +351,15 @@ namespace Bloom.Publish
             return idx >= 0 ? msgFmt.Substring(0, idx) : msgFmt; // translated string is missing the filename placeholder?
         }
 
-        public void LoadBook(BackgroundWorker worker, DoWorkEventArgs doWorkEventArgs)
+        public void LoadBook(
+            BackgroundWorker worker,
+            DoWorkEventArgs doWorkEventArgs,
+            Control owner = null
+        )
         {
+            if (owner == null)
+                owner = View?.GetHostControlForInvoke();
+            Debug.Assert(owner != null || Program.RunningInConsoleMode); // must pass if we don't have a view.
             try
             {
                 using (var tempHtml = MakeFinalHtmlForPdfMaker())
@@ -387,7 +396,7 @@ namespace Bloom.Publish
                         },
                         worker,
                         doWorkEventArgs,
-                        showFailureInMessageBox: !Program.RunningInConsoleMode
+                        owner
                     );
                     // Warn the user if we're starting to use too much memory.
                     //Bloom.Utils.MemoryManagement.CheckMemory(

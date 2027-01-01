@@ -43,12 +43,12 @@ namespace Bloom.Publish.PDF
         /// <param name="specs">All the information about what sort of PDF file to make where</param>
         /// <param name="worker">If not null, the Background worker which is running this task, and may be queried to determine whether a cancel is being attempted</param>
         /// <param name="doWorkEventArgs">The event passed to the worker when it was started. If a cancel is successful, it's Cancel property should be set true.</param>
-        /// <param name="showFailureInMessageBox">True to tell the user in a message box if no PDF file comes out, false (when there is no UI) to write that to the console.</param>
+        /// <param name="owner">A control on the UI thread, or null when there is no UI (console mode); with null, a failure is written to the console rather than shown in a message box.</param>
         public void MakePdf(
             PdfMakingSpecs specs,
             BackgroundWorker worker,
             DoWorkEventArgs doWorkEventArgs,
-            bool showFailureInMessageBox
+            Control owner
         )
         {
             // Try up to 4 times. This is a last-resort attempt to handle BL-361.
@@ -78,7 +78,7 @@ namespace Bloom.Publish.PDF
                 var message =
                     "Bloom unexpectedly failed to create the PDF. If this happens repeatedly please report it to the developers. Probably it will work if you just try again.";
                 var header = "PDF creation failed";
-                if (showFailureInMessageBox)
+                if (owner != null)
                     UiThread.Current.Invoke(() =>
                     {
                         MessageBox.Show(message, header, MessageBoxButtons.OK);
