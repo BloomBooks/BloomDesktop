@@ -1,8 +1,6 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Windows.Forms;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Collection;
@@ -52,13 +50,9 @@ namespace Bloom.web.controllers
                             migratedTheme =
                                 bookInfo.AppearanceSettings.GetPossiblyMigratedCssTheme();
                         }
-                        else
-                        {
-                            // There's a race condition I haven't found a way to prevent between when the UI asks
-                            // for the indicator info and when we initialize the settings as part of bringing the
-                            // selected book up to date. So we'll just wait a bit and try again.
-                            Application.Idle += UpdateIndicatorInfo;
-                        }
+                        // Otherwise the page has asked before the book's css files were checked. When
+                        // CheckCssFilesForCompatibility finishes it sends the indicatorInfo event, which
+                        // makes the page ask again.
 
                         var data = new
                         {
@@ -87,13 +81,6 @@ namespace Bloom.web.controllers
                 default:
                     throw new ArgumentOutOfRangeException();
             }
-        }
-
-        private void UpdateIndicatorInfo(object sender, EventArgs e)
-        {
-            Debug.WriteLine("Needed to retry UpdateIndicatorInfo");
-            Application.Idle -= UpdateIndicatorInfo;
-            NotifyIndicatorInfoChanged();
         }
 
         private bool GetBookInfo(

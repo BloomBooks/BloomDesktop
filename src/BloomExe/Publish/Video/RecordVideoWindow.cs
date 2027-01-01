@@ -8,6 +8,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Bloom.Api;
@@ -353,6 +354,8 @@ namespace Bloom.Publish.Video
             // visually, but we don't need to record what happens.
             if (_codec == Codec.MP3)
             {
+                // No ffmpeg runs while the book plays, so nothing else starts this.
+                StartPreventSleepTimer();
                 _startTimeForVideoCapture = DateTime.Now;
                 return;
             }
@@ -742,7 +745,8 @@ namespace Bloom.Publish.Video
 
             int numIterationsNeeded = (int)Math.Ceiling(((float)soundLog.Length) / batchSize);
             _lastIterationPrinted = 0;
-            // System.Threading.Timer is the only one which will fire during _ffmpegProcess.WaitForExit()
+            // A System.Threading.Timer fires on a pool thread, so it works while this thread is blocked
+            // in WaitForFfmpegToExit().
             using (
                 new System.Threading.Timer(
                     (state) =>
@@ -989,7 +993,7 @@ namespace Bloom.Publish.Video
                 {
                     RunFfmpeg(args, workingDirectory);
 
-                    _ffmpegProcess.WaitForExit();
+                    WaitForFfmpegToExit();
 
                     ++_numIterationsDone;
 
@@ -1248,8 +1252,15 @@ namespace Bloom.Publish.Video
 #endif
         }
 
-        private Timer _preventSleepTimer;
+        // Runs during a recording and while ffmpeg does, to keep the computer awake. Merging the audio
+        // starts and clears it on a worker thread, and the UI thread can clear it meanwhile (see
+        // AbortMakingVideo).
+        private IUiTimer _preventSleepTimer;
 
+        /// <summary>
+        /// Start ffmpeg, and keep the computer awake until ClearPreventSleepTimer is called. The caller
+        /// must make sure that happens once ffmpeg finishes; WaitForFfmpegToExit does it.
+        /// </summary>
         private void RunFfmpeg(string args, string workingDirectory = null)
         {
             // This method attaches event handlers to the process and doesn't wait for the process
@@ -1300,18 +1311,39 @@ namespace Bloom.Publish.Video
                 // but it's harmless (and necessary if were using ErrorDataReceived as above)
                 _ffmpegProcess.BeginOutputReadLine();
                 _ffmpegProcess.BeginErrorReadLine();
-                _preventSleepTimer = new Timer();
-                _preventSleepTimer.Tick += (sender, eventArgs) => PreventSleep();
-                // Every 20s should prevent even the most aggressive sleep; the lowest setting in my
-                // control panel is 1 minute.
-                _preventSleepTimer.Interval = 20000;
-                _preventSleepTimer.Start();
+                StartPreventSleepTimer();
             }
             catch (Exception ex)
             {
                 Logger.WriteError("Starting ffmpeg failed: command line was " + args, ex);
                 throw;
             }
+        }
+
+        /// <summary>
+        /// Wait for the ffmpeg process that RunFfmpeg started to finish, then let the computer sleep
+        /// again.
+        /// </summary>
+        private void WaitForFfmpegToExit()
+        {
+            _ffmpegProcess.WaitForExit();
+            ClearPreventSleepTimer();
+        }
+
+        /// <summary>
+        /// Keep the computer awake until ClearPreventSleepTimer is called. Any earlier timer is
+        /// cleared first, so there is never more than one.
+        /// </summary>
+        internal void StartPreventSleepTimer()
+        {
+            ClearPreventSleepTimer();
+            var timer = UiThread.Current.CreateTimer();
+            timer.Tick += (sender, eventArgs) => PreventSleep();
+            // Every 20s should prevent even the most aggressive sleep; the lowest setting in my
+            // control panel is 1 minute.
+            timer.Interval = 20000;
+            timer.Start();
+            _preventSleepTimer = timer;
         }
 
         private string PrettyPrintProcessStartInfo(Process process) =>
@@ -1336,7 +1368,7 @@ namespace Bloom.Publish.Video
                 // is identified as an audio stream we report a possible problem.
                 var args = "-i \"" + path + "\"";
                 RunFfmpeg(args);
-                _ffmpegProcess.WaitForExit();
+                WaitForFfmpegToExit();
                 var output = _errorData.ToString();
                 return Regex.IsMatch(output, "Stream #.*Audio");
             }
@@ -1402,13 +1434,14 @@ namespace Bloom.Publish.Video
             ClearPreventSleepTimer();
         }
 
-        void ClearPreventSleepTimer()
+        /// <summary>
+        /// Stop keeping the computer awake. May be called from any thread, and when no timer is running.
+        /// </summary>
+        internal void ClearPreventSleepTimer()
         {
-            if (_preventSleepTimer == null)
-                return;
-            _preventSleepTimer.Stop();
-            _preventSleepTimer.Dispose();
-            _preventSleepTimer = null;
+            // Dispose stops the timer, and unlike Stop it may be called from a different thread than
+            // the one that started the timer.
+            Interlocked.Exchange(ref _preventSleepTimer, null)?.Dispose();
         }
 
         // When the window is closed we will automatically be Disposed. But we might still be asked to

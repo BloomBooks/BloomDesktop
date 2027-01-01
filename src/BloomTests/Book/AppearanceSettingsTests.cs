@@ -4,8 +4,11 @@ using System.Dynamic;
 using System.IO;
 using System.Linq;
 using Bloom;
+using Bloom.Api;
 using Bloom.Book;
+using Bloom.web;
 using BloomTemp;
+using Moq;
 using Newtonsoft.Json;
 using NUnit.Framework;
 using SIL.Extensions;
@@ -33,6 +36,32 @@ namespace BloomTests.Book
                 ((IDictionary<string, object>)appearance.TestOnlyPropertiesAccess).Keys,
                 Does.Not.Contain("marginBox-border-color")
             );
+        }
+
+        // A page that asked for the indicator info before the css files were checked depends on this
+        // event to ask again (see IndicatorInfoApi).
+        [Test]
+        public void CheckCssFilesForCompatibility_SendsIndicatorInfoEventOnceFilesAreChecked()
+        {
+            var settings = new AppearanceSettings();
+            Assert.That(settings.CssFilesChecked, Is.False, "SANITY");
+            var checkedWhenEventSent = new List<bool>();
+            var socketServer = new Mock<IBloomWebSocketServer>();
+            socketServer
+                .Setup(s => s.SendEvent("book", "indicatorInfo"))
+                .Callback(() => checkedWhenEventSent.Add(settings.CssFilesChecked));
+            var originalSocketServer = BloomWebSocketServer.Instance;
+            BloomWebSocketServer.Instance = socketServer.Object;
+            try
+            {
+                settings.CheckCssFilesForCompatibility(Array.Empty<Tuple<string, string>>(), true);
+            }
+            finally
+            {
+                BloomWebSocketServer.Instance = originalSocketServer;
+            }
+
+            Assert.That(checkedWhenEventSent, Is.EqualTo(new[] { true }));
         }
 
         // coverIsImage is a legacy field that BookStorage.MigrateToLevel14CoverIsImageToCustomLayout

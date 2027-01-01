@@ -2,7 +2,11 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Bloom.Book;
+using Bloom.FreezeDoctor;
 using Bloom.Publish.Video;
+using Bloom.Utils;
+using BloomTests.Utils;
 using Moq;
 using NUnit.Framework;
 using SIL.IO;
@@ -130,6 +134,86 @@ namespace BloomTests.Publish.Video
                 fileName
             );
             Assert.That(rvw.VideoHasAudio(path), Is.EqualTo(result));
+        }
+
+        /// <summary>
+        /// A FakeUiThread that also counts the timers it has made, including disposed ones.
+        /// </summary>
+        private class TimerCountingUiThread : FakeUiThread
+        {
+            public int TimersMade { get; private set; }
+
+            public override IUiTimer CreateTimer()
+            {
+                TimersMade++;
+                return base.CreateTimer();
+            }
+        }
+
+        [Test]
+        public void StartPreventSleepTimer_CalledAgain_LeavesOneRunningTimer_AndClearLeavesNone()
+        {
+            var ui = new FakeUiThread();
+            using (UiThread.ReplaceForTests(ui))
+            {
+                using var window = new RecordVideoWindow(null);
+                window.StartPreventSleepTimer();
+                Assert.That(ui.Timers.Count(t => t.Enabled), Is.EqualTo(1), "SANITY");
+
+                window.StartPreventSleepTimer();
+
+                Assert.That(ui.Timers.Count, Is.EqualTo(1), "timers not disposed");
+                Assert.That(ui.Timers[0].Enabled, Is.True, "the remaining timer should be running");
+
+                window.ClearPreventSleepTimer();
+
+                Assert.That(ui.Timers, Is.Empty);
+            }
+        }
+
+        [Test]
+        public void StartFfmpegForVideoCapture_Mp3_KeepsComputerAwakeUntilCleared()
+        {
+            var ui = new FakeUiThread();
+            using (UiThread.ReplaceForTests(ui))
+            {
+                using var window = new RecordVideoWindow(null);
+                window.SetFormat("mp3", false, Layout.A5Portrait);
+                Assert.That(ui.Timers, Is.Empty, "SANITY");
+                try
+                {
+                    window.StartFfmpegForVideoCapture();
+
+                    Assert.That(ui.Timers.Count(t => t.Enabled), Is.EqualTo(1));
+
+                    window.ClearPreventSleepTimer();
+
+                    Assert.That(ui.Timers, Is.Empty);
+                }
+                finally
+                {
+                    FreezeDoctorSupport.SetActivity("");
+                }
+            }
+        }
+
+        [Test]
+        public void VideoHasAudio_WhenFinished_LeavesNoTimerKeepingComputerAwake()
+        {
+            var ui = new TimerCountingUiThread();
+            using (UiThread.ReplaceForTests(ui))
+            {
+                using var window = new RecordVideoWindow(null);
+                var path = FileLocationUtilities.GetFileDistributedWithApplication(
+                    _pathToTestImages,
+                    "testVideo1.mp4"
+                );
+
+                window.VideoHasAudio(path);
+
+                Assert.That(ui.TimersMade, Is.EqualTo(1), "SANITY: ffmpeg should have run");
+                Assert.That(ui.Timers, Is.Empty);
+            }
         }
 
         [Test]
