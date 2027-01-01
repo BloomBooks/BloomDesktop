@@ -228,6 +228,8 @@ const PageChooserComponent: React.FunctionComponent<{
                     caption: string;
                     content: string;
                     isXMatter?: boolean;
+                    // Readers never see it.
+                    isGameMedia?: boolean;
                     disabled?: boolean;
                 }>;
                 setPageLayout(response.data.pageLayout || "A5Portrait");
@@ -241,7 +243,8 @@ const PageChooserComponent: React.FunctionComponent<{
                         isXMatter: p.isXMatter,
                         disabled:
                             p.disabled ??
-                            (Boolean(p.isXMatter) && !isFrontCover),
+                            ((Boolean(p.isXMatter) && !isFrontCover) ||
+                                Boolean(p.isGameMedia)),
                     };
                 });
 

@@ -311,6 +311,62 @@ namespace BloomTests.Book
             );
         }
 
+        /// <summary>
+        /// Every book can have an "image1.png". A page from another book goes on showing its own.
+        /// </summary>
+        [Test]
+        public void PastePage_OtherBookHasAnotherImageOfThatName_ThePageKeepsItsOwnImage()
+        {
+            var source = MakeSource();
+            var destination = MakeBook("destination", kOrdinaryPage, "{}");
+            string PathOf(string file) => Path.Combine(destination.FolderPath, file);
+            File.WriteAllText(PathOf("cow.png"), "a house");
+
+            var media = PastePage(source, "play", destination, "ordinary")[1];
+            var again = PastePage(source, "media", destination, "ordinary").Single();
+
+            foreach (var page in new[] { media, again })
+                Assert.That(
+                    page.SafeSelectNodes(".//img")
+                        .Cast<SafeXmlElement>()
+                        .Single()
+                        .GetAttribute("src"),
+                    Is.EqualTo("cow-2.png")
+                );
+            Assert.That(File.ReadAllText(PathOf("cow-2.png")), Is.EqualTo("cow.png"));
+            Assert.That(File.ReadAllText(PathOf("cow.png")), Is.EqualTo("a house"));
+            Assert.That(
+                Directory.GetFiles(destination.FolderPath, "cow*").Length,
+                Is.EqualTo(2),
+                "the same image is not copied twice"
+            );
+        }
+
+        [Test]
+        public void PasteGame_ScoresThatTheOriginalKeepsApart_StayApart()
+        {
+            string Page(string id, string score) =>
+                $"<div class='bloom-page' id='{id}' data-tool-id='game' data-game='g' data-activity='multiple-choice' data-game-settings='{{\"addScoreTo\":\"{score}\"}}'><div class='marginBox'></div></div>";
+            var book = MakeBook(
+                "source",
+                Page("a", "fruit") + Page("b", "fruit-2") + Page("c", "fruit"),
+                "{'g':{'name':'Fruit','settings':{}}}"
+            );
+
+            var scores = PasteGame(book, book, "c")
+                .Select(page =>
+                    (string)JObject.Parse(page.GetAttribute("data-game-settings"))["addScoreTo"]
+                )
+                .ToList();
+
+            Assert.That(scores[2], Is.EqualTo(scores[0]));
+            Assert.That(
+                new[] { scores[0], scores[1], "fruit", "fruit-2" },
+                Is.Unique,
+                "each score is one of its own"
+            );
+        }
+
         // Each game keeps its own Game Media page, because the author of one can change it.
         [TestCase("PasteGame")]
         [TestCase("PasteMediaPage")]

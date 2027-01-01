@@ -269,7 +269,7 @@ export function readGames(dataDiv, add) {
 
 /** Check that the Game Media pages and rows that the levels and rounds name are there. `pagesById` has the pages of the book. */
 export function checkGameMedia(pagesById, games, add) {
-    for (const [gameId, game] of games)
+    for (const game of games.values())
         game.levels.forEach((level, index) => {
             const page = pagesById.get(level.mediaPage);
             const say = (message) =>
@@ -284,8 +284,6 @@ export function checkGameMedia(pagesById, games, add) {
                 say(`mediaPage "${level.mediaPage}" is no Game Media page of this book, so the rounds show the image of their page.`);
                 return;
             }
-            if (page.attrs["data-game"] !== gameId)
-                say("Its Game Media page is not in this game, so Bloom does not offer it.");
             const rows = [...page.descendants()].map((e) => e.attrs["data-game-media-id"]);
             for (const name of names)
                 if (!rows.includes(name))
@@ -306,6 +304,11 @@ export function checkGameMediaPage(page, add) {
         cells.some((cell, i) => cell.attrs["data-content-type"] !== types[i % 3])
     )
         say("Each row of a Game Media page has three cells: an image, a text and a video.");
+    // Bloom gives an id to an empty row when the person opens the page.
+    const hasImage = (cell) =>
+        [...cell.descendants()].some((e) => e.attrs.src && !e.attrs.src.includes("placeHolder"));
+    if (cells.some((cell, i) => (i % 3 ? "data-game-media-id" in cell.attrs : hasImage(cell) && !cell.attrs["data-game-media-id"])))
+        say("The image cell of each row of a Game Media page needs a data-game-media-id, and no other cell has one.");
     const ids = cells.map((c) => c.attrs["data-game-media-id"]).filter(Boolean);
     if (new Set(ids).size < ids.length)
         say("Two rows of a Game Media page have the same data-game-media-id, so a round cannot tell them apart.");

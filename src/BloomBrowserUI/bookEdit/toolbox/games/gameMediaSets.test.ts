@@ -38,12 +38,16 @@ beforeEach(() => {
 });
 
 test("the sets are those of the game's own media pages, without the empty rows", async () => {
-    const sets = await loadGameMediaSets("g", [
-        info("menu", "g"),
-        info("animals", "g"),
-        info("other", "another game"),
-        info("play", "g", "drag-image-to-target"),
-    ]);
+    const sets = await loadGameMediaSets(
+        "g",
+        [],
+        [
+            info("menu", "g"),
+            info("animals", "g"),
+            info("other", "another game"),
+            info("play", "g", "drag-image-to-target"),
+        ],
+    );
     expect(sets).toEqual([
         {
             pageId: "animals",
@@ -59,4 +63,13 @@ test("the sets are those of the game's own media pages, without the empty rows",
             ],
         },
     ]);
+});
+
+test("a set of another game is offered where a level uses it, as after its author made a new game of a page", async () => {
+    const sets = await loadGameMediaSets(
+        "new",
+        [{ id: "1", rounds: [], mediaPage: "animals" }],
+        [{ ...info("animals", "g"), isGameMedia: true }],
+    );
+    expect(sets.map((set) => set.name)).toEqual(["Animals"]);
 });

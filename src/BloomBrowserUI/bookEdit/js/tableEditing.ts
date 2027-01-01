@@ -24,11 +24,7 @@ import {
 // bloom-table.css, which basePage.less inlines so they ship everywhere.
 import "bloom-table/bloom-table-edit.css";
 import "./tableEditing.less";
-import {
-    isGameMediaTable,
-    removeSoundColumn,
-    setupGameMediaPage,
-} from "./gameMediaPage";
+import { isGameMediaTable, setupGameMediaPage } from "./gameMediaPage";
 import { SetupImagesInContainer } from "./bloomImages";
 import { SetupVideoEditing } from "./bloomVideo";
 import { isBoxSetUp } from "./boxesSetUp";
@@ -696,7 +692,6 @@ export function SetupTableEditing(container: HTMLElement): void {
         kTableHistoryUpdatedEvent,
         onTableHistoryUpdated,
     );
-    removeSoundColumn(container);
     container
         .querySelectorAll<HTMLElement>(".bloom-table")
         .forEach((tableDiv) => attachSingleTable(tableDiv));

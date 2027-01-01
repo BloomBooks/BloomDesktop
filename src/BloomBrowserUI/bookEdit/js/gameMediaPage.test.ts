@@ -12,17 +12,17 @@ vi.mock("../../lib/localizationManager/localizationManager", () => ({
 }));
 
 import { attachTable } from "bloom-table";
-import { removeSoundColumn, setupGameMediaPage } from "./gameMediaPage";
+import { setupGameMediaPage } from "./gameMediaPage";
 
 const cell = (type: string, content = "", attributes = "") =>
     `<div class="bloom-cell" data-content-type="${type}" ${attributes}>${content}</div>`;
 const image = `<div class="bloom-backgroundImage"></div>`;
 let table: HTMLElement;
 
-function makePage(cells: string, columns = 3, rows = 2) {
+function makePage(cells: string) {
     document.body.innerHTML = `<div class="bloom-page bloom-game-media-page"><div class="marginBox">
-        <div class="game-media-heading"></div><div class="game-media-columns"><div>Image</div><div>Text</div>${columns === 4 ? "<div>Sound</div>" : ""}<div>Video</div></div>
-        <div class="bloom-table game-media-table" data-column-widths="${Array(columns).fill("fill").join()}" data-row-heights="${Array(rows).fill("90px").join()}">${cells}</div></div></div>`;
+        <div class="game-media-heading"></div><div class="game-media-columns"><div>Image</div><div>Text</div><div>Video</div></div>
+        <div class="bloom-table game-media-table" data-column-widths="fill,fill,fill" data-row-heights="90px,90px">${cells}</div></div></div>`;
     table = document.querySelector<HTMLElement>(".bloom-table")!;
 }
 function setUp() {
@@ -77,31 +77,4 @@ test("each row gets an id of its own, which goes along when the row moves", () =
     pointAtRow(0);
     press("Delete row");
     expect(ids()).toEqual([before[0], after[2]]);
-});
-
-test("the sounds of a page that has a column for them go to the images of their rows", () => {
-    makePage(
-        cell("image", image) +
-            cell("text") +
-            cell("sound", `<div data-sound="moo.mp3"></div>`) +
-            cell("video") +
-            cell("image", image) +
-            cell("text") +
-            cell("sound") +
-            cell("video"),
-        4,
-    );
-    removeSoundColumn(document.body);
-
-    expect(table.querySelectorAll(":scope > .bloom-cell")).toHaveLength(6);
-    expect(
-        Array.from(table.querySelectorAll(".bloom-backgroundImage")).map((i) =>
-            i.getAttribute("data-sound"),
-        ),
-    ).toEqual(["moo.mp3", null]);
-    expect(
-        Array.from(document.querySelectorAll(".game-media-columns > div")).map(
-            (e) => e.textContent,
-        ),
-    ).toEqual(["Image", "Text", "Video"]);
 });

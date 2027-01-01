@@ -66,36 +66,6 @@ function makeButton(
     return button;
 }
 
-/**
- * The first version of the page had a column for sounds. Give each sound to the image of its row, and take the column out. Call this
- * before the tables of the page are set up.
- */
-export function removeSoundColumn(container: HTMLElement): void {
-    const table = container.querySelector<HTMLElement>(
-        `.${kGameMediaPageClass} .game-media-table`,
-    );
-    const cells = table?.querySelectorAll<HTMLElement>(
-        ":scope > .bloom-cell[data-content-type='sound']",
-    );
-    if (!table || !cells?.length) return;
-    cells.forEach((cell) => {
-        const sound = cell
-            .querySelector("[data-sound]")
-            ?.getAttribute("data-sound");
-        const image =
-            cell.previousElementSibling?.previousElementSibling?.querySelector(
-                ".bloom-backgroundImage",
-            );
-        if (sound) image?.setAttribute("data-sound", sound);
-        cell.remove();
-    });
-    table.setAttribute("data-column-widths", "fill,fill,fill");
-    table
-        .closest(".marginBox")
-        ?.querySelector(".game-media-columns > :nth-child(3)")
-        ?.remove();
-}
-
 /** Call this when the tables of the page are set up. Does nothing on any other page. */
 export function setupGameMediaPage(container: HTMLElement): void {
     const table = container.querySelector<HTMLElement>(
@@ -103,17 +73,6 @@ export function setupGameMediaPage(container: HTMLElement): void {
     );
     const box = table?.closest<HTMLElement>(".marginBox");
     if (!table || !box || box.querySelector(".game-media-add")) return;
-
-    // The first version of the page had no note.
-    if (!box.querySelector(".game-media-top")) {
-        const top = document.createElement("div");
-        top.className = "game-media-top";
-        const heading = box.querySelector(".game-media-heading")!;
-        heading.before(top);
-        const note = document.createElement("div");
-        note.className = "game-media-note";
-        top.append(heading, note);
-    }
 
     // In the language of the interface.
     const setText = (selector: string, id: string, english: string) => {

@@ -249,6 +249,8 @@ namespace Bloom.web
             // (xmatter) rather than the main content. The UI uses this to distinguish template
             // pages from user-editable content pages.
             result.isXMatter = page.IsXMatter;
+            // No link can lead to such a page, because readers never see it.
+            result.isGameMedia = page.GetDivNodeForThisPage().HasClass(GamesOfBook.kMediaPageClass);
             return result;
         }
 

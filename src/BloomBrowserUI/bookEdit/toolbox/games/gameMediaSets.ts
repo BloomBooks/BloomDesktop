@@ -1,6 +1,7 @@
 import { isPlaceHolderImage } from "../../js/bloomImages";
 import {
     kGameMediaRowIdAttribute,
+    LevelOfGame,
     loadSavedPage,
     PageInfo,
 } from "./gamesOfBook";
@@ -57,13 +58,22 @@ function readSet(pageId: string, page: Element): GameMediaSet {
     };
 }
 
-/** The sets of this game, in the order of the pages, as the book was last saved. */
+/**
+ * The sets of this game, in the order of the pages, as the book was last saved. One that a level uses can be in the game from
+ * which the author split this one.
+ */
 export const loadGameMediaSets = (
     gameId: string,
+    levels: LevelOfGame[],
     pages: PageInfo[],
 ): Promise<GameMediaSet[]> =>
     Promise.all(
         pages
-            .filter((page) => page.game === gameId && page.isGameMedia)
+            .filter(
+                (page) =>
+                    page.isGameMedia &&
+                    (page.game === gameId ||
+                        levels.some((level) => level.mediaPage === page.id)),
+            )
             .map(async ({ id }) => readSet(id, await loadSavedPage(id))),
     );

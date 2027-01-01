@@ -505,6 +505,23 @@ describe("Game Media", () => {
         ]);
     });
 
+    test("a round forgets the row that it named when its level uses another set, or none", async () => {
+        const page = makePage([twoByFive], { mediaPage: "animals-page" });
+        levels[0].rounds[0] = {
+            ...twoByFive,
+            media: "cow",
+        } as (typeof levels)[0]["rounds"][0];
+        openWithMedia(page);
+        press(
+            find("media-set").parentElement!.querySelector("[role=combobox]")!,
+        );
+        // The first is None.
+        click(choices("option")[0]);
+        await act(async () => okButton().click());
+        expect(levels[0].mediaPage).toBeUndefined();
+        expect(levels[0].rounds[0]).not.toHaveProperty("media");
+    });
+
     test("a level whose Game Media page is gone uses the image of the page", async () => {
         openWithMedia(makePage([twoByFive], { mediaPage: "gone" }));
         await act(async () => okButton().click());

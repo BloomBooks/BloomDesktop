@@ -1278,6 +1278,53 @@ describe("canvases", () => {
         assert.deepEqual(rules("l1"), []);
         assert.deepEqual(rules("gone"), ["game/configuration"]);
     });
+    describe("Game Media", () => {
+        const row = (id, others = "") =>
+            `<div class="bloom-cell" data-content-type="image"${id && ` data-game-media-id="${id}"`}><img src="a.png" alt=""/></div>` +
+            `<div class="bloom-cell" data-content-type="text"${others}></div><div class="bloom-cell" data-content-type="video"></div>`;
+        // The problems with the game when its first level has these, and the Game Media page these rows.
+        const problems = (level, rows = row("cow") + row("dog")) =>
+            rulesFor(
+                inGame({
+                    levels: [{ ...kGame.levels[0], ...level }, kGame.levels[1]],
+                }).replace(
+                    "</body>",
+                    `<div class="bloom-page bloom-game-media-page" id="media" data-tool-id="game" data-game="g1"><div class="marginBox"><div class="bloom-table game-media-table">${rows}</div></div></div></body>`,
+                ),
+                moduleFiles,
+            ).filter((rule) => rule === "game/configuration");
+        const round = (media) => ({
+            values: { goal: 2, word: { en: "a" } },
+            media,
+        });
+        const uses = { mediaPage: "media", rounds: [round("cow"), round()] };
+        test("allows a level that uses a Game Media page", () =>
+            assert.deepEqual(problems(uses), []));
+        for (const [name, level, rows] of [
+            ["a row without its page", { rounds: [round("cow")] }],
+            [
+                "a page that is no Game Media page",
+                { ...uses, mediaPage: "page-1" },
+            ],
+            ["a row that is gone", { ...uses, rounds: [round("cat")] }],
+            ["two rows of one id", uses, row("cow") + row("cow")],
+            ["an image without an id", uses, row("cow") + row("")],
+            [
+                "an id on another cell",
+                uses,
+                row("cow", ' data-game-media-id="x"'),
+            ],
+            [
+                "a row without a video cell",
+                uses,
+                row("cow").replace(/<div[^>]*"video"><\/div>/, ""),
+            ],
+        ])
+            test(`game/configuration: ${name}`, () =>
+                assert.deepEqual(problems(level, rows), [
+                    "game/configuration",
+                ]));
+    });
     // A page with a theme of its own, and where its rule is.
     const themed = game(drag, thing("tool"), "game-theme-night-sky").replace(
         "data-activity",

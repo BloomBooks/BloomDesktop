@@ -251,7 +251,8 @@ namespace Bloom.Book
             IEnumerable<SafeXmlElement> pages
         ) => pages.Where(page => page.GetAttribute(kGameAttribute) == gameId).ToList();
 
-        private static IEnumerable<string> GetMediaPages(JObject game) =>
+        /// <summary>The ids of the Game Media pages from which the levels of the game take their images.</summary>
+        public static IEnumerable<string> GetMediaPages(JObject game) =>
             GetLevels(game)
                 .Select(level => (string)level[kMediaPage])
                 .Where(id => id != null)
@@ -405,10 +406,25 @@ namespace Bloom.Book
         {
             var allPages = dom.GetPageElements().ToList();
             var copies = GetPagesOfGame(gameId, allPages);
-            var scoresOfOthers = allPages
-                .Except(copies)
-                .Select(page => (string)ReadSettings(page)["addScoreTo"])
-                .ToHashSet();
+            List<string> GetScores(IEnumerable<SafeXmlElement> pages) =>
+                pages
+                    .Select(page => (string)ReadSettings(page)["addScoreTo"])
+                    .Where(score => score != null)
+                    .Distinct()
+                    .ToList();
+            var taken = GetScores(allPages.Except(copies)).ToHashSet();
+            var scores = GetScores(copies);
+            // Scores that the original keeps apart stay apart.
+            var newScores = new Dictionary<string, string>();
+            foreach (var score in scores)
+                newScores[score] = MakeUnique(
+                    score,
+                    taken
+                        .Concat(scores.Where(s => s != score))
+                        .Concat(newScores.Values)
+                        .ToHashSet(),
+                    "-"
+                );
 
             BookStarter.LeadLinksToNewPageIds(copies, newIds);
             foreach (var page in copies)
@@ -418,7 +434,7 @@ namespace Bloom.Book
                 var score = (string)settings["addScoreTo"];
                 if (score == null)
                     continue;
-                settings["addScoreTo"] = MakeUnique(score, scoresOfOthers, "-");
+                settings["addScoreTo"] = newScores[score];
                 page.SetAttribute(kSettingsAttribute, settings.ToString(Formatting.None));
             }
 
@@ -426,7 +442,10 @@ namespace Bloom.Book
             var game = (JObject)games[gameId];
             ReplaceStrings(game, newIds);
             // The theme can have a new name in this book.
-            var theme = copies.Select(GameThemeRules.GetTheme).FirstOrDefault(t => t != null);
+            var theme = copies
+                .Where(page => !page.HasClass(kMediaPageClass))
+                .Select(GameThemeRules.GetTheme)
+                .FirstOrDefault(t => t != null);
             if (theme != null)
                 game["theme"] = theme;
             Write(data, games);

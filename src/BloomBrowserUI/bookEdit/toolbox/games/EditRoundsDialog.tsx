@@ -253,7 +253,10 @@ export const EditRoundsDialog: React.FunctionComponent<{
         const saving = props.onSave(
             drafts.map((draft) => ({
                 id: draft.id,
-                rounds: makeRows(draft.rounds, props.columns),
+                rounds: makeRows(
+                    forgetMediaOfOtherSets(draft, props.mediaSets),
+                    props.columns,
+                ),
                 ...(draft.play !== "inOrder" && { shuffleRounds: true }),
                 ...(draft.play === "random" && {
                     stopAfterRounds: Number(draft.limit),
@@ -433,6 +436,20 @@ const Dropdown: React.FunctionComponent<{
 
 // Levels have texts for ids, and rounds have numbers (DraftRound.key).
 const isLevel = (id: UniqueIdentifier): boolean => typeof id === "string";
+
+// The rounds of a level, which name only rows of the set that it uses now. It can have used another, and a round can have come
+// from another level.
+const forgetMediaOfOtherSets = (
+    level: DraftLevel,
+    mediaSets: GameMediaSet[],
+): DraftRound[] => {
+    const set = mediaSets.find((one) => one.pageId === level.mediaPage);
+    return level.rounds.map((round) =>
+        set?.items.some((item) => item.id === round.media)
+            ? round
+            : { ...round, media: undefined },
+    );
+};
 
 /** The levels after a round has gone to the place of another. A level keeps its last round. */
 export function moveRound<T extends { rounds: { key: number }[] }>(
@@ -1236,7 +1253,11 @@ export async function showEditRoundsDialog(): Promise<void> {
     const pages = await loadGamesOfBook();
     const [columns, mediaSets] = await Promise.all([
         loadRoundsColumns(page, theOneLocalizationManager.getCurrentUILocale()),
-        loadGameMediaSets(page.getAttribute(kGameAttribute)!, pages),
+        loadGameMediaSets(
+            page.getAttribute(kGameAttribute)!,
+            getGameOfPage(page)!.levels!,
+            pages,
+        ),
     ]);
     let root = page.querySelector<HTMLElement>(".edit-rounds-root");
     if (!root) {

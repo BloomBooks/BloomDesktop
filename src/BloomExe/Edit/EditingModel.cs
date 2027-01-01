@@ -2943,28 +2943,38 @@ namespace Bloom.Edit
         }
 #endif
 
+        /// <summary>Whether Paste Page has something to paste: the last thing copied was one page.</summary>
         public bool GetClipboardHasPage()
         {
             return _copiedPageDivs != null && _copiedGame == null;
         }
 
+        /// <summary>Whether Paste Game has something to paste: the last thing copied was a whole game.</summary>
         public bool GetClipboardHasGame()
         {
             return _copiedGame != null;
         }
 
         /// <summary>
-        /// The pages of the game that this page is in, in order. Empty when it is in none.
+        /// The pages of the game that this page is in, in order, and the Game Media pages that it uses, which can be in the
+        /// game from which its author split it. Empty when the page is in none.
         /// </summary>
         private static List<IPage> GetPagesOfSameGame(IPage page)
         {
             var game = GamesOfBook.GetGameId(page);
-            return string.IsNullOrEmpty(game)
-                ? new List<IPage>()
-                : page
-                    .Book.GetPages()
-                    .Where(p => GamesOfBook.GetGameId(p) == game && !p.IsXMatter)
-                    .ToList();
+            if (string.IsNullOrEmpty(game))
+                return new List<IPage>();
+            var record = GetGameOfPage(page);
+            var mediaPages =
+                record == null
+                    ? new HashSet<string>()
+                    : GamesOfBook.GetMediaPages(record).ToHashSet();
+            return page
+                .Book.GetPages()
+                .Where(p =>
+                    (GamesOfBook.GetGameId(p) == game || mediaPages.Contains(p.Id)) && !p.IsXMatter
+                )
+                .ToList();
         }
 
         /// <summary>

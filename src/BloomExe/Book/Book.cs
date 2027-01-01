@@ -3942,6 +3942,9 @@ namespace Bloom.Book
 
             stylesChanged |= CopyGameThemeIfNeeded(newPageDiv, templatePage.Book?.FolderPath);
 
+            // Before the page is cloned, because an image can get another name here.
+            CopyImages(newPageDiv, templatePage.Book?.FolderPath);
+
             // This is the only part that needs repeating if we're adding multiple pages at a time.
             var firstPageAdded = newPageDiv; // temporarily
             for (var i = 0; i < numberToAdd; i++)
@@ -3956,7 +3959,6 @@ namespace Bloom.Book
                 CopyAndRenameAudioFiles(clonedDiv, templatePage.Book.FolderPath);
                 CopyAndRenameVideoFiles(clonedDiv, templatePage.Book.FolderPath);
                 CopyWidgetFilesIfNeeded(clonedDiv, templatePage.Book.FolderPath);
-                // Copying of image files is handled below.
                 ApplyWaterMarkIfNeeded(clonedDiv);
                 if (gameId != null)
                 {
@@ -3980,19 +3982,6 @@ namespace Bloom.Book
             Guard.AgainstNull(newPage, "could not find the page we just added");
 
             //_pageSelection.SelectPage(CreatePageDecriptor(newPageDiv, "should not show", _collectionSettings.Language1Tag));
-
-            // If copied page references images, copy them.
-            foreach (var pathFromBook in BookStorage.GetImagePathsRelativeToBook(newPageDiv))
-            {
-                var path = Path.Combine(FolderPath, pathFromBook);
-                if (!RobustFile.Exists(path))
-                {
-                    var fileName = Path.GetFileName(path);
-                    var sourcePath = Path.Combine(templatePage.Book.FolderPath, fileName);
-                    if (RobustFile.Exists(sourcePath))
-                        RobustFile.Copy(sourcePath, path);
-                }
-            }
 
             //similarly, if the page has stylesheet files we don't have, copy them
             CopyMissingStylesheetFiles(templatePage);
@@ -4065,6 +4054,57 @@ namespace Bloom.Book
             });
             return newPage.Id;
         }
+
+        /// <summary>
+        /// Copy the images of a page from another book to this one. If this book has another image of that name, such as
+        /// "image1.png", the image gets a new name, and the page uses it.
+        /// </summary>
+        private void CopyImages(SafeXmlElement newPageDiv, string sourceBookFolder)
+        {
+            if (sourceBookFolder == null || sourceBookFolder == FolderPath)
+                return;
+            // Bloom's own templates can have newer versions of images that this book has already, such as placeHolder.png.
+            var isFromBloom = sourceBookFolder.StartsWith(
+                BloomFileLocator.FactoryTemplateBookDirectory,
+                StringComparison.Ordinal
+            );
+            foreach (
+                var element in HtmlDom
+                    .SelectChildImgAndBackgroundImageElements(newPageDiv)
+                    .Cast<SafeXmlElement>()
+            )
+            {
+                var fileName = HtmlDom.GetImageElementUrl(element).PathOnly.NotEncoded;
+                var sourcePath = Path.Combine(sourceBookFolder, Path.GetFileName(fileName));
+                if (!RobustFile.Exists(sourcePath))
+                    continue;
+                var extension = Path.GetExtension(fileName);
+                string GetPath(string name) => Path.Combine(FolderPath, name + extension);
+                var newName = GetNameWithSameContentOrFree(
+                    Path.ChangeExtension(fileName, null),
+                    name =>
+                    {
+                        if (!RobustFile.Exists(GetPath(name)))
+                            return null;
+                        return isFromBloom
+                            || fileName == "placeHolder.png"
+                            || HaveSameContent(sourcePath, GetPath(name));
+                    },
+                    out var isFree
+                );
+                if (isFree)
+                    RobustFile.Copy(sourcePath, GetPath(newName));
+                if (newName + extension != fileName)
+                    HtmlDom.SetImageElementUrl(
+                        element,
+                        UrlPathString.CreateFromUnencodedString(newName + extension)
+                    );
+            }
+        }
+
+        private static bool HaveSameContent(string path, string otherPath) =>
+            new FileInfo(path).Length == new FileInfo(otherPath).Length
+            && RobustFile.ReadAllBytes(path).SequenceEqual(RobustFile.ReadAllBytes(otherPath));
 
         private void ApplyWaterMarkIfNeeded(SafeXmlElement clonedDiv)
         {
