@@ -342,10 +342,10 @@ namespace BloomTests.web.controllers
             var ran = false;
             using (UiThread.ReplaceForTests(uiThread))
             {
-                var projectClosings = BloomApiHandler.ProjectClosingCount;
+                var closingCount = CollectionClosings.Count;
                 var caller = Task.Run(() =>
-                    BloomApiHandler.InvokeUnlessCollectionClosedSince(
-                        projectClosings,
+                    CollectionClosings.InvokeUnlessCollectionClosedSince(
+                        closingCount,
                         () => ran = true
                     )
                 );
@@ -370,7 +370,7 @@ namespace BloomTests.web.controllers
         }
 
         /// <summary>
-        /// Do what the closing of a collection does to the API handlers, which is what BloomApiHandler
+        /// Do what the closing of a collection does to the API handlers, which is what CollectionClosings
         /// counts as a closing.
         /// </summary>
         internal static void CloseCollection()

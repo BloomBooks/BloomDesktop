@@ -375,7 +375,9 @@ namespace Bloom.Api
         )
         {
             Exception handlerException = null;
-            var projectClosings = BloomApiHandler.ProjectClosingCount;
+            // Read just before the handler is queued, so a collection that closes earlier, while the
+            // request waits for an API lock, does not stop the request.
+            var closingCount = CollectionClosings.Count;
 
             // The scope is what ends the reported block, and it has to be, for two reasons that both used
             // to bite here (BL-16612). First, the await below can resume on a different thread than the one
@@ -396,7 +398,7 @@ namespace Bloom.Api
                         // This runs on the UI thread, which is also where a collection closes, so
                         // the comparison cannot change before the handler starts. A collection that
                         // closed while the handler waited has disposed what the handler would use.
-                        if (BloomApiHandler.CollectionClosedSince(projectClosings))
+                        if (CollectionClosings.CollectionClosedSince(closingCount))
                         {
                             request.Failed(
                                 "The collection closed before this API request could be handled"

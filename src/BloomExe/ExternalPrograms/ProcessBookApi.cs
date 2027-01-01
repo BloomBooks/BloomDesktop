@@ -452,15 +452,15 @@ namespace Bloom.ExternalPrograms
         /// once Bloom's message loop has ended. So when the action's turn comes, this throws instead
         /// of running it if the collection has closed or if the main window is gone.
         /// </summary>
-        /// <param name="projectClosings">BloomApiHandler.ProjectClosingCount from when the caller began
+        /// <param name="closingCount">CollectionClosings.Count from when the caller began
         /// its work, for work that must not go on in a collection that opened since. If null, only a
         /// collection that closes after this call counts.</param>
         /// <exception cref="InvalidOperationException">The collection has closed, or the main window is
         /// gone.</exception>
-        internal static void InvokeOnUiThread(Action action, int? projectClosings = null)
+        internal static void InvokeOnUiThread(Action action, int? closingCount = null)
         {
-            BloomApiHandler.InvokeUnlessCollectionClosedSince(
-                projectClosings ?? BloomApiHandler.ProjectClosingCount,
+            CollectionClosings.InvokeUnlessCollectionClosedSince(
+                closingCount ?? CollectionClosings.Count,
                 () =>
                 {
                     var shell = Shell.GetShellOrNull();

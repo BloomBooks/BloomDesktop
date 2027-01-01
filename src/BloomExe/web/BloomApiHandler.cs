@@ -76,10 +76,10 @@ namespace Bloom.Api
         /// </remarks>
         public static void RunOffTheApiLock(Action action)
         {
-            var projectClosings = ProjectClosingCount;
+            var closingCount = CollectionClosings.Count;
             UiThread.Current.BeginInvoke(() =>
             {
-                if (CollectionClosedSince(projectClosings))
+                if (CollectionClosings.CollectionClosedSince(closingCount))
                 {
                     SIL.Reporting.Logger.WriteEvent(
                         "RunOffTheApiLock skipped an action because the collection closed before it could run"
@@ -89,48 +89,6 @@ namespace Bloom.Api
                 action();
             });
         }
-
-        /// <summary>
-        /// Run <paramref name="action"/> on the UI thread and wait for it to finish, unless a
-        /// collection has closed since <paramref name="projectClosings"/> was read from
-        /// <see cref="ProjectClosingCount"/>. In that case the action does not run, because it would
-        /// work on a project that has been disposed, and this method throws. The count is compared
-        /// when the action's turn comes, so a collection that closes while the caller waits for the
-        /// UI thread counts too. An exception that the action throws reaches the caller.
-        /// </summary>
-        /// <exception cref="InvalidOperationException">A collection has closed since.</exception>
-        internal static void InvokeUnlessCollectionClosedSince(int projectClosings, Action action)
-        {
-            UiThread.Current.Invoke(() =>
-            {
-                if (CollectionClosedSince(projectClosings))
-                    throw new InvalidOperationException(
-                        "Bloom did not finish this, because the collection was closed."
-                    );
-                action();
-            });
-        }
-
-        // How many times the project-level handlers have been cleared, that is, how many times a
-        // collection has closed. Shared by all instances: the closing that matters is the one of
-        // the project that the queued work belongs to, whichever handler cleared it.
-        private static int s_projectClosings;
-
-        /// <summary>
-        /// How many times a collection has closed (project-level handlers cleared) since Bloom
-        /// started. Work for the UI thread reads it before it is queued and compares it when it
-        /// comes up, so that work belonging to a collection that has closed since is dropped rather
-        /// than run against a disposed project. An API request reads it just before its handler is
-        /// queued, so a collection that closes earlier, while the request waits for an API lock,
-        /// does not stop that request.
-        /// </summary>
-        internal static int ProjectClosingCount => Volatile.Read(ref s_projectClosings);
-
-        /// <summary>
-        /// True if a collection has closed since <paramref name="closings"/> was read from
-        /// <see cref="ProjectClosingCount"/>.
-        /// </summary>
-        internal static bool CollectionClosedSince(int closings) => closings != ProjectClosingCount;
 
         /// <summary>
         /// Mark all already-registered handlers as application-level handlers.
@@ -179,7 +137,8 @@ namespace Bloom.Api
         }
 
         /// <summary>
-        /// Clear all handlers that were not marked as application level handlers
+        /// Clear all handlers that were not marked as application level handlers, and record that a
+        /// collection has closed.
         /// </summary>
         public void ClearProjectLevelHandlers()
         {
@@ -192,7 +151,7 @@ namespace Bloom.Api
                         _exactEndpointRegistrations.Remove(key);
                     }
                 }
-                Interlocked.Increment(ref s_projectClosings);
+                CollectionClosings.RecordClosing();
             }
         }
 

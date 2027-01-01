@@ -240,7 +240,7 @@ namespace Bloom.AiChat
         public bool PutBack(string chatId, int snapshot, bool overwriteLaterEdits)
         {
             // Read once, because the next project can have opened by the time that we use the UI thread.
-            var projectClosings = BloomApiHandler.ProjectClosingCount;
+            var closingCount = CollectionClosings.Count;
             // Returns the books' folders, or null if the person changed one of them since.
             List<string> Restore(bool dryRun)
             {
@@ -266,7 +266,7 @@ namespace Bloom.AiChat
                 _bookLocks.WorkingChatId = BookLocks.kUndo;
                 try
                 {
-                    LockForUndo(ThatExist(bookFolders), projectClosings);
+                    LockForUndo(ThatExist(bookFolders), closingCount);
                     // Locking saves what the person typed in this moment, so it can refuse now.
                     bookFolders = Restore(dryRun: false);
                     if (bookFolders != null)
@@ -283,10 +283,7 @@ namespace Bloom.AiChat
                 return false;
             // A book that the AI had made is gone now, so there is nothing to refresh but the list.
             if (bookFolders.Any(f => !Directory.Exists(f)))
-                InvokeOnUiThread(
-                    () => _collectionModel.ReloadEditableCollection(),
-                    projectClosings
-                );
+                InvokeOnUiThread(() => _collectionModel.ReloadEditableCollection(), closingCount);
             SkipToNow(chatId);
             return true;
         }
@@ -295,8 +292,8 @@ namespace Bloom.AiChat
         /// Lock the books that we are about to put back. Bloom can be busy for a moment, such as when it
         /// has just shown a page again, so we try for a while.
         /// </summary>
-        /// <param name="projectClosings">see ProcessBookApi.InvokeOnUiThread</param>
-        private void LockForUndo(List<string> bookFolders, int projectClosings)
+        /// <param name="closingCount">see ProcessBookApi.InvokeOnUiThread</param>
+        private void LockForUndo(List<string> bookFolders, int closingCount)
         {
             var giveUpAt = DateTime.Now.AddSeconds(10);
             while (true)
@@ -305,7 +302,7 @@ namespace Bloom.AiChat
                 InvokeOnUiThread(
                     () =>
                         whyNot = _bookLockApi.LockBooks(bookFolders, BookLocks.kUndo, null, out _),
-                    projectClosings
+                    closingCount
                 );
                 if (whyNot == null)
                     return;

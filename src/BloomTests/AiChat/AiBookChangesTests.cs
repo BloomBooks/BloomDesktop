@@ -80,9 +80,9 @@ namespace BloomTests.AiChat
             )
             {
                 // What ProcessBookApi.InvokeOnUiThread does when there is a main window.
-                InvokeOnUiThread = (action, projectClosings) =>
-                    BloomApiHandler.InvokeUnlessCollectionClosedSince(
-                        projectClosings ?? BloomApiHandler.ProjectClosingCount,
+                InvokeOnUiThread = (action, closingCount) =>
+                    CollectionClosings.InvokeUnlessCollectionClosedSince(
+                        closingCount ?? CollectionClosings.Count,
                         action
                     ),
             };
@@ -135,7 +135,7 @@ namespace BloomTests.AiChat
             _processBookApi.IsFinishingABook = true;
             var invoke = _changes.InvokeOnUiThread;
             var attempts = 0;
-            _changes.InvokeOnUiThread = (action, projectClosings) =>
+            _changes.InvokeOnUiThread = (action, closingCount) =>
                 invoke(
                     () =>
                     {
@@ -145,7 +145,7 @@ namespace BloomTests.AiChat
                         // On the UI thread, so that this comes before the next attempt for certain.
                         ApiRequestUiThreadTests.CloseCollection();
                     },
-                    projectClosings
+                    closingCount
                 );
 
             var undo = StartPutBack();

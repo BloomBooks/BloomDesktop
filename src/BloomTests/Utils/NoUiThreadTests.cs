@@ -192,7 +192,7 @@ namespace BloomTests.Utils
         /// <summary>With no UI thread, SafeInvoke still checks the control before it runs the work.</summary>
         [Test]
         [Apartment(ApartmentState.STA)]
-        public void SafeInvoke_ControlAliveOrNot_RunsOrRefusesAsBefore()
+        public void SafeInvoke_RunsTheActionOnlyIfTheControlIsAlive()
         {
             using (UiThread.ReplaceForTests(new NoUiThread()))
             using (var control = new Control())
