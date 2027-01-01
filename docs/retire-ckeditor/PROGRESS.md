@@ -1,6 +1,6 @@
 # CKEditor retirement — progress log
 
-**Ticket:** BL-6681. **Plan:** [PLAN.md](PLAN.md). **Settled decisions and open questions:**
+**Ticket:** BL-6681. **Plan:** [PLAN.md](PLAN.md). **Settled decisions:**
 [PLAN.md](PLAN.md) §10.
 
 ## How to resume
@@ -11,7 +11,7 @@ prompt: *"Read docs/retire-ckeditor/PROGRESS.md and continue from the next unche
 The plan, this log and the resume skill are on `master`. Work in progress is on the branches in
 the table below; trust the table over any branch name you remember.
 
-## Current state (2026-12-25)
+## Current state (2027-01-01)
 
 Stages 0 and 1 are on `master`, and so is the undo work that followed them: tables and inline
 images as entries on the one stack, and the undo keys routed to it. Stage 2b is in review.
@@ -19,12 +19,15 @@ images as entries on the one stack, and the undo keys routed to it. Stage 2b is 
 plan's questions on 2026-12-25 (PLAN.md §10, decisions 11 to 15): typing is recorded on the stack
 that is on `master`, and each slice merges to `master` switched off after his review. The two
 experiments that an agent can run were done the same day (PLAN.md §12.3 and §12.4), and the plan
-now holds their results. The experiment that needs a person (PLAN.md §12.5) waits for John.
+now holds their results. On 2027-01-01 he answered the three questions that those experiments
+left (decisions 16 to 18): the stack keeps 50 entries, the flag's checkbox is not meant to be in
+any beta, and the new editor sets `role` and `aria-label` as CKEditor does through Stage 5. The
+experiment that needs a person (PLAN.md §12.5) waits for John.
 PLAN.md §0 is the summary.
 
 | Branch | What | State |
 | --- | --- | --- |
-| `BL-6681-plan-update` | The plan update of 2026-12-18, the decisions of 2026-12-25, and the results of the experiments of 2026-12-25 (docs only). Draft PR 9325 | For John's review |
+| `BL-6681-plan-update` | The plan update of 2026-12-18, the decisions of 2026-12-25 and 2027-01-01, and the results of the experiments of 2026-12-25 (docs only). Draft PR 9325 | For John's review |
 | `BL-17003-undo-delete-canvas-element` | Stage 2b: undo deleting a canvas element. Draft PR 8451, card BL-17003 | Rebased onto `master`, pushed 2026-12-25, PR retargeted to `master`. A draft for John's review; worktree `C:\wt\BL-17003` |
 | `BL-6681-spike-no-ckeditor` | The experiments of PLAN.md §12: a flag that starts the Edit tab without CKEditor, the fixture's suite-wide switch, a probe spec, and the throwaway slice of §12.3 | Throwaway, no PR. Never merge it; slice 3.0 redoes its real edits properly. Local only: its copy on GitHub was deleted on 2026-12-25, after the CI run of §12.4. Kept for the hour at the keyboard of §12.5 |
 | `BL-6681-bug-repros` | The scripts that reproduce four bugs found in September 2026 (table in the 2026-10-01 entry) | Kept for whenever those bugs are filed |
@@ -34,10 +37,9 @@ PLAN.md §0 is the summary.
 
 1. **John reviews the updated plan** (PR 9325) before any full-scale implementation starts, and
    says when Stage 3 may start. The plan changed on 2026-12-25 with the results of the
-   experiments of PLAN.md §12.3 and §12.4, and it asks him three questions (PLAN.md §10, "Still
-   open on 2026-12-25"): when the next release goes to beta, how many undo steps the stack
-   keeps once typing is on it, and whether the new editor goes on setting `role` and
-   `aria-label` on every text box. PR 8451 waits for his review too.
+   experiments of PLAN.md §12.3 and §12.4, and on 2027-01-01 with his answers to the three
+   questions that they left (PLAN.md §10, decisions 16 to 18). The one question left is
+   conditional, and it is slice 3.1's to ask (PLAN.md §4.6). PR 8451 waits for his review too.
 2. **Slice 3.0** (PLAN.md §6), after that review: the flag done properly, the guards, the
    fixture's variable, the nightly's second pass, and `FLAG-ON-BASELINE.md` for the whole suite.
    The run of §12.4 gives the list to start from, and the baseline itself is a second whole-suite
@@ -1273,3 +1275,27 @@ the spike branch and build it first.
 
 **Next.** John reviews the updated plan (PR 9325) before any full-scale implementation starts.
 Slice 3.0 follows that review ("Next actions", above).
+
+### 2027-01-01 — John answers the three questions that the experiments left
+
+John answered the decider form of 2026-12-25 on PR 9325. PLAN.md §10 records the answers as
+decisions 16 to 18, and §10 now holds decisions only.
+
+- **The undo stack keeps 50 entries of every kind once typing is on it** (decision 16, PLAN.md
+  §4.1). Nothing changes in the code.
+- **The flag's checkbox is not meant to be in any beta** (decision 17, PLAN.md §4.12). If
+  `master` branches for a beta after slice 3.5 has merged and before Stage 5 has, the beta
+  branch is patched to take the checkbox out. So Stage 5 has no calendar deadline. PLAN.md §4.12
+  adds, as the plan's own reading, that the patch also takes out the XLF entry and makes the
+  token do nothing in the beta, because a tester's saved settings may carry the token from a
+  build of `master`. Whether a beta reads those settings was not checked.
+- **The new editor sets `role="textbox"` and `aria-label="false"` as CKEditor does, through
+  Stage 5** (decision 18, PLAN.md §4.14 item 25 and slice 3.2). Taking them out is a follow-up
+  of its own after Stage 5 (PLAN.md §9).
+
+PLAN.md §4.6 still holds a conditional question for the time when slice 3.1 looks for the case
+that needs islands: if no case can be found in which a picture needs an island, whether islands
+wait for tables in the text, which §10 decision 9 does not allow as it stands.
+
+**Next.** Unchanged: John reviews the updated plan (PR 9325), and slice 3.0 follows that review.
+Experiment 12.5 still waits for him.

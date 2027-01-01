@@ -2,8 +2,9 @@
 
 **Status:** Stages 0 and 1 are on `master`. The plan was brought up to date on 2026-12-18 (§0 says
 what changed and what comes next; §12 holds the experiments that check it). John answered its
-questions on 2026-12-25, and the answers are decisions 11 to 15 in §10; three questions are still
-open there, under "Still open on 2026-12-25". Experiments 12.1 to 12.4 are done, and their
+questions on 2026-12-25 and on 2027-01-01, and the answers are decisions 11 to 18 in §10. The
+one question left is conditional: §4.6 says what slice 3.1 asks him if it finds no case that
+needs islands. Experiments 12.1 to 12.4 are done, and their
 results are in the sections that they concern; experiment 12.5 needs a person. Live state is in
 [PROGRESS.md](PROGRESS.md).
 
@@ -11,7 +12,7 @@ results are in the sections that they concern; experiment 12.5 needs a person. L
 30 commits a day and a line number is wrong within a week. A few older sections still carry line
 numbers from August to October 2026; read those as "near here, at the time".
 
-## 0. Where the project stands (2026-12-25)
+## 0. Where the project stands (2027-01-01)
 
 ### What is done, and on `master`
 
@@ -76,8 +77,10 @@ item 27). One of the two has a second cause, the attributes that CKEditor sets o
 (§4.14 item 25). The hour at the keyboard of §12.5 waits for John.
 
 **No slice is started until John says so.** His answers of 2026-12-25 allowed the experiments of
-§12.3 and §12.4 and nothing of Stage 3 itself. The next step is his review of the plan as those
-two experiments changed it (PR 9325); slice 3.0 follows that review.
+§12.3 and §12.4, and his answers of 2027-01-01 settled the three questions that those
+experiments left (§10 decisions 16 to 18). Neither set of answers allowed anything of Stage 3
+itself. The next step is his review of the plan as those two experiments changed it (PR 9325);
+slice 3.0 follows that review.
 
 ## 1. Goals
 
@@ -286,16 +289,17 @@ Two rules for writing an entry (also in `undoTypes.ts`, where entries are define
 Bound the stack by **entry count** (~50). Skip byte accounting until something proves it
 necessary; 50 page-HTML strings is single-digit MB worst case.
 
-**Whether 50 is the right limit once typing is on the stack is an open question for John** (§10,
-"Still open on 2026-12-25"). The limit was sized for page snapshots. On `master` the stack keeps
+**The limit stays 50 once typing is on the stack, for entries of every kind** (§10 decision 16,
+John's on 2027-01-01). The limit was sized for page snapshots. On `master` the stack keeps
 50 entries (`kMaxUndoEntries`) and typing is not among them. From slice 3.2, each typing step
 will be an entry, and a typing step ends at every pause of a second, every arrow key and every
 click that moves the caret (§4.6). Fifty typing steps can therefore be a minute or two of careful typing, after which
-the oldest typing can no longer be undone. The choices are to raise the limit, or to count
-typing entries apart from the other entries. A typing entry is small: in the experiment of
-§12.3, the snapshot of a box of 1,450 characters was 1,500 to 4,800 characters of HTML. This
-concern comes from reasoning and not from a run: no run of §12.3 reached the limit, and item 11
-of the checklist of §12.5 asks a person whether 50 feels like too little.
+the oldest typing can no longer be undone, and John accepted that. The other choices were to
+raise the limit, or to count typing entries apart from the other entries; neither is planned.
+A typing entry is small: in the experiment of
+§12.3, the snapshot of a box of 1,450 characters was 1,500 to 4,800 characters of HTML. The
+concern came from reasoning and not from a run: no run of §12.3 reached the limit, and item 11
+of the checklist of §12.5 lets a person see the limit at work.
 
 **Redo is in scope (§10 decision 1), so the stack is index-based, not pop-based.** Keep `entries[]` plus a
 `currentIndex`: undo steps the index back, redo steps it forward, and any new push truncates
@@ -938,8 +942,8 @@ without a checkbox: the environment variable `BLOOM_NEW_TEXT_EDITOR=1`, read whe
 read. Slice 3.5, when the editor is worth a tester's time, adds the checkbox: a property in
 `ExperimentalValues` (`web/controllers/CollectionSettingsTypes.cs`) and a line on the Experimental
 page of Collection Settings (`collection/settingsPages/ExperimentalPage.tsx`), the place where
-Bloom already puts this kind of thing. The checkbox comes late on purpose, because its string
-starts a deadline (below).
+Bloom already puts this kind of thing. The checkbox comes late on purpose, because a beta branch
+that is made while the checkbox exists has to be patched to take it out (below).
 
 **For the e2e suite.** Under `--e2e` Bloom takes its experimental features only from the command
 line (`--experimental-features`), and the fixture already passes them for a spec that asks:
@@ -1017,15 +1021,23 @@ attribute (§4.14 item 26, found in the experiment of §12.3). `attachBloomTextE
 does not count specs that fail only because no box has the focus when a page loads, is for slice
 3.0 to settle.
 
-**The string and its deadline.** The checkbox label of slice 3.5 is a localizable string
+**The string, and a beta.** The checkbox label of slice 3.5 is a localizable string
 (`CollectionSettingsDialog.AdvancedTab.Experimental.NewTextEditor`), added by the `xlf-strings`
 skill with `translate="no"`, so no translator spends time on it and removing it costs nothing. That
 holds only while the release that carries the checkbox has not gone to beta: once its strings are
-sent for translation, the entry can no longer be removed or changed. So **the checkbox must be gone
-(Stage 5) before the beta of the release it first appears in**, which is the project's one
-calendar deadline (the date of that beta is a question still open in §10). Slices 3.0 to 3.4 add
-no string and so start no clock. The obsolete token is deliberately not cleared from testers'
-saved settings when the flag goes; a stale token does nothing.
+sent for translation, the entry can no longer be removed or changed. **The checkbox is not meant
+to be in any beta** (§10 decision 17, John's on 2027-01-01). Stage 5 removes it. If `master`
+branches for a beta after slice 3.5 has merged and before Stage 5 has, the beta branch is
+patched to take the checkbox out, and the checkbox stays on `master`. So Stage 5 has no calendar
+deadline, and slices 3.0 to 3.4 add no string at all. Two things about that patch are this
+plan's reading and not John's words, which name only the checkbox. The patch takes out the
+checkbox's XLF entry too, before the branch's strings go to translators. And the patch makes the
+token do nothing in the beta, because `ExperimentalFeatures` reads its tokens from the user's
+saved settings (`Settings.Default.EnabledExperimentalFeatures`): if a beta reads the settings
+that a build of `master` saved (not checked), a tester who had ticked the checkbox would get the
+new editor in the beta, with no checkbox to turn it off. When Stage 5 removes the flag from
+`master`, the obsolete token is deliberately not cleared from testers' saved settings; by then
+nothing reads it.
 
 ### 4.13 `runUndoable` must nest from day one
 
@@ -1205,10 +1217,11 @@ joining blocks cannot be left to it.
     time, and the saved page comes out the same (read in the code). *Measured* in the
     follow-up to §12.4: with CKEditor not loaded, every front and back matter page that was shown
     and left was saved without `role`, `aria-label` and `spellcheck`.
-    `attachBloomTextEditor` therefore sets `spellcheck="false"` and `tabindex="0"` (item 26)
-    always. Whether it also sets `role="textbox"` and `aria-label="false"` is John's to decide
-    (§10, "Still open on 2026-12-25"). Until he does, it sets them, so that a page that nobody
-    edited is saved as it was, and `pasteImageCredits` keeps its test.
+    `attachBloomTextEditor` therefore sets `spellcheck="false"` and `tabindex="0"` (item 26),
+    and it sets `role="textbox"` and `aria-label="false"` as CKEditor does, through Stage 5
+    (§10 decision 18, John's on 2027-01-01). So a page that nobody edited is saved as it was,
+    and `pasteImageCredits` keeps its test. Taking `role` and `aria-label` out is a change of
+    its own after Stage 5 (§9).
 26. **`tabindex="0"` on every text box is what gives a page its focus.** CKEditor's inline editor
     sets the attribute. When a page loads, Bloom gives the focus to the first box that jQuery
     UI's `:focusable` matches (`bloomEditing.ts`), and for a `div` that selector wants a
@@ -1654,8 +1667,7 @@ filler in an empty paragraph with the attributes that CKEditor sets, and the sav
 - `BloomTextEditor.ts`: `attachBloomTextEditor(box)`, synchronous. `attachToCkEditor` begins with
   `if (useNewTextEditor()) return attachBloomTextEditor(element);`, so its four call sites need no
   edit. In this slice it sets `spellcheck="false"` (BL-12205) and `tabindex="0"` (§4.14 item
-  26), and `role="textbox"` and `aria-label="false"` unless John decides otherwise (§4.14 item
-  25). It puts a filler `<br>` into each empty paragraph of the box and keeps one there
+  26), and `role="textbox"` and `aria-label="false"` (§4.14 item 25, §10 decision 18). It puts a filler `<br>` into each empty paragraph of the box and keeps one there
   whenever an edit leaves a paragraph empty (§4.14 item 27). It sets the paragraph separator to
   `p`, starts the typing transactions, and owns what
   `BloomField.WireToCKEditor` hung on CKEditor's events and that does not belong to a later
@@ -1796,8 +1808,9 @@ flag is worth a tester's time**, and the checkbox is announced to them.
 Whatever `FLAG-ON-BASELINE.md` still lists, consumer by consumer from §2.1's table. Expected:
 `StyleEditor.AttachToBox`'s wait, `PlaceholderProvider`, `inlineImageInteractions`
 (`restartTypingHistories`), `tableEditing`'s attach order, `audioRecording.cleanUpCkEditorHtml`,
-the BL-16916 focus workaround, and `pasteImageCredits`, whose test for `role` and `aria-label`
-changes only if John decides that the new editor stops setting them (§4.14 item 25).
+the BL-16916 focus workaround, and `pasteImageCredits`. Its test for `role` and `aria-label`
+stays as it is, because the new editor sets both (§4.14 item 25, §10 decision 18), so this
+slice takes up only what its spec still fails on.
 
 Exit, and the exit of Stage 3: **the whole e2e suite passes with the flag on wherever it passes
 with the flag off** (apart from the tests of CKEditor itself that slice 3.0 set aside);
@@ -1858,9 +1871,9 @@ behaviour inventory has no open row.
 - **The flag itself** (§4.12): both tokens, the Experimental page's checkbox and its XLF entry,
   the `BLOOM_NEW_TEXT_EDITOR` variable, the fixture's use of it, the nightly's second pass, the
   body class and `useNewTextEditor()`.
-  **⚠ This must happen before the release that first carried the checkbox goes beta**, while
-  the XLF entry is still `translate="no"` and therefore freely removable (§4.12). It is the
-  project's only hard calendar deadline.
+  The XLF entry is `translate="no"` and therefore freely removable (§4.12). **If `master`
+  branches for a beta before this has happened, the beta branch is patched to take the checkbox
+  out** (§4.12, §10 decision 17), so this deletion has no calendar deadline.
   Deliberately *not* doing: clearing the obsolete token from users' saved settings. There is
   precedent for it (`MigrateFromOldSettings` does `SetValue("webView2", false)`), but the flag never
   ships beyond in-house testers, so a handful of stale tokens in their settings is harmless and not
@@ -1999,6 +2012,13 @@ CKEditor's doing. Measure before touching it.
 - **Undo labels in the UI** — "Undo Delete canvas element" as the button tooltip.
 - **Wider undo scope** — style changes, book-level operations, multi-page undo all plug in as new
   entry types without touching the stack.
+- **Taking `role="textbox"` and `aria-label="false"` off the text boxes**, as a change of its own
+  after Stage 5 (§10 decision 18). Through Stage 5 the new editor sets both as CKEditor does;
+  `aria-label="false"` is an accident of Bloom's CKEditor configuration (`config.title = false`).
+  The change alters what Bloom saves for a page that nobody edited (§4.14 item 25), which is
+  why it is kept apart from the replacement. It needs new reference books for the e2e spec
+  `reference-books-survive-a-visit`, and another way for `EditableDivUtils.pasteImageCredits`
+  to know the box that it pastes into.
 
 ## 10. Decisions
 
@@ -2027,9 +2047,9 @@ Everything here is settled. Recorded with the reasoning so a later session doesn
 5. **The flag** is an `ExperimentalFeatures` token, latched into the page by a body class (§4.12).
    Developers turn it on with `BLOOM_NEW_TEXT_EDITOR`, the e2e suite on the command line, and
    testers, from slice 3.5, with a checkbox on the Experimental page of Collection Settings. The
-   checkbox's XLF entry is `translate="no"`, so removal is free — **but must happen before the
-   release that first carries it goes beta**, the project's one hard calendar deadline.
-   Deliberately *not* clearing the obsolete token from testers' settings.
+   checkbox's XLF entry is `translate="no"`, so removal is free. The checkbox is not meant to be
+   in any beta: decision 17 says what happens when a beta branch is made before Stage 5 has
+   removed it. Deliberately *not* clearing the obsolete token from testers' settings.
 6. **A `runUndoable` gesture is one compound entry of everything pushed inside it** (§4.13),
    decided 2026-10-02 in John's review of Stage 1. Undo reverses all the parts, last first; redo
    replays them in order, and only if every part can. Keeping just one of the pushes would work only
@@ -2087,37 +2107,32 @@ Everything here is settled. Recorded with the reasoning so a later session doesn
 15. **BL-17003, undo of a canvas element deletion, goes to review**, decided by John on
     2026-12-25: the rebased commit was pushed that day, PR 8451 targets `master`, and it stays a
     draft until John has reviewed it (§6, Stage 2).
-
-### Still open on 2026-12-25
-
-**When does the release that `master` will become go to beta?** Only John knows. The flag's
-checkbox string must be gone before then (§4.12). To keep that deadline far away, the checkbox and
-its string arrive only in slice 3.5, when the editor is worth a tester's time; until then
-developers use the `BLOOM_NEW_TEXT_EDITOR` environment variable and the e2e suite the command
-line. Decision 12 means that dormant code rides in whichever release `master` becomes next.
-
-**How many undo steps does the stack keep once typing is on it?** A question for John, raised by
-the experiment of §12.3. On `master` the stack keeps 50 entries, a limit that was sized for page
-snapshots, and typing is not among them. From slice 3.2 each typing step will be an entry, and a
-step ends at every pause of a second, every arrow key and every click that moves the caret, so
-50 steps can be a
-minute or two of careful typing, after which the oldest typing can no longer be undone. The
-choices that §4.1 names are to raise the limit, or to count typing entries apart from the other
-entries. No run reached the limit, so the concern is reasoning and not a measurement. Item 11 of
-the checklist of §12.5 lets John feel the limit of 50 before he answers.
-
-**Does the new editor go on setting `role="textbox"` and `aria-label="false"` on every text
-box?** A question for John, raised by the follow-up to §12.4. CKEditor sets both, and they are
-saved into every book; `aria-label="false"` is an accident of Bloom's CKEditor configuration
-(`config.title = false`). §4.14 item 25 had planned to stop setting them. The follow-up showed
-what that costs: Bloom builds a book's front and back matter pages again from their template,
-so with the attributes no longer set, each such page of every existing book is saved without
-them the first time it is shown in the Edit tab, although nobody edited it. The change to the
-file is harmless in itself, but it is a change to a book that its user did not make, the e2e
-spec that guards against exactly that (`reference-books-survive-a-visit`) would need new
-reference books, and Stage 4's soak could no longer tell a wanted change from an unwanted one.
-Until John answers, the plan keeps both attributes as they are (§4.14 item 25, slice 3.2), and
-leaves taking them out to a change of its own after Stage 5.
+16. **The stack keeps 50 entries of every kind once typing is on it**, decided by John on
+    2027-01-01 (§4.1). `kMaxUndoEntries` stays as it is on `master`, and typing entries are not
+    counted apart from the others. From slice 3.2 each typing step will be an entry, and a step
+    ends at every pause of a second, every arrow key and every click that moves the caret. So
+    after about 50 such steps on one page, which can be a minute or two of careful typing, the
+    oldest typing can no longer be undone, and John accepted that. The question came from the
+    experiment of §12.3 by reasoning: no run reached the limit. Item 11 of the checklist of
+    §12.5 shows the limit at work.
+17. **The flag's checkbox is not meant to be in any beta**, decided by John on 2027-01-01
+    (§4.12). His words: "This work is unlikely to be an experimental feature in any beta. If 3.5
+    merges before master branches for the beta, we will patch the beta branch to remove the
+    checkbox." So Stage 5 has no calendar deadline, and the plan does not need the date of the
+    next beta. The checkbox and its string still arrive only in slice 3.5, when the editor is
+    worth a tester's time; until then developers use the `BLOOM_NEW_TEXT_EDITOR` environment
+    variable and the e2e suite the command line. Decision 12 means that the dormant code rides
+    in whichever release `master` becomes next, and §4.12 says what the patch to a beta branch
+    has to cover besides the checkbox.
+18. **The new text editor sets `role="textbox"` and `aria-label="false"` on every text box, as
+    CKEditor does, through Stage 5**, decided by John on 2027-01-01 (§4.14 item 25, slice 3.2).
+    CKEditor sets both, and they are saved into every book. Bloom builds a book's front and back
+    matter pages again from their template, so an editor that did not set them would save each
+    such page of every existing book without them the first time it is shown in the Edit tab,
+    although nobody edited it. With both kept, a page that nobody edited is saved as `master`
+    saves it, the e2e spec that guards that (`reference-books-survive-a-visit`) keeps its
+    reference books, and Stage 4's soak can tell a wanted change from an unwanted one. Taking
+    the two attributes out is a separate change after Stage 5 (§9).
 
 A defect that the experiment of §12.2 found in Bloom as it is now, the styled span that typing
 over a selection across two paragraphs leaves, is card
@@ -2646,8 +2661,8 @@ with it off, so that the two traces could be laid side by side.
   of all 49, and 29 with `tables-extended`, which passed after that run. Four of those files are
   the files of the bullet about new expectations, which fail because of what they assert and not
   for a missing behaviour. The measure for the whole suite is in §12.4.
-- The stack's limit of 50 entries is an open question for typing (§4.1, and "Still open" in
-  §10).
+- The experiment raised the question of whether the stack's limit of 50 entries is enough for
+  typing. John decided on 2027-01-01 that the limit stays (§4.1, §10 decision 16).
 
 **What it could not show.**
 
@@ -2740,7 +2755,7 @@ to something else.
 | **`bootstrap`'s guard returns early**, and with it go Ctrl+wheel zoom and the tracking of a scrolled box's offset, which holds the language label at the bottom of what the box shows. | 3 | 3 | §4.12 | Slice 3.0 |
 | **The selection toolbar and the formatting commands** are CKEditor's. | 3 | 1 | §12.1 | Slices 3.3 and 3.4 |
 | **Typing has no undo.** | 3 | 1 | §12.1 | Slice 3.2 |
-| **`pasteImageCredits`** knows its target box by the `role` and `aria-label` that CKEditor sets. | 1 | 1 | §4.14 item 25 | Slice 3.6 |
+| **`pasteImageCredits`** knows its target box by the `role` and `aria-label` that CKEditor sets. | 1 | 1 | §4.14 item 25 | Slice 3.2 sets the attributes (§10 decision 18); slice 3.6 takes up whatever its spec still fails on |
 | **The focused box's hint bubble is not brought to the front.** The class `active-tooltip` is added and removed only in the CKEditor `focus` and `blur` handlers of `BloomField.WireToCKEditor` (BL-11745). | 1 | 1 | §2 | Slice 3.2 |
 | **Typing into a Choose Word button's text box leaves it empty**: an empty paragraph has no filler `<br>` (below). | 3 | 3 | **New**; now §4.14 item 27 | Slice 3.2 |
 | **A visit to a page writes the page**: no filler `<br>`, and none of the attributes that CKEditor sets (below). | 1 | 1 | **New**; now §4.14 items 25 and 27 | Slice 3.2 |
@@ -2822,8 +2837,9 @@ suite pastes, as well as how Bloom does.
   set (§4.14 items 25 and 27), and with the flag on the save goes through `getCleanHtml`, which
   comes forward from slice 3.6 (§4.7). Slice 3.2's exit now includes
   `reference-books-survive-a-visit` and the three Choose Word specs.
-- **One more question for John** (§10): whether the new editor goes on setting `role="textbox"`
-  and `aria-label="false"`, which §4.14 item 25 had planned to drop.
+- **The new editor goes on setting `role="textbox"` and `aria-label="false"` through Stage 5**,
+  which §4.14 item 25 had planned to drop. The follow-up raised it as a question, and John
+  decided it on 2027-01-01 (§10 decision 18).
 - **A flag-on pass of the nightly costs more than a normal one while many specs fail**, because
   each failing test waits out its time limit before it fails. The control's slowest shard was a job
   of 104 minutes. The flag-on run's slowest was a job of 167 minutes, whose tests ran for 155.
@@ -2915,9 +2931,9 @@ Ctrl+Z takes it back and one Ctrl+Y puts it back, with the caret where it was.
     record nothing, press Ctrl+Z three times and Ctrl+Y three times. Expect the sentence marks
     to follow the text each time, and the caret to end after the last sentence.
 11. **Fifty steps.** Type 55 short words with a pause of over a second after each. Hold Ctrl+Z.
-    Expect it to stop with the five oldest words still there: the stack keeps 50 entries. Say
-    whether that felt like too little, because the limit for typing is an open question (§4.1,
-    and "Still open" in §10).
+    Expect it to stop with the five oldest words still there: the stack keeps 50 entries. John
+    decided on 2027-01-01 that the limit stays 50 once typing is on the stack (§10 decision
+    16), before anyone had typed against it, so say whether it felt like too little.
 
 **What to bring back.** For each item: passed, or what happened. For items 2, 4, 5 and 6, also
 the `beforeinput` input types that the console printed.
