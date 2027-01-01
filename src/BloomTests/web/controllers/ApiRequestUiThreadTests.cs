@@ -18,6 +18,7 @@ namespace BloomTests.web.controllers
     {
         private BloomServer _server;
 
+        /// <summary>Make the server that InvokeWithErrorHandling reports to.</summary>
         [SetUp]
         public void Setup()
         {
@@ -25,6 +26,7 @@ namespace BloomTests.web.controllers
             _server = new BloomServer(new BookSelection());
         }
 
+        /// <summary>Retire the server.</summary>
         [TearDown]
         public void TearDown()
         {

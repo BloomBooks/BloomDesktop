@@ -143,6 +143,7 @@ namespace BloomTests.Utils
             return start.Task.Unwrap();
         }
 
+        /// <summary>Fails the test: nothing that uses this is expected to call it.</summary>
         public Task<T> InvokeAsync<T>(Func<Task<T>> func)
         {
             Assert.Fail("HoldingUiThread does not expect InvokeAsync<T>");

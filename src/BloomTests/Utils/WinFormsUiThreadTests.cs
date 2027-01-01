@@ -20,12 +20,14 @@ namespace BloomTests.Utils
     {
         private WinFormsUiThreadLoop _loop;
 
+        /// <summary>Start a real message loop on a thread of its own.</summary>
         [SetUp]
         public void SetUp()
         {
             _loop = new WinFormsUiThreadLoop();
         }
 
+        /// <summary>End the message loop.</summary>
         [TearDown]
         public void TearDown()
         {
@@ -37,6 +39,7 @@ namespace BloomTests.Utils
             );
         }
 
+        /// <summary>Code uses this to decide whether it has to hand work over.</summary>
         [Test]
         public void IsOnUiThread_TrueOnlyOnTheLoopsThread()
         {
@@ -45,6 +48,7 @@ namespace BloomTests.Utils
             Assert.That(ui.Invoke(() => ui.IsOnUiThread), Is.True);
         }
 
+        /// <summary>The worker waits, and gets what the function returned.</summary>
         [Test]
         public void Invoke_FromWorkerThread_RunsOnUiThreadAndReturnsResult()
         {
@@ -63,6 +67,7 @@ namespace BloomTests.Utils
             Assert.That(result, Is.EqualTo(_loop.UiThreadId * 10 + 7));
         }
 
+        /// <summary>Error reports need the place that threw, not the place that rethrew.</summary>
         [Test]
         public void Invoke_ActionThrows_ExceptionReachesCallerWithItsStackTrace()
         {
@@ -88,6 +93,7 @@ namespace BloomTests.Utils
             throw new InvalidOperationException("thrown on purpose");
         }
 
+        /// <summary>Waiting for the queue on the thread that empties it would deadlock.</summary>
         [Test]
         public void Invoke_OnUiThread_RunsInlineAheadOfQueuedWork()
         {
@@ -114,6 +120,7 @@ namespace BloomTests.Utils
             Assert.That(order, Is.EqualTo(new[] { "invoked", "queued" }));
         }
 
+        /// <summary>Callers use this to let the current work finish first.</summary>
         [Test]
         public void BeginInvoke_FromUiThread_RunsOnlyAfterCallerReturns()
         {
@@ -133,6 +140,7 @@ namespace BloomTests.Utils
             Assert.That(order, Is.EqualTo(new[] { "caller finished", "queued" }));
         }
 
+        /// <summary>The worker does not wait for the work.</summary>
         [Test]
         public void BeginInvoke_FromWorkerThread_RunsOnUiThread()
         {
@@ -148,6 +156,7 @@ namespace BloomTests.Utils
             Assert.That(threadThatRan, Is.EqualTo(_loop.UiThreadId));
         }
 
+        /// <summary>Application.Idle is per thread, so a plain subscription from a worker would never fire.</summary>
         [Test]
         public void Idle_HandlerAddedAndRemovedFromWorkerThread_RunsOnUiThread()
         {
@@ -178,6 +187,7 @@ namespace BloomTests.Utils
             );
         }
 
+        /// <summary>The handler removes itself on the UI thread, where it was attached.</summary>
         [Test]
         public void DoOnceOnIdle_FromWorkerThread_RunsOnceOnUiThread()
         {
@@ -199,6 +209,7 @@ namespace BloomTests.Utils
             Assert.That(threadThatRan, Is.EqualTo(_loop.UiThreadId));
         }
 
+        /// <summary>A plain WinForms Timer started on a worker would never tick.</summary>
         [Test]
         public void Timer_StartedFromWorkerThread_TicksOnUiThreadAndStops()
         {
@@ -236,6 +247,7 @@ namespace BloomTests.Utils
             );
         }
 
+        /// <summary>Waiting could deadlock, because the UI thread may be waiting for the worker.</summary>
         [Test]
         public void Timer_StartFromWorkerThread_ReturnsWhileUiThreadIsBlocked()
         {
@@ -276,6 +288,7 @@ namespace BloomTests.Utils
             Assert.That(tickThread, Is.EqualTo(_loop.UiThreadId));
         }
 
+        /// <summary>One thread's changes take effect in the order it made them.</summary>
         [Test]
         public void Timer_StartThenStopFromWorkerThread_LeavesItStopped()
         {
@@ -295,6 +308,7 @@ namespace BloomTests.Utils
             AssertTimerDoesNotTick(timer, () => ticks);
         }
 
+        /// <summary>A disposed timer stays stopped whichever thread disposed it.</summary>
         [Test]
         public void Timer_DisposedOnUiThreadAfterQueuedStartFromWorker_NeverTicks()
         {
@@ -442,6 +456,7 @@ namespace BloomTests.Utils
             Assert.That(timer.Enabled, Is.True);
         }
 
+        /// <summary>Code after an await in the function may use controls too.</summary>
         [Test]
         public void InvokeAsync_FromWorkerThread_StartsAndContinuesOnUiThread()
         {
@@ -529,6 +544,7 @@ namespace BloomTests.Utils
             );
         }
 
+        /// <summary>The caller gets the function's own outcome, unwrapped.</summary>
         [Test]
         public void InvokeAsync_ResultAndExceptionComeBackThroughTheTask()
         {
@@ -561,6 +577,7 @@ namespace BloomTests.Utils
             Assert.That(fromSync.InnerException.Message, Is.EqualTo("at once"));
         }
 
+        /// <summary>The same as Invoke does on the UI thread.</summary>
         [Test]
         public void InvokeAsync_OnUiThread_StartsInlineAheadOfQueuedWork()
         {
@@ -593,6 +610,7 @@ namespace BloomTests.Utils
             );
         }
 
+        /// <summary>The function does not run, and the call itself does not throw.</summary>
         [Test]
         public void InvokeAsync_AfterDispose_TaskFailsWithObjectDisposed()
         {
@@ -763,6 +781,7 @@ namespace BloomTests.Utils
             Assert.That(_loop.Ui.Invoke(ticks), Is.EqualTo(ticksSoFar), "the stopped timer ticked");
         }
 
+        /// <summary>A worker must not wait for a message loop that has ended.</summary>
         [Test]
         public void AfterDispose_InvokeAndBeginInvokeFromWorkerThrowObjectDisposed()
         {
@@ -910,6 +929,7 @@ namespace BloomTests.Utils
             return result;
         }
 
+        /// <summary>SafeInvoke with a real message loop behind it.</summary>
         [Test]
         public void SafeInvoke_FromWorkerThread_RunsOnUiThreadWhileControlIsAlive()
         {

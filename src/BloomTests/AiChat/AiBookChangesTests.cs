@@ -46,6 +46,7 @@ namespace BloomTests.AiChat
         private string CatHtmPath => _collection.Combine("cat", "cat.htm");
         private string DogFolder => _collection.Combine("dog");
 
+        /// <summary>Make a collection of one book, with snapshots, and hold work for the UI thread.</summary>
         [SetUp]
         public void Setup()
         {
@@ -89,6 +90,7 @@ namespace BloomTests.AiChat
             _restoreUiThread = UiThread.ReplaceForTests(_uiThread);
         }
 
+        /// <summary>Let go of anything still waiting, and put back what Setup replaced.</summary>
         [TearDown]
         public void TearDown()
         {

@@ -15,12 +15,14 @@ namespace BloomTests.Utils
     [TestFixture]
     public class NoUiThreadTests
     {
+        /// <summary>Tests get the implementation that runs work inline without asking for it.</summary>
         [Test]
         public void UiThreadCurrent_UnderTest_IsANoUiThread()
         {
             Assert.That(UiThread.Current, Is.TypeOf<NoUiThread>());
         }
 
+        /// <summary>Each call has run its work, on the calling thread, by the time it returns.</summary>
         [Test]
         public void InvokeAndBeginInvoke_RunInlineOnCallingThread()
         {
@@ -41,6 +43,7 @@ namespace BloomTests.Utils
             );
         }
 
+        /// <summary>An exception is not lost or wrapped.</summary>
         [Test]
         public void Invoke_ActionThrows_ExceptionReachesCaller()
         {
@@ -53,6 +56,7 @@ namespace BloomTests.Utils
             );
         }
 
+        /// <summary>The caller can await what the function does after its first await.</summary>
         [Test]
         public void InvokeAsync_StartsInlineAndReturnsTheFunctionsTask()
         {
@@ -87,6 +91,7 @@ namespace BloomTests.Utils
             Assert.That(plain.IsCompletedSuccessfully, Is.True);
         }
 
+        /// <summary>The call itself does not throw, as with a real UI thread.</summary>
         [Test]
         public void InvokeAsync_FunctionThrows_ExceptionComesBackThroughTheTask()
         {
@@ -108,6 +113,7 @@ namespace BloomTests.Utils
             Assert.That(thrown.InnerException.Message, Is.EqualTo("after an await"));
         }
 
+        /// <summary>The handler removes itself, so a second idle does not run it again.</summary>
         [Test]
         public void DoOnceOnIdle_RunsOnceOnTheNextIdle()
         {
@@ -122,6 +128,7 @@ namespace BloomTests.Utils
             Assert.That(ui.HasIdleHandlers, Is.False, "the handler should have removed itself");
         }
 
+        /// <summary>One test's UI thread must not leak into the next test.</summary>
         [Test]
         public void ReplaceForTests_PutsBackThePreviousOne()
         {
@@ -132,6 +139,7 @@ namespace BloomTests.Utils
             Assert.That(UiThread.Current, Is.SameAs(before));
         }
 
+        /// <summary>A timer that never ticks still behaves like one to the code that sets it.</summary>
         [Test]
         public void Timer_KeepsItsSettings_AndStaysStoppedAfterDispose()
         {
@@ -154,6 +162,7 @@ namespace BloomTests.Utils
             Assert.That(timer.Enabled, Is.False, "Enabled must stay false after Dispose");
         }
 
+        /// <summary>The WinForms Timer refuses these values too.</summary>
         [Test]
         public void TimerInterval_ZeroOrLess_Throws()
         {
@@ -161,6 +170,7 @@ namespace BloomTests.Utils
             Assert.Throws<ArgumentOutOfRangeException>(() => timer.Interval = 0);
         }
 
+        /// <summary>SetTimeout stops its timer, so the action does not repeat.</summary>
         [Test]
         public void MiscUtilsSetTimeout_RunsOnceWhenTheTimerTicks()
         {
@@ -179,6 +189,7 @@ namespace BloomTests.Utils
             Assert.That(count, Is.EqualTo(1), "the timer should stop after its first tick");
         }
 
+        /// <summary>With no UI thread, SafeInvoke still checks the control before it runs the work.</summary>
         [Test]
         [Apartment(ApartmentState.STA)]
         public void SafeInvoke_ControlAliveOrNot_RunsOrRefusesAsBefore()

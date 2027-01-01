@@ -22,6 +22,7 @@ namespace BloomTests.Utils
         private IDisposable _restoreUiThread;
         private RecordingTraceListener _traceListener;
 
+        /// <summary>Hold queued work, and record failed asserts in place of showing them.</summary>
         [SetUp]
         public void SetUp()
         {
@@ -34,6 +35,7 @@ namespace BloomTests.Utils
             Trace.Listeners.Add(_traceListener);
         }
 
+        /// <summary>Put back the UI thread and the trace listeners.</summary>
         [TearDown]
         public void TearDown()
         {
