@@ -1237,7 +1237,11 @@ namespace Bloom.Publish.Video
         static extern EXECUTION_STATE SetThreadExecutionState(EXECUTION_STATE esFlags);
 #endif
 
-        void PreventSleep()
+        /// <summary>
+        /// Put off the computer's and the display's going to sleep, by restarting the time that Windows
+        /// waits before each. Virtual so that a test can count the calls.
+        /// </summary>
+        internal virtual void PreventSleep()
         {
 #if __MonoCS__
             // Todo: Linux
@@ -1337,6 +1341,9 @@ namespace Bloom.Publish.Video
         internal void StartPreventSleepTimer()
         {
             ClearPreventSleepTimer();
+            // The first tick is a whole interval away, and a merge can be many short runs of ffmpeg that
+            // each finish before it.
+            PreventSleep();
             var timer = UiThread.Current.CreateTimer();
             timer.Tick += (sender, eventArgs) => PreventSleep();
             // Every 20s should prevent even the most aggressive sleep; the lowest setting in my

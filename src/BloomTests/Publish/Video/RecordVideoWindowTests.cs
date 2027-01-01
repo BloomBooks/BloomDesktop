@@ -136,20 +136,6 @@ namespace BloomTests.Publish.Video
             Assert.That(rvw.VideoHasAudio(path), Is.EqualTo(result));
         }
 
-        /// <summary>
-        /// A FakeUiThread that also counts the timers it has made, including disposed ones.
-        /// </summary>
-        private class TimerCountingUiThread : FakeUiThread
-        {
-            public int TimersMade { get; private set; }
-
-            public override IUiTimer CreateTimer()
-            {
-                TimersMade++;
-                return base.CreateTimer();
-            }
-        }
-
         [Test]
         public void StartPreventSleepTimer_CalledAgain_LeavesOneRunningTimer_AndClearLeavesNone()
         {
@@ -168,6 +154,53 @@ namespace BloomTests.Publish.Video
                 window.ClearPreventSleepTimer();
 
                 Assert.That(ui.Timers, Is.Empty);
+            }
+        }
+
+        /// <summary>
+        /// Counts the calls that keep the computer awake, in place of making them.
+        /// </summary>
+        private class SleepCountingWindow : RecordVideoWindow
+        {
+            public int PreventSleepCalls { get; private set; }
+
+            public SleepCountingWindow()
+                : base(null) { }
+
+            internal override void PreventSleep() => PreventSleepCalls++;
+        }
+
+        [Test]
+        public void StartPreventSleepTimer_PreventsSleepAtOnce_EachTimeItStarts()
+        {
+            using (UiThread.ReplaceForTests(new FakeUiThread()))
+            {
+                using var window = new SleepCountingWindow();
+
+                // As in an audio merge whose batches each finish before the timer's first tick.
+                window.StartPreventSleepTimer();
+                window.ClearPreventSleepTimer();
+                Assert.That(window.PreventSleepCalls, Is.EqualTo(1));
+
+                window.StartPreventSleepTimer();
+                window.ClearPreventSleepTimer();
+                Assert.That(window.PreventSleepCalls, Is.EqualTo(2));
+            }
+        }
+
+        [Test]
+        public void StartPreventSleepTimer_PreventsSleepOnEachTick()
+        {
+            var ui = new FakeUiThread();
+            using (UiThread.ReplaceForTests(ui))
+            {
+                using var window = new SleepCountingWindow();
+                window.StartPreventSleepTimer();
+                var callsBeforeTick = window.PreventSleepCalls;
+
+                ui.TickEnabledTimers();
+
+                Assert.That(window.PreventSleepCalls, Is.EqualTo(callsBeforeTick + 1));
             }
         }
 
@@ -200,10 +233,10 @@ namespace BloomTests.Publish.Video
         [Test]
         public void VideoHasAudio_WhenFinished_LeavesNoTimerKeepingComputerAwake()
         {
-            var ui = new TimerCountingUiThread();
+            var ui = new FakeUiThread();
             using (UiThread.ReplaceForTests(ui))
             {
-                using var window = new RecordVideoWindow(null);
+                using var window = new SleepCountingWindow();
                 var path = FileLocationUtilities.GetFileDistributedWithApplication(
                     _pathToTestImages,
                     "testVideo1.mp4"
@@ -211,7 +244,11 @@ namespace BloomTests.Publish.Video
 
                 window.VideoHasAudio(path);
 
-                Assert.That(ui.TimersMade, Is.EqualTo(1), "SANITY: ffmpeg should have run");
+                Assert.That(
+                    window.PreventSleepCalls,
+                    Is.EqualTo(1),
+                    "SANITY: ffmpeg should have run"
+                );
                 Assert.That(ui.Timers, Is.Empty);
             }
         }
