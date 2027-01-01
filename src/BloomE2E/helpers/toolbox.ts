@@ -489,6 +489,26 @@ export async function nextToolRememberedForBook(page: Page): Promise<ToolId> {
 }
 
 /**
+ * Start listening for the next time the toolbox has the book remember whether its toolbox shows,
+ * and return a promise of whether it saved "visible", once Bloom has saved it. The toolbox does
+ * this whenever the toolbox is shown or hidden, and when it restores the book's settings
+ * (restoreToolboxSettingsWhenPageReady in toolbox.ts). Call it before the action that leads to the
+ * save.
+ */
+export async function nextVisibilityRememberedForBook(
+    page: Page,
+): Promise<boolean> {
+    const response = await page.waitForResponse(
+        (r) =>
+            r.url().includes("/bloom/api/editView/saveToolboxSetting") &&
+            r.request().method() === "POST" &&
+            (r.request().postData() ?? "").startsWith("visibility\t"),
+        { timeout: slowed(60000) },
+    );
+    return (response.request().postData() ?? "") === "visibility\tvisible";
+}
+
+/**
  * Wait until the toolbox has a tool expanded, and return which tool it is. The toolbox expands a
  * tool a moment after the drawer opens, and again a moment after a tool is turned on (so the
  * person sees the check box tick before "More..." closes, BL-16501).

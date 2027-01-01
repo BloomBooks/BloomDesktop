@@ -710,7 +710,7 @@ export function environmentForBloom(): NodeJS.ProcessEnv {
  * probe, so a developer's own dev server cannot silently change what the suite tests. See
  * AUTOMATION-DEBT.md, "Which front end the e2e suite tests depends on what else is running".
  */
-function getViteDevPort(): string | undefined {
+export function getViteDevPort(): string | undefined {
     const value = process.env.BLOOM_E2E_VITE_PORT;
     if (!value) return undefined;
     // Fail here rather than hand a bad port to Bloom. Bloom's own ValidateStartupVitePort
