@@ -1,6 +1,6 @@
 # CKEditor retirement — progress log
 
-**Ticket:** BL-6681. **Plan:** [PLAN.md](PLAN.md). **Settled decisions:**
+**Ticket:** BL-6681. **Plan:** [PLAN.md](PLAN.md). **Settled decisions and open questions:**
 [PLAN.md](PLAN.md) §10.
 
 ## How to resume
@@ -38,8 +38,10 @@ PLAN.md §0 is the summary.
 1. **John reviews the updated plan** (PR 9325) before any full-scale implementation starts, and
    says when Stage 3 may start. The plan changed on 2026-12-25 with the results of the
    experiments of PLAN.md §12.3 and §12.4, and on 2027-01-01 with his answers to the three
-   questions that they left (PLAN.md §10, decisions 16 to 18). The one question left is
-   conditional, and it is slice 3.1's to ask (PLAN.md §4.6). PR 8451 waits for his review too.
+   questions that they left (PLAN.md §10, decisions 16 to 18). Two questions are left, and
+   neither holds up the start of Stage 3: a conditional one that is slice 3.1's to ask (PLAN.md
+   §4.6), and the lifetime of the legacy cleanups, which waits until Stage 5 lands (PLAN.md
+   §10, "Still genuinely open"). PR 8451 waits for his review too.
 2. **Slice 3.0** (PLAN.md §6), after that review: the flag done properly, the guards, the
    fixture's variable, the nightly's second pass, and `FLAG-ON-BASELINE.md` for the whole suite.
    The run of §12.4 gives the list to start from, and the baseline itself is a second whole-suite
@@ -1279,7 +1281,9 @@ Slice 3.0 follows that review ("Next actions", above).
 ### 2027-01-01 — John answers the three questions that the experiments left
 
 John answered the decider form of 2026-12-25 on PR 9325. PLAN.md §10 records the answers as
-decisions 16 to 18, and §10 now holds decisions only.
+decisions 16 to 18. The section "Still open on 2026-12-25", which held the three questions, is
+gone from §10; its older "Still genuinely open" (the lifetime of the legacy cleanups, to decide
+when Stage 5 lands) stays.
 
 - **The undo stack keeps 50 entries of every kind once typing is on it** (decision 16, PLAN.md
   §4.1). Nothing changes in the code.

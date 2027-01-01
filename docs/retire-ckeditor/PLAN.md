@@ -2,9 +2,10 @@
 
 **Status:** Stages 0 and 1 are on `master`. The plan was brought up to date on 2026-12-18 (§0 says
 what changed and what comes next; §12 holds the experiments that check it). John answered its
-questions on 2026-12-25 and on 2027-01-01, and the answers are decisions 11 to 18 in §10. The
-one question left is conditional: §4.6 says what slice 3.1 asks him if it finds no case that
-needs islands. Experiments 12.1 to 12.4 are done, and their
+questions on 2026-12-25 and on 2027-01-01, and the answers are decisions 11 to 18 in §10. Two
+questions are left, and neither holds up the start of Stage 3: §4.6 says what slice 3.1 asks him
+if it finds no case that needs islands, and §10, "Still genuinely open", leaves the lifetime of
+the legacy cleanups until Stage 5 lands. Experiments 12.1 to 12.4 are done, and their
 results are in the sections that they concern; experiment 12.5 needs a person. Live state is in
 [PROGRESS.md](PROGRESS.md).
 
