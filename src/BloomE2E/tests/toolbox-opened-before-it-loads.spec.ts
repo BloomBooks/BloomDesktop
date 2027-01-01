@@ -8,9 +8,9 @@
 //
 // To make the click come first every time, the test holds back the toolbox frame's script from the
 // moment the frame asks for it until the click has been made. The toolbox's frame loads once for
-// each Bloom, so the test restarts Bloom to have it load again under the hold. A last restart
-// checks that the book remembers the toolbox as open, as it does for a click that the toolbox
-// heard.
+// each Bloom, so the test restarts Bloom to have it load again under the hold. The test also
+// checks that the toolbox has the book remember it as open, as it does for a click that the
+// toolbox heard.
 //
 // The toolbox's frame can also finish loading before the Edit tab has Bloom's answer to
 // editView/frameSources, while the checkbox still shows its default, "showing". The second test
@@ -23,9 +23,9 @@
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
+import { getViteDevPort } from "../fixtures/launchBloom";
 import { slowed } from "../fixtures/slowMode";
 import {
-    editBook,
     findBookFolder,
     makeBookFromTemplate,
     typeInGroup,
@@ -49,15 +49,16 @@ test("a toolbox opened before its frame has loaded stays open and runs the Talki
     step,
 }) => {
     let page = bloomApp.page;
-    let book = { bookFolder: "", bookId: "" };
+    let bookId = "";
     await step("Make a book whose toolbox has never been opened", async () => {
-        book = await makeBookThatNeverShowedItsToolbox(
+        ({ bookId } = await makeBookThatNeverShowedItsToolbox(
             page,
             "Toolbox Opened Early",
-        );
+        ));
     });
 
     let toolboxScript!: IHeldRequest;
+    let visibilitySaved!: Promise<boolean>;
     await step(
         "Restart Bloom, holding back the toolbox frame's script",
         async () => {
@@ -69,12 +70,15 @@ test("a toolbox opened before its frame has loaded stays open and runs the Talki
     await step(
         "Open the toolbox with the Tools tab before the toolbox frame can hear it",
         async () => {
-            await clickBookTile(page, book.bookId);
+            await clickBookTile(page, bookId);
             await switchTab(page, "edit");
             // A click before the Edit tab applies Bloom's answer to editView/frameSources is a
             // different race (BL-17683); this test's click comes after it.
             await waitForFrameSourcesApplied(page);
             await toolboxScript.requested;
+            // The toolbox restores the book's saved settings once its tools are loaded, and in
+            // doing so has the book remember whether it shows.
+            visibilitySaved = nextVisibilityRememberedForBook(page);
             await toolsTab(page).click();
             await toolboxScript.release();
         },
@@ -98,17 +102,12 @@ test("a toolbox opened before its frame has loaded stays open and runs the Talki
         },
     );
 
-    await step(
-        "After another restart, the book opens with its toolbox showing",
-        async () => {
-            page = await bloomApp.restart();
-            await editBook(page, book.bookFolder);
-            expect(
-                await isToolboxShowing(page),
-                "The book did not remember that the Tools tab opened its toolbox.",
-            ).toBe(true);
-        },
-    );
+    await step("The book remembers its toolbox as showing", async () => {
+        expect(
+            await visibilitySaved,
+            "The book did not remember that the Tools tab opened its toolbox.",
+        ).toBe(true);
+    });
 });
 
 test("a toolbox that loads before the Edit tab hears about its frames does not save the default as the book's choice", async ({
@@ -230,20 +229,20 @@ test("a toolbox opened before its frame has loaded stays open while the book's p
 async function makeBookThatNeverShowedItsToolbox(
     page: Page,
     title: string,
-): Promise<{ bookFolder: string; bookId: string }> {
+): Promise<{ bookId: string }> {
     await makeBookFromTemplate(page, "Basic Book");
     await typeInGroup(page, ".bookTitle", "en", title);
     await switchTab(page, "collection");
     const bookFolder = await findBookFolder(page, title);
-    return { bookFolder, bookId: readBookId(bookFolder) };
+    return { bookId: readBookId(bookFolder) };
 }
 
 /**
  * The URL of the toolbox frame's script: the built bundle, or the module that a Vite dev server
- * serves in its place when BLOOM_E2E_VITE_PORT names one.
+ * serves in its place when the fixture has Bloom use one (getViteDevPort).
  */
 function toolboxScriptUrl(): string {
-    return process.env.BLOOM_E2E_VITE_PORT
+    return getViteDevPort()
         ? "**/bookEdit/toolbox/toolboxBootstrap.ts*"
         : "**/toolboxBundle*";
 }
