@@ -42,8 +42,9 @@ export const DrawerControls: React.FunctionComponent<{
 
     const kind = getKind(props.element);
     const canInvite = canInviteToTapOrDrag(props.element);
-    if (kind && kind !== "Picture" && !canInvite) return null;
     if (kind) {
+        // That an image can be a card is the only other thing to set.
+        if (kind !== "Picture" && !canInvite) return null;
         return (
             <ToolSettingsGroup
                 testId="card-settings"
@@ -253,8 +254,8 @@ function getKind(
         : undefined;
 }
 
-// What a tap does something on, on a page of a game, as in thingsToPress.ts of bloom-player. A text with a recording is not among them, though a tap plays it: titles and
-// questions have recordings, and the page reads them by itself.
+// What a tap does something on, on a page of a game, as in thingsToPress.ts of bloom-player. A text with a recording is not
+// among them, though a tap plays it: titles and questions have recordings, and the page reads them by itself.
 const kThingsToTap = [
     `.${kBloomButtonClass}`,
     `.${kGameChoiceClass}`,
@@ -266,8 +267,8 @@ const kThingsToTap = [
     ".bloom-videoContainer",
 ].join(",");
 
-// Whether it makes sense to invite the reader to tap or drag the element: not for a text or a picture that is only there to be looked at. One that already does so keeps the
-// setting, so that the author can take it away.
+// Whether it makes sense to invite the reader to tap or drag the element: not for a text or an image that is only there to be
+// looked at. One that already does so keeps the setting, so that the author can take it away.
 const canInviteToTapOrDrag = (element: HTMLElement): boolean =>
     element.hasAttribute(kGetAttentionAttribute) ||
     canBeDragged(element) ||

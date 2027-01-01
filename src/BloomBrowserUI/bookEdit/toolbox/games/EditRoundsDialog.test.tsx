@@ -499,9 +499,10 @@ describe("Game Media", () => {
         await act(async () => okButton().click());
 
         expect(levels[0].mediaPage).toBe("animals-page");
-        expect(
-            levels[0].rounds.map((r) => (r as { media?: string }).media),
-        ).toEqual(["cow", undefined]);
+        expect(levels[0].rounds.map((round) => round.media)).toEqual([
+            "cow",
+            undefined,
+        ]);
     });
 
     test("a level whose Game Media page is gone uses the image of the page", async () => {

@@ -355,6 +355,16 @@ export async function waitForPageMenuCommandEnabled(
         .toBe("true");
 }
 
+/** Open the selected page's context menu with the chevron button the pane shows on it. */
+export async function openPageMenu(
+    page: Page,
+    timeoutMs = slowed(30000),
+): Promise<void> {
+    await pageListFrame(page)
+        .locator("#menuIconHolder")
+        .click({ timeout: timeoutMs });
+}
+
 /**
  * Open a page's context menu with the chevron button the pane shows on it, and run one command.
  * The page must already be selected (see selectPage): the menu refuses to open on any other one.
@@ -369,9 +379,7 @@ export async function runPageMenuCommand(
     timeoutMs = slowed(30000),
 ): Promise<void> {
     await waitForPageMenuCommandEnabled(page, pageId, command, timeoutMs);
-    await pageListFrame(page)
-        .locator("#menuIconHolder")
-        .click({ timeout: timeoutMs });
+    await openPageMenu(page, timeoutMs);
     const item = pageMenuItem(page, command);
     await item.waitFor({ timeout: timeoutMs });
     await expect(

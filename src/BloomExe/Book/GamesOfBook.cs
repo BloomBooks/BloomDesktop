@@ -188,18 +188,16 @@ namespace Bloom.Book
                 LinkToCopiesInSameGame(copy, pagesHere);
                 return;
             }
-            if (
-                string.IsNullOrEmpty(copy.GetAttribute("data-activity"))
-                && !copy.HasAttribute(kPlayedByScriptAttribute)
-                && pagesHere.Any(page =>
-                    page != copy && !string.IsNullOrEmpty(page.GetAttribute(kGameAttribute))
-                )
-            )
+            var nearest = IsPlayed(copy) ? null : FindGameOfNearestPage(copy, pagesHere);
+            if (nearest != null)
             {
                 copy.RemoveAttribute(kGameAttribute);
-                var nearest = JoinGameOfNearestPage(copy, pagesHere, games);
-                if (nearest != null)
+                // An ordinary page that its author had put in the game stays in none here.
+                if (IsFromGamesTemplate(copy))
+                {
+                    JoinGame(copy, nearest, games);
                     LeadLevelButtonsToGame(copy, games[nearest] as JObject, pagesHere);
+                }
                 return;
             }
             if (games[id] != null)
@@ -219,11 +217,7 @@ namespace Bloom.Book
         public static void KeepPageInGame(SafeXmlElement oldPage, SafeXmlElement newPage)
         {
             var id = oldPage.GetAttribute(kGameAttribute);
-            if (
-                string.IsNullOrEmpty(id)
-                || !string.IsNullOrEmpty(oldPage.GetAttribute("data-activity"))
-                || !string.IsNullOrEmpty(newPage.GetAttribute("data-activity"))
-            )
+            if (string.IsNullOrEmpty(id) || IsPlayed(oldPage) || IsPlayed(newPage))
                 return;
             newPage.SetAttribute(kGameAttribute, id);
             var theme = GameThemeRules.GetTheme(oldPage);
@@ -236,15 +230,21 @@ namespace Bloom.Book
                 .Cast<SafeXmlElement>()
                 .ToList();
 
+        // The id of the page from which this one was copied, in this book or another. "" if it is no copy.
+        private static string GetIdOfOriginal(SafeXmlElement page) =>
+            page.GetAttribute("data-pagelineage").Split(';').Last();
+
         // The page among these that is a copy of the page with this id, or is that page, in a book that is itself a copy.
         private static SafeXmlElement FindCopyOfPage(
             string id,
             IEnumerable<SafeXmlElement> pages
         ) =>
             pages.FirstOrDefault(page => page.GetAttribute("id") == id)
-            ?? pages.FirstOrDefault(page =>
-                page.GetAttribute("data-pagelineage").Split(';').Last() == id
-            );
+            ?? pages.FirstOrDefault(page => GetIdOfOriginal(page) == id);
+
+        /// <summary>The id of the game that the page is in, or "".</summary>
+        public static string GetGameId(IPage page) =>
+            page.GetDivNodeForThisPage().GetAttribute(kGameAttribute);
 
         private static List<SafeXmlElement> GetPagesOfGame(
             string gameId,
@@ -285,24 +285,19 @@ namespace Bloom.Book
             var idsHere = pagesHere.Select(page => page.GetAttribute("id")).ToHashSet();
             var pages = GetPagesOfGame(copy.GetAttribute(kGameAttribute), pagesHere);
             var newIds = pages
-                .GroupBy(page => page.GetAttribute("data-pagelineage").Split(';').Last())
+                .GroupBy(GetIdOfOriginal)
                 .Where(group => group.Key != "" && !idsHere.Contains(group.Key))
                 .ToDictionary(group => group.Key, group => group.First().GetAttribute("id"));
-            pages.ForEach(page => UseNewPageIds(page, newIds));
+            BookStarter.LeadLinksToNewPageIds(pages, newIds);
+            pages.ForEach(page => UseNewPageIdsInSettings(page, newIds));
         }
 
-        // Lead the links of the page, and its Next, to the pages that now have these ids.
-        private static void UseNewPageIds(SafeXmlElement page, Dictionary<string, string> newIds)
+        // Lead the Next of the page to the page that now has one of these ids.
+        private static void UseNewPageIdsInSettings(
+            SafeXmlElement page,
+            Dictionary<string, string> newIds
+        )
         {
-            foreach (var attribute in new[] { "data-href", "href" })
-            foreach (
-                SafeXmlElement link in page.SafeSelectNodes(
-                    $"descendant-or-self::*[starts-with(@{attribute}, '#')]"
-                )
-            )
-                if (newIds.TryGetValue(link.GetAttribute(attribute).Substring(1), out var newId))
-                    link.SetAttribute(attribute, "#" + newId);
-
             var settings = ReadSettings(page);
             if (!settings.HasValues)
                 return;
@@ -311,8 +306,8 @@ namespace Bloom.Book
         }
 
         /// <summary>
-        /// All pages of a new book have got ids of their own, in place of those of the book from which it was made: lead its
-        /// links and its games to them.
+        /// All pages of a new book have got ids of their own, in place of those of the book from which it was made: use them
+        /// in its games. BookStarter.LeadLinksToNewPageIds does the links.
         /// </summary>
         /// <param name="newIds">The new id of each page, by its id in the other book</param>
         public static void UseNewPageIds(
@@ -322,7 +317,7 @@ namespace Bloom.Book
         )
         {
             foreach (var page in dom.GetPageElements())
-                UseNewPageIds(page, newIds);
+                UseNewPageIdsInSettings(page, newIds);
             var games = Read(data);
             if (!games.HasValues)
                 return;
@@ -345,11 +340,16 @@ namespace Bloom.Book
             return GetMediaPages(game).Where(id => FindCopyOfPage(id, pages) == null).ToList();
         }
 
-        /// <summary>A Game Media page of the game has come to this book: the levels that use it name it by its id here.</summary>
-        public static void UseMediaPage(BookData data, string gameId, string oldId, string newId)
+        /// <summary>Game Media pages of the game have come to this book: its levels name them by their ids here.</summary>
+        /// <param name="newIds">The id here of each page, by its id in the other book</param>
+        public static void UseMediaPages(
+            BookData data,
+            string gameId,
+            Dictionary<string, string> newIds
+        )
         {
             var games = Read(data);
-            ReplaceStrings(games[gameId], new Dictionary<string, string> { [oldId] = newId });
+            ReplaceStrings(games[gameId], newIds);
             Write(data, games);
         }
 
@@ -405,16 +405,19 @@ namespace Bloom.Book
         {
             var allPages = dom.GetPageElements().ToList();
             var copies = GetPagesOfGame(gameId, allPages);
-            string GetScore(SafeXmlElement page) => (string)ReadSettings(page)["addScoreTo"];
-            var scoresOfOthers = allPages.Except(copies).Select(GetScore).ToHashSet();
+            var scoresOfOthers = allPages
+                .Except(copies)
+                .Select(page => (string)ReadSettings(page)["addScoreTo"])
+                .ToHashSet();
 
+            BookStarter.LeadLinksToNewPageIds(copies, newIds);
             foreach (var page in copies)
             {
-                UseNewPageIds(page, newIds);
-                var score = GetScore(page);
+                UseNewPageIdsInSettings(page, newIds);
+                var settings = ReadSettings(page);
+                var score = (string)settings["addScoreTo"];
                 if (score == null)
                     continue;
-                var settings = ReadSettings(page);
                 settings["addScoreTo"] = MakeUnique(score, scoresOfOthers, "-");
                 page.SetAttribute(kSettingsAttribute, settings.ToString(Formatting.None));
             }
@@ -507,42 +510,48 @@ namespace Bloom.Book
         public static void JoinGameOfNearestPage(SafeXmlElement added, HtmlDom dom, BookData data)
         {
             if (
-                added.GetAttribute("data-tool-id") != "game"
-                || !string.IsNullOrEmpty(added.GetAttribute("data-activity"))
+                !IsFromGamesTemplate(added)
+                || IsPlayed(added)
                 || !string.IsNullOrEmpty(added.GetAttribute(kGameAttribute))
             )
                 return;
             var pages = dom.GetPageElements().ToList();
             var games = Read(data);
-            var id = JoinGameOfNearestPage(added, pages, games);
+            var id = FindGameOfNearestPage(added, pages);
+            if (id != null)
+                JoinGame(added, id, games);
             if (IsMenu(added))
                 MakeLevelButtons(added, id == null ? null : games[id] as JObject, pages);
         }
 
-        private static bool IsMenu(SafeXmlElement page) =>
-            page.SafeSelectNodes($".//div[@{kLevelNumberAttribute}]").Length > 0;
+        // Whether the reader plays the page. A menu, an explanation or a page with the score is only looked at.
+        private static bool IsPlayed(SafeXmlElement page) =>
+            !string.IsNullOrEmpty(page.GetAttribute("data-activity"))
+            || page.HasAttribute(kPlayedByScriptAttribute);
 
-        // Returns the id of the game, or null when no page is in one or the page is not one of the Games template.
-        private static string JoinGameOfNearestPage(
-            SafeXmlElement added,
-            List<SafeXmlElement> pages,
-            JObject games
-        )
+        private static bool IsFromGamesTemplate(SafeXmlElement page) =>
+            page.GetAttribute("data-tool-id") == "game";
+
+        private static SafeXmlElement[] GetLevelButtons(SafeXmlElement page) =>
+            page.SafeSelectElements($".//div[@{kLevelNumberAttribute}]");
+
+        private static bool IsMenu(SafeXmlElement page) => GetLevelButtons(page).Any();
+
+        // The id of the game of the nearest of the other pages that is in one, or null when none is.
+        private static string FindGameOfNearestPage(SafeXmlElement page, List<SafeXmlElement> pages)
         {
-            if (added.GetAttribute("data-tool-id") != "game")
-                return null;
-            var index = pages.IndexOf(added);
+            var index = pages.IndexOf(page);
             var before = pages.Take(index).Reverse();
             var after = pages.Skip(index + 1);
-            var id = (IsMenu(added) ? after.Concat(before) : before.Concat(after))
-                .Select(page => page.GetAttribute(kGameAttribute))
+            return (IsMenu(page) ? after.Concat(before) : before.Concat(after))
+                .Select(other => other.GetAttribute(kGameAttribute))
                 .FirstOrDefault(game => !string.IsNullOrEmpty(game));
-            if (id != null)
-            {
-                added.SetAttribute(kGameAttribute, id);
-                WriteThemesOnPages(new[] { added }, games);
-            }
-            return id;
+        }
+
+        private static void JoinGame(SafeXmlElement page, string gameId, JObject games)
+        {
+            page.SetAttribute(kGameAttribute, gameId);
+            WriteThemesOnPages(new[] { page }, games);
         }
 
         // The page on which the levels of the game are played, or null when there is none yet, and the ids of the levels. A
@@ -597,10 +606,8 @@ namespace Bloom.Book
         )
         {
             var (start, ids) = GetStartsOfLevels(menu, game, pages);
-            var buttons = menu.SafeSelectNodes($".//div[@{kLevelNumberAttribute}]")
-                .Cast<SafeXmlElement>()
-                .ToList();
-            for (var i = 0; i < buttons.Count; i++)
+            var buttons = GetLevelButtons(menu);
+            for (var i = 0; i < buttons.Length; i++)
             {
                 if (start != null && i < ids.Count)
                     LeadToLevel(buttons[i], i, start, ids[i]);
@@ -617,11 +624,9 @@ namespace Bloom.Book
             List<SafeXmlElement> pages
         )
         {
-            var buttons = menu.SafeSelectNodes($".//div[@{kLevelNumberAttribute}]")
-                .Cast<SafeXmlElement>()
-                .ToList();
+            var buttons = GetLevelButtons(menu);
             // Only the template's button leads nowhere.
-            if (buttons.Count != 1 || buttons[0].HasAttribute("data-href"))
+            if (buttons.Length != 1 || buttons[0].HasAttribute("data-href"))
                 return;
             var pattern = buttons[0];
             var (start, ids) = GetStartsOfLevels(menu, game, pages);

@@ -2958,12 +2958,13 @@ namespace Bloom.Edit
         /// </summary>
         private static List<IPage> GetPagesOfSameGame(IPage page)
         {
-            string GetGame(IPage p) =>
-                p.GetDivNodeForThisPage().GetAttribute(GamesOfBook.kGameAttribute);
-            var game = GetGame(page);
+            var game = GamesOfBook.GetGameId(page);
             return string.IsNullOrEmpty(game)
                 ? new List<IPage>()
-                : page.Book.GetPages().Where(p => !p.IsXMatter && GetGame(p) == game).ToList();
+                : page
+                    .Book.GetPages()
+                    .Where(p => GamesOfBook.GetGameId(p) == game && !p.IsXMatter)
+                    .ToList();
         }
 
         /// <summary>
@@ -2973,10 +2974,7 @@ namespace Bloom.Edit
             CanCopyPage && GetPagesOfSameGame(page).Count > 1 && GetGameOfPage(page) != null;
 
         private static JObject GetGameOfPage(IPage page) =>
-            (JObject)
-                GamesOfBook.Read(page.Book.BookData)[
-                    page.GetDivNodeForThisPage().GetAttribute(GamesOfBook.kGameAttribute)
-                ];
+            (JObject)GamesOfBook.Read(page.Book.BookData)[GamesOfBook.GetGameId(page)];
 
         /// <summary>
         /// Remember all the pages of the game that this page is in, and the game itself, for Paste Game.
@@ -3042,9 +3040,10 @@ namespace Bloom.Edit
             });
         }
 
-        private List<IPage> GetCopiedPages(Book.Book currentBook)
+        // The copied pages, to be inserted into this book.
+        private List<IPage> GetCopiedPages(Book.Book destination)
         {
-            var templateBook = currentBook; // default is to assume it's from the same book
+            var templateBook = destination; // default is to assume it's from the same book
             bool fromAnotherBook = templateBook.GetPathHtmlFile() != _bookPathFromCopyPage;
             if (fromAnotherBook)
             {

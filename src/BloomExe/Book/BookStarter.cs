@@ -334,15 +334,15 @@ namespace Bloom.Book
                 )
             )
             {
-                var sourceDiv =
-                    sourceDom.SelectSingleNode("//div[@id='" + div.GetAttribute("id") + "']")
-                    as SafeXmlElement;
                 var oldId = div.GetAttribute("id");
+                var sourceDiv =
+                    sourceDom.SelectSingleNode("//div[@id='" + oldId + "']") as SafeXmlElement;
                 SetupIdAndLineage(sourceDiv, div);
                 if (!string.IsNullOrEmpty(oldId))
                     newPageIds[oldId] = div.GetAttribute("id");
                 SetupPage(div, bookData);
             }
+            LeadLinksToNewPageIds(storage.Dom.GetPageElements(), newPageIds);
             GamesOfBook.UseNewPageIds(storage.Dom, bookData, newPageIds);
 
             ClearAwayDraftText(storage.Dom.RawDom);
@@ -922,6 +922,31 @@ namespace Bloom.Book
                         if (renamed != attr.Value)
                             element.SetAttribute(attr.Name, renamed);
                     }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Pages have got new ids. Point each link on these pages to one of them ("#" and the page id, as the link chooser
+        /// writes it) at its new id.
+        /// </summary>
+        /// <param name="newPageIds">The new id of each page, by its old one</param>
+        internal static void LeadLinksToNewPageIds(
+            IEnumerable<SafeXmlElement> pages,
+            Dictionary<string, string> newPageIds
+        )
+        {
+            foreach (
+                var linker in pages.SelectMany(page =>
+                    page.SafeSelectElements("descendant-or-self::*[@href or @data-href]")
+                )
+            )
+            {
+                foreach (var attr in linker.AttributePairs)
+                {
+                    var renamed = RenameIdReferences(attr.Name, attr.Value, newPageIds);
+                    if (renamed != attr.Value)
+                        linker.SetAttribute(attr.Name, renamed);
                 }
             }
         }

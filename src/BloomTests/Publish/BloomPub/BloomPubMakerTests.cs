@@ -2786,6 +2786,74 @@ namespace BloomTests.Publish.BloomPub
             );
         }
 
+        /// <summary>
+        /// Readers never see a Game Media page, and nothing else in the book may use what it holds. But bloom-player reads the
+        /// page for the rounds of a game, so the page and its files must all be in the BloomPUB.
+        /// </summary>
+        [TestCase("xyz")]
+        [TestCase("en")]
+        public void CreateBloomPub_GameMediaPage_KeepsThePageAndItsFiles(string publishedLanguage)
+        {
+            string Row(string id, string image, string imageAttributes = "", string video = "") =>
+                $@"<div class='bloom-cell' data-content-type='image' data-game-media-id='{id}'><div class='bloom-canvas bloom-has-canvas-element bloom-leadingElement'><div class='bloom-canvas-element bloom-backgroundImage' {imageAttributes} style='width:100%;height:100%;'><div class='bloom-imageContainer'><img src='{image}' alt=''/></div></div></div></div>
+                <div class='bloom-cell' data-content-type='text'><div class='bloom-translationGroup' data-default-languages='V'><div class='bloom-editable bloom-visibility-code-on' lang='xyz'><p></p></div></div></div>
+                <div class='bloom-cell' data-content-type='video'><div class='bloom-videoContainer'>{video}</div></div>";
+            var bodyContent =
+                $@"<div class='bloom-page bloom-game-media-page bloom-nonprinting A5Portrait' id='media' data-tool-id='game' data-game='g'>
+                    <div class='marginBox'><div class='bloom-table game-media-table' data-column-widths='fill,fill,fill' data-row-heights='90px,90px,90px'>
+                        {Row("photo", "big%20photo%20(1).jpg", "data-sound='moo.mp3'")}
+                        {Row("sign", "placeHolder.png", "", "<video><source src='video/sign.mp4'/></video>")}
+                        {Row("empty", "placeHolder.png")}
+                    </div></div>
+                </div>";
+
+            TestHtmlAfterCompression(
+                bodyContent,
+                bookHeadContent: kMinimumValidBookHeadContent,
+                actionsOnFolderBeforeCompressing: folderPath =>
+                {
+                    // Large, so that publishing makes it smaller and gives it another name.
+                    RobustFile.Copy(
+                        FileLocationUtilities.GetFileDistributedWithApplication(
+                            _pathToTestImages,
+                            "LakePendOreille.jpg"
+                        ),
+                        Path.Combine(folderPath, "big photo (1).jpg")
+                    );
+                    foreach (var file in new[] { "audio/moo.mp3", "video/sign.mp4" })
+                    {
+                        var path = Path.Combine(folderPath, file);
+                        Directory.CreateDirectory(Path.GetDirectoryName(path));
+                        File.WriteAllText(path, file);
+                    }
+                },
+                assertionsOnZipArchive: paramObj =>
+                {
+                    var page = (SafeXmlElement)
+                        XmlHtmlConverter
+                            .GetXmlDomFromHtml(paramObj.Html)
+                            .SelectSingleNode("//div[@id='media']");
+                    Assert.That(page, Is.Not.Null, "the page");
+                    var rows = page.SafeSelectNodes(".//div[@data-game-media-id]")
+                        .Cast<SafeXmlElement>()
+                        .ToList();
+                    Assert.That(
+                        rows.Select(row => row.GetAttribute("data-game-media-id")),
+                        Is.EqualTo(new[] { "photo", "sign", "empty" })
+                    );
+                    var image = HtmlDom
+                        .SelectChildImgAndBackgroundImageElements(rows[0])
+                        .Cast<SafeXmlElement>()
+                        .Select(e => HtmlDom.GetImageElementUrl(e).PathOnly.NotEncoded)
+                        .Single();
+                    foreach (var file in new[] { image, "audio/moo.mp3", "video/sign.mp4" })
+                        Assert.That(paramObj.ZipFile.GetEntry(file), Is.Not.Null, file);
+                },
+                tier: SubscriptionTier.Pro,
+                languagesToInclude: new HashSet<string> { publishedLanguage }
+            );
+        }
+
         private class ZipHtmlObj
         {
             internal ZipHtmlObj(ZipFile zip, string html)

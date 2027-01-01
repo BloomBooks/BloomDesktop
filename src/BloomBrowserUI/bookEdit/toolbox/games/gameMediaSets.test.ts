@@ -23,6 +23,7 @@ const info = (id: string, game: string, activity = ""): PageInfo => ({
     game,
     activity,
     isPlayedByScript: !!activity,
+    isGameMedia: id in mocks.pages,
     levels: [],
 });
 
@@ -33,7 +34,6 @@ beforeEach(() => {
             ${row("cow", "cow.png", "cow")}
             ${row("empty", "placeHolder.png", "")}
             ${row("sign", "placeHolder.png", "", '<video><source src="video/a.mp4"></video>')}</div>`,
-        menu: `<div class="bloom-page"></div>`,
     };
 });
 

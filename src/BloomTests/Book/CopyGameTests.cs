@@ -62,37 +62,7 @@ namespace BloomTests.Book
 
         private Bloom.Book.Book MakeBook(string name, string pages, string games)
         {
-            var folder = Path.Combine(_collections.FolderPath, name);
-            Directory.CreateDirectory(folder);
-            File.WriteAllText(
-                Path.Combine(folder, "appearance.json"),
-                "{\"cssThemeName\":\"default\"}"
-            );
-            File.WriteAllText(
-                Path.Combine(folder, name + ".htm"),
-                XmlHtmlConverter.CreateHtmlString(pages, null)
-            );
-            var settings = CreateDefaultCollectionsSettings();
-            var storage = new BookStorage(
-                folder,
-                new BloomFileLocator(
-                    settings,
-                    new XMatterPackFinder(new string[] { }),
-                    ProjectContext.GetFactoryFileLocations(),
-                    ProjectContext.GetFoundFileLocations(),
-                    ProjectContext.GetAfterXMatterFileLocations()
-                ),
-                new BookRenamedEvent(),
-                settings
-            );
-            var book = new Bloom.Book.Book(
-                new BookInfo(folder, true),
-                storage,
-                _templateFinder.Object,
-                settings,
-                _pageListChangedEvent,
-                new BookRefreshEvent()
-            );
+            var book = CreateBookInFolder(Path.Combine(_collections.FolderPath, name), pages);
             GamesOfBook.Write(book.BookData, JObject.Parse(games));
             return book;
         }
@@ -181,6 +151,28 @@ namespace BloomTests.Book
             );
             // What does not name a page is as it was.
             Assert.That((string)game["levels"][0]["rounds"][0]["media"], Is.EqualTo("row1"));
+        }
+
+        /// <summary>A PDF shows the pages of a game, but not its Game Media, which no reader sees.</summary>
+        [Test]
+        public void GetDomForPrinting_LeavesOutOnlyTheGameMediaPage()
+        {
+            var book = MakeSource();
+            book.CollectionSettings.Subscription =
+                Bloom.SubscriptionAndFeatures.Subscription.CreateTempSubscriptionForTier(
+                    Bloom.SubscriptionAndFeatures.SubscriptionTier.Pro
+                );
+
+            var dom = book.GetDomForPrinting(
+                Bloom.Publish.PublishModel.BookletPortions.AllPagesNoBooklet,
+                null,
+                null,
+                book.GetLayout()
+            );
+
+            var ids = dom.GetPageElements().Select(IdOf).ToList();
+            Assert.That(ids, Is.SupersetOf(new[] { "menu", "play", "end", "ordinary" }));
+            Assert.That(ids, Has.No.Member("media"));
         }
 
         [TestCase("menu")]

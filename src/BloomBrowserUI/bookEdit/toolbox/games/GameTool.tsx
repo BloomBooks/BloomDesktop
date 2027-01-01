@@ -29,6 +29,7 @@ import { getBloomPageElement } from "../../../utils/shared";
 import {
     isPlayedPage,
     kGameAttribute,
+    kGameMediaPageClass,
     listenForGames,
     loadGamesOfBook,
 } from "./gamesOfBook";
@@ -1584,7 +1585,7 @@ const UnplayedPageControls: React.FunctionComponent<{
     useMountEffect(() => listenForGames(() => setChanges((old) => old + 1)));
     const isForGames =
         // Readers never see it, so nothing for them goes on it.
-        !props.page.classList.contains("bloom-game-media-page") &&
+        !props.page.classList.contains(kGameMediaPageClass) &&
         (props.page.hasAttribute(kGameAttribute) ||
             props.page.getAttribute("data-tool-id") === kGameToolId);
     return (

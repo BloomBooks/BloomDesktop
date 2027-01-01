@@ -3836,18 +3836,35 @@ namespace Bloom.Book
         private void BringGameMediaPages(IPage newPage, Book source)
         {
             var newPageDiv = newPage.GetDivNodeForThisPage();
-            var gameId = newPageDiv.GetAttribute(GamesOfBook.kGameAttribute);
-            var pageBefore = newPage;
-            foreach (var oldId in GamesOfBook.GetMissingMediaPages(newPageDiv, BookData))
-            {
-                var mediaPage = source.GetPage(oldId);
+            var mediaPages = GamesOfBook
+                .GetMissingMediaPages(newPageDiv, BookData)
+                .Select(source.GetPage)
                 // Its author can have deleted it since.
-                if (mediaPage == null)
-                    continue;
-                var newId = InsertPageAfter(pageBefore, mediaPage, 1, gameId);
-                GamesOfBook.UseMediaPage(BookData, gameId, oldId, newId);
+                .Where(page => page != null)
+                .ToList();
+            if (!mediaPages.Any())
+                return;
+            var gameId = GamesOfBook.GetGameId(newPage);
+            var newIds = InsertPagesOfGameAfter(newPage, mediaPages, gameId);
+            GamesOfBook.UseMediaPages(BookData, gameId, newIds);
+        }
+
+        // Insert copies of these pages, in order, into this game of this book. Returns the id of each copy, by the id of its
+        // original.
+        private Dictionary<string, string> InsertPagesOfGameAfter(
+            IPage pageBefore,
+            List<IPage> pages,
+            string gameId
+        )
+        {
+            var newIds = new Dictionary<string, string>();
+            foreach (var page in pages)
+            {
+                var newId = InsertPageAfter(pageBefore, page, 1, gameId);
+                newIds[page.Id] = newId;
                 pageBefore = GetPage(newId);
             }
+            return newIds;
         }
 
         /// <summary>
@@ -3860,24 +3877,16 @@ namespace Bloom.Book
         /// <returns>the id of the first page added</returns>
         public string InsertGameAfter(IPage pageBefore, List<IPage> pages, JObject game)
         {
-            string GetGame(IPage page) =>
-                page.GetDivNodeForThisPage().GetAttribute(GamesOfBook.kGameAttribute);
-            var gameBefore = GetGame(pageBefore);
+            var gameBefore = GamesOfBook.GetGameId(pageBefore);
             var previous = string.IsNullOrEmpty(gameBefore)
                 ? pageBefore
-                : GetPages().Last(page => GetGame(page) == gameBefore);
+                : GetPages().Last(page => GamesOfBook.GetGameId(page) == gameBefore);
             var gameId = GamesOfBook.AddCopyOfGame(
                 game,
                 BookData,
                 script => CopyGameScriptIfNeeded(script, pages[0].Book.FolderPath)
             );
-            var newIds = new Dictionary<string, string>();
-            foreach (var page in pages)
-            {
-                var newId = InsertPageAfter(previous, page, 1, gameId);
-                newIds[page.Id] = newId;
-                previous = GetPage(newId);
-            }
+            var newIds = InsertPagesOfGameAfter(previous, pages, gameId);
             GamesOfBook.LinkPagesOfCopiedGame(gameId, newIds, OurHtmlDom, BookData);
             return newIds[pages[0].Id];
         }
@@ -3952,15 +3961,17 @@ namespace Bloom.Book
                 if (gameId != null)
                 {
                     clonedDiv.SetAttribute(GamesOfBook.kGameAttribute, gameId);
-                    continue;
                 }
-                GamesOfBook.PageWasCopied(
-                    clonedDiv,
-                    templatePage.Book?.BookData ?? _bookData,
-                    _bookData,
-                    script => CopyGameScriptIfNeeded(script, templatePage.Book?.FolderPath)
-                );
-                GamesOfBook.JoinGameOfNearestPage(clonedDiv, OurHtmlDom, _bookData);
+                else
+                {
+                    GamesOfBook.PageWasCopied(
+                        clonedDiv,
+                        templatePage.Book?.BookData ?? _bookData,
+                        _bookData,
+                        script => CopyGameScriptIfNeeded(script, templatePage.Book?.FolderPath)
+                    );
+                    GamesOfBook.JoinGameOfNearestPage(clonedDiv, OurHtmlDom, _bookData);
+                }
             }
 
             OrderOrNumberOfPagesChanged();
@@ -5112,19 +5123,7 @@ namespace Bloom.Book
                 newPageIds[pageDiv.GetAttribute("id")] = importedPage.GetAttribute("id");
                 importedPages.Add(importedPage);
             }
-            foreach (
-                var linker in importedPages.SelectMany(page =>
-                    page.SafeSelectElements(".//*[@href or @data-href]")
-                )
-            )
-            {
-                foreach (var attr in linker.AttributePairs)
-                {
-                    var renamed = BookStarter.RenameIdReferences(attr.Name, attr.Value, newPageIds);
-                    if (renamed != attr.Value)
-                        linker.SetAttribute(attr.Name, renamed);
-                }
-            }
+            BookStarter.LeadLinksToNewPageIds(importedPages, newPageIds);
             return importedPages;
         }
 

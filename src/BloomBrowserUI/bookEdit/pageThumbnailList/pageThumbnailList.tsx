@@ -98,11 +98,11 @@ interface IPageMenuItem {
 function hideGameItemsNotNeeded(items: IPageMenuItem[]): IPageMenuItem[] {
     const isEnabled = (id: string) =>
         !!items.find((item) => item.id === id)?.enabled;
-    const hidden = [
-        isEnabled("copyGame") ? "" : "copyGame",
-        isEnabled("pasteGame") ? "pastePage" : "pasteGame",
-    ];
-    return items.filter((item) => !hidden.includes(item.id));
+    const unusedPaste = isEnabled("pasteGame") ? "pastePage" : "pasteGame";
+    return items.filter(
+        (item) =>
+            item.id !== unusedPaste && (item.id !== "copyGame" || item.enabled),
+    );
 }
 
 interface IContextMenuPoint {

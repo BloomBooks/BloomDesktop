@@ -267,9 +267,6 @@ export function readGames(dataDiv, add) {
     return games;
 }
 
-const hasClass = (el, name) =>
-    !!el?.attrs?.class?.split(/\s+/).includes(name);
-
 /** Check that the Game Media pages and rows that the levels and rounds name are there. `pagesById` has the pages of the book. */
 export function checkGameMedia(pagesById, games, add) {
     for (const [gameId, game] of games)
@@ -283,7 +280,7 @@ export function checkGameMedia(pagesById, games, add) {
                     say("A round names a row (media), but the level names no Game Media page (mediaPage).");
                 return;
             }
-            if (!hasClass(page, "bloom-game-media-page")) {
+            if (!page?.has("bloom-game-media-page")) {
                 say(`mediaPage "${level.mediaPage}" is no Game Media page of this book, so the rounds show the image of their page.`);
                 return;
             }
@@ -298,9 +295,9 @@ export function checkGameMedia(pagesById, games, add) {
 
 /** Check the rows of a Game Media page. */
 export function checkGameMediaPage(page, add) {
-    if (!hasClass(page, "bloom-game-media-page")) return;
-    const table = [...page.descendants()].find((e) => hasClass(e, "game-media-table"));
-    const cells = (table?.children ?? []).filter((e) => hasClass(e, "bloom-cell"));
+    if (!page.has("bloom-game-media-page")) return;
+    const table = [...page.descendants()].find((e) => e.has("game-media-table"));
+    const cells = (table?.children ?? []).filter((e) => e.has("bloom-cell"));
     const types = ["image", "text", "video"];
     const say = (message) => add("game/configuration", message, page);
     if (

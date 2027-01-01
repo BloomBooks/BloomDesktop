@@ -10,6 +10,7 @@ const makePage = (id: string, more: Partial<PageInfo> = {}): PageInfo => ({
     game: "g",
     activity: "drag-image-to-target",
     isPlayedByScript: false,
+    isGameMedia: false,
     levels: [],
     ...more,
 });

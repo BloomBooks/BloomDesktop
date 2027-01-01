@@ -369,7 +369,9 @@ namespace Bloom.web
             // The page list shows pages small, and its pictures are made small to match. The All Pages
             // view (bookGridView.ts) shows them at full size, so it asks for the pictures themselves.
             var fullSizePictures = request.GetParamOrNull("full-size") == "true";
-            answer.content = GetReadOnlyPageContent(page, fullSizePictures);
+            // The Game Tool reads which videos a Game Media page has (gameMediaSets.ts).
+            var keepVideos = request.GetParamOrNull("videos") == "true";
+            answer.content = GetReadOnlyPageContent(page, fullSizePictures, keepVideos);
             request.ReplyWithJson(answer);
         }
 
@@ -386,12 +388,16 @@ namespace Bloom.web
         }
 
         /// <summary>
-        /// The page's HTML as the page list and the All Pages view show it: read-only and without its
-        /// videos. Unless <paramref name="fullSizePictures"/> is true, it is for a thumbnail, so its
+        /// The page's HTML as the page list and the All Pages view show it: read-only and, unless
+        /// <paramref name="keepVideos"/> is true, without its videos. Unless <paramref name="fullSizePictures"/> is true, it is for a thumbnail, so its
         /// pictures are marked to be served small (see MarkPicturesToBeServedSmall) and it has no
         /// widgets (see RemoveWidgetFrames).
         /// </summary>
-        internal static string GetReadOnlyPageContent(IPage page, bool fullSizePictures)
+        internal static string GetReadOnlyPageContent(
+            IPage page,
+            bool fullSizePictures,
+            bool keepVideos = false
+        )
         {
             if (page == null)
             {
@@ -399,11 +405,8 @@ namespace Bloom.web
             }
 
             var pageElement = page.GetDivNodeForThisPage().CloneNode(true) as SafeXmlElement;
-            var videos = pageElement.SafeSelectNodes(".//video").Cast<SafeXmlElement>().ToArray();
-            foreach (var video in videos)
-            {
-                video.ParentNode.RemoveChild(video);
-            }
+            if (!keepVideos)
+                pageElement.DeleteNodes(".//video");
 
             if (!fullSizePictures)
             {

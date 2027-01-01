@@ -1,7 +1,7 @@
-// A Game Media Page holds images, words and videos for the rounds of a game. Readers never see it. It has a table with fixed columns,
-// in which each row is one thing, such as a dog: its image (which can have a sound, as any image of a game can), its name and its
-// sign. Any cell can stay empty. The table is a bloom-table, so its cells are edited as in any other table. This adds the buttons to add,
-// move and delete a row, in place of the table's own menus, which could change the columns.
+// A Game Media Page holds images, words and videos for the rounds of a game. Readers never see it. It has a table with fixed
+// columns, in which each row is one thing, such as a dog: its image (which can have a sound, as any image of a game can), its
+// name and its sign. Any cell can stay empty. The table is a bloom-table, so its cells are edited as in any other table. This
+// adds the buttons to add, move and delete a row, in place of the table's own menus, which could change the columns.
 
 import {
     addRowAt,
@@ -14,6 +14,10 @@ import {
 } from "bloom-table";
 import { post } from "../../utils/bloomApi";
 import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
+import {
+    kGameMediaPageClass,
+    kGameMediaRowIdAttribute,
+} from "../toolbox/games/gamesOfBook";
 import "./gameMediaPage.less";
 
 const kId = "EditTab.GameMedia.";
@@ -28,14 +32,11 @@ const localize = (
         .then(show);
 };
 
-const kPageClass = "bloom-game-media-page";
-// On the first cell of a row: what a round will name the row by. It goes along when the row moves.
-const kRowIdAttribute = "data-game-media-id";
 const kColumnTypes = ["image", "text", "video"];
 
 /** Whether the table is that of a Game Media Page, whose columns are fixed. */
 export const isGameMediaTable = (table: Element): boolean =>
-    !!table.closest("." + kPageClass);
+    !!table.closest("." + kGameMediaPageClass);
 
 const kIcons = {
     add: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
@@ -47,21 +48,14 @@ const kIcons = {
 function makeButton(
     id: string,
     title: string,
-    icon: keyof typeof kIcons | undefined,
+    icon: keyof typeof kIcons,
     onClick: () => void,
-    hasWords = false,
 ): HTMLButtonElement {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "game-media-button";
     localize(id, title, (text) => (button.title = text));
-    if (icon) {
-        button.innerHTML = `<svg viewBox="0 0 24 24"><path d="${kIcons[icon]}"/></svg>`;
-    }
-    if (hasWords) {
-        const words = button.appendChild(document.createElement("span"));
-        localize(id, title, (text) => (words.textContent = text));
-    }
+    button.innerHTML = `<svg viewBox="0 0 24 24"><path d="${kIcons[icon]}"/></svg>`;
     // The table would take the press for a selection of the cell.
     button.addEventListener("pointerdown", (e) => e.stopPropagation());
     button.addEventListener("mousedown", (e) => e.stopPropagation());
@@ -78,7 +72,7 @@ function makeButton(
  */
 export function removeSoundColumn(container: HTMLElement): void {
     const table = container.querySelector<HTMLElement>(
-        `.${kPageClass} .game-media-table`,
+        `.${kGameMediaPageClass} .game-media-table`,
     );
     const cells = table?.querySelectorAll<HTMLElement>(
         ":scope > .bloom-cell[data-content-type='sound']",
@@ -105,7 +99,7 @@ export function removeSoundColumn(container: HTMLElement): void {
 /** Call this when the tables of the page are set up. Does nothing on any other page. */
 export function setupGameMediaPage(container: HTMLElement): void {
     const table = container.querySelector<HTMLElement>(
-        `.${kPageClass} .game-media-table`,
+        `.${kGameMediaPageClass} .game-media-table`,
     );
     const box = table?.closest<HTMLElement>(".marginBox");
     if (!table || !box || box.querySelector(".game-media-add")) return;
@@ -136,14 +130,12 @@ export function setupGameMediaPage(container: HTMLElement): void {
     const getRowCount = () => getTableInfo(table).rowCount;
     const rowButtons = document.createElement("div");
     rowButtons.className = "bloom-ui game-media-row-buttons";
-    rowButtons.hidden = true;
     let row = -1;
 
     const showRowButtons = (newRow: number) => {
         row = newRow;
         const isShown = row >= 0 && row < getRowCount();
         rowButtons.style.display = isShown ? "" : "none";
-        rowButtons.hidden = !isShown;
         if (!isShown) return;
         const cell = getCell(table, row, 0);
         // The page can be zoomed, so the places on the screen are not those on the page.
@@ -159,8 +151,11 @@ export function setupGameMediaPage(container: HTMLElement): void {
     const refresh = () => {
         for (let r = 0; r < getRowCount(); r++) {
             const first = getCell(table, r, 0);
-            if (!first.hasAttribute(kRowIdAttribute)) {
-                first.setAttribute(kRowIdAttribute, crypto.randomUUID());
+            if (!first.hasAttribute(kGameMediaRowIdAttribute)) {
+                first.setAttribute(
+                    kGameMediaRowIdAttribute,
+                    crypto.randomUUID(),
+                );
             }
         }
         showRowButtons(row);
@@ -189,8 +184,10 @@ export function setupGameMediaPage(container: HTMLElement): void {
         refresh();
         add.scrollIntoView({ block: "nearest" });
     };
-    const add = makeButton("AddRow", "Add a row", "add", addRow, true);
+    const add = makeButton("AddRow", "Add a row", "add", addRow);
     add.classList.add("bloom-ui", "game-media-add");
+    const words = add.appendChild(document.createElement("span"));
+    localize("AddRow", "Add a row", (text) => (words.textContent = text));
     table.after(add, rowButtons);
 
     table.addEventListener("pointermove", (e) => {

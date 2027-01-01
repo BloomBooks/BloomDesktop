@@ -37,7 +37,7 @@ In the record of the game ([game-record.md](game-record.md)):
 ```
 
 - `mediaPage` is the page that the level uses. Without it, the level shows the image of its page.
-- `media` is the row for that round. Without it, the round takes any row that has an image. Those that no round names come first, and all come before one comes again.
+- `media` is the row for that round. Without it, the round takes any row that has an image. Those that no round names come first, each once.
 
 ## In Bloom
 

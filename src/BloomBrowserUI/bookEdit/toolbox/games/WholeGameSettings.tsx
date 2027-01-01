@@ -95,14 +95,12 @@ export const WholeGameSettings: React.FunctionComponent<{
     const gameId = props.page.getAttribute(kGameAttribute) ?? "";
     const games = getGamesOfBook();
     const game = games[gameId];
+    const hasOtherPage = (id: string) =>
+        pages.some((other) => other.game === id && other.id !== props.page.id);
     // Not a game that no page is in, such as one made by accident. Bloom removes it when the book is opened the next time.
     const gamesWithPages = Object.fromEntries(
         Object.entries(games).filter(
-            ([id]) =>
-                id === gameId ||
-                pages.some(
-                    (other) => other.game === id && other.id !== props.page.id,
-                ),
+            ([id]) => id === gameId || hasOtherPage(id),
         ),
     );
     // An ordinary page of the book, or a page that Bloom has yet to put in a game.
@@ -128,10 +126,7 @@ export const WholeGameSettings: React.FunctionComponent<{
             </>
         );
     }
-    const hasOtherPages = pages.some(
-        (other) => other.id !== props.page.id && other.game === gameId,
-    );
-    const hasHeadings = hasOtherPages || isUnplayed;
+    const hasHeadings = hasOtherPage(gameId) || isUnplayed;
     // A page that is not played by the script shows the settings of its game as the others do.
     const whatGameUses =
         isUnplayed && game.script

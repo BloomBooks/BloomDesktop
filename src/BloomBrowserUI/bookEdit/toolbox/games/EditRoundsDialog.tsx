@@ -72,8 +72,8 @@ import { RoundMediaChooser } from "./RoundMediaChooser";
 import { useLevelLabel } from "./useLevelLabel";
 
 const kErrorColor = "#d32f2f";
-// In the menu of sets.
-const kThisPage = "thisPage";
+// In the menu of sets, which needs a value for it.
+const kNoSet = "none";
 
 // Everything on the first line of a round is centered in this height, whatever stands under it.
 const kLineHeight = "32px";
@@ -110,8 +110,8 @@ type DraftLevel = {
     play: WayToPlay;
     // For "random": how many rounds, as it stands in the field.
     limit: string;
-    // The set from which the rounds take their images. "": the image of the page.
-    mediaPage: string;
+    // The set from which the rounds take their images. Undefined: the image of the page.
+    mediaPage?: string;
 };
 
 const kId = "EditTab.Toolbox.GameTool.EditRounds.";
@@ -168,11 +168,9 @@ export const EditRoundsDialog: React.FunctionComponent<{
             play: getWayToPlay(level),
             limit: String(level.stopAfterRounds ?? ""),
             // The page of the set can be gone.
-            mediaPage: props.mediaSets.some(
+            mediaPage: props.mediaSets.find(
                 (set) => set.pageId === level.mediaPage,
-            )
-                ? level.mediaPage!
-                : "",
+            )?.pageId,
         })),
     );
     const changeLevel = (id: string, change: Partial<DraftLevel>) =>
@@ -597,9 +595,9 @@ const LevelBlock: React.FunctionComponent<{
                         <Dropdown
                             label={mediaLabel}
                             testId="media-set"
-                            value={props.draft.mediaPage || kThisPage}
+                            value={props.draft.mediaPage ?? kNoSet}
                             choices={[
-                                { value: kThisPage, label: noMediaLabel },
+                                { value: kNoSet, label: noMediaLabel },
                                 ...props.mediaSets.map((set) => ({
                                     value: set.pageId,
                                     label: set.name,
@@ -607,7 +605,8 @@ const LevelBlock: React.FunctionComponent<{
                             ]}
                             onChange={(value) =>
                                 props.onChange({
-                                    mediaPage: value === kThisPage ? "" : value,
+                                    mediaPage:
+                                        value === kNoSet ? undefined : value,
                                 })
                             }
                         />
@@ -1235,14 +1234,10 @@ function describeAllowedNumbers(column: RoundsColumn): string {
 export async function showEditRoundsDialog(): Promise<void> {
     const page = document.querySelector<HTMLElement>(".bloom-page")!;
     const pages = await loadGamesOfBook();
-    const columns = await loadRoundsColumns(
-        page,
-        theOneLocalizationManager.getCurrentUILocale(),
-    );
-    const mediaSets = await loadGameMediaSets(
-        page.getAttribute(kGameAttribute)!,
-        pages,
-    );
+    const [columns, mediaSets] = await Promise.all([
+        loadRoundsColumns(page, theOneLocalizationManager.getCurrentUILocale()),
+        loadGameMediaSets(page.getAttribute(kGameAttribute)!, pages),
+    ]);
     let root = page.querySelector<HTMLElement>(".edit-rounds-root");
     if (!root) {
         root = document.createElement("div");

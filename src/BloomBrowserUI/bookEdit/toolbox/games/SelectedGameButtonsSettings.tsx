@@ -14,7 +14,10 @@ const findSelectedNextButton = (page: HTMLElement) =>
         ".game-buttons-object.game-buttons-selected .game-next-button",
     );
 
-/** What can be set for the selected buttons of a game page: how Next gets the reader's attention. Nothing while no Next is selected. */
+/**
+ * What can be set for the selected buttons of a game page: how Next gets the reader's attention. Nothing while no Next is
+ * selected.
+ */
 export const SelectedGameButtonsSettings: React.FunctionComponent<{
     page: HTMLElement;
 }> = (props) => {

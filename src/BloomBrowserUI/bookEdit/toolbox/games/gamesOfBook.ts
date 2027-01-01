@@ -23,13 +23,24 @@ export const kLevelNumberAttribute = "data-level-number";
 // On a button of a game that leads to no page that the author chose: "menu" or "playAgain".
 export const kGameButtonAttribute = "data-game-button";
 
+// On a page that holds images, words and videos for the rounds of its game (gameMediaPage.ts). Readers never see it.
+export const kGameMediaPageClass = "bloom-game-media-page";
+
+// On the first cell of each row of such a page: the id by which a round names the row. It goes along when the row moves.
+export const kGameMediaRowIdAttribute = "data-game-media-id";
+
 /** Whether the reader plays this page. A menu, an explanation, or a page with the score is only looked at. */
 export const isPlayedPage = (page: Element): boolean =>
     !!page.getAttribute("data-activity");
 
+export type RoundOfGame = TaskRow & {
+    // The id of the row of the level's Game Media page that it takes its image from. Undefined: any.
+    media?: string;
+};
+
 export type LevelOfGame = {
     id: string;
-    rounds: TaskRow[];
+    rounds: RoundOfGame[];
     shuffleRounds?: boolean;
     // Undefined: every round is played.
     stopAfterRounds?: number;
@@ -56,6 +67,7 @@ export type PageInfo = {
     activity: string;
     // Whether the script of its game plays it, and so one of the levels.
     isPlayedByScript: boolean;
+    isGameMedia: boolean;
     // The ids of the levels that it and its buttons start.
     levels: string[];
 };
@@ -182,6 +194,14 @@ export function setGamesInThisFrame(
 
 export async function loadGamesOfBook(): Promise<PageInfo[]> {
     return (await loadBook()).pages;
+}
+
+/** The HTML of a page, as the book was last saved. The images of a document made this way do not load. */
+export async function loadSavedPage(id: string): Promise<HTMLElement> {
+    const { data } = await getAsync(
+        `pageList/pageContent?videos=true&page-id=${encodeURIComponent(id)}`,
+    );
+    return new DOMParser().parseFromString(data.content, "text/html").body;
 }
 
 // Loads what the book has, which this function returns, and shows it in this frame with the changes that are still to be saved.

@@ -18,7 +18,7 @@ import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { makeBookWithGamePage } from "../helpers/games";
 import {
     getPageIds,
-    pageListFrame,
+    openPageMenu,
     pageMenuItem,
     runPageMenuCommand,
     selectPage,
@@ -105,9 +105,8 @@ test("a whole game is copied within its book and to another, and each copy is a 
     await selectPage(page, menuId);
     await runPageMenuCommand(page, menuId, "Copy Game");
     await waitForPageMenuCommandEnabled(page, menuId, "Paste Game");
-    await pageListFrame(page).locator("#menuIconHolder").click();
+    await openPageMenu(page);
     await expect(pageMenuItem(page, "Paste Game")).toBeVisible();
-    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     await expect(
         pageMenuItem(page, "Paste Page"),
         "There is one Paste command, named after what was copied",
@@ -132,7 +131,7 @@ test("a whole game is copied within its book and to another, and each copy is a 
     await selectPage(page, ordinaryId);
     await runPageMenuCommand(page, ordinaryId, "Copy Page");
     await waitForPageMenuCommandEnabled(page, ordinaryId, "Paste Page");
-    await pageListFrame(page).locator("#menuIconHolder").click();
+    await openPageMenu(page);
     await expect(pageMenuItem(page, "Paste Page")).toBeVisible();
     await expect(pageMenuItem(page, "Copy Game")).toHaveCount(0);
     await expect(pageMenuItem(page, "Paste Game")).toHaveCount(0);
