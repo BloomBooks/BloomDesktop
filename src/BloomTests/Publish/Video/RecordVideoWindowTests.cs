@@ -2,7 +2,11 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Bloom.Book;
+using Bloom.FreezeDoctor;
 using Bloom.Publish.Video;
+using Bloom.Utils;
+using BloomTests.Utils;
 using Moq;
 using NUnit.Framework;
 using SIL.IO;
@@ -130,6 +134,123 @@ namespace BloomTests.Publish.Video
                 fileName
             );
             Assert.That(rvw.VideoHasAudio(path), Is.EqualTo(result));
+        }
+
+        [Test]
+        public void StartPreventSleepTimer_CalledAgain_LeavesOneRunningTimer_AndClearLeavesNone()
+        {
+            var ui = new FakeUiThread();
+            using (UiThread.ReplaceForTests(ui))
+            {
+                using var window = new RecordVideoWindow(null);
+                window.StartPreventSleepTimer();
+                Assert.That(ui.Timers.Count(t => t.Enabled), Is.EqualTo(1), "SANITY");
+
+                window.StartPreventSleepTimer();
+
+                Assert.That(ui.Timers.Count, Is.EqualTo(1), "timers not disposed");
+                Assert.That(ui.Timers[0].Enabled, Is.True, "the remaining timer should be running");
+
+                window.ClearPreventSleepTimer();
+
+                Assert.That(ui.Timers, Is.Empty);
+            }
+        }
+
+        /// <summary>
+        /// Counts the calls that keep the computer awake, in place of making them.
+        /// </summary>
+        private class SleepCountingWindow : RecordVideoWindow
+        {
+            public int PreventSleepCalls { get; private set; }
+
+            public SleepCountingWindow()
+                : base(null) { }
+
+            internal override void PreventSleep() => PreventSleepCalls++;
+        }
+
+        [Test]
+        public void StartPreventSleepTimer_PreventsSleepAtOnce_EachTimeItStarts()
+        {
+            using (UiThread.ReplaceForTests(new FakeUiThread()))
+            {
+                using var window = new SleepCountingWindow();
+
+                // As in an audio merge whose batches each finish before the timer's first tick.
+                window.StartPreventSleepTimer();
+                window.ClearPreventSleepTimer();
+                Assert.That(window.PreventSleepCalls, Is.EqualTo(1));
+
+                window.StartPreventSleepTimer();
+                window.ClearPreventSleepTimer();
+                Assert.That(window.PreventSleepCalls, Is.EqualTo(2));
+            }
+        }
+
+        [Test]
+        public void StartPreventSleepTimer_PreventsSleepOnEachTick()
+        {
+            var ui = new FakeUiThread();
+            using (UiThread.ReplaceForTests(ui))
+            {
+                using var window = new SleepCountingWindow();
+                window.StartPreventSleepTimer();
+                var callsBeforeTick = window.PreventSleepCalls;
+
+                ui.TickEnabledTimers();
+
+                Assert.That(window.PreventSleepCalls, Is.EqualTo(callsBeforeTick + 1));
+            }
+        }
+
+        [Test]
+        public void StartFfmpegForVideoCapture_Mp3_KeepsComputerAwakeUntilCleared()
+        {
+            var ui = new FakeUiThread();
+            using (UiThread.ReplaceForTests(ui))
+            {
+                using var window = new RecordVideoWindow(null);
+                window.SetFormat("mp3", false, Layout.A5Portrait);
+                Assert.That(ui.Timers, Is.Empty, "SANITY");
+                try
+                {
+                    window.StartFfmpegForVideoCapture();
+
+                    Assert.That(ui.Timers.Count(t => t.Enabled), Is.EqualTo(1));
+
+                    window.ClearPreventSleepTimer();
+
+                    Assert.That(ui.Timers, Is.Empty);
+                }
+                finally
+                {
+                    FreezeDoctorSupport.SetActivity("");
+                }
+            }
+        }
+
+        [Test]
+        public void VideoHasAudio_WhenFinished_LeavesNoTimerKeepingComputerAwake()
+        {
+            var ui = new FakeUiThread();
+            using (UiThread.ReplaceForTests(ui))
+            {
+                using var window = new SleepCountingWindow();
+                var path = FileLocationUtilities.GetFileDistributedWithApplication(
+                    _pathToTestImages,
+                    "testVideo1.mp4"
+                );
+
+                window.VideoHasAudio(path);
+
+                Assert.That(
+                    window.PreventSleepCalls,
+                    Is.EqualTo(1),
+                    "SANITY: ffmpeg should have run"
+                );
+                Assert.That(ui.Timers, Is.Empty);
+            }
         }
 
         [Test]
