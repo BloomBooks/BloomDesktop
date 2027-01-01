@@ -27,13 +27,13 @@ import {
 } from "../canvas/CanvasElementItem";
 import { getBloomPageElement } from "../../../utils/shared";
 import {
-    getGamesOfBook,
     isPlayedPage,
     kGameAttribute,
     listenForGames,
     loadGamesOfBook,
 } from "./gamesOfBook";
 import { LevelButtonItems } from "./MenuPageControls";
+import { SelectedGameButtonsSettings } from "./SelectedGameButtonsSettings";
 import {
     hasScorePictures,
     NumberOfScorePictures,
@@ -1537,6 +1537,7 @@ const DragActivityControls: React.FunctionComponent<{
 
             {props.activeTab === correctTabIndex && (
                 <CorrectWrongControls
+                    page={page!}
                     soundType="correct"
                     instructionsL10nKey="EditTab.Toolbox.DragActivity.CorrectInstructions"
                     whenTheAnswerIsSubKey="CorrectSound"
@@ -1552,6 +1553,7 @@ const DragActivityControls: React.FunctionComponent<{
                 // but decided to build those in.
                 props.activeTab === wrongTabIndex && (
                     <CorrectWrongControls
+                        page={page!}
                         soundType="wrong"
                         instructionsL10nKey="EditTab.Toolbox.DragActivity.WrongInstructions"
                         whenTheAnswerIsSubKey="WrongSound"
@@ -1581,8 +1583,10 @@ const UnplayedPageControls: React.FunctionComponent<{
     const [, setChanges] = useState(0);
     useMountEffect(() => listenForGames(() => setChanges((old) => old + 1)));
     const isForGames =
-        props.page.hasAttribute(kGameAttribute) ||
-        props.page.getAttribute("data-tool-id") === kGameToolId;
+        // Readers never see it, so nothing for them goes on it.
+        !props.page.classList.contains("bloom-game-media-page") &&
+        (props.page.hasAttribute(kGameAttribute) ||
+            props.page.getAttribute("data-tool-id") === kGameToolId);
     return (
         <RequiresSubscriptionOverlayWrapper featureName={kGameToolId as string}>
             {isForGames && props.page.querySelector(kBloomCanvasSelector) && (
@@ -1819,6 +1823,7 @@ const MultipleChoiceOptions: React.FunctionComponent<{
 };
 
 const CorrectWrongControls: React.FunctionComponent<{
+    page: HTMLElement;
     soundType: SoundType;
     instructionsL10nKey: string;
     whenTheAnswerIsSubKey: string;
@@ -1861,6 +1866,10 @@ const CorrectWrongControls: React.FunctionComponent<{
                     soundOptions={props.soundOptions}
                     currentSound={props.currentSound}
                     onSoundItemChosen={props.onSoundItemChosen}
+                />
+                <SelectedGameButtonsSettings
+                    key={props.page.id}
+                    page={props.page}
                 />
             </ToolSettings>
         </div>
@@ -2059,8 +2068,7 @@ export class GameTool extends ToolboxToolReactAdaptor {
     public async canBeOfferedOn(page: HTMLElement): Promise<boolean> {
         if (isPlayedPage(page) || isXMatterPage(page)) return false;
         if (page.hasAttribute(kGameAttribute)) return true;
-        await loadGamesOfBook();
-        return Object.keys(getGamesOfBook()).length > 0;
+        return (await loadGamesOfBook()).some((other) => other.game);
     }
 
     private tab = 0;

@@ -24,6 +24,11 @@ import {
 // bloom-table.css, which basePage.less inlines so they ship everywhere.
 import "bloom-table/bloom-table-edit.css";
 import "./tableEditing.less";
+import {
+    isGameMediaTable,
+    removeSoundColumn,
+    setupGameMediaPage,
+} from "./gameMediaPage";
 import { SetupImagesInContainer } from "./bloomImages";
 import { SetupVideoEditing } from "./bloomVideo";
 import { isBoxSetUp } from "./boxesSetUp";
@@ -178,8 +183,13 @@ function ensureTableLibrarySetUp(): void {
  *   right-click in a frozen table should show.
  */
 function installHostHooks(): void {
-    setStructuralChromeGate(() => tablesMayBeRestructured());
-    setCellMenuOpenHandler(() => !tablesMayBeRestructured());
+    // The columns of a Game Media Page are fixed, and it has buttons of its own for its rows.
+    setStructuralChromeGate(
+        (table) => tablesMayBeRestructured() && !isGameMediaTable(table),
+    );
+    setCellMenuOpenHandler(
+        (_cell, table) => !tablesMayBeRestructured() || isGameMediaTable(table),
+    );
     // The Languages item of the Cell, Row, Column and Table menus, for the text cells the menu
     // acts on. A menu over no text cell has none.
     setHostMenuSectionProvider((_scope, cells) => {
@@ -686,9 +696,11 @@ export function SetupTableEditing(container: HTMLElement): void {
         kTableHistoryUpdatedEvent,
         onTableHistoryUpdated,
     );
+    removeSoundColumn(container);
     container
         .querySelectorAll<HTMLElement>(".bloom-table")
         .forEach((tableDiv) => attachSingleTable(tableDiv));
+    setupGameMediaPage(container);
 }
 
 /**

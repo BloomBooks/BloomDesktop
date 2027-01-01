@@ -17,7 +17,7 @@ Read this page to its end, and then the one skill for your job.
 | --- | --- |
 | a quiz, or choosing among answers or pictures | [games-quiz](../games-quiz/SKILL.md) |
 | dragging pieces to places, or putting words in order | [games-drag](../games-drag/SKILL.md) |
-| rules of its own, a score, several rounds, a menu of levels | [games-scripted](../games-scripted/SKILL.md) |
+| rules of its own, a score, several rounds, other images in each round, a menu of levels | [games-scripted](../games-scripted/SKILL.md) |
 | the colors of a game | [games-colors](../games-colors/SKILL.md) |
 | an older quiz or choosing game that should be like the new ones, or on which something cannot be changed | [games-modernize](../games-modernize/SKILL.md) |
 | turning a game from another program (a widget) into Bloom's own games, or changing or translating what is in it | [games-from-widget](../games-from-widget/SKILL.md) |

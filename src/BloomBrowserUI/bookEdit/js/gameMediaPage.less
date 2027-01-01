@@ -1,0 +1,48 @@
+// The buttons of a Game Media Page (gameMediaPage.ts). Edit-only.
+.bloom-game-media-page {
+    // Small enough to look like an empty place.
+    .game-media-table {
+        .bloom-videoContainer.bloom-noVideoSelected,
+        .bloom-imageContainer:has(img[src*="placeHolder.png"]) {
+            background-size: auto 45% !important;
+            background-position: center !important;
+            background-repeat: no-repeat !important;
+        }
+    }
+    .game-media-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        border: none;
+        background: transparent;
+        color: #7fd3dd;
+        cursor: pointer;
+        font:
+            12px Roboto,
+            sans-serif;
+        &:disabled {
+            opacity: 0.3;
+            cursor: default;
+        }
+        svg {
+            width: 20px;
+            height: 20px;
+            fill: currentColor;
+        }
+    }
+    .game-media-add {
+        gap: 4px;
+        margin-top: 10px;
+    }
+    .game-media-row-buttons {
+        position: absolute;
+        right: 8px;
+        width: 24px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+    }
+}

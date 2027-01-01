@@ -71,11 +71,11 @@ describe("Game value menu of a picture", () => {
                 .subMenuItems!.find((item) => item.englishLabel === label)!
                 .onSelect(ctx, { closeMenu: () => {} });
         };
-        choose("Score, out of 5 pictures");
+        choose("Score, out of 5 images");
         expect(picture.getAttribute("data-repeat")).toBe("points");
         expect(picture.getAttribute("data-repeat-of")).toBe("5");
         expect(getGameValueRow(picture).row!.subLabel).toBe(
-            "Score, out of 5 pictures",
+            "Score, out of 5 images",
         );
         choose("None");
         expect(picture.hasAttribute("data-repeat")).toBe(false);

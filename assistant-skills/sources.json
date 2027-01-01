@@ -122,7 +122,10 @@
     "skills/games-scripted/SKILL.md": [
         "src/BloomE2E/tests/game-scripted-page-play-tab.spec.ts",
         "src/BloomE2E/helpers/scriptedGames.ts",
-        "src/BloomBrowserUI/bookEdit/toolbox/games/scriptedGames.ts"
+        "src/BloomBrowserUI/bookEdit/toolbox/games/scriptedGames.ts",
+        "src/BloomBrowserUI/bookEdit/js/gameMediaPage.ts",
+        "src/BloomBrowserUI/bookEdit/toolbox/games/gameMediaSets.ts",
+        "src/BloomBrowserUI/bookEdit/toolbox/games/RoundMediaChooser.tsx"
     ],
     "skills/games-from-widget/SKILL.md": [
         "src/BloomExe/Book/BookStorage.cs#CleanupUnusedActivities",

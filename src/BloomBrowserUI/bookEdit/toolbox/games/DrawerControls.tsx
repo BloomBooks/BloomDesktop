@@ -47,7 +47,7 @@ export const DrawerControls: React.FunctionComponent<{
         return (
             <ToolSettingsGroup
                 testId="card-settings"
-                heading={`Selected ${kind}`}
+                heading={`Selected ${kind === "Picture" ? "Image" : kind}`}
                 headingL10nKey={`${kIds}Selected${kind}`}
             >
                 {kind === "Picture" && (
@@ -101,7 +101,7 @@ export const DrawerControls: React.FunctionComponent<{
                     onChange={(background) => change({ background })}
                 />
                 <BloomCheckbox
-                    label="Show pictures as cards"
+                    label="Show images as cards"
                     l10nKey={kIds + "Drawer.Cards"}
                     checked={options.showsCards}
                     onCheckChanged={(showsCards) =>
@@ -280,7 +280,7 @@ const GetAttentionSetting: React.FunctionComponent<{
 }> = (props) => (
     <WayToGetAttentionSetting
         testId="drawer-setting-getAttention"
-        label="Invite to tap or drag"
+        label="Animate until touched"
         l10nKey={kIds + "GetAttention"}
         value={props.element.getAttribute(kGetAttentionAttribute)}
         isOffered={(way) => !way.isAboutDragging || canBeDragged(props.element)}

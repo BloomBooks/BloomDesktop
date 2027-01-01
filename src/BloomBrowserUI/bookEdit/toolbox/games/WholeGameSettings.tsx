@@ -95,13 +95,23 @@ export const WholeGameSettings: React.FunctionComponent<{
     const gameId = props.page.getAttribute(kGameAttribute) ?? "";
     const games = getGamesOfBook();
     const game = games[gameId];
+    // Not a game that no page is in, such as one made by accident. Bloom removes it when the book is opened the next time.
+    const gamesWithPages = Object.fromEntries(
+        Object.entries(games).filter(
+            ([id]) =>
+                id === gameId ||
+                pages.some(
+                    (other) => other.game === id && other.id !== props.page.id,
+                ),
+        ),
+    );
     // An ordinary page of the book, or a page that Bloom has yet to put in a game.
     if (!game) {
         if (isUnplayed) {
             return (
                 <GameChooser
                     gameId=""
-                    games={games}
+                    games={gamesWithPages}
                     hasLabel={true}
                     canBeNew={false}
                     canBeNone={true}
@@ -156,7 +166,7 @@ export const WholeGameSettings: React.FunctionComponent<{
                         gameId={gameId}
                         // A page cannot be played by the script of another game.
                         games={Object.fromEntries(
-                            Object.entries(games).filter(
+                            Object.entries(gamesWithPages).filter(
                                 ([, other]) =>
                                     !props.whatScriptUses ||
                                     !other.script ||
@@ -174,9 +184,7 @@ export const WholeGameSettings: React.FunctionComponent<{
                             })).then(afterChange)
                         }
                     />
-                    {whatGameUses && (
-                        <ChangeGameWithAssistant gameName={game.name} />
-                    )}
+                    <ChangeGameWithAssistant gameName={game.name} />
                 </div>
                 <React.Fragment key={"theme " + gameId}>
                     {props.themeChooser}

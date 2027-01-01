@@ -444,66 +444,61 @@ namespace Bloom.Api
             string comment = null
         )
         {
+            // A number, such as that of a page, is not a string to look up.
+            // Enhance: We might get the Javascript to do locale specific numbers someday
+            // The C# side doesn't currently have the smarts to do DigitSubstitution
+            // See Remark at https://msdn.microsoft.com/en-us/library/system.globalization.numberformatinfo.digitsubstitution(v=vs.110).aspx
+            if (IsInteger(key))
+                return key;
             string translation;
             if (!I18NApi.GetSomeTranslation(key, LocalizationManager.UILanguageId, out translation))
             {
-                // Don't report missing strings if they are numbers
-                // Enhance: We might get the Javascript to do locale specific numbers someday
-                // The C# side doesn't currently have the smarts to do DigitSubstitution
-                // See Remark at https://msdn.microsoft.com/en-us/library/system.globalization.numberformatinfo.digitsubstitution(v=vs.110).aspx
-                if (IsInteger(key))
+                // We don't have the string in the desired localization, so will return the English.
+                translation = LocalizationManager.GetDynamicStringOrEnglish(
+                    "Bloom",
+                    key,
+                    null,
+                    null,
+                    "en"
+                );
+                if (string.IsNullOrWhiteSpace(translation))
                 {
-                    translation = key;
-                }
-                else
-                {
-                    // We don't have the string in the desired localization, so will return the English.
+                    // try medium priority
                     translation = LocalizationManager.GetDynamicStringOrEnglish(
-                        "Bloom",
+                        "BloomMediumPriority",
                         key,
                         null,
                         null,
                         "en"
                     );
-                    if (string.IsNullOrWhiteSpace(translation))
-                    {
-                        // try medium priority
-                        translation = LocalizationManager.GetDynamicStringOrEnglish(
-                            "BloomMediumPriority",
-                            key,
-                            null,
-                            null,
-                            "en"
-                        );
-                    }
-                    if (string.IsNullOrWhiteSpace(translation))
-                    {
-                        // try low priority
-                        translation = LocalizationManager.GetDynamicStringOrEnglish(
-                            "BloomLowPriority",
-                            key,
-                            null,
-                            null,
-                            "en"
-                        );
-                    }
-                    // If somehow we don't have even an English version of it, keep whatever was in the element
-                    // to begin with.
-                    if (string.IsNullOrWhiteSpace(translation))
-                    {
-                        // Now that end users can create templates, it's annoying to report that their names,
-                        // page labels, and page descriptions don't have localizations. Their text
-                        // is the author's, which no language transforms.
-                        if (IsTemplateBookKey(key))
-                            return defaultCurrent;
-                        translation = defaultCurrent;
-                        ReportL10NMissingString(key, translation, comment);
-                    }
-                    translation = PseudoLocalizeIfPseudoLocale(
-                        LocalizationManager.UILanguageId,
-                        translation
+                }
+                if (string.IsNullOrWhiteSpace(translation))
+                {
+                    // try low priority
+                    translation = LocalizationManager.GetDynamicStringOrEnglish(
+                        "BloomLowPriority",
+                        key,
+                        null,
+                        null,
+                        "en"
                     );
                 }
+                // If somehow we don't have even an English version of it, keep whatever was in the element
+                // to begin with.
+                if (string.IsNullOrWhiteSpace(translation))
+                {
+                    // Now that end users can create templates, it's annoying to report that their names,
+                    // page labels, and page descriptions don't have localizations. Their text
+                    // is the author's, which no language transforms.
+                    if (IsTemplateBookKey(key))
+                        return defaultCurrent;
+                    translation = defaultCurrent;
+                    ReportL10NMissingString(key, translation, comment);
+                }
+                translation = PseudoLocalizeIfPseudoLocale(
+                    LocalizationManager.UILanguageId,
+                    translation
+                );
             }
             return translation;
         }

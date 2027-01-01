@@ -18,7 +18,7 @@ paper. Give each element that the script needs a `data-game-role`, and no other:
 their own, so find elements by role within the page and read their places when play starts. Keep words in text boxes, so that they can be translated.
 
 The page's `data-game-script="activity.js"` names an ES module beside the book's `.htm` file, with a simple name of a-z, 0-9 and hyphens. It must stand
-alone: no imports, and no file that it names or loads by itself, because Bloom deletes a picture that only the script knows.
+alone: no imports, and no file that it names or loads by itself, because Bloom deletes an image that only the script knows.
 
 The Game Tool hides its settings on such a page, because the script may ignore them. Name those that do work in `data-game-script-uses`, with spaces between,
 such as `"theme allowTriesPerTask"`. **Take the colors from the theme** (the skill [games-colors](../games-colors/SKILL.md)), and list `theme`. With `judgesAnswers: false`, also list `judges-nothing`: Bloom then shows no buttons.
@@ -67,8 +67,8 @@ Keep counters and the like inside `startGame`, which runs again on replay. Liste
 - **Only explore, with no right or wrong**: declare `judgesAnswers: false`.
 - **A script that moves its own pieces** declares `doesOwnDragging: true`. Leave out `data-draggable-id` on that page.
 - **Several rounds on one layout**: `data-game-tasks='[{"values":{"goal":2}},{"values":{"goal":4},"allowTries":2}]'` on the page, and
-  `expectTaskValues: {goal: "number"}`. `startGame(page, host, task)` then gets the values of the round: `task.goal`. When the rounds need other
-  words or pictures, separate pages are simpler. **Let the person edit the rounds**, in every game that has them: [rounds.md](rounds.md).
+  `expectTaskValues: {goal: "number"}`. `startGame(page, host, task)` then gets the values of the round: `task.goal`. Other **images** in
+  each round: [game-media.md](game-media.md). For other recordings or videos, use separate pages. **Let the person edit the rounds**, in every game that has them: [rounds.md](rounds.md).
 - **A score, stars, or "question 3 of 10"**: [scores.md](scores.md).
 
 ## Check it

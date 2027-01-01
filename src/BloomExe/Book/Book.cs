@@ -27,6 +27,7 @@ using Bloom.web.controllers;
 using Bloom.WebLibraryIntegration;
 using L10NSharp;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using SIL.Code;
 using SIL.Core.ClearShare;
 using SIL.Extensions;
@@ -3822,6 +3823,73 @@ namespace Bloom.Book
         /// <returns>the id of the first page added.</returns>
         public string InsertPageAfter(IPage pageBefore, IPage templatePage, int numberToAdd = 1)
         {
+            var newId = InsertPageAfter(pageBefore, templatePage, numberToAdd, null);
+            if (templatePage.Book != null && templatePage.Book.FolderPath != FolderPath)
+                BringGameMediaPages(GetPage(newId), templatePage.Book);
+            return newId;
+        }
+
+        /// <summary>
+        /// The rounds of a game can take their images from Game Media pages. When a page that plays such rounds has come from
+        /// another book, put copies of those pages after it, unless this book has them already.
+        /// </summary>
+        private void BringGameMediaPages(IPage newPage, Book source)
+        {
+            var newPageDiv = newPage.GetDivNodeForThisPage();
+            var gameId = newPageDiv.GetAttribute(GamesOfBook.kGameAttribute);
+            var pageBefore = newPage;
+            foreach (var oldId in GamesOfBook.GetMissingMediaPages(newPageDiv, BookData))
+            {
+                var mediaPage = source.GetPage(oldId);
+                // Its author can have deleted it since.
+                if (mediaPage == null)
+                    continue;
+                var newId = InsertPageAfter(pageBefore, mediaPage, 1, gameId);
+                GamesOfBook.UseMediaPage(BookData, gameId, oldId, newId);
+                pageBefore = GetPage(newId);
+            }
+        }
+
+        /// <summary>
+        /// Insert a copy of a whole game: one that shares nothing with the original, also when that is in this book. It goes
+        /// after pageBefore, or after the last page of the game that pageBefore is in, so that no game gets between the pages
+        /// of another.
+        /// </summary>
+        /// <param name="pages">All the pages of the game, in order</param>
+        /// <param name="game">The game itself, as GamesOfBook.Read gives it</param>
+        /// <returns>the id of the first page added</returns>
+        public string InsertGameAfter(IPage pageBefore, List<IPage> pages, JObject game)
+        {
+            string GetGame(IPage page) =>
+                page.GetDivNodeForThisPage().GetAttribute(GamesOfBook.kGameAttribute);
+            var gameBefore = GetGame(pageBefore);
+            var previous = string.IsNullOrEmpty(gameBefore)
+                ? pageBefore
+                : GetPages().Last(page => GetGame(page) == gameBefore);
+            var gameId = GamesOfBook.AddCopyOfGame(
+                game,
+                BookData,
+                script => CopyGameScriptIfNeeded(script, pages[0].Book.FolderPath)
+            );
+            var newIds = new Dictionary<string, string>();
+            foreach (var page in pages)
+            {
+                var newId = InsertPageAfter(previous, page, 1, gameId);
+                newIds[page.Id] = newId;
+                previous = GetPage(newId);
+            }
+            GamesOfBook.LinkPagesOfCopiedGame(gameId, newIds, OurHtmlDom, BookData);
+            return newIds[pages[0].Id];
+        }
+
+        // gameId: the game of this book that the page is in. Null: PageWasCopied finds it.
+        private string InsertPageAfter(
+            IPage pageBefore,
+            IPage templatePage,
+            int numberToAdd,
+            string gameId
+        )
+        {
             Guard.Against(HasFatalError, "Insert page failed: " + FatalErrorDescription);
             Guard.Against(!IsSaveable, "Tried to edit a non-editable book.");
 
@@ -3881,6 +3949,11 @@ namespace Bloom.Book
                 CopyWidgetFilesIfNeeded(clonedDiv, templatePage.Book.FolderPath);
                 // Copying of image files is handled below.
                 ApplyWaterMarkIfNeeded(clonedDiv);
+                if (gameId != null)
+                {
+                    clonedDiv.SetAttribute(GamesOfBook.kGameAttribute, gameId);
+                    continue;
+                }
                 GamesOfBook.PageWasCopied(
                     clonedDiv,
                     templatePage.Book?.BookData ?? _bookData,

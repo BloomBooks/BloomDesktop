@@ -33,6 +33,8 @@ export type LevelOfGame = {
     shuffleRounds?: boolean;
     // Undefined: every round is played.
     stopAfterRounds?: number;
+    // The id of the Game Media Page from which the rounds take their images. Undefined: they use the image of the page.
+    mediaPage?: string;
 };
 
 export type GameOfBook = {

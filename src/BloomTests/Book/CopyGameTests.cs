@@ -1,0 +1,338 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Bloom;
+using Bloom.Book;
+using Bloom.Collection;
+using Bloom.SafeXml;
+using BloomTemp;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+
+namespace BloomTests.Book
+{
+    /// <summary>
+    /// Copies of a game with a menu, a page to play, a page of Game Media and an ending: all of it (Paste Game), or one of
+    /// its pages (Paste Page), in the same book and in another.
+    /// </summary>
+    [TestFixture]
+    public class CopyGameTests : BookTestsBase
+    {
+        private const string kLevelButtons =
+            @"<div data-level-number='1' data-game-level='l1' data-href='#play'></div>
+            <div data-level-number='2' data-game-level='l2' data-href='#play'></div>";
+
+        private const string kPagesOfGame =
+            @"<div class='bloom-page game-theme-blue' id='menu' data-tool-id='game' data-game='g'><div class='marginBox'>"
+            + kLevelButtons
+            + @"<div id='away' data-href='#elsewhere'></div></div></div>
+            <div class='bloom-page numberedPage game-theme-blue' id='play' data-tool-id='game' data-game='g' data-activity='drag-image-to-target' data-played-by-script='true' data-game-level='l1'
+                data-game-settings='{""addScoreTo"":""fruit"",""goToPageWhenFinished"":""end""}'><div class='marginBox'></div></div>
+            <div class='bloom-page bloom-game-media-page bloom-nonprinting' id='media' data-tool-id='game' data-game='g'><div class='marginBox'>
+                <div data-game-media-id='row1'><div data-sound='moo.mp3'><img src='cow.png'/></div></div></div></div>
+            <div class='bloom-page game-theme-blue' id='end' data-tool-id='game' data-game='g'><div class='marginBox'><a href='#menu'>again</a></div></div>";
+
+        private const string kGame =
+            @"{'name':'Fruit','script':'count.js','theme':'blue','settings':{'scoring':'firstTry'},'levels':[
+                {'id':'l1','mediaPage':'media','rounds':[{'media':'row1','values':{'howMany':1}}]},
+                {'id':'l2','mediaPage':'media','rounds':[{'values':{'howMany':2}}]}]}";
+
+        private const string kOrdinaryPage =
+            "<div class='bloom-page numberedPage' id='ordinary'><div class='marginBox'></div></div>";
+
+        // A game of another book, with one level.
+        private const string kOtherGamePage =
+            "<div class='bloom-page numberedPage game-theme-red' id='other' data-tool-id='game' data-game='o' data-activity='drag-image-to-target' data-played-by-script='true' data-game-level='x1'><div class='marginBox'></div></div>";
+        private const string kOtherGame =
+            "{'name':'Fruit','script':'other.js','theme':'red','settings':{},'levels':[{'id':'x1','rounds':[{}]}]}";
+
+        private TemporaryFolder _collections;
+
+        public override void Setup()
+        {
+            base.Setup();
+            _collections = new TemporaryFolder("CopyGameTests");
+        }
+
+        public override void TearDown()
+        {
+            _collections.Dispose();
+            base.TearDown();
+        }
+
+        private Bloom.Book.Book MakeBook(string name, string pages, string games)
+        {
+            var folder = Path.Combine(_collections.FolderPath, name);
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(
+                Path.Combine(folder, "appearance.json"),
+                "{\"cssThemeName\":\"default\"}"
+            );
+            File.WriteAllText(
+                Path.Combine(folder, name + ".htm"),
+                XmlHtmlConverter.CreateHtmlString(pages, null)
+            );
+            var settings = CreateDefaultCollectionsSettings();
+            var storage = new BookStorage(
+                folder,
+                new BloomFileLocator(
+                    settings,
+                    new XMatterPackFinder(new string[] { }),
+                    ProjectContext.GetFactoryFileLocations(),
+                    ProjectContext.GetFoundFileLocations(),
+                    ProjectContext.GetAfterXMatterFileLocations()
+                ),
+                new BookRenamedEvent(),
+                settings
+            );
+            var book = new Bloom.Book.Book(
+                new BookInfo(folder, true),
+                storage,
+                _templateFinder.Object,
+                settings,
+                _pageListChangedEvent,
+                new BookRefreshEvent()
+            );
+            GamesOfBook.Write(book.BookData, JObject.Parse(games));
+            return book;
+        }
+
+        private Bloom.Book.Book MakeSource()
+        {
+            var book = MakeBook("source", kPagesOfGame + kOrdinaryPage, "{'g':" + kGame + "}");
+            foreach (var file in new[] { "count.js", "cow.png", "moo.mp3" })
+            {
+                // CopyMissingSoundFile looks for sounds in the audio folder.
+                var folder = file.EndsWith("mp3", System.StringComparison.Ordinal)
+                    ? Path.Combine(book.FolderPath, "audio")
+                    : book.FolderPath;
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(Path.Combine(folder, file), file);
+            }
+            return book;
+        }
+
+        private static List<SafeXmlElement> Pages(Bloom.Book.Book book) =>
+            book.OurHtmlDom.GetPageElements().ToList();
+
+        private static string IdOf(SafeXmlElement page) => page.GetAttribute("id");
+
+        private static string GameOf(SafeXmlElement page) => page.GetAttribute("data-game");
+
+        private static string[] LinksOf(SafeXmlElement page) =>
+            page.SafeSelectNodes(".//*[@data-href or @href]")
+                .Cast<SafeXmlElement>()
+                .Select(e => e.GetAttribute("data-href") + e.GetAttribute("href"))
+                .ToArray();
+
+        private static List<SafeXmlElement> PasteGame(
+            Bloom.Book.Book source,
+            Bloom.Book.Book destination,
+            string after
+        )
+        {
+            var before = Pages(destination).Select(IdOf).ToHashSet();
+            var pages = source
+                .GetPages()
+                .Where(p => GameOf(p.GetDivNodeForThisPage()) == "g")
+                .ToList();
+            var firstId = destination.InsertGameAfter(
+                destination.GetPage(after),
+                pages,
+                (JObject)GamesOfBook.Read(source.BookData)["g"]
+            );
+            var added = Pages(destination).Where(p => !before.Contains(IdOf(p))).ToList();
+            Assert.That(firstId, Is.EqualTo(IdOf(added[0])));
+            return added;
+        }
+
+        private static List<SafeXmlElement> PastePage(
+            Bloom.Book.Book source,
+            string id,
+            Bloom.Book.Book destination,
+            string after
+        )
+        {
+            var before = Pages(destination).Select(IdOf).ToHashSet();
+            destination.InsertPageAfter(destination.GetPage(after), source.GetPage(id));
+            return Pages(destination).Where(p => !before.Contains(IdOf(p))).ToList();
+        }
+
+        // The pages of a pasted game lead to each other, and its levels take their images from the media page among them.
+        private static void CheckPagesBelongTogether(
+            List<SafeXmlElement> copies,
+            Bloom.Book.Book book
+        )
+        {
+            Assert.That(copies.Count, Is.EqualTo(4));
+            var (menu, play, media, end) = (copies[0], copies[1], copies[2], copies[3]);
+            Assert.That(copies.Select(GameOf).Distinct().Count(), Is.EqualTo(1));
+            Assert.That(
+                LinksOf(menu),
+                Is.EqualTo(new[] { "#" + IdOf(play), "#" + IdOf(play), "#elsewhere" })
+            );
+            Assert.That(LinksOf(end), Is.EqualTo(new[] { "#" + IdOf(menu) }));
+            var settings = JObject.Parse(play.GetAttribute("data-game-settings"));
+            Assert.That((string)settings["goToPageWhenFinished"], Is.EqualTo(IdOf(end)));
+            var game = GamesOfBook.Read(book.BookData)[GameOf(menu)];
+            Assert.That(
+                game["levels"].Select(level => (string)level["mediaPage"]),
+                Is.EqualTo(new[] { IdOf(media), IdOf(media) })
+            );
+            // What does not name a page is as it was.
+            Assert.That((string)game["levels"][0]["rounds"][0]["media"], Is.EqualTo("row1"));
+        }
+
+        [TestCase("menu")]
+        [TestCase("play")]
+        public void PasteGame_SameBook_MakesAnIndependentGameAfterTheLastPageOfTheOriginal(
+            string after
+        )
+        {
+            var book = MakeSource();
+            var original = GamesOfBook.Read(book.BookData)["g"].ToString();
+
+            var copies = PasteGame(book, book, after);
+
+            CheckPagesBelongTogether(copies, book);
+            var all = Pages(book);
+            Assert.That(
+                all.Take(4).Select(IdOf),
+                Is.EqualTo(new[] { "menu", "play", "media", "end" })
+            );
+            Assert.That(all.Skip(4).Take(4), Is.EqualTo(copies));
+            Assert.That(IdOf(all[8]), Is.EqualTo("ordinary"));
+
+            var games = GamesOfBook.Read(book.BookData);
+            Assert.That(games.Count, Is.EqualTo(2));
+            Assert.That(games["g"].ToString(), Is.EqualTo(original));
+            Assert.That((string)games[GameOf(copies[0])]["name"], Is.EqualTo("Fruit 2"));
+            string LinksAndSettings(SafeXmlElement p) =>
+                string.Join(",", LinksOf(p)) + p.GetAttribute("data-game-settings");
+            Assert.That(LinksAndSettings(all[0]), Does.Contain("#play"));
+            Assert.That(LinksAndSettings(all[1]), Does.Contain("\"fruit\"").And.Contain("\"end\""));
+            // Otherwise the points of each would count in the other.
+            Assert.That(
+                copies[1].GetAttribute("data-game-settings"),
+                Does.Contain("\"addScoreTo\":\"fruit-2\"")
+            );
+        }
+
+        [Test]
+        public void PasteGame_OtherBook_BringsAllThatItNeeds_EachTimeAGameOfItsOwn()
+        {
+            var source = MakeSource();
+            var destination = MakeBook("destination", kOtherGamePage, "{'o':" + kOtherGame + "}");
+
+            var first = PasteGame(source, destination, "other");
+            var second = PasteGame(source, destination, "other");
+
+            CheckPagesBelongTogether(first, destination);
+            CheckPagesBelongTogether(second, destination);
+            var games = GamesOfBook.Read(destination.BookData);
+            Assert.That(games.Count, Is.EqualTo(3));
+            Assert.That(
+                games.Properties().Select(g => (string)g.Value["name"]),
+                Is.EquivalentTo(new[] { "Fruit", "Fruit 2", "Fruit 3" })
+            );
+            Assert.That(
+                (string)games[GameOf(first[0])]["script"],
+                Is.EqualTo("count.js"),
+                "the script"
+            );
+            foreach (var file in new[] { "count.js", "cow.png", "audio/moo.mp3" })
+                Assert.That(File.Exists(Path.Combine(destination.FolderPath, file)), Is.True, file);
+            Assert.That(
+                first[1].GetAttribute("data-game-settings"),
+                Does.Contain("\"addScoreTo\":\"fruit\"")
+            );
+        }
+
+        [Test]
+        public void PastePage_PlayedPage_OtherBook_BringsItsMediaPageOnce()
+        {
+            var source = MakeSource();
+            var destination = MakeBook("destination", kOrdinaryPage, "{}");
+
+            var first = PastePage(source, "play", destination, "ordinary");
+            var second = PastePage(source, "play", destination, "ordinary");
+
+            Assert.That(first.Count, Is.EqualTo(2), "the page and the media page");
+            Assert.That(first[1].HasClass("bloom-game-media-page"), Is.True);
+            Assert.That(second.Count, Is.EqualTo(1), "the book has the media page already");
+            var games = GamesOfBook.Read(destination.BookData);
+            Assert.That(games.Count, Is.EqualTo(1));
+            Assert.That(first.Concat(second).Select(GameOf), Has.All.EqualTo("g"));
+            Assert.That(
+                games["g"]["levels"].Select(level => (string)level["mediaPage"]),
+                Has.All.EqualTo(IdOf(first[1]))
+            );
+            Assert.That(File.Exists(Path.Combine(destination.FolderPath, "cow.png")), Is.True);
+        }
+
+        [TestCase("media", "play")]
+        [TestCase("menu", "play")]
+        public void PastePage_OneAfterAnother_BookWithoutGames_MakesOneGame(
+            string firstPage,
+            string secondPage
+        )
+        {
+            var source = MakeSource();
+            var destination = MakeBook("destination", kOrdinaryPage, "{}");
+
+            var added = PastePage(source, firstPage, destination, "ordinary");
+            Assert.That(added.Count, Is.EqualTo(1), "only a page that is played needs the media");
+            added.AddRange(PastePage(source, secondPage, destination, "ordinary"));
+
+            var media = added.Where(p => p.HasClass("bloom-game-media-page")).ToList();
+            Assert.That(media.Count, Is.EqualTo(1));
+            Assert.That(added.Select(GameOf), Has.All.EqualTo("g"));
+            Assert.That(
+                GamesOfBook
+                    .Read(destination.BookData)["g"]["levels"]
+                    .Select(level => (string)level["mediaPage"]),
+                Has.All.EqualTo(IdOf(media[0]))
+            );
+        }
+
+        [TestCase("menu")]
+        [TestCase("media")]
+        [TestCase("end")]
+        public void PastePage_PageThatIsNotPlayed_BookWithAnotherGame_JoinsThatGame(string id)
+        {
+            var source = MakeSource();
+            var destination = MakeBook("destination", kOtherGamePage, "{'o':" + kOtherGame + "}");
+
+            var added = PastePage(source, id, destination, "other").Single();
+
+            Assert.That(GameOf(added), Is.EqualTo("o"));
+            var games = GamesOfBook.Read(destination.BookData);
+            Assert.That(games.Count, Is.EqualTo(1));
+            Assert.That(games["o"].ToString(), Is.EqualTo(JObject.Parse(kOtherGame).ToString()));
+            if (id != "menu")
+                return;
+            // That game has one level.
+            var button = added
+                .SafeSelectNodes(".//div[@data-level-number]")
+                .Cast<SafeXmlElement>()
+                .Single();
+            Assert.That(button.GetAttribute("data-href"), Is.EqualTo("#other"));
+            Assert.That(button.GetAttribute("data-game-level"), Is.EqualTo("x1"));
+        }
+
+        [TestCase("menu")]
+        [TestCase("play")]
+        [TestCase("media")]
+        public void PastePage_SameBook_StaysInItsGame(string id)
+        {
+            var book = MakeSource();
+            var game = GamesOfBook.Read(book.BookData).ToString();
+
+            var added = PastePage(book, id, book, id).Single();
+
+            Assert.That(GameOf(added), Is.EqualTo("g"));
+            Assert.That(GamesOfBook.Read(book.BookData).ToString(), Is.EqualTo(game));
+            Assert.That(LinksOf(added), Is.EqualTo(LinksOf(Pages(book).First(p => IdOf(p) == id))));
+        }
+    }
+}

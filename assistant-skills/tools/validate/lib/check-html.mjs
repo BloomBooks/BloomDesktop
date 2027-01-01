@@ -12,6 +12,8 @@ import {
     checkForTranslators,
     checkAttention,
     checkGameConfiguration,
+    checkGameMedia,
+    checkGameMediaPage,
     checkNamesOfGames,
     checkTargetMarks,
     readGames,
@@ -229,7 +231,9 @@ export const checkHtml = (
     const pageIds = new Set(pages.map((page) => page.id).filter(Boolean));
     const pagesById = new Map(pageEls.map((el) => [el.attrs.id, el]));
     const games = readGames(dataDivs[0], add);
+    if (games) checkGameMedia(pagesById, games, add);
     for (const page of pageEls) {
+        checkGameMediaPage(page, add);
         checkGameConfiguration(page, pageIds, add);
         if (games) {
             checkNamesOfGames(page, pagesById, games, add);

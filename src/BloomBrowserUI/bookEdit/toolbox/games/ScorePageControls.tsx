@@ -227,7 +227,7 @@ export const NumberOfScorePictures: React.FunctionComponent<{
         isGameValueChoiceOf(pictures[0], getPictureChoice(of)),
     );
     return (
-        <ToolSetting label="Pictures" l10nKey={kId + ".Pictures"}>
+        <ToolSetting label="Images" l10nKey={kId + ".Pictures"}>
             <ToolSelect
                 value={current ?? ""}
                 onChange={(event) => {

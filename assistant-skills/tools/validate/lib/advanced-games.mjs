@@ -267,6 +267,53 @@ export function readGames(dataDiv, add) {
     return games;
 }
 
+const hasClass = (el, name) =>
+    !!el?.attrs?.class?.split(/\s+/).includes(name);
+
+/** Check that the Game Media pages and rows that the levels and rounds name are there. `pagesById` has the pages of the book. */
+export function checkGameMedia(pagesById, games, add) {
+    for (const [gameId, game] of games)
+        game.levels.forEach((level, index) => {
+            const page = pagesById.get(level.mediaPage);
+            const say = (message) =>
+                add("game/configuration", `Level ${index + 1}: ${message}`, page);
+            const names = level.rounds.map((r) => r?.media).filter(Boolean);
+            if (!level.mediaPage) {
+                if (names.length)
+                    say("A round names a row (media), but the level names no Game Media page (mediaPage).");
+                return;
+            }
+            if (!hasClass(page, "bloom-game-media-page")) {
+                say(`mediaPage "${level.mediaPage}" is no Game Media page of this book, so the rounds show the image of their page.`);
+                return;
+            }
+            if (page.attrs["data-game"] !== gameId)
+                say("Its Game Media page is not in this game, so Bloom does not offer it.");
+            const rows = [...page.descendants()].map((e) => e.attrs["data-game-media-id"]);
+            for (const name of names)
+                if (!rows.includes(name))
+                    say(`A round names the row "${name}", which its Game Media page does not have, so it takes any.`);
+        });
+}
+
+/** Check the rows of a Game Media page. */
+export function checkGameMediaPage(page, add) {
+    if (!hasClass(page, "bloom-game-media-page")) return;
+    const table = [...page.descendants()].find((e) => hasClass(e, "game-media-table"));
+    const cells = (table?.children ?? []).filter((e) => hasClass(e, "bloom-cell"));
+    const types = ["image", "text", "video"];
+    const say = (message) => add("game/configuration", message, page);
+    if (
+        !cells.length ||
+        cells.length % 3 ||
+        cells.some((cell, i) => cell.attrs["data-content-type"] !== types[i % 3])
+    )
+        say("Each row of a Game Media page has three cells: an image, a text and a video.");
+    const ids = cells.map((c) => c.attrs["data-game-media-id"]).filter(Boolean);
+    if (new Set(ids).size < ids.length)
+        say("Two rows of a Game Media page have the same data-game-media-id, so a round cannot tell them apart.");
+}
+
 /** Check that the games and levels that a page and its buttons name are there. `pagesById` has the pages of the book. */
 export function checkNamesOfGames(page, pagesById, games, add) {
     const gameOf = (one) => games.get(one.attrs["data-game"]);

@@ -1,3 +1,4 @@
+import type { GameMediaSet } from "./gameMediaSets";
 import { act } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { renderRoot, unmountRoot } from "../../../utils/reactRender";
@@ -94,6 +95,7 @@ function open(
     page: HTMLElement,
     script = timesTable,
     onSave: (saved: LevelOfGame[]) => Promise<void> = saveAtOnce,
+    mediaSets: GameMediaSet[] = [],
 ): void {
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -103,6 +105,7 @@ function open(
             <EditRoundsDialog
                 usedLevels={["one"]}
                 levels={levels}
+                mediaSets={mediaSets}
                 onSave={onSave}
                 columns={makeRoundsColumns(script, page, "en")}
                 dialogEnvironment={{
@@ -450,4 +453,60 @@ test.each([
         choices: [],
     };
     expect(isItemValid(item, column)).toBe(expected);
+});
+
+describe("Game Media", () => {
+    const animals: GameMediaSet = {
+        pageId: "animals-page",
+        name: "Animals",
+        items: [
+            { id: "cow", image: "cow.png", text: "cow" },
+            { id: "sign", video: "video/sign.mp4", text: "only a sign" },
+        ],
+    };
+    const press = (element: Element) =>
+        act(() => {
+            element.dispatchEvent(
+                new MouseEvent("mousedown", { bubbles: true, button: 0 }),
+            );
+        });
+    const openWithMedia = (page: HTMLElement) =>
+        open(page, timesTable, saveAtOnce, [animals]);
+    const mediaButton = () =>
+        document.querySelector<HTMLElement>('[data-testid="round-media"]');
+    const choices = (role: string) =>
+        Array.from(document.querySelectorAll<HTMLElement>(`[role=${role}]`));
+
+    test("a book without Game Media pages is not asked about them", () => {
+        open(makePage([twoByFive]));
+        expect(find("media-set")).toBeNull();
+        expect(mediaButton()).toBeNull();
+    });
+
+    test("a level takes its images from a set, and a round names a row that has an image, or any", async () => {
+        openWithMedia(makePage([twoByFive, threeByFive]));
+        expect(mediaButton()).toBeNull();
+
+        press(
+            find("media-set").parentElement!.querySelector("[role=combobox]")!,
+        );
+        click(choices("option").find((o) => o.textContent === "Animals")!);
+        click(mediaButton()!);
+        const [, cow, sign] = choices("menuitem");
+        expect(cow.textContent).toContain("cow");
+        expect(sign.getAttribute("aria-disabled")).toBe("true");
+        click(cow);
+        await act(async () => okButton().click());
+
+        expect(levels[0].mediaPage).toBe("animals-page");
+        expect(
+            levels[0].rounds.map((r) => (r as { media?: string }).media),
+        ).toEqual(["cow", undefined]);
+    });
+
+    test("a level whose Game Media page is gone uses the image of the page", async () => {
+        openWithMedia(makePage([twoByFive], { mediaPage: "gone" }));
+        await act(async () => okButton().click());
+        expect(levels[0].mediaPage).toBeUndefined();
+    });
 });

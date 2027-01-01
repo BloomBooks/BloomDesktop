@@ -2,7 +2,6 @@ import { css } from "@emotion/react";
 import * as React from "react";
 import { useState } from "react";
 import { MenuItem } from "@mui/material";
-import { getButtonsOf, kNextButtonAnimationAttribute } from "bloom-player";
 import { Div } from "../../../react_components/l10nComponents";
 import { BloomCheckbox } from "../../../react_components/BloomCheckBox";
 import { useL10n } from "../../../react_components/l10nHooks";
@@ -14,7 +13,6 @@ import {
     ToolSettingsGroup,
 } from "../ToolSettings";
 import { parseNavigationURL } from "../../../react_components/LinkTargetChooser/parseNavigationURL";
-import { WayToGetAttentionSetting } from "./WayToGetAttentionSetting";
 import { getEditablePageBundleExports } from "../../js/workspaceFrames";
 import {
     changeGame,
@@ -82,9 +80,6 @@ const SettingsOfPage: React.FunctionComponent<{
         (!props.part || isSettingOfGame(name) === (props.part === "game"));
     const [settings, setSettings] = useState<WritableGamePageSettings>(() =>
         readWritableGamePageSettings(props.page),
-    );
-    const [attention, setAttention] = useState(
-        props.page.getAttribute(kNextButtonAnimationAttribute),
     );
     const [scoreText, setScoreText] = useState(settings.addScoreTo ?? "");
     const change = <K extends keyof WritableGamePageSettings>(
@@ -296,31 +291,6 @@ const SettingsOfPage: React.FunctionComponent<{
                         )}
                     </ToolSetting>
                 )}
-                {/* Only a page that offers Next has something to point to. */}
-                {props.part !== "game" &&
-                    getButtonsOf(props.page, "correct").includes("next") && (
-                        <WayToGetAttentionSetting
-                            testId="game-setting-buttonsAttention"
-                            label="Animate the 'Next' Button"
-                            l10nKey="EditTab.Toolbox.DragActivity.NextGetsAttention"
-                            value={attention}
-                            // A hand would cover the button.
-                            isOffered={(way) => !!way.isMovement}
-                            onChange={(value) => {
-                                if (value) {
-                                    props.page.setAttribute(
-                                        kNextButtonAnimationAttribute,
-                                        value,
-                                    );
-                                } else {
-                                    props.page.removeAttribute(
-                                        kNextButtonAnimationAttribute,
-                                    );
-                                }
-                                setAttention(value ?? null);
-                            }}
-                        />
-                    )}
             </ToolSettingsGroup>
         </>
     );

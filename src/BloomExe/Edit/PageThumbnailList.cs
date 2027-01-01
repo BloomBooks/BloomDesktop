@@ -228,6 +228,10 @@ namespace Bloom.Edit
                     return Model.CanCopyPage;
                 case "pastePage":
                     return Model.CanAddPages && Model.GetClipboardHasPage();
+                case "copyGame":
+                    return Model.CanCopyGame(page);
+                case "pasteGame":
+                    return Model.CanAddPages && Model.GetClipboardHasGame();
                 case "removePage":
                     return Model.CanDeletePage;
                 case "chooseDifferentLayout":
@@ -260,6 +264,12 @@ namespace Bloom.Edit
                     break;
                 case "pastePage":
                     Model.PastePage(page);
+                    break;
+                case "copyGame":
+                    Model.CopyGame(page);
+                    break;
+                case "pasteGame":
+                    Model.PasteGame(page);
                     break;
                 case "removePage":
                     // The browser side has already confirmed with the user (BL-16421).

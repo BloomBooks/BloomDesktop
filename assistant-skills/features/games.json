@@ -320,7 +320,7 @@
                 "tray of items",
                 "stack of cards"
             ],
-            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > drag the picture of the drawer, whose tooltip is [Drawer, for more items than fit on the page](EditTab.Toolbox.DragActivity.Drawer.Tooltip), onto the page, and drop things in it. While the drawer is selected, the Game Tool has its settings: [Scroll controls](EditTab.Toolbox.DragActivity.Drawer.Controls), [Swipe to scroll](EditTab.Toolbox.DragActivity.Drawer.Swipe), [Items at the ends](EditTab.Toolbox.DragActivity.Drawer.Ends), [Rows](EditTab.Toolbox.DragActivity.Drawer.Rows), [Items can be](EditTab.Toolbox.DragActivity.Drawer.Use), [Used items](EditTab.Toolbox.DragActivity.Drawer.Used), [Show pictures as cards](EditTab.Toolbox.DragActivity.Drawer.Cards), [Background](EditTab.Toolbox.DragActivity.Drawer.Background)",
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > drag the picture of the drawer, whose tooltip is [Drawer, for more items than fit on the page](EditTab.Toolbox.DragActivity.Drawer.Tooltip), onto the page, and drop things in it. While the drawer is selected, the Game Tool has its settings: [Scroll controls](EditTab.Toolbox.DragActivity.Drawer.Controls), [Swipe to scroll](EditTab.Toolbox.DragActivity.Drawer.Swipe), [Items at the ends](EditTab.Toolbox.DragActivity.Drawer.Ends), [Rows](EditTab.Toolbox.DragActivity.Drawer.Rows), [Items can be](EditTab.Toolbox.DragActivity.Drawer.Use), [Used items](EditTab.Toolbox.DragActivity.Drawer.Used), [Show images as cards](EditTab.Toolbox.DragActivity.Drawer.Cards), [Background](EditTab.Toolbox.DragActivity.Drawer.Background)",
             "stores": "an element with the class game-drawer, and data-in-drawer on the things in it",
             "see": "skills/games-drag/SKILL.md#more-things-than-fit",
             "agent": "files",
@@ -338,7 +338,7 @@
                 "flash card look",
                 "frame a picture in the game"
             ],
-            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > drag the picture of the card, whose tooltip is [Card: a picture with a border](EditTab.Toolbox.DragActivity.Card.Tooltip), onto the page. For a picture that is there: select it and tick [Show as a card](EditTab.Toolbox.DragActivity.ShowAsCard) in the Game Tool",
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > drag the picture of the card, whose tooltip is [Card: an image with a border](EditTab.Toolbox.DragActivity.Card.Tooltip), onto the page. For a picture that is there: select it and tick [Show as a card](EditTab.Toolbox.DragActivity.ShowAsCard) in the Game Tool",
             "stores": "data-show-as-card on the element of the picture",
             "see": "skills/games-drag/SKILL.md#more-things-than-fit",
             "agent": "files",
@@ -347,7 +347,7 @@
         },
         {
             "id": "game-attention",
-            "name": "Invite to tap or drag: a picture, text, video or sound button on a game page that pulses or wiggles, or a hand that shows how to tap or drag it",
+            "name": "Animate until touched: a picture, text, video or sound button on a game page that pulses or wiggles, or a hand that shows how to tap or drag it",
             "says": [
                 "make the play button pulse",
                 "animate the start button",
@@ -357,7 +357,7 @@
                 "make a picture wiggle",
                 "a hand that shows how to drag"
             ],
-            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > select the thing on the page > choose under [Invite to tap or drag](EditTab.Toolbox.DragActivity.GetAttention). It shows only in play",
+            "where": "The [Edit](EditTab.Edit) tab > the tools at the right > [Game Tool](EditTab.Toolbox.GameTool) (if it is not listed, tick it under [More...](EditTab.Toolbox.More)) > select the thing on the page > choose under [Animate until touched](EditTab.Toolbox.DragActivity.GetAttention). It shows only in play",
             "stores": "data-get-attention on the element",
             "see": "skills/games/SKILL.md",
             "agent": "files",
@@ -429,6 +429,44 @@
             "note": "Only a game with a script has levels, and the button shows only when the script has rounds to edit. Nobody can make such a game in Bloom's window: you make it (skills/games-scripted/SKILL.md), or the person copies a page of one from another book. Readers choose a level on a [Game Menu](TemplateBooks.PageLabel.Game Menu) page, which needs a button for a level that is added later."
         },
         {
+            "id": "game-media",
+            "name": "Game Media page: images for the rounds of a game to take from",
+            "says": [
+                "a different image in each round",
+                "count bananas and then lions",
+                "random images in the game",
+                "different pictures every time they play",
+                "choose the image for each question",
+                "a hidden page that holds images",
+                "use the animals in the second level",
+                "more than one thing to count"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > Game Media. Give it a name, and put an image in each row; \"Add a row\" is below the table, and the buttons to move or delete a row show at its right when the mouse is over it. Then, on a page of the game, [Game Tool](EditTab.Toolbox.GameTool) > [Levels and Rounds...](EditTab.Toolbox.GameTool.LevelsAndRoundsButton) > Game Media on the line of a level, and beside each round the row that it shows, or Any",
+            "stores": "data-game-media-id on the first cell of each row of the page; mediaPage of a level and media of a round, in the games of the data div",
+            "see": "skills/games-scripted/game-media.md",
+            "agent": "files",
+            "feature": "Game",
+            "tier": "Pro",
+            "note": "Only for a game that has rounds and repeats an image, such as a counting game. Readers never see the page. Its texts and videos do not reach the game yet, nor does the sound that an image can have."
+        },
+        {
+            "id": "copy-game",
+            "name": "Copy Game: all the pages of a game at once, in the same book or to another",
+            "says": [
+                "copy the whole game",
+                "use this game in another book",
+                "duplicate the game",
+                "a second version of the game with other images",
+                "move a game to a different book",
+                "the menu leads to the old game after I copied the pages"
+            ],
+            "where": "The [Edit](EditTab.Edit) tab > right-click a page of the game in the list at the left > [Copy Game](EditTab.CopyGame); then right-click a page of this book or another > [Paste Game](EditTab.PasteGame)",
+            "agent": "files",
+            "feature": "Game",
+            "tier": "Pro",
+            "note": "Copy Game is there only when the game has more than one page. The copy is a game of its own, with its own name, levels and score. [Copy Page](EditTab.CopyPage) copies one page: in the same book it stays in its game; in another book a page that is played brings its script, theme and Game Media, and a menu, a score page or a Game Media page joins the nearest game there."
+        },
+        {
             "id": "game-menu",
             "name": "[Game Menu](TemplateBooks.PageLabel.Game Menu): a page with a button for each level of a game",
             "says": [
@@ -460,7 +498,7 @@
                 "play again button",
                 "final score"
             ],
-            "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Score Page](TemplateBooks.PageLabel.Score Page). Add it after the last page of the game. The [Game Tool](EditTab.Toolbox.GameTool) then has things to drag onto it: [Score](EditTab.Toolbox.GameTool.ScorePage.Picture), a row of stars, [Score in words](EditTab.Toolbox.GameTool.ScorePage.Words), [Play again](EditTab.Toolbox.DragActivity.PlayAgainButton) and [Menu](EditTab.Toolbox.GameTool.ScorePage.Menu), and also pictures, text and videos. [Pictures](EditTab.Toolbox.GameTool.ScorePage.Pictures) there says how many stars: [One for each point](EditTab.Toolbox.GameTool.ScorePage.Pictures.EachPoint), 3 or 5",
+            "where": "The [Edit](EditTab.Edit) tab > [Add Page](EditTab.AddPageDialog.AddPageButton) > [Games Pages](TemplateBooks.BookName.Games Pages) > [Score Page](TemplateBooks.PageLabel.Score Page). Add it after the last page of the game. The [Game Tool](EditTab.Toolbox.GameTool) then has things to drag onto it: [Score](EditTab.Toolbox.GameTool.ScorePage.Picture), a row of stars, [Score in words](EditTab.Toolbox.GameTool.ScorePage.Words), [Play again](EditTab.Toolbox.DragActivity.PlayAgainButton) and [Menu](EditTab.Toolbox.GameTool.ScorePage.Menu), and also pictures, text and videos. [Images](EditTab.Toolbox.GameTool.ScorePage.Pictures) there says how many stars: [One for each point](EditTab.Toolbox.GameTool.ScorePage.Pictures.EachPoint), 3 or 5",
             "stores": "data-game on the page, and no data-activity; data-repeat on the picture",
             "see": "skills/games-scripted/scores.md#a-page-with-the-score",
             "agent": "files",

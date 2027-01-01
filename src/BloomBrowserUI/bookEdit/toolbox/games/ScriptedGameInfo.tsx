@@ -34,8 +34,9 @@ export const EditRoundsButton: React.FunctionComponent = () => (
 );
 
 /**
- * For a game that a script plays (see scriptedGames.ts): only the Assistant can change what happens in it. This opens the
- * Assistant with the beginning of a request, which the author finishes. Nothing while the author does not have the Assistant.
+ * Opens the Assistant with the beginning of a request to change the game, which the author finishes. Only the Assistant can
+ * change a script that plays a game (see scriptedGames.ts), or give one to a game that has none. Nothing while the author does
+ * not have the Assistant.
  */
 export const ChangeGameWithAssistant: React.FunctionComponent<{
     gameName: string;

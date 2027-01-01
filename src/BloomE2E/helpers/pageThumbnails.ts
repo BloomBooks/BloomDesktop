@@ -34,6 +34,8 @@ import { slowed } from "../fixtures/slowMode";
 export type PageMenuCommand =
     | "Copy Page"
     | "Paste Page"
+    | "Copy Game"
+    | "Paste Game"
     | "Duplicate Page"
     | "Duplicate Page Many Times..."
     | "Choose Different Layout"
@@ -44,6 +46,8 @@ export type PageMenuCommand =
 const COMMAND_ID: Record<PageMenuCommand, string> = {
     "Copy Page": "copyPage",
     "Paste Page": "pastePage",
+    "Copy Game": "copyGame",
+    "Paste Game": "pasteGame",
     "Duplicate Page": "duplicatePage",
     "Duplicate Page Many Times...": "duplicatePageManyTimes",
     "Choose Different Layout": "chooseDifferentLayout",

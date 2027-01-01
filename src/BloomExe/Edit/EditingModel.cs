@@ -22,6 +22,7 @@ using Bloom.web;
 using Bloom.web.controllers;
 using L10NSharp;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using SIL.Code;
 using SIL.IO;
 using SIL.Progress;
@@ -357,7 +358,12 @@ namespace Bloom.Edit
         }
 
         private Form _oldActiveForm;
-        private SafeXmlElement _pageDivFromCopyPage;
+
+        // One page, or all the pages of a game (_copiedGame). Null until something is copied.
+        private List<SafeXmlElement> _copiedPageDivs;
+
+        // For Copy Game: the game, as it was then. Null for Copy Page.
+        private JObject _copiedGame;
         private string _bookPathFromCopyPage;
 
         internal BloomWebSocketServer EditModelSocketServer
@@ -2939,7 +2945,55 @@ namespace Bloom.Edit
 
         public bool GetClipboardHasPage()
         {
-            return _pageDivFromCopyPage != null;
+            return _copiedPageDivs != null && _copiedGame == null;
+        }
+
+        public bool GetClipboardHasGame()
+        {
+            return _copiedGame != null;
+        }
+
+        /// <summary>
+        /// The pages of the game that this page is in, in order. Empty when it is in none.
+        /// </summary>
+        private static List<IPage> GetPagesOfSameGame(IPage page)
+        {
+            string GetGame(IPage p) =>
+                p.GetDivNodeForThisPage().GetAttribute(GamesOfBook.kGameAttribute);
+            var game = GetGame(page);
+            return string.IsNullOrEmpty(game)
+                ? new List<IPage>()
+                : page.Book.GetPages().Where(p => !p.IsXMatter && GetGame(p) == game).ToList();
+        }
+
+        /// <summary>
+        /// Whether Copy Game would do something that Copy Page does not: the game has more pages than this one.
+        /// </summary>
+        public bool CanCopyGame(IPage page) => CanCopyPage && GetPagesOfSameGame(page).Count > 1;
+
+        /// <summary>
+        /// Remember all the pages of the game that this page is in, and the game itself, for Paste Game.
+        /// </summary>
+        public void CopyGame(IPage page)
+        {
+            if (!SaveCurrentPageAndBook())
+                return;
+            var gameId = page.GetDivNodeForThisPage().GetAttribute(GamesOfBook.kGameAttribute);
+            CopyPages(
+                GetPagesOfSameGame(page),
+                (JObject)GamesOfBook.Read(page.Book.BookData)[gameId]
+            );
+        }
+
+        private void CopyPages(List<IPage> pages, JObject game)
+        {
+            // Clone, so that if the user changes the page after doing the copy, when they paste
+            // they get the page as it was, not as it is now.
+            _copiedPageDivs = pages
+                .Select(page => (SafeXmlElement)page.GetDivNodeForThisPage().CloneNode(true))
+                .ToList();
+            _copiedGame = game;
+            _bookPathFromCopyPage = pages[0].Book.GetPathHtmlFile();
         }
 
         public void CopyPage(IPage page)
@@ -2950,19 +3004,44 @@ namespace Bloom.Edit
             // after the current selection (see DeterminePageWhichWouldPrecedeNextInsertion).
             if (!SaveCurrentPageAndBook())
                 return;
-            // Clone, so that if the user changes the page after doing the copy, when they paste
-            // they get the page as it was, not as it is now.
-            _pageDivFromCopyPage = (SafeXmlElement)page.GetDivNodeForThisPage().CloneNode(true);
-            _bookPathFromCopyPage = page.Book.GetPathHtmlFile();
+            CopyPages(new List<IPage> { page }, null);
         }
 
         /// <summary>
-        /// Paste the previously saved _pageDivFromCopyPage as a new page.
+        /// Paste the previously copied page as a new page.
         /// </summary>
         /// <param name="pageToPasteAfter">This is NOT the page we are to paste!</param>
         public void PastePage(IPage pageToPasteAfter)
         {
-            var templateBook = pageToPasteAfter.Book; // default is to assume it's from the same book
+            // false => don't need analytics on use of template pages
+            OnInsertPage(
+                GetCopiedPages(pageToPasteAfter.Book).Single(),
+                new PageInsertEventArgs(false)
+            );
+        }
+
+        /// <summary>
+        /// Paste the previously copied game: all its pages, as a game of its own.
+        /// </summary>
+        /// <param name="pageToPasteAfter">This is NOT a page we are to paste!</param>
+        public void PasteGame(IPage pageToPasteAfter)
+        {
+            var pages = GetCopiedPages(pageToPasteAfter.Book);
+            MergeCurrentPageThenSave(() =>
+            {
+                var newPageId = CurrentBook.InsertGameAfter(
+                    DeterminePageWhichWouldPrecedeNextInsertion(),
+                    pages,
+                    _copiedGame
+                );
+                Logger.WriteEvent("Paste Game");
+                return newPageId;
+            });
+        }
+
+        private List<IPage> GetCopiedPages(Book.Book currentBook)
+        {
+            var templateBook = currentBook; // default is to assume it's from the same book
             bool fromAnotherBook = templateBook.GetPathHtmlFile() != _bookPathFromCopyPage;
             if (fromAnotherBook)
             {
@@ -2976,15 +3055,9 @@ namespace Bloom.Edit
                         _bookPathFromCopyPage
                     ) ?? templateBook;
             }
-            var pageForPasting = new Page(
-                templateBook,
-                _pageDivFromCopyPage,
-                "not used",
-                "not used",
-                x => _pageDivFromCopyPage
-            );
-            // false => don't need analytics on use of template pages
-            OnInsertPage(pageForPasting, new PageInsertEventArgs(false));
+            return _copiedPageDivs
+                .Select(div => (IPage)new Page(templateBook, div, "not used", "not used", x => div))
+                .ToList();
         }
 
         public void AdjustPageZoom(int delta)

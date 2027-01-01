@@ -1661,7 +1661,9 @@ namespace Bloom.Publish.Epub
                 || pageElement.GetAttribute("class").Contains("bloom-interactive-page")
             )
             {
-                PublishHelper.CollectPageLabel(pageElement, _omittedPageLabels);
+                // Nobody misses a page that no reader ever sees.
+                if (!pageElement.HasClass(GamesOfBook.kMediaPageClass))
+                    PublishHelper.CollectPageLabel(pageElement, _omittedPageLabels);
                 return false;
             }
 

@@ -140,19 +140,19 @@ export function getGameValueChoices(page: HTMLElement): GameValueChoice[] {
             value: "points",
             of: "3",
             l10nId: `${id}.ScoreOutOf3`,
-            label: "Score, out of 3 pictures",
+            label: "Score, out of 3 images",
         },
         {
             value: "points",
             of: "5",
             l10nId: `${id}.ScoreOutOf5`,
-            label: "Score, out of 5 pictures",
+            label: "Score, out of 5 images",
         },
         {
             value: "points",
             of: "mostPoints",
             l10nId: `${id}.EachPoint`,
-            label: "Score, one picture for each point",
+            label: "Score, one image for each point",
         },
     ];
 }

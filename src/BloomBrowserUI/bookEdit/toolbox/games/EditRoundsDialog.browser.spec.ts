@@ -49,6 +49,7 @@ beforeEach(async () => {
     root.render(
         React.createElement(EditRoundsDialog, {
             usedLevels: [],
+            mediaSets: [],
             levels: [
                 {
                     id: "one",
