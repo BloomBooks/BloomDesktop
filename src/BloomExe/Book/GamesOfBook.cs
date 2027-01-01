@@ -248,6 +248,27 @@ namespace Bloom.Book
         public static string GetGameId(IPage page) =>
             page.GetDivNodeForThisPage().GetAttribute(kGameAttribute);
 
+        /// <summary>The game that this page is in, or null when it is in none.</summary>
+        public static JObject GetGame(IPage page) =>
+            (JObject)Read(page.Book.BookData)[GetGameId(page)];
+
+        /// <summary>
+        /// The pages to copy with the game that this page is in, in order: those in the game, and the Game Media pages that it
+        /// uses, which can be in the game from which its author split it. Empty when the page is in no game.
+        /// </summary>
+        public static List<IPage> GetPagesToCopyWithGame(IPage page)
+        {
+            var game = GetGame(page);
+            if (game == null)
+                return new List<IPage>();
+            var gameId = GetGameId(page);
+            var mediaPages = GetMediaPages(game).ToHashSet();
+            return page
+                .Book.GetPages()
+                .Where(p => (GetGameId(p) == gameId || mediaPages.Contains(p.Id)) && !p.IsXMatter)
+                .ToList();
+        }
+
         private static List<SafeXmlElement> GetPagesOfGame(
             string gameId,
             IEnumerable<SafeXmlElement> pages

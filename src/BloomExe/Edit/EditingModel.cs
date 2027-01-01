@@ -22,7 +22,6 @@ using Bloom.web;
 using Bloom.web.controllers;
 using L10NSharp;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using SIL.Code;
 using SIL.IO;
 using SIL.Progress;
@@ -359,12 +358,8 @@ namespace Bloom.Edit
 
         private Form _oldActiveForm;
 
-        // One page, or all the pages of a game (_copiedGame). Null until something is copied.
-        private List<SafeXmlElement> _copiedPageDivs;
-
-        // For Copy Game: the game, as it was then. Null for Copy Page.
-        private JObject _copiedGame;
-        private string _bookPathFromCopyPage;
+        // Null until something is copied.
+        private CopiedPages _copiedPages;
 
         internal BloomWebSocketServer EditModelSocketServer
         {
@@ -2946,43 +2941,20 @@ namespace Bloom.Edit
         /// <summary>Whether Paste Page has something to paste: the last thing copied was one page.</summary>
         public bool GetClipboardHasPage()
         {
-            return _copiedPageDivs != null && _copiedGame == null;
+            return _copiedPages != null && _copiedPages.Game == null;
         }
 
         /// <summary>Whether Paste Game has something to paste: the last thing copied was a whole game.</summary>
         public bool GetClipboardHasGame()
         {
-            return _copiedGame != null;
-        }
-
-        /// <summary>
-        /// The pages to copy with the game that this page is in, in order: those in the game, and the Game Media pages that it
-        /// uses, which can be in the game from which its author split it.
-        /// </summary>
-        private static List<IPage> GetPagesOfGame(IPage page, JObject game)
-        {
-            var gameId = GamesOfBook.GetGameId(page);
-            var mediaPages = GamesOfBook.GetMediaPages(game).ToHashSet();
-            return page
-                .Book.GetPages()
-                .Where(p =>
-                    (GamesOfBook.GetGameId(p) == gameId || mediaPages.Contains(p.Id))
-                    && !p.IsXMatter
-                )
-                .ToList();
+            return _copiedPages?.Game != null;
         }
 
         /// <summary>
         /// Whether Copy Game would do something that Copy Page does not: the game has more pages than this one.
         /// </summary>
         public bool CanCopyGame(IPage page) =>
-            CanCopyPage
-            && GetGameOfPage(page) is JObject game
-            && GetPagesOfGame(page, game).Count > 1;
-
-        // Null when the page is in no game.
-        private static JObject GetGameOfPage(IPage page) =>
-            (JObject)GamesOfBook.Read(page.Book.BookData)[GamesOfBook.GetGameId(page)];
+            CanCopyPage && GamesOfBook.GetPagesToCopyWithGame(page).Count > 1;
 
         /// <summary>
         /// Remember all the pages of the game that this page is in, and the game itself, for Paste Game.
@@ -2991,19 +2963,10 @@ namespace Bloom.Edit
         {
             if (!SaveCurrentPageAndBook())
                 return;
-            var game = GetGameOfPage(page);
-            CopyPages(GetPagesOfGame(page, game), game);
-        }
-
-        private void CopyPages(List<IPage> pages, JObject game)
-        {
-            // Clone, so that if the user changes the page after doing the copy, when they paste
-            // they get the page as it was, not as it is now.
-            _copiedPageDivs = pages
-                .Select(page => (SafeXmlElement)page.GetDivNodeForThisPage().CloneNode(true))
-                .ToList();
-            _copiedGame = game;
-            _bookPathFromCopyPage = pages[0].Book.GetPathHtmlFile();
+            _copiedPages = new CopiedPages(
+                GamesOfBook.GetPagesToCopyWithGame(page),
+                GamesOfBook.GetGame(page)
+            );
         }
 
         public void CopyPage(IPage page)
@@ -3014,7 +2977,7 @@ namespace Bloom.Edit
             // after the current selection (see DeterminePageWhichWouldPrecedeNextInsertion).
             if (!SaveCurrentPageAndBook())
                 return;
-            CopyPages(new List<IPage> { page }, null);
+            _copiedPages = new CopiedPages(new[] { page });
         }
 
         /// <summary>
@@ -3025,7 +2988,9 @@ namespace Bloom.Edit
         {
             // false => don't need analytics on use of template pages
             OnInsertPage(
-                GetCopiedPages(pageToPasteAfter.Book).Single(),
+                _copiedPages
+                    .GetPagesToInsert(pageToPasteAfter.Book, _sourceCollectionsList)
+                    .Single(),
                 new PageInsertEventArgs(false)
             );
         }
@@ -3036,39 +3001,21 @@ namespace Bloom.Edit
         /// <param name="pageToPasteAfter">This is NOT a page we are to paste!</param>
         public void PasteGame(IPage pageToPasteAfter)
         {
-            var pages = GetCopiedPages(pageToPasteAfter.Book);
+            var pages = _copiedPages.GetPagesToInsert(
+                pageToPasteAfter.Book,
+                _sourceCollectionsList
+            );
+            var game = _copiedPages.Game;
             MergeCurrentPageThenSave(() =>
             {
                 var newPageId = CurrentBook.InsertGameAfter(
                     DeterminePageWhichWouldPrecedeNextInsertion(),
                     pages,
-                    _copiedGame
+                    game
                 );
                 Logger.WriteEvent("Paste Game");
                 return newPageId;
             });
-        }
-
-        // The copied pages, to be inserted into this book.
-        private List<IPage> GetCopiedPages(Book.Book destination)
-        {
-            var templateBook = destination; // default is to assume it's from the same book
-            bool fromAnotherBook = templateBook.GetPathHtmlFile() != _bookPathFromCopyPage;
-            if (fromAnotherBook)
-            {
-                // Copying from some other book. We need an actual book object, just like when we insert a page from a template,
-                // at least in order to properly copy any images and styles used on the page that are not in the
-                // destination book.
-                // If for some reason (since renamed?) we can't get it, just do the best we can...images and styles may
-                // not be right, but we can still paste the content of the page.
-                templateBook =
-                    _sourceCollectionsList.FindAndCreateTemplateBookByFullPath(
-                        _bookPathFromCopyPage
-                    ) ?? templateBook;
-            }
-            return _copiedPageDivs
-                .Select(div => (IPage)new Page(templateBook, div, "not used", "not used", x => div))
-                .ToList();
         }
 
         public void AdjustPageZoom(int delta)

@@ -4,6 +4,7 @@ using System.Linq;
 using Bloom;
 using Bloom.Book;
 using Bloom.Collection;
+using Bloom.Edit;
 using Bloom.SafeXml;
 using BloomTemp;
 using Newtonsoft.Json.Linq;
@@ -102,14 +103,11 @@ namespace BloomTests.Book
         )
         {
             var before = Pages(destination).Select(IdOf).ToHashSet();
-            var pages = source
-                .GetPages()
-                .Where(p => GameOf(p.GetDivNodeForThisPage()) == "g")
-                .ToList();
+            var page = source.GetPages().First(p => GamesOfBook.GetGameId(p) == "g");
             var firstId = destination.InsertGameAfter(
                 destination.GetPage(after),
-                pages,
-                (JObject)GamesOfBook.Read(source.BookData)["g"]
+                GamesOfBook.GetPagesToCopyWithGame(page),
+                GamesOfBook.GetGame(page)
             );
             var added = Pages(destination).Where(p => !before.Contains(IdOf(p))).ToList();
             Assert.That(firstId, Is.EqualTo(IdOf(added[0])));
@@ -151,6 +149,47 @@ namespace BloomTests.Book
             );
             // What does not name a page is as it was.
             Assert.That((string)game["levels"][0]["rounds"][0]["media"], Is.EqualTo("row1"));
+        }
+
+        /// <summary>A game that was split from another still takes its images from the media page in that one.</summary>
+        [Test]
+        public void GetPagesToCopyWithGame_IncludesMediaPageOfAnotherGame()
+        {
+            var book = MakeBook(
+                "split",
+                kPagesOfGame + kOrdinaryPage + kOtherGamePage,
+                "{'g':"
+                    + kGame
+                    + ",'o':"
+                    + kOtherGame.Replace("'id':'x1',", "'id':'x1','mediaPage':'media',")
+                    + "}"
+            );
+
+            List<string> PagesCopiedFrom(string id) =>
+                GamesOfBook.GetPagesToCopyWithGame(book.GetPage(id)).Select(p => p.Id).ToList();
+
+            Assert.That(PagesCopiedFrom("other"), Is.EqualTo(new[] { "media", "other" }));
+            Assert.That(
+                PagesCopiedFrom("end"),
+                Is.EqualTo(new[] { "menu", "play", "media", "end" })
+            );
+            Assert.That(PagesCopiedFrom("ordinary"), Is.Empty);
+        }
+
+        /// <summary>What is pasted is the page as it was when it was copied.</summary>
+        [Test]
+        public void CopiedPages_OriginalChangesAfterCopy_CopyDoesNot()
+        {
+            var book = MakeSource();
+            var page = book.GetPage("play");
+            var copied = new CopiedPages(new[] { page });
+
+            page.GetDivNodeForThisPage().SetAttribute("data-game-level", "changed");
+
+            // From the same book, so it needs nothing to find the book with.
+            var toInsert = copied.GetPagesToInsert(book, null).Single().GetDivNodeForThisPage();
+            Assert.That(toInsert.GetAttribute("data-game-level"), Is.EqualTo("l1"));
+            Assert.That(copied.Game, Is.Null);
         }
 
         /// <summary>A PDF shows the pages of a game, but not its Game Media, which no reader sees.</summary>
