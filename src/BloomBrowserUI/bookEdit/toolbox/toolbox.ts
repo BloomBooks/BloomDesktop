@@ -165,8 +165,8 @@ export interface ITool {
 // into React (ToolboxRoot.tsx and the store); what stays is what has to run in this frame,
 // because this is the cross-frame API the page and the shell call through window.toolboxBundle.
 export class ToolBox {
-    // The sidebar is shown and hidden by a checkbox in the workspace frame, not by us, so
-    // this is the truth about whether the toolbox is showing. (It is mirrored into the
+    // The sidebar is shown and hidden by the workspace, not by us. Its checkbox always shows the
+    // workspace's record of whether the toolbox is showing (see workspaceRoot.ts). (It is mirrored into the
     // toolbox state store, which is how the tools' lifecycle follows it; see
     // syncToolboxVisibilityFromDom.) Returns false rather than throwing if there is no such
     // checkbox, which is the case in unit tests and other hosts of the toolbox UI.

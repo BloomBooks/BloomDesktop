@@ -114,6 +114,21 @@ namespace Bloom.Api
         }
 
         /// <summary>
+        /// The names of the endpoints now registered whose names start with <paramref name="prefix"/>
+        /// (lower case, e.g. "external/"), sorted.
+        /// </summary>
+        internal string[] GetRegisteredEndpoints(string prefix)
+        {
+            lock (_endpointRegistrationsLock)
+            {
+                return _exactEndpointRegistrations
+                    .Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal))
+                    .OrderBy(key => key, StringComparer.Ordinal)
+                    .ToArray();
+            }
+        }
+
+        /// <summary>
         /// Clear all handlers that were not marked as application level handlers
         /// </summary>
         public void ClearProjectLevelHandlers()
@@ -209,6 +224,13 @@ namespace Bloom.Api
                 );
             }
             return registration; // return it so the caller can say  RegisterEndpointHandler().Measurable();
+        }
+
+        /// <param name="pattern">in lower case, without slashes at the ends</param>
+        internal BaseEndpointRegistration GetRegistrationForTests(string pattern)
+        {
+            lock (_endpointRegistrationsLock)
+                return _exactEndpointRegistrations[pattern];
         }
 
         /// <summary>
@@ -375,6 +397,9 @@ namespace Bloom.Api
             return false;
         }
 
+        // Endpoints that programs other than Bloom call.
+        internal const string kExternalPrefix = "external/";
+
         private static bool ShouldReportMissingApiEndpoint(string endpointPath)
         {
             // There are older books out in the wild in which the src for branding images included
@@ -382,7 +407,11 @@ namespace Bloom.Api
             // Note that this will eventually result in a 404. That's ok because
             // the docs in the wild have `onerror="this.style.display='none'"`,
             // so we don't get the missing image indicator in the preview. See BL-16300.
-            return endpointPath != "branding/image";
+            if (endpointPath == "branding/image")
+                return false;
+            // An outside program may be guessing, or written for another version of Bloom, or early
+            // (these endpoints exist only while a collection is open), so this is no bug in Bloom.
+            return !endpointPath.StartsWith(kExternalPrefix, StringComparison.Ordinal);
         }
 
         private static void ReportMissingApiEndpoint(IRequestInfo info, string localPath)
@@ -406,6 +435,11 @@ namespace Bloom.Api
             string localPathLc
         )
         {
+            if (endpointRegistration.OnlyForBloomsPages && !PagePass.IsFromBloomsPage(info))
+            {
+                info.WriteError(403, "Only Bloom's own pages may ask for this.");
+                return true;
+            }
             // Note this request while it runs, so that a Freeze Doctor report can say what Bloom was
             // actually doing when it stopped responding. Instrumented HERE rather than at the outer
             // dispatch because this is where the work — and the waiting on the sync locks in the method below —

@@ -3,6 +3,49 @@
 // work, which must run in the PAGE frame (aiImageEditorPageCommands.ts). Deliberately pure —
 // no DOM, no api calls — so it is safe in every bundle either half lands in.
 
+import {
+    getSuggestedImageTargetForFraction,
+    IDigitalScreen,
+    IPageMetrics,
+} from "../js/imageTargetResolution";
+
+// The part of a book image that has to do with its size.
+export interface IAiImageEditorSizedImage {
+    // How much of its page this slot covers, as C# read it out of the book's HTML. Normally
+    // always present, because the book goes through the per-page pass first when it needs it
+    // (BL-16852); null only if that pass did not run or failed, and the slot then gets no "Auto"
+    // size.
+    fractionOfPage?: { width: number; height: number } | null;
+    // What size this slot would like its image to be, worked out below from fractionOfPage, how
+    // big the pages of this book are, and the book's digitalScreen limit. C# does no arithmetic
+    // here, because only a laid-out browser page knows the page size. (fractionOfPage itself
+    // rides along to the editor, which ignores fields it does not know.)
+    suggestedTarget?: { width: number; height: number; memo: string };
+}
+
+// Gives each image the size that its slot wants, on a book whose pages are like `page`. An image
+// whose share of its page is not known gets none.
+export function addSuggestedTargetsForPage(
+    bookImages: IAiImageEditorSizedImage[],
+    page: IPageMetrics,
+    digitalScreen: IDigitalScreen,
+): void {
+    bookImages.forEach((bookImage) => {
+        if (!bookImage.fractionOfPage) return;
+        const suggestion = getSuggestedImageTargetForFraction(
+            bookImage.fractionOfPage,
+            page,
+            digitalScreen,
+        );
+        if (!suggestion) return;
+        bookImage.suggestedTarget = {
+            width: suggestion.width,
+            height: suggestion.height,
+            memo: suggestion.memo,
+        };
+    });
+}
+
 // The image the user right-clicked, as the page frame reports it to C# and as C# hands it
 // back to the overlay once the page has been saved. Plain data, because the save reloads
 // the page frame: a live element reference would not survive the round trip. The page id

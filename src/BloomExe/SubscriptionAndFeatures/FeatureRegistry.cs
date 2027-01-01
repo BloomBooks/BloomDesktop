@@ -31,6 +31,7 @@ namespace Bloom.SubscriptionAndFeatures
         Bookshelf,
         AppBuilder,
         AiImageEditing,
+        AiAssistant, // talking with one's own AI in the sidebar
         Table,
     }
 
@@ -210,6 +211,15 @@ namespace Bloom.SubscriptionAndFeatures
             {
                 Feature = FeatureName.AiImageEditing,
                 SubscriptionTier = SubscriptionTier.Pro,
+            },
+            new FeatureInfo
+            {
+                Feature = FeatureName.AiAssistant,
+                SubscriptionTier = SubscriptionTier.Pro,
+                ExperimentalFeatureToken = Bloom.ExperimentalFeatures.kAssistant,
+                // The AI can change every book in the collection, so a selected Playground book must
+                // not unlock it.
+                UnlockedByPlayground = false,
             },
             new FeatureInfo
             {

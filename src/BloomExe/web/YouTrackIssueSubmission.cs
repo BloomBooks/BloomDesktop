@@ -39,6 +39,15 @@ namespace Bloom
         private readonly string _youTrackBaseSite;
         private readonly List<string> _filesToAttach = new List<string>();
 
+        // Anyone can read our issues, so what only the developers should see says so.
+        private static object VisibleToDevelopersOnly =>
+            new Dictionary<string, object>()
+            {
+                { "$type", "LimitedVisibility" },
+                { "permittedGroups", new[] { new { id = kDevelopersGroupId } } },
+            };
+        private const string kDevelopersGroupId = "25-3";
+
         /// <summary>
         /// A new instance should be constructed for every issue.
         /// </summary>
@@ -102,7 +111,7 @@ namespace Bloom
         /// <remarks>
         /// https://www.jetbrains.com/help/youtrack/standalone/api-howto-create-issue.html
         /// </remarks>
-        public string SubmitToYouTrack(string summary, string description)
+        public virtual string SubmitToYouTrack(string summary, string description)
         {
             string youTrackIssueId = "failed";
             try
@@ -160,20 +169,15 @@ namespace Bloom
             return youTrackIssueId;
         }
 
-        public bool AddCommentToIssue(string youTrackIssueId, string comment)
+        public virtual bool AddCommentToIssue(string youTrackIssueId, string comment)
         {
             try
             {
-                const string developersGroupId = "25-3";
                 var commentData = new
                 {
                     text = comment,
                     silent = "true",
-                    visibility = new Dictionary<string, object>()
-                    {
-                        { "$type", "LimitedVisibility" },
-                        { "permittedGroups", new[] { new { id = developersGroupId } } },
-                    },
+                    visibility = VisibleToDevelopersOnly,
                 };
 
                 var jsonstring = JsonConvert.SerializeObject(commentData);
@@ -257,6 +261,48 @@ namespace Bloom
             }
 
             return string.IsNullOrEmpty(problem);
+        }
+
+        /// <summary>
+        /// Attach a file to an issue so that only the developers can see it.
+        /// </summary>
+        /// <returns>null if that worked, or else what went wrong</returns>
+        public virtual string AttachFileForDevelopers(string youTrackIssueId, string filePath)
+        {
+            string problem = null;
+            try
+            {
+                // YouTrack can only be told who may see a file in the request that creates it if the
+                // file is in JSON.
+                var json = JsonConvert.SerializeObject(
+                    new
+                    {
+                        name = Path.GetFileName(filePath),
+                        base64Content = "data:application/octet-stream;base64,"
+                            + Convert.ToBase64String(RobustFile.ReadAllBytes(filePath)),
+                        visibility = VisibleToDevelopersOnly,
+                    }
+                );
+                var content = new StringContent(json);
+                content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+                var response = _client
+                    .PostAsync(
+                        $"https://{_youTrackBaseSite}/youtrack/api/issues/{youTrackIssueId}/attachments?fields=id",
+                        content
+                    )
+                    .Result;
+                if (!response.IsSuccessStatusCode)
+                    problem = $"{(int)response.StatusCode} {response.ReasonPhrase}";
+            }
+            catch (Exception e)
+            {
+                problem = e.GetBaseException().Message;
+            }
+            if (problem != null)
+                Logger.WriteEvent(
+                    $"***Error: could not attach {filePath} to {youTrackIssueId}: {problem}"
+                );
+            return problem;
         }
 
         /* unused now

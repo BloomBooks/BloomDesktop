@@ -9,11 +9,14 @@ import { ISettingsPage, ISettingsPageContext } from "./settingsPage";
 export const kTeamCollectionsFeatureToken = "team-collections";
 // ExperimentalFeatures.kTables in C#.
 const kTablesFeatureToken = "tables";
+// ExperimentalFeatures.kAssistant in C#.
+const kAssistantFeatureToken = "assistant";
 
 // One row of the Experimental page: a checkbox that turns an experimental feature on or off, with
 // the badge for the subscription feature it needs.
 const ExperimentalFeatureSetting: React.FunctionComponent<{
     label: string;
+    description?: string;
     // The feature's token in ExperimentalFeatures.cs, which is its key in values.experimental.
     featureToken: string;
     // The feature name features/status knows it by. We assume every experimental feature needs a
@@ -27,6 +30,7 @@ const ExperimentalFeatureSetting: React.FunctionComponent<{
     >
         <ConfigrBoolean
             label={props.label}
+            description={props.description}
             path={`experimental.${props.featureToken}`}
             disabled={props.disabled}
         />
@@ -52,11 +56,20 @@ export function useExperimentalPage(
         "Tables",
         "CollectionSettingsDialog.AdvancedTab.Experimental.Tables",
     );
+    const assistantLabel = useL10n(
+        "AI Assistant",
+        "CollectionSettingsDialog.AdvancedTab.Experimental.Assistant",
+    );
+    const assistantDescription = useL10n(
+        "Chat with an AI that can work on your books. For example, ask it to add a quiz or a game, make a landscape version for phones, change something in every book of the collection, or answer a question about your books. You can undo what it does. It works with your own Claude, ChatGPT or Gemini account, or you can purchase credits on OpenRouter.",
+        "CollectionSettingsDialog.AdvancedTab.Experimental.Assistant.Description",
+    );
 
     // Asked when the dialog opens, not when Config-R mounts this page (it mounts only the page
     // showing), so the answer is in before anyone gets here. Until then the box stays disabled.
     const teamCollectionStatus = useGetFeatureStatus("TeamCollection");
     const tablesStatus = useGetFeatureStatus("Table");
+    const assistantStatus = useGetFeatureStatus("AiAssistant");
 
     const element = (
         <ConfigrPage label={label} pageKey="experimental" topLevel={true}>
@@ -80,6 +93,13 @@ export function useExperimentalPage(
                     featureToken={kTablesFeatureToken}
                     subscriptionFeature="Table"
                     disabled={tablesStatus?.enabled !== true}
+                />
+                <ExperimentalFeatureSetting
+                    label={assistantLabel}
+                    description={assistantDescription}
+                    featureToken={kAssistantFeatureToken}
+                    subscriptionFeature="AiAssistant"
+                    disabled={assistantStatus?.enabled !== true}
                 />
             </ConfigrGroup>
         </ConfigrPage>

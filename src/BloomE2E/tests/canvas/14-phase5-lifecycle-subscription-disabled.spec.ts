@@ -2,6 +2,7 @@ import { test, expect } from "../../fixtures/canvasTest";
 import type { Frame } from "@playwright/test";
 import {
     clearCanExpandToFillSpaceOverrideViaPageBundle,
+    clickContextMenuItem,
     createCanvasElementWithRetry,
     dismissCanvasDialogsIfPresent,
     expandNavigationSection,
@@ -245,9 +246,7 @@ test("L3: dialog-launching menu command closes menu and keeps active selection a
 
     await openFreshContextMenu(canvasTestContext);
     await expectContextMenuItemVisible(canvasTestContext, "Set Destination");
-    await getMenuItem(canvasTestContext.pageFrame, "Set Destination").click({
-        force: true,
-    });
+    await clickContextMenuItem(canvasTestContext, "Set Destination");
 
     await expect(
         canvasTestContext.pageFrame

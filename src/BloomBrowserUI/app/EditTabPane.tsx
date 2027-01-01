@@ -5,12 +5,15 @@ import {
     editingDisabledCss,
     editingDisabledProps,
     prepareForPageLoad,
-    setToolboxEnabledHandler,
+    setToolboxIsShowing,
+    useCanToggleToolbox,
     useEditingDisabled,
+    useToolboxIsShowing,
 } from "../bookEdit/workspaceRoot";
 import { createPageFrame, numberPageLoad } from "../bookEdit/js/pageFrame";
 import { takePageViewSettingsFromBloom } from "../bookEdit/js/pageViewSettings";
 import { AbovePageControls } from "../bookEdit/js/AbovePageControls";
+import { panelTransitionCss } from "../react_components/sideTabs/panelTransition";
 
 interface IEditFrameSources {
     pageListSrc: string;
@@ -35,12 +38,9 @@ export const EditTabPane: React.FunctionComponent<{ active: boolean }> = (
     const [sources, setSources] = React.useState<IEditFrameSources>(
         defaultEditFrameSources,
     );
-    const [toolboxIsShowing, setToolboxIsShowing] = React.useState(true);
-    const [toolboxIsEnabled, setToolboxIsEnabled] = React.useState(true);
+    const toolboxIsShowing = useToolboxIsShowing();
     const editingDisabled = useEditingDisabled();
-    // The toolbox's show/hide toggle is disabled when the toolbox is, and while editing is: showing
-    // a hidden toolbox restarts its tool, which might, say, show image descriptions.
-    const toolboxToggleEnabled = toolboxIsEnabled && !editingDisabled;
+    const toolboxToggleEnabled = useCanToggleToolbox();
 
     // Request edit-frame URLs from C# when edit mode becomes active so app.tsx controls iframe rendering.
     React.useEffect(() => {
@@ -80,22 +80,6 @@ export const EditTabPane: React.FunctionComponent<{ active: boolean }> = (
         numberPageLoad(pageFrame);
     }, [sources.pageSrc]);
 
-    React.useEffect(() => {
-        // We will use this to disable and hide the toolbox when in Change Layout mode (BL-16069)
-        setToolboxEnabledHandler((enabled) => {
-            // per Devin, if in the future we want to read state values in here we should remember to useRef to
-            // avoid stale reads
-            setToolboxIsEnabled(enabled);
-            if (!enabled) {
-                setToolboxIsShowing(false);
-            }
-        });
-
-        return () => {
-            setToolboxEnabledHandler(undefined);
-        };
-    }, []);
-
     return (
         <div
             css={css`
@@ -114,7 +98,6 @@ export const EditTabPane: React.FunctionComponent<{ active: boolean }> = (
                 // At this point, I'm not finding it very objectionable, and it may help keep the
                 // expected behavior.
                 #pusherContainer {
-                    padding-right: 35px;
                     height: 100%;
                     box-sizing: border-box;
                     overflow: hidden;
@@ -167,8 +150,9 @@ export const EditTabPane: React.FunctionComponent<{ active: boolean }> = (
                     bottom: 0;
                 }
 
-                [data-effect="pure-effect-slide"] div#pusherContainer {
-                    transition-duration: 500ms;
+                [data-effect="pure-effect-slide"] div#pusherContainer,
+                [data-effect="pure-effect-slide"] .pure-drawer {
+                    ${panelTransitionCss(toolboxIsShowing)}
                 }
 
                 .pure-toggle[data-toggle="right"]:checked
@@ -197,16 +181,19 @@ export const EditTabPane: React.FunctionComponent<{ active: boolean }> = (
                         setToolboxIsShowing(event.currentTarget.checked);
                     }}
                 />
-                <label
-                    className={`pure-toggle-label${
-                        toolboxToggleEnabled ? "" : " toolbox-disabled"
-                    }`}
-                    htmlFor="pure-toggle-right"
-                    data-toggle-label="right"
-                    aria-disabled={!toolboxToggleEnabled}
-                >
-                    <span className="pure-toggle-icon" />
-                </label>
+                {/* The X that closes the toolbox. The Tools tab (SideTabs.tsx) opens it. */}
+                {toolboxIsShowing && (
+                    <label
+                        className={`pure-toggle-label${
+                            toolboxToggleEnabled ? "" : " toolbox-disabled"
+                        }`}
+                        htmlFor="pure-toggle-right"
+                        data-toggle-label="right"
+                        aria-disabled={!toolboxToggleEnabled}
+                    >
+                        <span className="pure-toggle-icon" />
+                    </label>
+                )}
                 <nav className="pure-drawer" data-position="right">
                     <div
                         id="right"

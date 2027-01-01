@@ -16,7 +16,13 @@
 // Per the UI-vs-API policy in README.md, use these for setup, navigation, and assertions. The
 // behavior a test measures is always driven through the real UI.
 
-import { expect, type Page, type Request, type Route } from "@playwright/test";
+import {
+    expect,
+    type Locator,
+    type Page,
+    type Request,
+    type Route,
+} from "@playwright/test";
 import { slowed } from "../fixtures/slowMode";
 
 /**
@@ -96,6 +102,26 @@ export async function apiGetJson<T>(
 ): Promise<T> {
     const response = await apiGet(page, endpoint);
     return JSON.parse(response.body) as T;
+}
+
+/**
+ * Wait until a check box that shows a Bloom API boolean (ApiCheckbox, useApiBoolean) shows what
+ * Bloom has at `endpoint`, and return that. Such a box shows unticked until Bloom's answer to its
+ * own GET reaches it, which can take seconds on a busy runner. A click before then can find the box
+ * already as wanted and send nothing, and Bloom's late answer then sets the box back.
+ */
+export async function waitForApiCheckboxToLoad(
+    page: BloomAddress,
+    box: Locator,
+    endpoint: string,
+    boxName: string,
+): Promise<boolean> {
+    const bloomHas = await apiGetJson<boolean>(page, endpoint);
+    await expect(
+        box,
+        `The "${boxName}" box never showed what Bloom has for the book.`,
+    ).toBeChecked({ checked: bloomHas, timeout: slowed(30000) });
+    return bloomHas;
 }
 
 /**
@@ -179,9 +205,12 @@ async function request(
     try {
         const response = await fetch(url, {
             method: options.method,
-            headers: options.contentType
-                ? { "Content-Type": options.contentType }
-                : undefined,
+            headers: {
+                ...(await cookieOfBloomsPages(page, url)),
+                ...(options.contentType
+                    ? { "Content-Type": options.contentType }
+                    : {}),
+            },
             body: options.body,
             signal:
                 options.timeoutMs === undefined
@@ -201,6 +230,25 @@ async function request(
                 `Body: ${result.body.slice(0, 500)}`,
         );
     return result;
+}
+
+/**
+ * The header by which Bloom knows a request from one of its own pages, without which it refuses some
+ * endpoints, such as aiImageEditor/launch (OnlyForBloomsPages in ApiRequest.cs). Nothing if the test
+ * has only a port, or if the page's browser has closed.
+ */
+async function cookieOfBloomsPages(
+    page: BloomAddress,
+    url: string,
+): Promise<Record<string, string>> {
+    if (typeof page === "number") return {};
+    const cookies = await page
+        .context()
+        .cookies(url)
+        .catch(() => []);
+    return {
+        Cookie: cookies.map((c) => `${c.name}=${c.value}`).join("; "),
+    };
 }
 
 class NoAnswerError extends Error {}

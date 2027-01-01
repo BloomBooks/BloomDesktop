@@ -1,4 +1,5 @@
 import * as React from "react";
+import { IServiceKeyCheck } from "../../react_components/onlineServices/ServiceKeyForm";
 import {
     ICollectionSettingsResponse,
     ICollectionSettingsValues,
@@ -23,6 +24,10 @@ export interface ISettingsPageContext {
     editValues: (edit: Partial<ICollectionSettingsValues>) => void;
     // Saves now, with these sections replaced, as OK would (restarting if a change needs it).
     saveNow: (edit: Partial<ICollectionSettingsValues>) => void;
+    // The id of the online service that the person came here to connect, if they did.
+    serviceToConnect?: string;
+    // An online service has accepted a key, about which it said this, or the person has removed its key.
+    noteKeyChange: (serviceId: string, check?: IServiceKeyCheck) => void;
 }
 
 export interface ISettingsPage {

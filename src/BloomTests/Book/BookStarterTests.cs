@@ -5,6 +5,7 @@ using System.Xml;
 using Bloom;
 using Bloom.Book;
 using Bloom.Collection;
+using Bloom.ExternalPrograms;
 using Bloom.SafeXml;
 using Newtonsoft.Json;
 using NUnit.Framework;
@@ -205,6 +206,28 @@ namespace BloomTests.Book
                     "//div[@id='bloomDataDiv']/div[@data-book='bookTitle' and @lang='bo']/p[text()='ཟླ་དཀར་དང་ཞྭ་མོ།།']",
                     1
                 );
+        }
+
+        [Test]
+        public void CreateFromSourceBook_NewBookCannotBeSavedWhileAnAiHasItLocked()
+        {
+            var book = CreateBookServer()
+                .CreateFromSourceBook(
+                    Path.Combine(BloomFileLocator.SampleShellsDirectory, "The Moon and the Cap"),
+                    _projectFolder.Path
+                );
+            Assert.That(book.IsSaveable, Is.True, "sanity check");
+            using var locks = new BookLocks();
+            BookLocks.Current = locks;
+            try
+            {
+                locks.Lock(new[] { (book.ID, book.FolderPath) });
+                Assert.That(book.IsSaveable, Is.False);
+            }
+            finally
+            {
+                BookLocks.Current = null;
+            }
         }
 
         private BookServer CreateBookServer()
@@ -834,6 +857,47 @@ namespace BloomTests.Book
                 Bloom.Book.Book.ReadMeImagesFolderName
             );
             Assert.IsFalse(Directory.Exists(folderPath));
+        }
+
+        [Test]
+        public void CreateBookOnDiskFromTemplate_PageWithBubbleGradient_RenamesItsIdsAndReferencesToTheNewPage()
+        {
+            // A page with a gradient speech bubble, as Bloom saves it to the book file: the drawing
+            // declares the SVG namespace, so Bloom reads its elements in that namespace.
+            const string oldPageId = "a3d1d1b7-6f4e-4c43-9a0e-2a1f5f7c9b10";
+            const string oldId = "comical-" + oldPageId + "-1";
+            var source = GetShellBookFolder(
+                $@"<div class='bloom-page' id='{oldPageId}' testid='pageWithBubble'>
+						<div class='bloom-canvas'>
+							<svg xmlns='http://www.w3.org/2000/svg' class='comical-generated'>
+								<defs><linearGradient id='{oldId}'><stop offset='0' stop-color='#ffffff'/></linearGradient></defs>
+								<path d='M0,0h1v1z' fill='url(#{oldId})'/>
+								<use href='#{oldId}'/>
+							</svg>
+						</div>
+					</div>"
+            );
+
+            var path = GetPathToHtml(
+                _starter.CreateBookOnDiskFromTemplate(source, _projectFolder.Path)
+            );
+
+            var dom = XmlHtmlConverter.GetXmlDomFromHtmlFile(path);
+            var page = (SafeXmlElement)dom.SelectSingleNode("//div[@testid='pageWithBubble']");
+            var newPageId = page.GetAttribute("id");
+            Assert.That(
+                newPageId,
+                Is.Not.EqualTo(oldPageId),
+                "sanity check: the page has a new id"
+            );
+            var newId = $"comical-{newPageId}-1";
+            string AttributeOf(string localName, string attribute) =>
+                (
+                    (SafeXmlElement)page.SelectSingleNode($".//*[local-name()='{localName}']")
+                ).GetAttribute(attribute);
+            Assert.That(AttributeOf("linearGradient", "id"), Is.EqualTo(newId));
+            Assert.That(AttributeOf("path", "fill"), Is.EqualTo($"url(#{newId})"));
+            Assert.That(AttributeOf("use", "href"), Is.EqualTo("#" + newId));
         }
 
         [Test]

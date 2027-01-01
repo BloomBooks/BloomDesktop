@@ -5373,6 +5373,11 @@ Do you want to go ahead?</note>
         <note>ID: ScriptSettingsDialog.TallerLinesCheckBox</note>
         <note>Obsolete as of 6.6</note>
       </trans-unit>
+      <trans-unit id="SideTabs.Tools" translate="no">
+        <source xml:lang="en">Tools</source>
+        <note>ID: SideTabs.Tools</note>
+        <note>The label of a tab, written vertically at the right edge of Bloom's window in the Edit tab. Clicking it opens or closes the toolbox, the panel with the Talking Book Tool, the Canvas Tool, and so on.</note>
+      </trans-unit>
       <trans-unit id="Common.BloomSubscription">
         <source xml:lang="en">Bloom Subscription</source>
         <note>ID: Common.BloomSubscription</note>

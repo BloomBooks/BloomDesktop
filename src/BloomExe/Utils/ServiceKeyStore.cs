@@ -153,11 +153,27 @@ namespace Bloom.Utils
         /// </summary>
         internal static string FolderForTests;
 
+        /// <summary>
+        /// Raised with the name of a key after this Bloom has stored or removed it, so that a feature that remembers
+        /// something about the key can find out again. It comes on whatever thread made the change.
+        /// </summary>
+        public static event Action<string> KeyChanged;
+
         /// <summary>The folder holding the file. See <see cref="FolderForTests"/>.</summary>
         private static string Folder => FolderForTests ?? ProjectContext.GetBloomAppDataFolder();
 
         /// <summary>The one file, shared by every channel and version.</summary>
         public static string FilePath => Path.Combine(Folder, kFileName);
+
+        /// <summary>
+        /// Whether a path names the file with the keys, wherever it is, in any of the ways in which Windows takes a file's
+        /// name: with another case, with dots or spaces at the end, or with the name of a stream after a colon.
+        /// </summary>
+        internal static bool IsItsFile(string path) =>
+            Path.GetFileName(path.Replace('/', '\\'))
+                .Split(':')[0]
+                .TrimEnd('.', ' ')
+                .Equals(kFileName, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// Returns the secret stored under this name, or null if there is none, or if the
@@ -232,15 +248,16 @@ namespace Bloom.Utils
         /// </summary>
         public static void SetMany(IEnumerable<KeyValuePair<string, string>> changes)
         {
+            var changedNames = new List<string>();
             lock (s_lock)
             {
                 var store = Load();
-                var anythingChanged = false;
                 foreach (var change in changes)
                 {
                     if (string.IsNullOrEmpty(change.Value))
                     {
-                        anythingChanged |= store.Keys.Remove(change.Key);
+                        if (store.Keys.Remove(change.Key))
+                            changedNames.Add(change.Key);
                         continue;
                     }
                     store.Keys[change.Key] = new StoredKey
@@ -248,11 +265,13 @@ namespace Bloom.Utils
                         Value = Protect(change.Value),
                         Protection = kDpapiCurrentUserProtection,
                     };
-                    anythingChanged = true;
+                    changedNames.Add(change.Key);
                 }
-                if (anythingChanged)
+                if (changedNames.Any())
                     Save(store);
             }
+            foreach (var name in changedNames)
+                KeyChanged?.Invoke(name);
         }
 
         /// <summary>

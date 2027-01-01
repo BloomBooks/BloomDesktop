@@ -65,6 +65,136 @@
         <note>ID: CollectionSettingsDialog.AdvancedTab.Experimental.Tables</note>
         <note>Label of a checkbox in the Experimental Features list of the Advanced tab of Collection Settings. Turning it on lets the user add a table to a custom page.</note>
       </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.AdvancedTab.Experimental.Assistant" translate="no">
+        <source xml:lang="en">AI Assistant</source>
+        <note>ID: CollectionSettingsDialog.AdvancedTab.Experimental.Assistant</note>
+        <note>Label of a checkbox on the Experimental page of the Collection Settings dialog. Turning it on adds a panel at the right side of Bloom's window, in which the user chats with an AI (artificial intelligence) that can work on the user's books.</note>
+      </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.AdvancedTab.Experimental.Assistant.Description" translate="no">
+        <source xml:lang="en">Chat with an AI that can work on your books. For example, ask it to add a quiz or a game, make a landscape version for phones, change something in every book of the collection, or answer a question about your books. You can undo what it does. It works with your own Claude, ChatGPT or Gemini account, or you can purchase credits on OpenRouter.</source>
+        <note>ID: CollectionSettingsDialog.AdvancedTab.Experimental.Assistant.Description</note>
+        <note>Explanation below the "AI Assistant" checkbox on the Experimental page of the Collection Settings dialog. "Claude", "ChatGPT", "Gemini" and "OpenRouter" are product names and must not be translated.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.Title" translate="no">
+        <source xml:lang="en">Online services</source>
+        <note>ID: OnlineServices.Title</note>
+        <note>Heading on the Advanced page of the Collection Settings dialog, above a list of services on the internet, such as OpenRouter, that Bloom can use with the person's own account.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.Description" translate="no">
+        <source xml:lang="en">Bloom can use your own accounts with these services. To connect one, you give Bloom a key, which is like a password that the service makes for you. Bloom keeps your keys on this computer, for you only. They are not part of the collection.</source>
+        <note>ID: OnlineServices.Description</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. "Bloom" is a product name and must not be translated.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.Connect" translate="no">
+        <source xml:lang="en">Connect…</source>
+        <note>ID: OnlineServices.Connect</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Button beside a service that Bloom has no key for. It opens the instructions and a box to paste the key.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.ConnectWithKey" translate="no">
+        <source xml:lang="en">Connect</source>
+        <note>ID: OnlineServices.ConnectWithKey</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Button beside the box in which the person has pasted a key. It has Bloom try the key and keep it.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.Checking" translate="no">
+        <source xml:lang="en">Checking…</source>
+        <note>ID: OnlineServices.Checking</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Shown on the "Connect" button while Bloom asks the service whether the key is good.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.Connected" translate="no">
+        <source xml:lang="en">Connected</source>
+        <note>ID: OnlineServices.Connected</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Shown beside a service that Bloom has the person's key for.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.Remove" translate="no">
+        <source xml:lang="en">Remove</source>
+        <note>ID: OnlineServices.Remove</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Button beside a service that is connected. It has Bloom forget the person's key.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.KeyLabel" translate="no">
+        <source xml:lang="en">Key for {0}</source>
+        <note>ID: OnlineServices.KeyLabel</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Label of the box in which the person pastes a key. {0} is the name of a service, such as OpenRouter. A "key" is like a password that a service makes, with which Bloom can use the person's account.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.PasteStep" translate="no">
+        <source xml:lang="en">Copy the new key, and paste it here:</source>
+        <note>ID: OnlineServices.PasteStep</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Last step of the instructions for getting a key. The box to paste it in is below this text. A "key" is like a password that a service makes, with which Bloom can use the person's account.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.WrongKey" translate="no">
+        <source xml:lang="en">{0} does not accept this key. Check that you copied all of it.</source>
+        <note>ID: OnlineServices.WrongKey</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Shown when the person has pasted a key that does not work. {0} is the name of a service, such as OpenRouter. A "key" is like a password that a service makes, with which Bloom can use the person's account.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.Unreachable" translate="no">
+        <source xml:lang="en">Bloom could not reach {0}. Check your internet connection, and try again.</source>
+        <note>ID: OnlineServices.Unreachable</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Shown when Bloom could not find out whether a key is good. {0} is the name of a service, such as OpenRouter. "Bloom" is a product name and must not be translated.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.StoredKeyRefused" translate="no">
+        <source xml:lang="en">{0} does not accept your key anymore. Remove it, and connect again with a new one.</source>
+        <note>ID: OnlineServices.StoredKeyRefused</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Shown under a service whose key worked before. {0} is the name of a service, such as OpenRouter. "Remove" is the button OnlineServices.Remove. A "key" is like a password that a service makes, with which Bloom can use the person's account.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.OpenRouter.Purpose" translate="no">
+        <source xml:lang="en">Makes and changes pictures with AI. It can also run the AI Assistant. You buy credit first, and each use takes a little of it.</source>
+        <note>ID: OnlineServices.OpenRouter.Purpose</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Describes the service OpenRouter, whose name is above this text.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.OpenRouter.CreditLeft" translate="no">
+        <source xml:lang="en">{0} left</source>
+        <note>ID: OnlineServices.OpenRouter.CreditLeft</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Beside the service OpenRouter, after "Connected". {0} is an amount of money, such as US$3.12.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.OpenRouter.Step1" translate="no">
+        <source xml:lang="en">Sign in to OpenRouter, or make an account, and [buy some credit].</source>
+        <note>ID: OnlineServices.OpenRouter.Step1</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Step 1 of the instructions for getting a key from the service OpenRouter. The words in [square brackets] become a link. Keep the brackets.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.OpenRouter.Step2" translate="no">
+        <source xml:lang="en">On the page [API Keys], make a new key for Bloom. We suggest that you give it a spending limit.</source>
+        <note>ID: OnlineServices.OpenRouter.Step2</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Step 2 of the instructions for getting a key from the service OpenRouter. The words in [square brackets] become a link. Keep the brackets. "API Keys" is the name of a page on the service's website, which is in English. "Bloom" is a product name and must not be translated.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.ElevenLabs.Purpose" translate="no">
+        <source xml:lang="en">Reads books aloud with voices made by AI. Each month you can use a little for free, and pay for more.</source>
+        <note>ID: OnlineServices.ElevenLabs.Purpose</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Describes the service ElevenLabs, whose name is above this text.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.ElevenLabs.CreditLeft" translate="no">
+        <source xml:lang="en">{0} credits left</source>
+        <note>ID: OnlineServices.ElevenLabs.CreditLeft</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Beside the service ElevenLabs, after "Connected". {0} is a number. ElevenLabs counts what one may use in credits.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.ElevenLabs.Step1" translate="no">
+        <source xml:lang="en">Sign in to [ElevenLabs], or make an account.</source>
+        <note>ID: OnlineServices.ElevenLabs.Step1</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Step 1 of the instructions for getting a key from the service ElevenLabs. The words in [square brackets] become a link. Keep the brackets.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.ElevenLabs.Step2" translate="no">
+        <source xml:lang="en">On the page [API Keys], make a new key for Bloom. If you restrict the key, give it access to “Text to Speech” and “User”.</source>
+        <note>ID: OnlineServices.ElevenLabs.Step2</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Step 2 of the instructions for getting a key from the service ElevenLabs. The words in [square brackets] become a link. Keep the brackets. "API Keys" is the name of a page on the service's website, which is in English. "Text to Speech" and "User" are also names on that website. "Bloom" is a product name and must not be translated.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.DeepL.Purpose" translate="no">
+        <source xml:lang="en">Translates between many of the world’s larger languages. Each month you can translate some text for free, and pay for more.</source>
+        <note>ID: OnlineServices.DeepL.Purpose</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Describes the service DeepL, whose name is above this text.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.DeepL.CreditLeft" translate="no">
+        <source xml:lang="en">{0} characters left</source>
+        <note>ID: OnlineServices.DeepL.CreditLeft</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Beside the service DeepL, after "Connected". {0} is a number: how many characters of text one can still translate this month.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.DeepL.Step1" translate="no">
+        <source xml:lang="en">Make an account for the [DeepL API]. An account for the DeepL Translator does not work here.</source>
+        <note>ID: OnlineServices.DeepL.Step1</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Step 1 of the instructions for getting a key from the service DeepL. The words in [square brackets] become a link. Keep the brackets.</note>
+      </trans-unit>
+      <trans-unit id="OnlineServices.DeepL.Step2" translate="no">
+        <source xml:lang="en">On the page [API Keys], make a new key for Bloom.</source>
+        <note>ID: OnlineServices.DeepL.Step2</note>
+        <note>The part "Online services" on the Advanced page of the Collection Settings dialog. Step 2 of the instructions for getting a key from the service DeepL. The words in [square brackets] become a link. Keep the brackets. "API Keys" is the name of a page on the service's website, which is in English. "Bloom" is a product name and must not be translated.</note>
+      </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BloomLibraryPage.Bookshelf" translate="no">
         <source xml:lang="en">Bookshelf</source>
         <note>ID: CollectionSettingsDialog.BloomLibraryPage.Bookshelf</note>
@@ -179,6 +309,54 @@
         <source xml:lang="en">Edit with AI...</source>
         <note>ID: EditTab.Image.EditWithAI</note>
         <note>Context-menu item on an image in the Edit tab; opens the AI image editor in an overlay. The "..." indicates further UI will open, as in the sibling item "Choose image from your computer...".</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Credits.AmountLeftOfAmount">
+        <source xml:lang="en">{0} left of {1}</source>
+        <note>ID: AiImageEditor.Credits.AmountLeftOfAmount</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>How much money is left. {0} and {1} are amounts of money like '$3.00': {0} is what is left, {1} is what there was to begin with.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Credits.KeyLimit">
+        <source xml:lang="en">This key's limit</source>
+        <note>ID: AiImageEditor.Credits.KeyLimit</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Name of a line that shows how much may still be spent. 'Key' means the OpenRouter API key, a code that the user pasted in. The user can set the most that this key may spend. The words after it are 'AiImageEditor.Credits.AmountLeftOfAmount' or 'AiImageEditor.Credits.NoKeyLimit'.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Credits.KeyLimitDaily">
+        <source xml:lang="en">This key's daily limit</source>
+        <note>ID: AiImageEditor.Credits.KeyLimitDaily</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Like 'AiImageEditor.Credits.KeyLimit', for a limit that starts again every day.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Credits.KeyLimitMonthly">
+        <source xml:lang="en">This key's monthly limit</source>
+        <note>ID: AiImageEditor.Credits.KeyLimitMonthly</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Like 'AiImageEditor.Credits.KeyLimit', for a limit that starts again every month.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Credits.KeyLimitWeekly">
+        <source xml:lang="en">This key's weekly limit</source>
+        <note>ID: AiImageEditor.Credits.KeyLimitWeekly</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Like 'AiImageEditor.Credits.KeyLimit', for a limit that starts again every week.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Credits.NoKeyLimit">
+        <source xml:lang="en">None set</source>
+        <note>ID: AiImageEditor.Credits.NoKeyLimit</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Shown after 'This key's limit' when the user has set no spending limit on the key.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Credits.OpenRouterCredits">
+        <source xml:lang="en">OpenRouter Credits</source>
+        <note>ID: AiImageEditor.Credits.OpenRouterCredits</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Label above the bar in the header that shows how much money is left. 'OpenRouter' is a company name and stays in English. 'Credits' means money paid in advance.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Credits.WholeAccount">
+        <source xml:lang="en">Your whole OpenRouter account</source>
+        <note>ID: AiImageEditor.Credits.WholeAccount</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Name of a line that shows how much money is left in the user's OpenRouter account, which all their keys share. 'OpenRouter' is a company name and stays in English.</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.SlotLabel.CanvasBackground">
         <source xml:lang="en">Canvas Background</source>
@@ -2594,7 +2772,7 @@
         <note>Grey hint inside the empty box where the user pastes the password-like key from OpenRouter.</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.OpenRouter.TestKey">
-        <source xml:lang="en">Test Key</source>
+        <source xml:lang="en">Test the Key</source>
         <note>ID: AiImageEditor.OpenRouter.TestKey</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Button that checks whether the key the user pasted works. 'Test' is a verb here, an action the button performs; it is not the name of a kind of key.</note>

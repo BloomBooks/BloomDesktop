@@ -28,6 +28,8 @@ import { copyToClipboard } from "./clipboard";
 import { readImageFileSize, type IPixelSize } from "./images";
 import { pressKey } from "./keys";
 import { realClickAt } from "./realClick";
+import { getVisiblePartOfPageFrame } from "./pageView";
+import { clickBesidePageZoomingOutIfNeeded } from "./workspace";
 import { slowed } from "../fixtures/slowMode";
 
 /** The five ways of pasting a picture, in the order the manual case numbers them. */
@@ -208,18 +210,38 @@ export async function rightClickBackgroundImage(page: Page): Promise<void> {
 
 /**
  * Leave nothing selected, the way a person does: by clicking outside the page, in the space between
- * it and the toolbox or, in a window too narrow for that, in the strip above it. A click in the
+ * it and the toolbox or, in a window too narrow for that, below it. A click in the
  * page's own margin is not enough on a custom cover, whose canvas covers the whole page, so that
  * click selects the background image. Bloom clears the selection on any click in the page's
  * document outside a canvas and its controls (CanvasElementClickOutside.ts). Waits until nothing
  * is selected.
+ *
+ * When the page at its zoom is as wide as its frame or wider, the page fills the frame's document
+ * and there is no room beside or below it. A person then zooms out to make room, so this does that
+ * for the click (clickBesidePageZoomingOutIfNeeded).
  */
 export async function clearSelectionBesidePage(page: Page): Promise<void> {
-    const frame = editablePageFrame(page);
-    const bloomPage = frame.locator(".bloom-page").first();
-    const frameBox = await (await frame.frameElement()).boundingBox();
-    if (!frameBox)
-        throw new Error("The page being edited has no frame on screen.");
+    await clickBesidePageZoomingOutIfNeeded(page, () =>
+        clickBesidePageIfThereIsRoom(page),
+    );
+    await expect(
+        editablePageFrame(page).locator(
+            '.bloom-canvas-element[data-bloom-active="true"]',
+        ),
+        "Clicking beside the page left a canvas element selected.",
+    ).toHaveCount(0, { timeout: slowed(15000) });
+}
+
+/**
+ * Click in the page frame outside the page, in the space between it and the toolbox or, in a
+ * window too narrow for that, below it. Returns undefined once it has clicked, or, when there is
+ * no room for the click at all, why not.
+ */
+async function clickBesidePageIfThereIsRoom(
+    page: Page,
+): Promise<string | undefined> {
+    const bloomPage = editablePageFrame(page).locator(".bloom-page").first();
+    const frameBox = await getVisiblePartOfPageFrame(page);
     let rect = await getRect(bloomPage, "the page being edited");
     // Leave room for the frame's vertical scroll bar on the right.
     const roomOnRight =
@@ -230,35 +252,26 @@ export async function clearSelectionBesidePage(page: Page): Promise<void> {
             rect.x + rect.width + roomOnRight / 2,
             rect.y + rect.height / 2,
         );
-    } else {
-        // Not above the page: the controls there (.above-page-control-container) keep the
-        // selection on purpose. Below it, with the page scrolled to its end.
-        await bloomPage.evaluate((el) =>
-            el.ownerDocument.defaultView!.scrollTo(
-                0,
-                el.ownerDocument.body.scrollHeight,
-            ),
-        );
-        rect = await getRect(bloomPage, "the page being edited");
-        const roomBelow =
-            frameBox.y + frameBox.height - 20 - (rect.y + rect.height);
-        if (roomBelow < 10)
-            throw new Error(
-                `There is no room to click outside the page: ${roomOnRight}px beside it and ` +
-                    `${roomBelow}px below it.`,
-            );
-        await realClickAt(
-            page,
-            rect.x + 10,
-            rect.y + rect.height + roomBelow / 2,
-        );
+        return undefined;
     }
-    await expect(
-        editablePageFrame(page).locator(
-            '.bloom-canvas-element[data-bloom-active="true"]',
+    // Not above the page: the controls there (.above-page-control-container) keep the
+    // selection on purpose. Below it, with the page scrolled to its end.
+    await bloomPage.evaluate((el) =>
+        el.ownerDocument.defaultView!.scrollTo(
+            0,
+            el.ownerDocument.body.scrollHeight,
         ),
-        "Clicking beside the page left a canvas element selected.",
-    ).toHaveCount(0, { timeout: slowed(15000) });
+    );
+    rect = await getRect(bloomPage, "the page being edited");
+    const roomBelow =
+        frameBox.y + frameBox.height - 20 - (rect.y + rect.height);
+    if (roomBelow < 10)
+        return (
+            `There is no room to click outside the page: ${roomOnRight}px beside it and ` +
+            `${roomBelow}px below it.`
+        );
+    await realClickAt(page, rect.x + 10, rect.y + rect.height + roomBelow / 2);
+    return undefined;
 }
 
 /**

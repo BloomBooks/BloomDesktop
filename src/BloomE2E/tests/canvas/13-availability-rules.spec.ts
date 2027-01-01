@@ -1,6 +1,7 @@
 import { test, expect } from "../../fixtures/canvasTest";
 import type { Frame } from "@playwright/test";
 import {
+    clickContextMenuItem,
     createCanvasElementWithRetry,
     expandNavigationSection,
     getCanExpandToFillSpaceViaPageBundle,
@@ -706,9 +707,7 @@ test("K9: draggable toggles on/off and right-answer visibility follows draggable
             }
 
             await openFreshContextMenu(canvasTestContext);
-            await getMenuItem(canvasTestContext.pageFrame, "Draggable").click({
-                force: true,
-            });
+            await clickContextMenuItem(canvasTestContext, "Draggable");
 
             const hasDraggableIdAfterOn =
                 await canvasTestContext.pageFrame.evaluate(() => {
@@ -724,9 +723,7 @@ test("K9: draggable toggles on/off and right-answer visibility follows draggable
                 canvasTestContext,
                 "Part of the right answer",
             );
-            await getMenuItem(canvasTestContext.pageFrame, "Draggable").click({
-                force: true,
-            });
+            await clickContextMenuItem(canvasTestContext, "Draggable");
 
             const hasDraggableIdAfterOff =
                 await canvasTestContext.pageFrame.evaluate(() => {

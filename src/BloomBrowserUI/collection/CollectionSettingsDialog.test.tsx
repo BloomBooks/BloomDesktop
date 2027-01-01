@@ -47,7 +47,11 @@ const initialValues: ICollectionSettingsValues = {
     teamCollection: { administrators: "", createInFolder: "" },
     bloomLibrary: { defaultBookshelf: "" },
     advanced: { autoUpdate: true, collectionName: "Test Collection" },
-    experimental: { "team-collections": false, tables: false },
+    experimental: {
+        "team-collections": false,
+        tables: false,
+        assistant: false,
+    },
     // Untidy, as a hand-edited reader tools file might have it.
     readerTools: { letters: "a  b,c", sentencePunct: "", isUnreadable: false },
 };
@@ -89,6 +93,7 @@ const {
     dialogState,
     teamCollectionFeature,
     tableFeature,
+    assistantFeature,
     enterpriseBookshelves,
 } = vi.hoisted(() => ({
     mockGet: vi.fn(),
@@ -104,6 +109,8 @@ const {
     teamCollectionFeature: { loaded: true, enabled: true },
     // The same, for Tables.
     tableFeature: { loaded: true, enabled: true },
+    // The same, for the Assistant.
+    assistantFeature: { loaded: true, enabled: true },
     // What useGetEnterpriseBookshelves reports: the subscription's shelves (after its "none"),
     // and whether Bloom Library could not be reached.
     enterpriseBookshelves: {
@@ -126,8 +133,9 @@ vi.mock("./useGetEnterpriseBookshelves", () => ({
 
 vi.mock("../react_components/featureStatus", () => ({
     useGetFeatureStatus: (featureName: string | undefined) => {
-        const feature =
-            featureName === "Table" ? tableFeature : teamCollectionFeature;
+        let feature = teamCollectionFeature;
+        if (featureName === "Table") feature = tableFeature;
+        else if (featureName === "AiAssistant") feature = assistantFeature;
         return feature.loaded ? { enabled: feature.enabled } : undefined;
     },
 }));
@@ -674,6 +682,8 @@ describe("CollectionSettingsDialog", () => {
                     case "collection/settings":
                         successCallback({ data: response });
                         break;
+                    // OnlineServicesGroup.test.tsx tests what these do.
+                    case "serviceKeys/services":
                     case "fonts/metadata":
                         successCallback({ data: [] });
                         break;
@@ -695,6 +705,8 @@ describe("CollectionSettingsDialog", () => {
         enterpriseBookshelves.error = false;
         tableFeature.loaded = true;
         tableFeature.enabled = true;
+        assistantFeature.loaded = true;
+        assistantFeature.enabled = true;
         mockGet.mockReset();
         respondWith(settingsResponse);
         mockUseApiObject.mockReset();
@@ -1507,6 +1519,110 @@ describe("CollectionSettingsDialog", () => {
         );
     });
 
+    describe("when the person came to connect an online service", () => {
+        const accepted = { problem: null, amountLeft: "US$9.50" };
+        const heard = vi.fn();
+        const handleClosed = (event: Event) =>
+            heard((event as CustomEvent).detail);
+
+        beforeEach(async () => {
+            heard.mockReset();
+            document.addEventListener("CollectionSettingsClosed", handleClosed);
+            respondWith(settingsResponse);
+            const answer = mockGet.getMockImplementation()!;
+            mockGet.mockImplementation((url, callback) =>
+                url === "serviceKeys/services"
+                    ? callback({
+                          data: [
+                              {
+                                  id: "OpenRouter",
+                                  name: "OpenRouter",
+                                  stepUrls: [],
+                                  isConnected: false,
+                              },
+                          ],
+                      })
+                    : answer(url, callback),
+            );
+            // jsdom has no layout, so it lacks this.
+            Element.prototype.scrollIntoView = vi.fn();
+            dialogState.openingEvent = {
+                initialPageKey: "advanced",
+                serviceToConnect: "OpenRouter",
+            };
+            await renderDialog();
+        });
+        afterEach(() =>
+            document.removeEventListener(
+                "CollectionSettingsClosed",
+                handleClosed,
+            ),
+        );
+
+        const enterKey = async (
+            reply: Promise<unknown> = Promise.resolve({ data: accepted }),
+        ) => {
+            mockPostJson.mockReturnValueOnce(reply);
+            const box = container.querySelector<HTMLInputElement>(
+                'input[type="password"]',
+            )!;
+            act(() => {
+                // React only notices a change that goes through the browser's own setter.
+                Object.getOwnPropertyDescriptor(
+                    HTMLInputElement.prototype,
+                    "value",
+                )!.set!.call(box, "my-key");
+                box.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            await act(async () => {
+                box.dispatchEvent(
+                    new KeyboardEvent("keydown", {
+                        key: "Enter",
+                        bubbles: true,
+                    }),
+                );
+            });
+        };
+
+        it.each(["dialog-ok", "dialog-cancel"])(
+            "stays open when the service accepts the key, and tells about it after %s",
+            async (button) => {
+                await enterKey();
+                expect(mockCloseDialog).not.toHaveBeenCalled();
+                expect(heard).not.toHaveBeenCalled();
+                click(button);
+                expect(mockCloseDialog).toHaveBeenCalledOnce();
+                expect(heard.mock.calls).toEqual([[{ OpenRouter: accepted }]]);
+            },
+        );
+
+        it("tells that nothing was connected when it closes without a key", () => {
+            click("dialog-cancel");
+            expect(heard.mock.calls).toEqual([[{}]]);
+        });
+
+        it("tells about a key that the service accepts only after the dialog has closed", async () => {
+            let answer: (reply: unknown) => void = () => {};
+            await enterKey(new Promise((resolve) => (answer = resolve)));
+            click("dialog-cancel");
+            expect(heard.mock.calls).toEqual([[{}]]);
+            act(() => unmountRoot(container));
+            await act(async () => answer({ data: accepted }));
+            expect(heard.mock.calls).toEqual([
+                [{}],
+                [{ OpenRouter: accepted }],
+            ]);
+        });
+
+        it("tells nothing when Bloom is about to open the collection again", async () => {
+            await enterKey();
+            click("change-restart-value");
+            click("dialog-ok");
+            expect(mockCloseDialog).toHaveBeenCalledOnce();
+            expect(heard).not.toHaveBeenCalled();
+        });
+    });
+
     describe("Advanced page", () => {
         const advancedPageElement = (selector: string) =>
             container.querySelector(
@@ -2090,6 +2206,34 @@ describe("CollectionSettingsDialog", () => {
             await renderDialog();
 
             expect(teamCollectionsCheckbox().disabled).toBe(false);
+        });
+
+        const assistantCheckbox = () =>
+            container.querySelector<HTMLInputElement>(
+                '[data-testid="configr-page"][data-page-key="experimental"] [data-path="experimental.assistant"]',
+            )!;
+
+        it.each([
+            ["offers the Assistant when the tier allows it", true, true, true],
+            [
+                "disables the Assistant when the tier does not include it",
+                true,
+                false,
+                false,
+            ],
+            [
+                "disables the Assistant until the subscription check has answered",
+                false,
+                true,
+                false,
+            ],
+        ])("%s", async (_, loaded, enabled, isOffered) => {
+            Object.assign(assistantFeature, { loaded, enabled });
+
+            await renderDialog();
+
+            expect(assistantCheckbox().disabled).toBe(!isOffered);
+            expect(tablesCheckbox().disabled).toBe(false);
         });
 
         it("offers Tables, with its subscription badge, when the tier allows it", async () => {

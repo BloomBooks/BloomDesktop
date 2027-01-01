@@ -98,11 +98,19 @@ namespace Bloom.web.controllers
             );
         }
 
-        // GET account/status: report whether we are logged in, to whom (the email, or empty), and
-        // which login it is (see CurrentLoginId).
+        // GET account/status: report whether we are logged in, to whom (the email, or empty),
+        // which login it is (see CurrentLoginId), and which site this Bloom signs in to (an
+        // UploadDestination, which the Assistant's bloom.mjs reads).
         internal void HandleStatus(ApiRequest request)
         {
-            request.ReplyWithJson(new { email = CurrentEmail, loginId = CurrentLoginId });
+            request.ReplyWithJson(
+                new
+                {
+                    email = CurrentEmail,
+                    loginId = CurrentLoginId,
+                    destination = BookUpload.Destination,
+                }
+            );
         }
 
         // POST account/login: launch the external-browser login (the browser calls us back at

@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using Bloom.Properties;
@@ -19,8 +20,8 @@ namespace Bloom.CLI
         public static bool IsUploading;
 
         /// <summary>
-        /// Make the console show characters that are not in its own code page, such as those in a
-        /// book's title.
+        /// Write what we print in UTF-8, since the console's own code page lacks many characters, such as those
+        /// in a book's title.
         /// </summary>
         internal static void UseUtf8ConsoleOutput()
         {
@@ -30,9 +31,16 @@ namespace Bloom.CLI
             }
             catch (Exception)
             {
-                // swallow. The above throws a handle error when run in Visual Studio
+                // There is no console, because the program that started us has none (Visual Studio, for
+                // one). What we print still goes to whoever reads our output.
+                Console.SetOut(Utf8Writer(Console.OpenStandardOutput()));
+                Console.SetError(Utf8Writer(Console.OpenStandardError()));
             }
         }
+
+        /// <summary>Writes to a stream at once, as Console.Out does, and with no byte order mark.</summary>
+        private static TextWriter Utf8Writer(Stream stream) =>
+            new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
 
         public static async Task<int> Handle(UploadParameters options)
         {
@@ -143,7 +151,7 @@ namespace Bloom.CLI
 
 [Verb(
     "upload",
-    HelpText = "Upload a book, or collections of books, to bloomlibrary.org. Given a book's folder, this will upload that book, which requires a Bloom subscription and --accept-agreements. Given a folder that is a collection, this will upload all of its books. Given any other folder, it will search for descendant folders that contain collections. Uploading collections requires an Enterprise subscription and a default bookshelf.\r\nExample: bloom upload \"c:\\foo\\all my collections\" -u me@example.com -d production. (Do not use a trailing slash). "
+    HelpText = "Upload a book, or collections of books, to bloomlibrary.org. Given a book's folder, this will upload that book, which requires --accept-agreements and, unless the book was downloaded for editing, a Bloom subscription. Given a folder that is a collection, this will upload all of its books. Given any other folder, it will search for descendant folders that contain collections. Uploading collections requires an Enterprise subscription and a default bookshelf.\r\nExample: bloom upload \"c:\\foo\\all my collections\" -u me@example.com -d production. (Do not use a trailing slash). "
         + " Normally, this command will skip books of a collection that have not changed.\r\nIn order to authenticate, you must first run \"bloom login\", or sign in on the Publish:Web screen of Bloom and then quit."
 )]
 public class UploadParameters

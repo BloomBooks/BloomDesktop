@@ -36,6 +36,17 @@ export function getBloomApiPrefix(includeApi: boolean = true): string {
     return `/bloom/${apiPart}`;
 }
 
+// The URL by which Bloom's server gives us a file on this computer.
+export function getBloomLocalFileUrl(filePath: string): string {
+    const normalizedPath = filePath.replace(/\\/g, "/");
+    const encodedPath = normalizedPath
+        .split("/")
+        .map((segment) => encodeURIComponent(segment))
+        .join("/");
+
+    return `${getBloomApiPrefix(false)}${encodedPath}`;
+}
+
 export const mockReplies = {};
 
 let pageIsClosing: boolean = false;
