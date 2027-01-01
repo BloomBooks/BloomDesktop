@@ -895,8 +895,11 @@ namespace Bloom.Book
                 )
             )
             {
+                // A tree walk, not SafeSelectNodes: a drawing read from a book file is in the SVG
+                // namespace, and SafeSelectNodes(xpath) puts a namespace prefix on each step of the path.
+                var elements = new[] { svg }.Concat(svg.GetElementsByTagName("*")).ToArray();
                 var newIds = new Dictionary<string, string>();
-                foreach (SafeXmlElement element in svg.SafeSelectNodes(".//*[@id]"))
+                foreach (var element in elements)
                 {
                     var id = element.GetAttribute("id");
                     var match = ComicalSvgIdPattern.Match(id);
@@ -909,7 +912,7 @@ namespace Bloom.Book
                 if (newIds.Count == 0)
                     continue;
 
-                foreach (SafeXmlElement element in svg.SafeSelectNodes("descendant-or-self::*"))
+                foreach (var element in elements)
                 {
                     foreach (var attr in element.AttributePairs)
                     {

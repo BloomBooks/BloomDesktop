@@ -681,42 +681,42 @@
         <note>ID: AiImageEditor.Credits.AccountCreditsUsed</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Line under the money meter when the spending limit is the whole account balance. {0} is what has been spent and {1} the total, both amounts of money like '$4.20'.</note>
-        <note>Obsolete as of Bloom 6.6</note>
+        <note>Obsolete as of Bloom 6.5</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Credits.AmountLeft">
         <source xml:lang="en">{0} left</source>
         <note>ID: AiImageEditor.Credits.AmountLeft</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Money still available for making pictures, shown by the meter at the top of the editor. {0} is an amount like '$4.20'.</note>
-        <note>Obsolete as of Bloom 6.6</note>
+        <note>Obsolete as of Bloom 6.5</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Credits.AmountOfAmount">
         <source xml:lang="en">{0} of {1}</source>
         <note>ID: AiImageEditor.Credits.AmountOfAmount</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Two amounts of money, as in '$1.20 of $5.00'. {0} is what is spent, {1} the limit.</note>
-        <note>Obsolete as of Bloom 6.6</note>
+        <note>Obsolete as of Bloom 6.5</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Credits.AmountTotal">
         <source xml:lang="en">{0} total</source>
         <note>ID: AiImageEditor.Credits.AmountTotal</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Total money spent, shown under the meter at the top of the editor. {0} is an amount like '$4.20'.</note>
-        <note>Obsolete as of Bloom 6.6</note>
+        <note>Obsolete as of Bloom 6.5</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Credits.AmountUsed">
         <source xml:lang="en">{0} used</source>
         <note>ID: AiImageEditor.Credits.AmountUsed</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Money already spent on making pictures, shown by the meter at the top of the editor. {0} is an amount like '$4.20'.</note>
-        <note>Obsolete as of Bloom 6.6</note>
+        <note>Obsolete as of Bloom 6.5</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Credits.Label">
         <source xml:lang="en">AI image generator credits</source>
         <note>ID: AiImageEditor.Credits.Label</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Small heading over the meter showing how much money is left for making pictures.</note>
-        <note>Obsolete as of Bloom 6.6</note>
+        <note>Obsolete as of Bloom 6.5</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Error.CouldNotLoadImage">
         <source xml:lang="en">Could not load image. Please try again.</source>
