@@ -233,12 +233,12 @@ points now in **§4.11**.
 **Tiering (the more important half).** Restore cost is keyed to how much the operation touched:
 
 - **Tier 1 — one editable** (typing, inline formatting, paste/cut in a box): restore
-  `editable.innerHTML` + caret anchor. No reload, no C# round-trip. **Verified handler-safe** —
+  `editable.innerHTML` + the saved caret. No reload, no C# round-trip. **Verified handler-safe** —
   nothing attaches handlers to nodes *inside* editables (no `addEventListener`/`.on()` on
   `audio-sentence`, `bloom-highlightSegment`, `bloom-linebreak`); they live on the
   `.bloom-editable` div, which survives an `innerHTML` replacement. And there is already a working
   precedent: `readerToolsModel.undo()` (`readerToolsModel.ts:574-591`) does exactly this. So the
-  cheapest tier is the existing reader-tools undo, generalized with a proper caret anchor.
+  cheapest tier is the existing reader-tools undo, generalized with a proper record of the caret.
 - **Tier 2 — one `.bloom-canvas` subtree**: restore subtree HTML + `refreshCanvasElementEditing`.
   No reload.
 - **Tier 3 — page-structural** (essentially origami layout): full reinit, reload-based first.
@@ -417,8 +417,8 @@ worth keeping:
 - Four rows need a *new* implementation rather than a port, each with the reason: **D8** (BL-12357
   small caps — depends on `cke/id`, meaningless without CKEditor), **K4** (`bloom-preventRemoval` —
   currently uses `execCommand("undo")`, the very stack we're fencing off), **A7/A9** (colour panel —
-  superseded by Bloom's own colour dialog), and **G1** (should get strictly *better*, since offset
-  anchors don't perturb the markup).
+  superseded by Bloom's own colour dialog), and **G1** (should get strictly *better*, since selection
+  offsets don't perturb the markup).
 - H10–H17 record the project's *new* undo behaviour as acceptance criteria, separate from H1–H9's
   no-regression rows.
 - X4 ("no listener leak") **fails today** — stated as such, so it reads as a known-red criterion
@@ -431,7 +431,7 @@ D6, B9, B10 and K3 are already tested in `bloomFieldSpec.ts`; F1, F2 and F4 in
 `editableDivUtilsSpec.ts`. So rather than duplicating them, hunted for the genuine gap.
 
 **The gap that mattered: `makeSelectionIn`'s `divBrCount`.** Nothing in the app passes anything but
-`-1` for it (`readerToolsModel.ts:587-592`, `toolbox.ts`), yet §4.3's new selection anchors depend on
+`-1` for it (`readerToolsModel.ts:587-592`, `toolbox.ts`), yet §4.3's new selection offsets depend on
 exactly that `<br>`-stepping behaviour. So it was completely unpinned. Now covered by
 `bookEdit/js/editableDivUtilsSelectionSpec.ts` — 10 tests over the offset round-trip, counting across
 inline markup, `divBrCount` 0/1/2-with-only-one-`<br>`, the not-at-a-boundary case, and `atStart`
@@ -479,7 +479,7 @@ save/restore-selection bracket out of `handleKeyboardInput` into four functions 
 `boxParticipatesInMarkup`, `saveSelectionForMarkup`, `restoreSelectionAfterMarkup`,
 `restoreAndResaveSelectionForMarkup` — keeping the CKEditor-bookmark implementation exactly as it
 was. The saved value is typed `unknown[]` so callers can't peek; the planned replacement stores a
-character offset instead. Now the anchor swap changes four function bodies and leaves the pipeline
+character offset instead. Now the swap to selection offsets changes four function bodies and leaves the pipeline
 alone.
 
 Two things worth carrying forward:
@@ -771,7 +771,7 @@ span splits the text node. Rather than let that logic grow back inline, the seam
 caret, and `restoreSelectionAfterMarkup` no-ops on such a record. The decision is made *before* the
 record, as master did, because the bookmark span itself contains an nbsp. Master's
 `mergeAdjacentTextNodes` sweep stays in the pipeline after the restore — it is about backspace and
-long-press splits too, so it must survive the anchor swap. Full suite 794 green; nightly triggered.
+long-press splits too, so it must survive the swap to selection offsets. Full suite 794 green; nightly triggered.
 
 Two things to know about that merge:
 
@@ -1071,7 +1071,7 @@ removes both mechanisms anyway.
   not be left to the browser (paragraph separator, duplicated audio-sentence ids, BL-16649's
   no-indent rule, Blink's style spans on block joins); a format at a collapsed caret; same-session
   copies are not filtered today, which is what keeps pasted line breaks and audio spans; undo
-  restores selected ranges, so anchors need ranges (§4.3 said otherwise). Two corrections:
+  restores selected ranges, so selection offsets need ranges (§4.3 said otherwise). Two corrections:
   BEHAVIOR-INVENTORY B12 (autolink is paste-only, never on typing) and §4.3.
 - **Decision:** Ctrl+Shift+Z stays a Redo key alongside Ctrl+Y. Stage 2 adds it to
   `redoKeyBinding.ts` when the stack first holds entries.
@@ -1214,7 +1214,7 @@ and both were finished the same day.
 
 **Experiment 12.3, a throwaway slice of typing and undo (PLAN.md §12.3).** On the spike branch,
 about 830 lines of throwaway code recorded typing as box snapshots on the stack and kept the
-caret through the markup pass with offset anchors. Both design decisions that slice 3.2 rests on
+caret through the markup pass with selection offsets. Both design decisions that slice 3.2 rests on
 held. Of BL-17020's two undo specs, run against the stack as they are, 11 of 12 tests and 4 of 5
 passed, and the two tests that failed assert things that are not behaviour of typing undo.
 Typing, picture changes and table rows undid in one order. A snapshot took 0.1 ms and a restore
@@ -1253,8 +1253,8 @@ the new editor goes on setting `role="textbox"` and `aria-label="false"`.
 **What changed in the plan.** §12.3 and §12.4 hold the results, and §12.5 holds the checklist
 for the hour at the keyboard. From experiment 12.3: §2.1 (the Devanagari split is ported, and
 the order of undo across typing and pictures changes for the user), §4.1 (the limit of 50
-entries is an open question for typing), §4.3 (the anchor counts characters and "atoms"; the
-split at the caret; no anchor when nothing can rewrite the box), §4.4 (the listeners that
+entries is an open question for typing), §4.3 (a point counts characters and "atoms"; the
+split at the caret; no selection offsets when nothing can rewrite the box), §4.4 (the listeners that
 closing a typing transaction takes), §4.6 (a word boundary does not close a transaction; find
 the case that needs islands before building them), §4.11 (the measured cost), §4.12 (notes for
 slice 3.0), §4.14 (item 26, `tabindex`), §4.15 (which parts of BL-17020's specs come over), and

@@ -146,7 +146,7 @@ different requirement from the browser producing them.
 
 ## G. Selection survival across DOM rewrites
 
-The reason CKEditor bookmarks exist. Being replaced by offset-based anchors (§4.3).
+The reason CKEditor bookmarks exist. Being replaced by selection offsets (PLAN §4.3).
 
 | # | Behaviour | Today | Ticket | Verify |
 |---|---|---|---|---|
@@ -176,7 +176,7 @@ over **live `Range` objects**. So:
 
 **✗ Must NOT survive — a bug to fix, not preserve:** the bookmark approach makes the markup routine
 see `"hous"`-marker-`"e"` while the user fixes a letter mid-word, so reader markup is briefly wrong
-(`toolbox.ts:1521-1528` documents this against itself). An offset-based anchor doesn't perturb the
+(`toolbox.ts:1521-1528` documents this against itself). Selection offsets don't perturb the
 DOM, so **G1 should get strictly better**.
 
 ## H. Undo and Redo

@@ -66,7 +66,7 @@ by itself, switched off, after John's review (§10 decision 12). The first slice
 and a measured list of what breaks when CKEditor is not loaded.
 
 **The experiments that check the design are done, except the one that needs a person** (§12).
-On 2026-12-25 the throwaway slice of typing and undo (§12.3) showed that offset anchors keep the
+On 2026-12-25 the throwaway slice of typing and undo (§12.3) showed that selection offsets keep the
 caret through the markup pass and that box snapshots on the stack undo typing correctly, and it
 found that the new editor must split the text node at the caret before a Backspace or Delete,
 as CKEditor does, because an edit inside a Devanagari conjunct goes wrong without the split. On
@@ -193,7 +193,7 @@ CKEditor is gone, so check `git log -- src/BloomBrowserUI/lib/ckeditor` and a se
 | `js/inlineImages.ts`, `js/inlineImageInteractions.ts`, `js/inlineImagePaste.ts` (BL-16822, BL-17014) | Pictures inside the text. They strip `data-cke-*` attributes, keep the picture's selection class out of CKEditor's undo snapshots, reset CKEditor's undo history after each picture change (`restartTypingHistories`), read `CKEDITOR.plugins` unguarded, and take a picture paste in the capture phase ahead of CKEditor. | A picture in the text is an *island* for the new editor (§4.6): typing undo must put the same node back, formatting and paste must go round it. `restartTypingHistories` has nothing to reset once typing is on the stack. That changes what a user sees: on `master`, typing that was done before a picture change cannot be undone, and with typing on the stack Ctrl+Z will walk back through typing and picture changes in the order in which they were made (§12.3). The specs that assert the old limit get new expectations in slice 3.2 (§6). |
 | `js/tableEditing.ts` (BL-16818, BL-17337) | Attaches CKEditor to each cell of a Bloom Table and orders the attach against undo recording. | Cells attach through `attachToCkEditor` like any box. |
 | `tablesOutOfCkeditor.ts` (BL-17178, **not merged**: draft PR 8932) | Hides each table in a text box from CKEditor behind a placeholder, because CKEditor rebuilds a table when it loads the box and the cells' text is lost. | With the new editor a table in the text is an island like a picture, and needs no placeholder. If BL-17178 merges first, its placeholder code is a Stage 5 deletion. |
-| `EditableDivUtils`, about 135 lines (BL-17288) | Keeps the split that CKEditor makes in the text node at the caret, which editing a Devanagari conjunct needs. CKEditor makes that split in two places: in its bookmark, and in its key handler, which splits the text node at the caret before every Backspace and Delete. | **Port.** Offset anchors (§4.3) make no split, and the experiment of §12.3 showed that the edit of BL-17288 goes wrong without one. So `mergeAdjacentTextNodes` and `caretSplitToKeep` stay after Stage 5, apart from their handling of CKEditor's filling character, and the new editor makes the split itself (§4.3). The comment on `caretSplitToKeep` says that backspacing inside a word leaves the split; it is CKEditor's key handler that leaves it, and slice 3.2 corrects the comment. `devanagariConjunctTyping.browser.spec.ts` is the test on `master`; the spike branch's `spike-devanagari-caret.spec.ts` and `devanagariOffsetAnchors.browser.spec.ts` are the models for slice 3.2's tests. |
+| `EditableDivUtils`, about 135 lines (BL-17288) | Keeps the split that CKEditor makes in the text node at the caret, which editing a Devanagari conjunct needs. CKEditor makes that split in two places: in its bookmark, and in its key handler, which splits the text node at the caret before every Backspace and Delete. | **Port.** Selection offsets (§4.3) make no split, and the experiment of §12.3 showed that the edit of BL-17288 goes wrong without one. So `mergeAdjacentTextNodes` and `caretSplitToKeep` stay after Stage 5, apart from their handling of CKEditor's filling character, and the new editor makes the split itself (§4.3). The comment on `caretSplitToKeep` says that backspacing inside a word leaves the split; it is CKEditor's key handler that leaves it, and slice 3.2 corrects the comment. `devanagariConjunctTyping.browser.spec.ts` is the test on `master`; the spike branch's `spike-devanagari-caret.spec.ts` and `devanagariOffsetAnchors.browser.spec.ts` are the models for slice 3.2's tests. |
 | `decodableReaderTool.tsx`, `LeveledReaderToolControls.tsx` (BL-16916) | Work around CKEditor locking the selection when the box loses focus, which made the caret jump. | Moot without CKEditor; `reader-tool-keeps-caret.spec.ts` says whether anything is left. |
 | `bloomEditing.ts` `afterCommandExec` list, and a patch to `lib/ckeditor/plugins/colorbutton/plugin.js` that fires `bloomTextColorApplied` (BL-17304) | Repaint the reader tools' marks after each formatting command. This is the only change under `lib/ckeditor/` since 2026-08-01. | `inlineFormat.ts` commands call `updateMarkupAfterEditorAction` themselves. |
 | `js/ckeditorToolbarPlacement.ts` (BL-17442), `CanvasElementClickOutside.ts` (BL-17205), `markupSelectionPreservation.ts` (BL-17244) | Place the selection toolbar, count a click on it as inside the canvas element, and keep the canvas element selected through the bookmark pass. | `FormatToolbar.tsx` needs the same three behaviours; their e2e specs are `canvas-bubble-toolbar-at-page-top`, `canvas-bubble-text-formatting` and `canvas-selection-survives-markup-pass`. |
@@ -349,33 +349,51 @@ page (the data preference in §4.1); and the history must stay continuous, so ev
 changes the page must itself become an entry, backed by C# keeping the page's HTML from before the
 change, whose undo restores that HTML and reloads. That last part is the hard one, and costs the
 same wherever the stack lives.
-### 4.3 Selection anchors, not DOM bookmarks
+### 4.3 Selection offsets, not DOM bookmarks
 
 Avoiding CKEditor-style bookmark spans is realistic, but be honest about what exists: Bloom has
 the **consume** side (`EditableDivUtils.makeSelectionIn`, which already takes a `divBrCount` for
 disambiguating around `<br>`s) and a partial **capture** side
 (`getElementSelectionIndex`, `editableDivUtils.ts:30-46`, which returns only a character offset
 and resolves the editable via `$(anchorNode).closest("div")`). Nothing on `master` computes, on
-capture, the counts that the anchor below holds: in-tree callers pass `-1` for `divBrCount`
+capture, the counts that the record below holds: in-tree callers pass `-1` for `divBrCount`
 (`readerToolsModel.ts:587-592`). **The capture function is new code and needs hard testing.**
 
 ```ts
-export interface ISelectionAnchor {
-    editable: IEditableLocator; // structural: page-relative index, or translationGroup index + lang
-    textOffset: number;         // characters of text content before the caret
-    atomCount: number;          // "atoms" before the caret: paragraph starts, <br>,
+/** One end of a selection, as counts of what comes before it in the text box. */
+export interface IPointOffsets {
+    textOffset: number;         // characters of text content before the point
+    atomCount: number;          // "atoms" before the point: paragraph starts, <br>,
                                 // span.bloom-linebreak, and elements that are not editable
     atStartOfTextNode: boolean; // tie-break at a node boundary
 }
+
+/** A selection in one text box. A caret has the same anchor and focus. */
+export interface ISelectionOffsets {
+    editable: IEditableLocator; // structural: page-relative index, or translationGroup index + lang
+    anchor: IPointOffsets;      // the end where the selection began, as in the DOM's Selection
+    focus: IPointOffsets;       // the end that moves when the user extends the selection
+}
 ```
+
+**The names.** This plan calls the saved record of a selection its *selection offsets*, and one
+end of it a *point*. "Anchor" and "focus" keep the meaning that they have in the DOM's
+`Selection`: the anchor is the end where the selection began, and the focus is the end that
+moves. The record holds its two points under those names, and not as a start and an end, so that
+a selection that was made backwards is put back backwards, and Shift+arrow goes on moving the
+same end. The throwaway slice of §12.3 used these names (`ISelectionOffsets`, `IPointOffsets`,
+`captureSelectionOffsets` and `restoreSelectionOffsets` in `selectionOffsets.ts`), and it put a
+selection back from its anchor to its focus (`setBaseAndExtent`). The results in §12.3 name no
+test of a selection that was made backwards, so `selectionApi.ts`'s specs include one (slice
+3.1).
 
 Locate the editable **structurally**, not by `id`: ordinary `.bloom-editable` divs have no
 `id` (only the talking-book tool assigns them, `audioRecording.ts:1380, 3681`), and after a
 restore or reload the element object is new anyway.
 
-**An anchor counts characters and "atoms", because characters and line breaks alone do not place
+**A point counts characters and "atoms", because characters and line breaks alone do not place
 every caret.** With a count of characters and a count of `<br>` elements, the end of one
-paragraph and an empty paragraph after it have the same anchor, and so have the two sides of a
+paragraph and an empty paragraph after it have the same counts, and so have the two sides of a
 picture in the text. The throwaway slice of §12.3 therefore recorded, for each end of the
 selection, the characters of text before it and the atoms before it, where an atom is a
 paragraph start, a `<br>`, a `span.bloom-linebreak` or an element that is not editable, with a
@@ -390,7 +408,7 @@ character count, so whether those two functions could have done the work is not 
 Why this beats bookmarks — and the case got **stronger** while this plan was being written.
 Originally: the bookmark approach's own documented bug is that inserting a marker mid-word makes
 the markup routine see `"hous"`-marker-`"e"`, so reader markup is temporarily wrong while you fix
-a letter. An offset anchor doesn't perturb the DOM, so dropping bookmarks fixes that, and it
+a letter. Selection offsets don't perturb the DOM, so dropping bookmarks fixes that, and it
 deletes the whole `fixUpEmptyishParagraphs` / `safelyReplaceContentWithCkEditorData` /
 `setCkeditorBookmarkContent` / `cleanUpNbsps`-bookmark-emptying family plus the `cke_bm_`
 scrubbing on the C# side.
@@ -413,15 +431,15 @@ churn those Ranges cannot survive. It also imposes a new obligation on *our* wor
 does not leave a caret inside a grapheme cluster, except at the end of a text node, so an edit
 inside a Devanagari conjunct needs a text node to end at the caret (BL-17288). On `master`
 CKEditor makes that split in two places: in its bookmark, and in its key handler, which splits
-the text node at the caret before every Backspace and Delete. An offset anchor adds no element
-to the box, but it makes no split either. In the experiment of §12.3 the edit of BL-17288 went
-wrong with offset anchors alone, and came out right, with the same text nodes as CKEditor
+the text node at the caret before every Backspace and Delete. Selection offsets add no element
+to the box, but they make no split either. In the experiment of §12.3 the edit of BL-17288 went
+wrong with selection offsets alone, and came out right, with the same text nodes as CKEditor
 leaves, once the slice made the split itself. So the new editor splits the text node at the
 caret in two places:
 
 - **before a Backspace or Delete lands.** This split is what made the edit of BL-17288 pass in
   the running Bloom;
-- **after it puts the caret back from an anchor in a box that was rewritten**, where
+- **after it puts the caret back from selection offsets in a box that was rewritten**, where
   `EditableDivUtils.caretSplitToKeep` says that typing needs the split. This split was shown to
   work only in plain Chromium (`devanagariOffsetAnchors.browser.spec.ts` on the spike branch).
   No tool rewrote the box during the edit in the running Bloom, so the split after a restore is
@@ -430,19 +448,20 @@ caret in two places:
 `mergeAdjacentTextNodes` and `caretSplitToKeep` are therefore kept after Stage 5, apart from
 their handling of CKEditor's filling character (§2.1).
 
-**When nothing can rewrite the box, the markup pass records no anchor.** `master` already skips
+**When nothing can rewrite the box, the markup pass records no selection offsets.** `master` already skips
 the bookmark when no tool is running and the box needs no cleanup (`boxMightBeRewritten` in
 `saveSelectionForMarkup`), and the new editor keeps that rule. With a reader tool open, the
-caret is saved and restored after every key; with offset anchors that costs one walk of the box
+caret is saved and restored after every key; with selection offsets that costs one walk of the box
 for each key and changes nothing in the box. The first change of PR 8521 (§6, "Preparation from
 PR 8521") will remove even that walk for the reader tools. The experiment of §12.3 ran without
 that change and every test of the caret that ran passed, so slice 3.2 does not depend on it.
 
-**Anchors must cover a selected range, not just a caret.** Three consumers need a range: undo,
+**Selection offsets must cover a selected range, not just a caret.** Three consumers need a range: undo,
 which restores the selection each step had, so undoing bold re-selects the text (§4.14 item 20);
 the colour dialog, which runs in the workspace frame and must apply to the selection the user made
 before it opened; and the SetupLink hyperlink dialog, which relies on the range surviving a dialog
-(`BloomField.ts` `setupHyperlink`). So an anchor is a start and an end, each in the form above. For
+(`BloomField.ts` `setupHyperlink`). So the record holds two points, the anchor and the focus,
+each in the form above. For
 the *snapshot* case there's a simpler trick: inject start and end markers into the captured HTML
 **string** (not the live DOM, so none of the bookmark downsides apply) and strip them on restore.
 Offsets then only have to serve the toolbox-markup case and the dialogs.
@@ -836,7 +855,7 @@ structural case. The `kind` field on `IUndoEntry` (§4.1) exists for this.
 
 | Tier | Scope | How restore works | Cost |
 | --- | --- | --- | --- |
-| **1 — editable** | Typing, inline formatting, paste or cut within one `.bloom-editable` | Restore `editable.innerHTML` + `ISelectionAnchor`. Nothing else. | Instant, no C# round-trip |
+| **1 — editable** | Typing, inline formatting, paste or cut within one `.bloom-editable` | Restore `editable.innerHTML` + `ISelectionOffsets`. Nothing else. | Instant, no C# round-trip |
 | **2 — subtree** | Delete / duplicate / modify a canvas element, image swap | Restore the `.bloom-canvas` subtree's HTML, then `refreshCanvasElementEditing` — the existing path used when adding a canvas element | Fast, no reload |
 | **3 — page** | Anything touching page structure | Install the snapshot into the live DOM, then re-run normal page init (§4.10). **In place — no navigation.** | Moderate; and see below: this tier may be empty |
 
@@ -847,7 +866,7 @@ structural case. The `kind` field on `IUndoEntry` (§4.1) exists for this.
 > So a Tier 1/2 restore must, after writing the HTML, ask the highlight owners to repaint:
 > `textHighlightManager` for the reader violations and `audioTextHighlightManager` for the current
 > audio sentence. Add this to `reinitializePageAfterRestore()`'s contract, and note the same trap
-> applies to the toolbox-markup anchor path — which is precisely why BL-16558 had to move
+> applies to the toolbox-markup path that puts the selection back — which is precisely why BL-16558 had to move
 > `updateMarkup()` to *after* `cleanUpNbsps`. **The symptom is silent**: undo appears to work and the
 > highlights are simply gone until something else repaints them.
 
@@ -857,7 +876,7 @@ survives an `innerHTML` replacement (checked: no `addEventListener` / `.on()` on
 `bloom-highlightSegment` or `bloom-linebreak`). And `readerToolsModel.undo()`
 (`readerToolsModel.ts:574-591`) *already* restores `activeElement.innerHTML` and reselects at a
 caret offset. So the cheapest tier is not new machinery — it is the existing reader-tools undo,
-generalized and given a proper caret anchor.
+generalized and given a proper record of the caret (§4.3).
 
 **The cost of Tier 1 was measured on 2026-12-25, in the throwaway slice of §12.3.** On a box of
 1,450 characters of text, which is 4,789 characters of HTML once Talking Book has put each
@@ -1487,8 +1506,8 @@ Every stage and slice ends in a state that could ship as it is (§5.4).
 
 Merged 2026-09-21, PR 8153. It left `BEHAVIOR-INVENTORY.md`, `PASTE-DROP-BASELINE.md`,
 `editableDivUtilsSelectionSpec.ts`, and the caret-preservation seam
-`toolbox/markupSelectionPreservation.ts`, whose four functions are where bookmarks become offset
-anchors in slice 3.2. Two of its checks were never finished and are picked up by Stage 3's exit
+`toolbox/markupSelectionPreservation.ts`, whose four functions are where bookmarks become selection
+offsets in slice 3.2. Two of its checks were never finished and are picked up by Stage 3's exit
 criteria: inventory row G2 (the caret through Talking Book's asynchronous markup, BL-10133) and
 rows G6 and G7 (the reader tools' and Talking Book's highlights survive typing and undo).
 
@@ -1540,8 +1559,8 @@ the second such run after the spike's run of §12.4.
 | Slice | What it delivers | New files | Edits to existing files |
 | --- | --- | --- | --- |
 | **3.0** The flag and the baseline | With the flag on, Bloom's Edit tab runs without CKEditor loaded, and nothing throws for lack of it. The whole e2e suite can run that way. A committed list of what fails. | `textEditor/useNewTextEditor.ts`; `docs/retire-ckeditor/FLAG-ON-BASELINE.md` | The token and the developer's environment variable (§4.12); `Book.AddJavaScriptForEditing`; a guard or dispatch at each place that §4.12 lists as not coping without CKEditor; the fixture's `BLOOM_E2E_EXPERIMENTAL_FEATURES`; a flag-on job in `nightly.yml` that reports and does not fail the night |
-| **3.1** The pure engines | Functions with no caller yet: formatting over a Range, the paste allow-list, selection anchors, box snapshots with islands, the one-URL autolink | `inlineFormat.ts`, `pasteSanitizer.ts`, `selectionApi.ts`, `boxSnapshot.ts`, `autolink.ts`, with specs | None |
-| **3.2** Typing and undo | With the flag on: every box gets the new editor; typing, and nothing else yet, is recorded on the stack in transactions; the undo keys, pressed in the page, in the toolbox or in the top bar, and the Undo button undo it in order with tables and pictures; the browser's own undo is fenced off; the caret survives the markup pass without bookmarks, and the text node is split at the caret where a Devanagari conjunct needs it | `BloomTextEditor.ts`, `typingTransactions.ts`, `textEditHistory.ts`, `markupSelectionAnchors.ts` | One dispatch in `attachToCkEditor`; one in `pageUndo.setUpPageUndo` (which key handler, which providers); one in each of the four functions of `markupSelectionPreservation.ts`; new expectations in four e2e spec files that assert a limit of the old undo engines |
+| **3.1** The pure engines | Functions with no caller yet: formatting over a Range, the paste allow-list, selection offsets, box snapshots with islands, the one-URL autolink | `inlineFormat.ts`, `pasteSanitizer.ts`, `selectionApi.ts`, `boxSnapshot.ts`, `autolink.ts`, with specs | None |
+| **3.2** Typing and undo | With the flag on: every box gets the new editor; typing, and nothing else yet, is recorded on the stack in transactions; the undo keys, pressed in the page, in the toolbox or in the top bar, and the Undo button undo it in order with tables and pictures; the browser's own undo is fenced off; the caret survives the markup pass without bookmarks, and the text node is split at the caret where a Devanagari conjunct needs it | `BloomTextEditor.ts`, `typingTransactions.ts`, `textEditHistory.ts`, `markupSelectionOffsets.ts` | One dispatch in `attachToCkEditor`; one in `pageUndo.setUpPageUndo` (which key handler, which providers); one in each of the four functions of `markupSelectionPreservation.ts`; new expectations in four e2e spec files that assert a limit of the old undo engines |
 | **3.3** Keys | Enter, block joins, Shift+Enter, Ctrl+B/I/U, Ctrl+Space, F6 to F8, Ctrl+Alt+0/1/2, each as one recorded edit | `keyCommands.ts` | A dispatch in `AddEditKeyHandlers` and in `BloomField`'s Shift+Enter and no-indent hooks |
 | **3.4** The toolbar | The floating selection toolbar in React: bold, italic, underline, superscript, colour through Bloom's colour picker, clear formatting, link | `FormatToolbar.tsx`, `formatToolbarPlacement.ts` | e2e `helpers/selectionToolbar.ts` learns the new toolbar; `CanvasElementClickOutside.ts` counts it as inside |
 | **3.5** Clipboard | Copy, cut, paste and drop owned by Bloom: the allow-list on paste and drop, the BloomField paste transforms, the Paste button and a whole-element paste, one undo entry each | `clipboard.ts`, `pasteHandler.ts` | Dispatches in `cutSelectionImpl`, `pasteImpl` and `BloomField`'s paste hooks; the flag's checkbox and string (§4.12) |
@@ -1559,7 +1578,7 @@ change, and Hatton is co-author of its commits (§10 decision 13). Each is redon
 
 | Change in PR 8521 | Its files there | When it is needed |
 | --- | --- | --- |
-| **The reader tools read the text boxes and paint highlights, and never rewrite a box.** The markup pass records and restores the caret only when a box may be rewritten (Talking Book's asynchronous markup, or a comment or an nbsp to clean up). | `readerToolsModel.ts`, `readerHighlights.ts`, `jquery.text-markup.ts`, `pageEditingMarkup.ts`, `decodableReaderTool.tsx`, `leveledReaderTool.tsx`, with `readerToolsMarkupSpec.ts` and `pageEditingMarkupCaretSpec.ts` | **Best before slice 3.2, which does not depend on it.** A rewrite of the box while a typing transaction is open is exactly the unrecorded change that §4.6 has to survive, and the fewer boxes the markup pass rewrites, the less the offset anchors of §4.3 have to carry. The experiment of §12.3 ran without this change, and every test of the caret that ran passed, so slice 3.2 can be built without it. What the change still buys is fewer unrecorded rewrites of a box, and no walk of the box after each key while a reader tool is open (§4.3). |
+| **The reader tools read the text boxes and paint highlights, and never rewrite a box.** The markup pass records and restores the caret only when a box may be rewritten (Talking Book's asynchronous markup, or a comment or an nbsp to clean up). | `readerToolsModel.ts`, `readerHighlights.ts`, `jquery.text-markup.ts`, `pageEditingMarkup.ts`, `decodableReaderTool.tsx`, `leveledReaderTool.tsx`, with `readerToolsMarkupSpec.ts` and `pageEditingMarkupCaretSpec.ts` | **Best before slice 3.2, which does not depend on it.** A rewrite of the box while a typing transaction is open is exactly the unrecorded change that §4.6 has to survive, and the fewer boxes the markup pass rewrites, the less the selection offsets of §4.3 have to carry. The experiment of §12.3 ran without this change, and every test of the caret that ran passed, so slice 3.2 can be built without it. What the change still buys is fewer unrecorded rewrites of a box, and no walk of the box after each key while a reader tool is open (§4.3). |
 | **Show Invisibles splits only the text nodes that hold invisible characters, and puts the same nodes back.** | `showInvisibles.ts`, with `showInvisibles.test.ts` | **With slice 3.6.** A box snapshot does not need node identity, so nothing earlier depends on it; it removes one more rewrite of a box's HTML by a regex. |
 | **A canvas element's resize ends fitted to its picture, and selecting an element that fits writes nothing**; duplicating an element copies its recording with one request. | `CanvasElementManager.ts`, `CanvasElementHandleDragInteractions.ts`, `CanvasElementDuplication.ts`, with `canvasElementResizeFitSpec.ts` | **At any time; no slice depends on it.** It changes no text box. It matters to canvas entries on the stack (Stage 2b and whatever follows it), which should not see a size change that the user did not make. |
 
@@ -1643,7 +1662,7 @@ wherever a real `Range`, `Selection` or layout is needed.
 | --- | --- | --- |
 | `inlineFormat.ts` | Bold, italic, underline, superscript, colour and clear-formatting over a `Range`, with no `execCommand` (§4.5) | §4.14 items 6, 7, 9 and 10: a pending format at a collapsed caret, legacy `b`/`i` counted as bold/italic, the toggle rule from the start of the selection, merging of neighbours, colours that never nest, clear-formatting's splitting. It must leave `audio-sentence`, `bloom-highlightSegment` and `bloom-linebreak` spans and every island exactly as they are. |
 | `pasteSanitizer.ts` | The default-deny allow-list that replaces `config.pasteFilter` (§4.8), as a function from an HTML string to an HTML string | §4.14 items 13 to 15. Its tests are the adversarial rows of `PASTE-DROP-BASELINE.md`, asserted on what survives. |
-| `selectionApi.ts` | `getSelectionAnchor` and `restoreSelectionAnchor` for a caret or a range (§4.3), taking a root element and not a hard-coded frame; `getCleanHtml` (§4.7) | A caret and a range through every rewrite that the markup pass makes, and the two cases that characters and `<br>` counts alone cannot tell apart (§4.3): the end of a paragraph against an empty paragraph after it, and the two sides of a picture in the text |
+| `selectionApi.ts` | `captureSelectionOffsets` and `restoreSelectionOffsets` for a caret or a range (§4.3), taking a root element and not a hard-coded frame; `getCleanHtml` (§4.7) | A caret and a range through every rewrite that the markup pass makes, a range that was selected backwards (its focus before its anchor), and the two cases that characters and `<br>` counts alone cannot tell apart (§4.3): the end of a paragraph against an empty paragraph after it, and the two sides of a picture in the text |
 | `boxSnapshot.ts` | Capture and restore of one box's content with selection markers and islands (§4.6) | Round trips over boxes holding pictures in the text, a nested table with live handlers, `audio-sentence` spans, an empty box, a box of bare text |
 | `autolink.ts` | A paste that is exactly one URL or one email address becomes a link (BL-6845) | Paste only, never on typing |
 
@@ -1657,7 +1676,7 @@ Exit: the specs pass; `pnpm lint` and `pnpm typecheck` are clean; nothing import
 
 #### Slice 3.2: typing and undo
 
-Slice 3.2 rests on two design decisions: offset anchors through the markup pass, and box
+Slice 3.2 rests on two design decisions: selection offsets through the markup pass, and box
 snapshots as undo entries. Both held in the throwaway version of this slice that the experiment
 of §12.3 built on 2026-12-25. Five items of the list below come from that experiment: the
 listeners that closing a typing transaction takes, the undo keys of the other frames, the split
@@ -1713,8 +1732,8 @@ filler in an empty paragraph with the attributes that CKEditor sets, and the sav
     cross-frame half of §4.10, met in practice.
   - **The toolbox may load after the page.** So the listener is installed again when typing
     starts.
-- `markupSelectionAnchors.ts`: the four functions of `markupSelectionPreservation.ts`, on offset
-  anchors of the shape that §4.3 gives, and recording nothing when nothing can rewrite the box
+- `markupSelectionOffsets.ts`: the four functions of `markupSelectionPreservation.ts`, on selection
+  offsets of the shape that §4.3 gives, and recording nothing when nothing can rewrite the box
   (§4.3). It splits the text node at the caret after it puts the caret back, where
   `caretSplitToKeep` wants the split, and `typingTransactions.ts` makes the same split before a
   Backspace or Delete lands (§4.3, BL-17288). The split before a Backspace or Delete passed in
@@ -1922,7 +1941,7 @@ CKEditor's doing. Measure before touching it.
   keeps running with the flag off, slice 3.2 adds a spec of the same behaviour that names no
   editor, and Stage 5 deletes it with the code it tests (§6, slice 3.0).
 - **Vitest, plain specs** for what is a function of strings or of a static DOM: `pasteSanitizer`,
-  `autolink`, the anchor arithmetic, `UndoStack`.
+  `autolink`, the arithmetic of selection offsets, `UndoStack`.
 - **Vitest, `*.browser.spec.ts`** for what needs a real browser: `inlineFormat` over real Ranges,
   `boxSnapshot` round trips, and the `beforeinput` layer (`typingTransactions`, `keyCommands`).
   `pnpm test` runs these in headless Edge, the same engine as WebView2, so native editing,
@@ -2168,9 +2187,10 @@ changing course.
 - **Delete-page capture happens inside the `SaveThen` callback** (moot: decision 7 drops delete-page undo), and restore re-raises the
   page-list events and navigates rather than just renumbering (Stage 2a).
 - **`runUndoable` nests from day one** (§4.13; its rule is decision 6 above).
-- **Selection anchors locate the editable structurally, not by `id`** (§4.3): ordinary
+- **Selection offsets locate the editable structurally, not by `id`** (§4.3): ordinary
   `.bloom-editable` divs have none. The capture side is new code — the draft overstated what
-  existed. Range anchors are deferred; snapshots use a caret marker in the captured *string*.
+  existed. They cover a range as well as a caret (§4.3); snapshots mark the selection in the
+  captured *string*.
 - **The toolbox keystroke pipeline is the one place "one-line dispatch" fails** (§5.4), hence the
   behaviour-preserving prep commit in Stage 0 that extracts the save/restore-selection bracket.
 - **The flag is not a URL parameter** (§4.12): the page iframe''s `src` comes from C#.
@@ -2240,7 +2260,7 @@ throwaway slice of §12.3.
 | --- | --- | --- | --- |
 | 12.1 | The text-editing e2e specs with CKEditor not loaded | Done 2026-12-18 | That the flag of §4.12 works, and what slice 3.0's baseline will look like |
 | 12.2 | What WebView2 does by itself in a text box, key by key | Done 2026-12-18 | §4.14's guesses about Chromium, which slices 3.2 and 3.3 build on |
-| 12.3 | A throwaway vertical slice of typing and undo | Done 2026-12-25 | §4.3 and §4.6: offset anchors through the markup pass, and box snapshots as undo entries |
+| 12.3 | A throwaway vertical slice of typing and undo | Done 2026-12-25 | §4.3 and §4.6: selection offsets through the markup pass, and box snapshots as undo entries |
 | 12.4 | The whole e2e suite with CKEditor not loaded | Done 2026-12-25 | That the 49 specs of 12.1 are the whole of the text-editing surface |
 | 12.5 | A person at the keyboard | Proposed, about an hour of John's time; its checklist is written | What no suite can drive: Keyman, a Windows IME, voice typing, the physical undo keys |
 
@@ -2276,7 +2296,7 @@ has a cause other than CKEditor's absence.
 
 | Cause | Spec files | Where it is | What fixes it |
 | --- | --- | --- | --- |
-| **The markup pass after typing does nothing.** `boxParticipatesInMarkup` asks whether the box has a CKEditor, so the reader tools do not re-mark and Talking Book does not re-split after typing. No error is raised. | 9 | Bloom: `toolbox/markupSelectionPreservation.ts` | Slice 3.0 (the guard), then 3.2 (anchors in place of bookmarks) |
+| **The markup pass after typing does nothing.** `boxParticipatesInMarkup` asks whether the box has a CKEditor, so the reader tools do not re-mark and Talking Book does not re-split after typing. No error is raised. | 9 | Bloom: `toolbox/markupSelectionPreservation.ts` | Slice 3.0 (the guard), then 3.2 (selection offsets in place of bookmarks) |
 | **Nothing inserts a paste.** CKEditor's clipboard plugin is the only code that puts pasted content into a text box, and every transform of pasted content hangs on its `paste` event in `BloomField.WireToCKEditor`. | 9 (and 3 more tests of `paste-keeps-text-formatting`) | Bloom | Slice 3.5 |
 | **The e2e helper reads `CKEDITOR`**: `waitForCkEditorToHaveSelection`, `getStatusOfFocusedEditor`, `holdCkEditorStartup` (one test of a ninth file, `reader-tool-keeps-caret`, reads `bloomCkEditor._.savedSelection` itself) | 8 | `src/BloomE2E/helpers` | Slice 3.0. Behind four of them the spec then needs the toolbar and the formatting commands (3.3, 3.4) |
 | **No format gear.** `StyleEditor.AttachToBox` returns when there is no CKEditor. | 3 | Bloom | Slice 3.0 |
@@ -2376,7 +2396,7 @@ span has not been checked.
 ### 12.3 A throwaway vertical slice of typing and undo (done 2026-12-25)
 
 **The question.** Slice 3.2 rests on two design decisions that no survey could settle: that the
-caret can be kept through the toolbox's markup pass with offset anchors in place of CKEditor's
+caret can be kept through the toolbox's markup pass with selection offsets in place of CKEditor's
 bookmarks (§4.3), and that a snapshot of one box, taken before a burst of typing and pushed as an
 entry on the stack, undoes that typing correctly while the reader tools and Talking Book are
 re-marking the same box (§4.6). Had either been wrong, the plan would have changed: the first
@@ -2386,9 +2406,9 @@ would have sent it back to marker elements in the DOM, the second to BL-17020's 
 **The answer.** Both decisions held. Box snapshots on the stack passed 11 of the 12 tests of
 `undo-typing.spec.ts` and 4 of the 5 tests of `undo-reader-tools.spec.ts`, which BL-17020 wrote
 against another engine, and the two tests that failed assert things that are not behaviour of
-typing undo. Offset anchors kept the caret in every test of the caret that ran. One thing that
+typing undo. Selection offsets kept the caret in every test of the caret that ran. One thing that
 the plan had left open turned out to be needed: an edit inside a Devanagari conjunct depends on a
-split in the text node at the caret, which CKEditor makes and offset anchors do not, so the new
+split in the text node at the caret, which CKEditor makes and selection offsets do not, so the new
 editor must make that split itself (a file of about 40 lines in the slice). Nothing in the
 results sends the plan back to marker elements or to mutation records. However, the success
 criterion that was written before the run, that twelve named spec files pass, was not met: six
@@ -2643,10 +2663,10 @@ with it off, so that the two traces could be laid side by side.
 
 **What it changed in the plan.**
 
-- The Devanagari split of BL-17288 is ported, where the plan had hoped that offset anchors would
+- The Devanagari split of BL-17288 is ported, where the plan had hoped that selection offsets would
   make it unnecessary (§2.1): `mergeAdjacentTextNodes` and `caretSplitToKeep` stay, and the new
   editor splits the text node at the caret before a Backspace or Delete and after a restore from
-  offsets. §4.3 says so, and gives the anchor the shape that the slice used.
+  offsets. §4.3 says so, and gives the selection offsets the shape that the slice used.
 - A word boundary does not close a typing transaction (§4.6). BL-17020's rules, which §4.6
   adopts, make 60 characters one step, and `undo-typing.spec.ts` asserts it. §4.4 lists the
   listeners that closing a transaction took.
@@ -2749,7 +2769,7 @@ to something else.
 | --- | --- | --- | --- | --- |
 | **`attachToCkEditor` throws for a box made after page load.** The throw at `CanvasElementManager.addEventsToFocusableElements` skips the `SetupElements` call after it, so a new canvas text box is never made `contenteditable`, gets no language tag and is not selected. In a table, the throw in `setUpBoxesBuiltAfterLoad` stops the operation from reaching the undo stack, and every later operation on that table throws again. | 63 | 60 | §4.12 | Slice 3.0 |
 | **No format gear**: `StyleEditor.AttachToBox` returns when there is no CKEditor. | 21 | 18 | §4.12 | Slice 3.0 |
-| **The markup pass after typing does nothing** (`boxParticipatesInMarkup`). A tool marks a page that it opens on, and never again after typing. | 14 | 6 | §4.12 | Slice 3.0 (the guard), then 3.2 (anchors in place of CKEditor bookmarks) |
+| **The markup pass after typing does nothing** (`boxParticipatesInMarkup`). A tool marks a page that it opens on, and never again after typing. | 14 | 6 | §4.12 | Slice 3.0 (the guard), then 3.2 (selection offsets in place of CKEditor bookmarks) |
 | **Nothing inserts a paste.** | 13 | 4 | §12.1 | Slice 3.5 |
 | **An e2e helper reads `CKEDITOR.instances`** (`waitForCkEditorToHaveSelection`). Behind it, the same specs wait for CKEditor's toolbar. | 7 | 3 | §12.1, slice 3.0 | Slice 3.0, then 3.3 and 3.4 |
 | **Specs that hold back or wait for CKEditor's start-up** (`helpers/ckeditorStartup.ts`). | 4 | 0 | §12.1, slice 3.0 | Slice 3.0; two then need paste (3.5) |
