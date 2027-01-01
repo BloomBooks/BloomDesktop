@@ -303,7 +303,7 @@ namespace Bloom.Book
             if (!settings.HasValues)
                 return;
             ReplaceStrings(settings, newIds);
-            page.SetAttribute(kSettingsAttribute, settings.ToString(Formatting.None));
+            WriteSettings(page, settings);
         }
 
         /// <summary>
@@ -410,21 +410,15 @@ namespace Bloom.Book
                 pages
                     .Select(page => (string)ReadSettings(page)["addScoreTo"])
                     .Where(score => score != null)
-                    .Distinct()
                     .ToList();
-            var taken = GetScores(allPages.Except(copies)).ToHashSet();
-            var scores = GetScores(copies);
+            var used = GetScores(allPages).ToHashSet();
             // Scores that the original keeps apart stay apart.
             var newScores = new Dictionary<string, string>();
-            foreach (var score in scores)
-                newScores[score] = MakeUnique(
-                    score,
-                    taken
-                        .Concat(scores.Where(s => s != score))
-                        .Concat(newScores.Values)
-                        .ToHashSet(),
-                    "-"
-                );
+            foreach (var score in GetScores(copies).Intersect(GetScores(allPages.Except(copies))))
+            {
+                newScores[score] = MakeUnique(score, used, "-");
+                used.Add(newScores[score]);
+            }
 
             BookStarter.LeadLinksToNewPageIds(copies, newIds);
             foreach (var page in copies)
@@ -432,10 +426,10 @@ namespace Bloom.Book
                 UseNewPageIdsInSettings(page, newIds);
                 var settings = ReadSettings(page);
                 var score = (string)settings["addScoreTo"];
-                if (score == null)
+                if (score == null || !newScores.TryGetValue(score, out var newScore))
                     continue;
-                settings["addScoreTo"] = newScores[score];
-                page.SetAttribute(kSettingsAttribute, settings.ToString(Formatting.None));
+                settings["addScoreTo"] = newScore;
+                WriteSettings(page, settings);
             }
 
             var games = Read(data);
@@ -832,6 +826,14 @@ namespace Bloom.Book
             }
         }
 
+        private static void WriteSettings(SafeXmlElement page, JObject settings)
+        {
+            if (settings.HasValues)
+                page.SetAttribute(kSettingsAttribute, settings.ToString(Formatting.None));
+            else
+                page.RemoveAttribute(kSettingsAttribute);
+        }
+
         private static void MakeGame(IEnumerable<SafeXmlElement> pages, JObject games)
         {
             var id = Guid.NewGuid().ToString();
@@ -890,10 +892,7 @@ namespace Bloom.Book
                 settings.Remove("shuffleTasks");
                 settings.Remove("stopAfterTasks");
             }
-            if (settings.HasValues)
-                page.SetAttribute(kSettingsAttribute, settings.ToString(Formatting.None));
-            else
-                page.RemoveAttribute(kSettingsAttribute);
+            WriteSettings(page, settings);
             RemoveWhatGameHolds(page);
         }
 

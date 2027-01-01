@@ -76,8 +76,8 @@ export function setupGameMediaPage(container: HTMLElement): void {
 
     // In the language of the interface.
     const setText = (selector: string, id: string, english: string) => {
-        const element = box.querySelector(selector);
-        if (element) localize(id, english, (t) => (element.textContent = t));
+        const element = box.querySelector(selector)!;
+        localize(id, english, (t) => (element.textContent = t));
     };
     setText(".game-media-heading", "Heading", "Game Media");
     setText(".game-media-note", "Note", "Readers never see this page");

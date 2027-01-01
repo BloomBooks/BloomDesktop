@@ -111,7 +111,7 @@ type DraftLevel = {
     // For "random": how many rounds, as it stands in the field.
     limit: string;
     // The set from which the rounds take their images. Undefined: the image of the page.
-    mediaPage?: string;
+    mediaSet?: GameMediaSet;
 };
 
 const kId = "EditTab.Toolbox.GameTool.EditRounds.";
@@ -168,9 +168,9 @@ export const EditRoundsDialog: React.FunctionComponent<{
             play: getWayToPlay(level),
             limit: String(level.stopAfterRounds ?? ""),
             // The page of the set can be gone.
-            mediaPage: props.mediaSets.find(
+            mediaSet: props.mediaSets.find(
                 (set) => set.pageId === level.mediaPage,
-            )?.pageId,
+            ),
         })),
     );
     const changeLevel = (id: string, change: Partial<DraftLevel>) =>
@@ -190,7 +190,7 @@ export const EditRoundsDialog: React.FunctionComponent<{
         changeLevel(draft.id, { rounds: [...draft.rounds, added] });
     };
     const addLevel = () => {
-        const { rounds, mediaPage } = drafts[drafts.length - 1];
+        const { rounds, mediaSet } = drafts[drafts.length - 1];
         const added = copyRound(rounds[rounds.length - 1], props.columns);
         addedKey.current = added.key;
         setDrafts([
@@ -200,7 +200,7 @@ export const EditRoundsDialog: React.FunctionComponent<{
                 rounds: [added],
                 play: "inOrder",
                 limit: "",
-                mediaPage,
+                mediaSet,
             },
         ]);
     };
@@ -253,15 +253,12 @@ export const EditRoundsDialog: React.FunctionComponent<{
         const saving = props.onSave(
             drafts.map((draft) => ({
                 id: draft.id,
-                rounds: makeRows(
-                    forgetMediaOfOtherSets(draft, props.mediaSets),
-                    props.columns,
-                ),
+                rounds: makeRows(forgetMediaOfOtherSets(draft), props.columns),
                 ...(draft.play !== "inOrder" && { shuffleRounds: true }),
                 ...(draft.play === "random" && {
                     stopAfterRounds: Number(draft.limit),
                 }),
-                ...(draft.mediaPage && { mediaPage: draft.mediaPage }),
+                ...(draft.mediaSet && { mediaPage: draft.mediaSet.pageId }),
             })),
         );
         void wrapAxios(
@@ -439,17 +436,12 @@ const isLevel = (id: UniqueIdentifier): boolean => typeof id === "string";
 
 // The rounds of a level, which name only rows of the set that it uses now. It can have used another, and a round can have come
 // from another level.
-const forgetMediaOfOtherSets = (
-    level: DraftLevel,
-    mediaSets: GameMediaSet[],
-): DraftRound[] => {
-    const set = mediaSets.find((one) => one.pageId === level.mediaPage);
-    return level.rounds.map((round) =>
-        set?.items.some((item) => item.id === round.media)
+const forgetMediaOfOtherSets = (level: DraftLevel): DraftRound[] =>
+    level.rounds.map((round) =>
+        level.mediaSet?.items.some((item) => item.id === round.media)
             ? round
             : { ...round, media: undefined },
     );
-};
 
 /** The levels after a round has gone to the place of another. A level keeps its last round. */
 export function moveRound<T extends { rounds: { key: number }[] }>(
@@ -515,10 +507,7 @@ const LevelBlock: React.FunctionComponent<{
     onAddRound: () => void;
     onDelete: () => void;
 }> = (props) => {
-    const { rounds, play } = props.draft;
-    const mediaSet = props.mediaSets.find(
-        (set) => set.pageId === props.draft.mediaPage,
-    );
+    const { rounds, play, mediaSet } = props.draft;
     const {
         attributes,
         listeners,
@@ -612,7 +601,7 @@ const LevelBlock: React.FunctionComponent<{
                         <Dropdown
                             label={mediaLabel}
                             testId="media-set"
-                            value={props.draft.mediaPage ?? kNoSet}
+                            value={mediaSet?.pageId ?? kNoSet}
                             choices={[
                                 { value: kNoSet, label: noMediaLabel },
                                 ...props.mediaSets.map((set) => ({
@@ -622,8 +611,9 @@ const LevelBlock: React.FunctionComponent<{
                             ]}
                             onChange={(value) =>
                                 props.onChange({
-                                    mediaPage:
-                                        value === kNoSet ? undefined : value,
+                                    mediaSet: props.mediaSets.find(
+                                        (set) => set.pageId === value,
+                                    ),
                                 })
                             }
                         />

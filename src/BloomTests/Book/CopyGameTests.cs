@@ -72,7 +72,7 @@ namespace BloomTests.Book
             var book = MakeBook("source", kPagesOfGame + kOrdinaryPage, "{'g':" + kGame + "}");
             foreach (var file in new[] { "count.js", "cow.png", "moo.mp3" })
             {
-                // CopyMissingSoundFile looks for sounds in the audio folder.
+                // CopySounds looks for them in the audio folder.
                 var folder = file.EndsWith("mp3", System.StringComparison.Ordinal)
                     ? Path.Combine(book.FolderPath, "audio")
                     : book.FolderPath;
@@ -340,6 +340,29 @@ namespace BloomTests.Book
                 Is.EqualTo(2),
                 "the same image is not copied twice"
             );
+        }
+
+        [Test]
+        public void PastePage_OtherBookHasAnotherSoundOfThatName_ThePageKeepsItsOwnSound()
+        {
+            var source = MakeSource();
+            var destination = MakeBook("destination", kOrdinaryPage, "{}");
+            string PathOf(string file) => Path.Combine(destination.FolderPath, "audio", file);
+            Directory.CreateDirectory(Path.GetDirectoryName(PathOf("moo.mp3")));
+            File.WriteAllText(PathOf("moo.mp3"), "a door");
+
+            var media = PastePage(source, "media", destination, "ordinary").Single();
+
+            Assert.That(
+                media
+                    .SafeSelectNodes(".//div[@data-sound]")
+                    .Cast<SafeXmlElement>()
+                    .Single()
+                    .GetAttribute("data-sound"),
+                Is.EqualTo("moo-2.mp3")
+            );
+            Assert.That(File.ReadAllText(PathOf("moo-2.mp3")), Is.EqualTo("moo.mp3"));
+            Assert.That(File.ReadAllText(PathOf("moo.mp3")), Is.EqualTo("a door"));
         }
 
         [Test]

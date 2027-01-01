@@ -1,4 +1,4 @@
-import { pageMillimeters } from "../../lib/pictures.mjs";
+import { isPlaceholder, pageMillimeters } from "../../lib/pictures.mjs";
 import { isTranslatedFrom } from "../../lib/source-languages.mjs";
 import { parseHtml } from "./parse-html.mjs";
 
@@ -306,7 +306,7 @@ export function checkGameMediaPage(page, add) {
         say("Each row of a Game Media page has three cells: an image, a text and a video.");
     // Bloom gives an id to an empty row when the person opens the page.
     const hasImage = (cell) =>
-        [...cell.descendants()].some((e) => e.attrs.src && !e.attrs.src.includes("placeHolder"));
+        [...cell.descendants()].some((e) => e.attrs.src && !isPlaceholder(e.attrs.src));
     if (cells.some((cell, i) => (i % 3 ? "data-game-media-id" in cell.attrs : hasImage(cell) && !cell.attrs["data-game-media-id"])))
         say("The image cell of each row of a Game Media page needs a data-game-media-id, and no other cell has one.");
     const ids = cells.map((c) => c.attrs["data-game-media-id"]).filter(Boolean);

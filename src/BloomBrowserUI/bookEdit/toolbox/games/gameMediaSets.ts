@@ -31,22 +31,16 @@ const getText = (within: Element | null | undefined) =>
 function readSet(pageId: string, page: Element): GameMediaSet {
     const items = Array.from(
         page.querySelectorAll(`[${kGameMediaRowIdAttribute}]`),
-    ).map((first): GameMediaItem => {
-        const row = [first];
-        let cell = first.nextElementSibling;
-        while (cell && !cell.hasAttribute(kGameMediaRowIdAttribute)) {
-            row.push(cell);
-            cell = cell.nextElementSibling;
-        }
-        const find = (type: string) =>
-            row.find((c) => c.getAttribute("data-content-type") === type);
-        const src = find("image")?.querySelector("img")?.getAttribute("src");
+    ).map((imageCell): GameMediaItem => {
+        const textCell = imageCell.nextElementSibling;
+        const videoCell = textCell?.nextElementSibling;
+        const src = imageCell.querySelector("img")?.getAttribute("src");
         return {
-            id: first.getAttribute(kGameMediaRowIdAttribute)!,
+            id: imageCell.getAttribute(kGameMediaRowIdAttribute)!,
             image: src && !isPlaceHolderImage(src) ? src : undefined,
-            text: getText(find("text")),
+            text: getText(textCell),
             video:
-                find("video")?.querySelector("source")?.getAttribute("src") ??
+                videoCell?.querySelector("source")?.getAttribute("src") ??
                 undefined,
         };
     });

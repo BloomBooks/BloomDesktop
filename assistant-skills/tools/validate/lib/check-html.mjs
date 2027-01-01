@@ -5,6 +5,7 @@ import {
     languagesOfBook,
     languagesOfGroup,
 } from "../../lib/shown-languages.mjs";
+import { isPlaceholder } from "../../lib/pictures.mjs";
 import { RULES_BY_ID } from "./rules.mjs";
 import {
     checkButtons,
@@ -115,10 +116,6 @@ const BLOCKS_THAT_END_A_PARAGRAPH = new Set([
     "h5",
     "h6",
 ]);
-
-/** Pictures that Bloom supplies when a book lacks them. */
-export const isPlaceholder = (src) =>
-    /(^|\/)placeHolder[^/]*\.(png|svg)$/i.test(src);
 
 /** Whether a string has anything a reader would see. */
 export const hasVisibleText = (text) =>

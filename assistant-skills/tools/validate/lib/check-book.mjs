@@ -4,8 +4,9 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { readCollection } from "../../lib/books.mjs";
+import { isPlaceholder } from "../../lib/pictures.mjs";
 import { checkGameTheme } from "./advanced-games.mjs";
-import { Findings, checkHtml, isPlaceholder } from "./check-html.mjs";
+import { Findings, checkHtml } from "./check-html.mjs";
 import { parseStyle } from "./parse-html.mjs";
 
 // HTML files that Bloom does not take for the book (BookStorage.FindBookHtmlInFolder), and the

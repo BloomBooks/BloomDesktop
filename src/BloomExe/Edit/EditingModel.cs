@@ -2956,23 +2956,18 @@ namespace Bloom.Edit
         }
 
         /// <summary>
-        /// The pages of the game that this page is in, in order, and the Game Media pages that it uses, which can be in the
-        /// game from which its author split it. Empty when the page is in none.
+        /// The pages to copy with the game that this page is in, in order: those in the game, and the Game Media pages that it
+        /// uses, which can be in the game from which its author split it.
         /// </summary>
-        private static List<IPage> GetPagesOfSameGame(IPage page)
+        private static List<IPage> GetPagesOfGame(IPage page, JObject game)
         {
-            var game = GamesOfBook.GetGameId(page);
-            if (string.IsNullOrEmpty(game))
-                return new List<IPage>();
-            var record = GetGameOfPage(page);
-            var mediaPages =
-                record == null
-                    ? new HashSet<string>()
-                    : GamesOfBook.GetMediaPages(record).ToHashSet();
+            var gameId = GamesOfBook.GetGameId(page);
+            var mediaPages = GamesOfBook.GetMediaPages(game).ToHashSet();
             return page
                 .Book.GetPages()
                 .Where(p =>
-                    (GamesOfBook.GetGameId(p) == game || mediaPages.Contains(p.Id)) && !p.IsXMatter
+                    (GamesOfBook.GetGameId(p) == gameId || mediaPages.Contains(p.Id))
+                    && !p.IsXMatter
                 )
                 .ToList();
         }
@@ -2981,8 +2976,11 @@ namespace Bloom.Edit
         /// Whether Copy Game would do something that Copy Page does not: the game has more pages than this one.
         /// </summary>
         public bool CanCopyGame(IPage page) =>
-            CanCopyPage && GetPagesOfSameGame(page).Count > 1 && GetGameOfPage(page) != null;
+            CanCopyPage
+            && GetGameOfPage(page) is JObject game
+            && GetPagesOfGame(page, game).Count > 1;
 
+        // Null when the page is in no game.
         private static JObject GetGameOfPage(IPage page) =>
             (JObject)GamesOfBook.Read(page.Book.BookData)[GamesOfBook.GetGameId(page)];
 
@@ -2993,7 +2991,8 @@ namespace Bloom.Edit
         {
             if (!SaveCurrentPageAndBook())
                 return;
-            CopyPages(GetPagesOfSameGame(page), GetGameOfPage(page));
+            var game = GetGameOfPage(page);
+            CopyPages(GetPagesOfGame(page, game), game);
         }
 
         private void CopyPages(List<IPage> pages, JObject game)

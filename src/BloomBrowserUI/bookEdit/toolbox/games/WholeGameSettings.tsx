@@ -3,6 +3,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import { IconButton, MenuItem } from "@mui/material";
 import * as React from "react";
 import { useState } from "react";
+import BloomButton from "../../../react_components/bloomButton";
 import { Div } from "../../../react_components/l10nComponents";
 import { useL10n } from "../../../react_components/l10nHooks";
 import { useMountEffect } from "../../../utils/useMountEffect";
@@ -29,7 +30,7 @@ import {
     loadGamesOfBook,
     PageInfo,
 } from "./gamesOfBook";
-import { ChangeGameWithAssistant, EditRoundsButton } from "./ScriptedGameInfo";
+import { ChangeGameWithAssistant } from "./ChangeGameWithAssistant";
 import { setGameOfPage } from "./setGameOfPage";
 import { parseWhatGameScriptUses } from "./scriptedGames";
 import { useLevelLabel } from "./useLevelLabel";
@@ -269,6 +270,29 @@ const Divider: React.FunctionComponent = () => (
             border-top: 1px solid #5a5a5a;
         `}
     />
+);
+
+// Opens the table of the rounds of a scripted game.
+const EditRoundsButton: React.FunctionComponent = () => (
+    <div className="tool-setting">
+        <BloomButton
+            css={css`
+                // The toolbox colors every span.
+                && span {
+                    color: white;
+                }
+            `}
+            l10nKey="EditTab.Toolbox.GameTool.LevelsAndRoundsButton"
+            enabled={true}
+            hasText={true}
+            data-testid="edit-rounds"
+            onClick={() =>
+                getEditablePageBundleExports()!.showEditRoundsDialog()
+            }
+        >
+            Levels and Rounds...
+        </BloomButton>
+    </div>
 );
 
 // Which game the page is in, with a button to change its name.

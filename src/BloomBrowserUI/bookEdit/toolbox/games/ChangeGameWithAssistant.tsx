@@ -1,37 +1,10 @@
 import { css } from "@emotion/react";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import * as React from "react";
-import BloomButton from "../../../react_components/bloomButton";
 import { useGetFeatureStatus } from "../../../react_components/featureStatus";
 import { Span } from "../../../react_components/l10nComponents";
 import { useL10n } from "../../../react_components/l10nHooks";
-import {
-    getEditablePageBundleExports,
-    getWorkspaceBundleExports,
-} from "../../js/workspaceFrames";
-
-/** Opens the table of the rounds of a scripted game. */
-export const EditRoundsButton: React.FunctionComponent = () => (
-    <div className="tool-setting">
-        <BloomButton
-            css={css`
-                // The toolbox colors every span.
-                && span {
-                    color: white;
-                }
-            `}
-            l10nKey="EditTab.Toolbox.GameTool.LevelsAndRoundsButton"
-            enabled={true}
-            hasText={true}
-            data-testid="edit-rounds"
-            onClick={() =>
-                getEditablePageBundleExports()!.showEditRoundsDialog()
-            }
-        >
-            Levels and Rounds...
-        </BloomButton>
-    </div>
-);
+import { getWorkspaceBundleExports } from "../../js/workspaceFrames";
 
 /**
  * Opens the Assistant with the beginning of a request to change the game, which the author finishes. Only the Assistant can

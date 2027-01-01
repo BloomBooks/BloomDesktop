@@ -21,7 +21,7 @@ let table: HTMLElement;
 
 function makePage(cells: string) {
     document.body.innerHTML = `<div class="bloom-page bloom-game-media-page"><div class="marginBox">
-        <div class="game-media-heading"></div><div class="game-media-columns"><div>Image</div><div>Text</div><div>Video</div></div>
+        <div class="game-media-heading"></div><div class="game-media-note"></div><div class="game-media-name-label"></div><div class="game-media-columns"><div>Image</div><div>Text</div><div>Video</div></div>
         <div class="bloom-table game-media-table" data-column-widths="fill,fill,fill" data-row-heights="90px,90px">${cells}</div></div></div>`;
     table = document.querySelector<HTMLElement>(".bloom-table")!;
 }
