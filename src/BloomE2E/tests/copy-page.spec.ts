@@ -2,9 +2,9 @@
 // recording, the video, and the custom origami layout — both when the page is pasted back into
 // its own book and when it is pasted into another book in the same Bloom.
 //
-// This automates the manual case "Copy Page Preserves Everything". Copying between two separate
-// Bloom instances is a third case in the manual test; it is known not to work in 6.5 and is out
-// of scope here, so this test is Partial coverage. See AUTOMATION-DEBT.md.
+// This automates the manual case "Copy Page Preserves Everything". The manual test once also
+// copied a page between two separate running Blooms; that is not a feature Bloom supports
+// (BL-17247), so it is not tested.
 //
 // The page under test cannot be built through the UI: adding an image, a recording, or a video
 // needs a native file dialog or a microphone, which an e2e test must never open. So the page
