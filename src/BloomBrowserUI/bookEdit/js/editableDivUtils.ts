@@ -424,9 +424,11 @@ export class EditableDivUtils {
         }
         liveDivs.forEach((liveDiv, index) => {
             const ckeditorOfThisBox = (<any>liveDiv).bloomCkEditor;
-            if (!ckeditorOfThisBox) {
-                return; // no editor attached (e.g. an invisible language), so nothing to clean.
-            }
+            // No editor attached (e.g. an invisible language) means nothing to clean. Nor does an
+            // editor that is not ready yet: its getData() gives the copy of the box that
+            // CKEDITOR.inline() took, without anything typed since, while the box itself has the
+            // typing. A gather comes here that early only after giving up waiting for the editor.
+            if (!ckeditorOfThisBox?.instanceReady) return;
             const ckEditorData = ckeditorOfThisBox.getData();
             if (ckEditorData !== liveDiv.innerHTML) {
                 this.safelyReplaceContentWithCkEditorData(
