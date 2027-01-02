@@ -15,8 +15,16 @@ static class ProgramExit
 {
     private static Thread _forceShutdownThread;
 
-    public static void Exit()
+    /// <summary>
+    /// What Main returns to whatever started Bloom. Not zero when Bloom quit because of a problem.
+    /// </summary>
+    public static int ExitCode { get; private set; }
+
+    public static void Exit(int exitCode = 0)
     {
+        // Shutting down can bring another, ordinary call, which must not hide the problem.
+        if (exitCode != 0)
+            ExitCode = exitCode;
         EnsureBloomReallyQuits();
         Application.Exit();
     }

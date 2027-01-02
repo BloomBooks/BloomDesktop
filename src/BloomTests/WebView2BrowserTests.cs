@@ -1,16 +1,34 @@
 using System;
 using Bloom;
+using Microsoft.Web.WebView2.Core;
 using NUnit.Framework;
 
 namespace BloomTests
 {
     /// <summary>
-    /// Tests of how Bloom turns what an e2e run asks for into its browser's switches: the display
-    /// scaling (BLOOM_E2E_DEVICE_SCALE_FACTOR) and whether to mute it (BLOOM_E2E_MUTE_AUDIO).
+    /// Tests of which failures of a browser's processes Bloom reports, and of how Bloom turns what an
+    /// e2e run asks for into its browser's switches: the display scaling
+    /// (BLOOM_E2E_DEVICE_SCALE_FACTOR) and whether to mute it (BLOOM_E2E_MUTE_AUDIO).
     /// </summary>
     [TestFixture]
     public class WebView2BrowserTests
     {
+        /// <summary>
+        /// WebView2 starts a new GPU process by itself, and a busy page may answer again.
+        /// </summary>
+        [TestCase(CoreWebView2ProcessFailedKind.RenderProcessExited, true)]
+        [TestCase(CoreWebView2ProcessFailedKind.BrowserProcessExited, true)]
+        [TestCase(CoreWebView2ProcessFailedKind.RenderProcessUnresponsive, false)]
+        [TestCase(CoreWebView2ProcessFailedKind.GpuProcessExited, false)]
+        [TestCase(CoreWebView2ProcessFailedKind.UtilityProcessExited, false)]
+        public void LeavesBrowserDead_OnlyWhenTheBrowserCannotRecover(
+            CoreWebView2ProcessFailedKind kind,
+            bool expected
+        )
+        {
+            Assert.That(WebView2Browser.LeavesBrowserDead(kind), Is.EqualTo(expected));
+        }
+
         /// <summary>
         /// A positive number becomes the switch, with the number as Chromium reads it.
         /// </summary>
