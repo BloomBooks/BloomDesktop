@@ -73,9 +73,9 @@ export async function choosePdfMode(
  * disabled: whether there is a preview and of what, which document it holds and whether that has
  * the PDF viewer's <embed>, and what the viewer answers about loading the PDF. Until the iframe has
  * something to show for its src, it holds a blank document, "about:blank". A viewer that says
- * nothing does not by itself keep Print disabled: Bloom stops waiting for it 10 seconds after the
- * iframe's load event (pdfViewerLoaded.ts). This never throws, so it cannot hide the failure it
- * describes.
+ * nothing does not by itself keep Print disabled: Bloom loads the iframe again 10 seconds after
+ * its load event, and stops waiting 10 seconds after that reload's load event (pdfViewerLoaded.ts).
+ * This never throws, so it cannot hide the failure it describes.
  */
 async function describePdfPreview(page: Page): Promise<string> {
     let timer: NodeJS.Timeout | undefined;

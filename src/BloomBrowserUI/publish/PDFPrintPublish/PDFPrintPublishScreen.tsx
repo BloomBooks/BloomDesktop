@@ -1,6 +1,6 @@
 import { css } from "@emotion/react";
 import * as React from "react";
-import { useState, useRef } from "react";
+import { useState, useRef, useImperativeHandle, useLayoutEffect } from "react";
 
 import {
     PreviewPanel,
@@ -61,11 +61,18 @@ const PdfPreview = React.forwardRef<
     HTMLIFrameElement,
     { path: string; onViewerLoaded: () => void }
 >((props, ref) => {
-    const stopWaitingForViewer = useRef<() => void>(() => {});
-    useMountEffect(() => () => stopWaitingForViewer.current());
+    const iframe = useRef<HTMLIFrameElement>(null);
+    useImperativeHandle(ref, () => iframe.current!, []);
+    // A layout effect runs as the iframe mounts, before its first load event, which the wait must
+    // see. It runs once: a PdfPreview shows one PDF, so its onViewerLoaded never changes.
+    useLayoutEffect(
+        () => whenPdfViewerHasLoaded(iframe.current!, props.onViewerLoaded),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [],
+    );
     return (
         <iframe
-            ref={ref}
+            ref={iframe}
             css={css`
                 height: 100%;
                 width: 100%;
@@ -76,12 +83,6 @@ const PdfPreview = React.forwardRef<
                 border-style: solid;
             `}
             src={props.path}
-            onLoad={(e) => {
-                stopWaitingForViewer.current = whenPdfViewerHasLoaded(
-                    e.currentTarget,
-                    props.onViewerLoaded,
-                );
-            }}
         />
     );
 });
