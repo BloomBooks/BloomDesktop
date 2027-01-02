@@ -1774,24 +1774,57 @@ export function captureContentForExternalProcessing(
         }
     }
 
-    void whenNoActiveDelays(kExternalCaptureMaxWaitMs).then(() => {
-        // If the wait ran out, decide whether what is still pending may be captured half-done.
-        const stillPending = getActiveDelayIds();
-        if (stillPending.length > 0) {
-            const error = externalCaptureErrorForPendingWork(stillPending);
-            if (error) {
-                window.__bloomExternalPageContent = error;
-                return;
-            }
+    void whenNoActiveDelays(kExternalCaptureMaxWaitMs)
+        .then(() => {
+            settlePictureFitsBeforeExternalCapture();
+            // The refits that settlePictureFitsBeforeExternalCapture started hold delays of
+            // their own, so this waits for them.
+            return whenNoActiveDelays(kExternalCaptureMaxWaitMs);
+        })
+        .then(captureOnceSettled);
+}
+
+// The rest of captureContentForExternalProcessing, once the page has settled.
+function captureOnceSettled(): void {
+    // If the wait ran out, decide whether what is still pending may be captured half-done.
+    const stillPending = getActiveDelayIds();
+    if (stillPending.length > 0) {
+        const error = externalCaptureErrorForPendingWork(stillPending);
+        if (error) {
+            window.__bloomExternalPageContent = error;
+            return;
         }
-        try {
-            resizeCanvasElementsToFitContent();
-            window.__bloomExternalPageContent = getPageContentForSave();
-        } catch (e) {
-            window.__bloomExternalPageContent =
-                "ERROR: " + (e && e.message) + "\n" + (e && e.stack);
-        }
-    });
+    }
+    try {
+        resizeCanvasElementsToFitContent();
+        window.__bloomExternalPageContent = getPageContentForSave();
+    } catch (e) {
+        window.__bloomExternalPageContent =
+            "ERROR: " + (e && e.message) + "\n" + (e && e.stack);
+    }
+}
+
+// Make the page what the Edit tab makes it about a second after it opens, before the off-screen
+// capture saves it. The Edit tab gives a title (a bloom-padForOverflow box) the padding its
+// descenders need on a timer (OverflowChecker.AdjustSizeOrMarkOverflowSoon) that the capture's
+// wait does not track, and that padding changes how much room the front cover's picture has
+// (BL-17504). Without this, the capture saves the cover picture fitted to the room it had before
+// the padding, and the next visit in the Edit tab fits it again (BL-17640). A change of padding
+// refits the pictures (AdjustSizeAndMarkSelfOverflow), and the refits register their own delays,
+// so the caller waits for them before it captures.
+// Never throws out: a failure here must not block capturing the page.
+function settlePictureFitsBeforeExternalCapture(): void {
+    try {
+        document
+            .querySelectorAll<HTMLElement>(
+                ".bloom-padForOverflow.bloom-visibility-code-on",
+            )
+            .forEach((box) =>
+                OverflowChecker.AdjustSizeAndMarkSelfOverflow(box),
+            );
+    } catch (e) {
+        console.error("settlePictureFitsBeforeExternalCapture failed: ", e);
+    }
 }
 
 // The user-defined styles, which travel to C# as the second half of what
