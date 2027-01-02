@@ -63,6 +63,19 @@ namespace Bloom.Api
         }
 
         /// <summary>
+        /// Synchronously GET the given url and return the response body as bytes, for a reply
+        /// that is not text, such as a picture.
+        /// </summary>
+        public byte[] DownloadData(string url)
+        {
+            return AsyncUtil.RunSync(async () =>
+            {
+                using (var cts = new CancellationTokenSource(Timeout))
+                    return await s_client.GetByteArrayAsync(url, cts.Token);
+            });
+        }
+
+        /// <summary>
         /// Synchronously send the given data to the url using the given HTTP method (e.g. "POST")
         /// and return the response body as a string.
         /// </summary>

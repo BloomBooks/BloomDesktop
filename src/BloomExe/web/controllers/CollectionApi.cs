@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Drawing.Imaging;
 using System.Dynamic;
 using System.IO;
 using System.Linq;
@@ -779,12 +778,7 @@ namespace Bloom.web.controllers
                 {
                     if (cropped != null)
                     {
-                        using (var stream = new MemoryStream())
-                        {
-                            cropped.Save(stream, ImageFormat.Png);
-                            stream.Seek(0, SeekOrigin.Begin);
-                            request.ReplyWithStreamContent(stream, "image/png", (int)stream.Length);
-                        }
+                        request.ReplyWithPng(cropped);
                         return;
                     }
                 }
@@ -815,10 +809,7 @@ namespace Bloom.web.controllers
             // Let's gracefully fail in this scenario
             if (bookInfo == null)
             {
-                using (var stream = ConvertImageToStream(Resources.Error70x70))
-                {
-                    request.ReplyWithStreamContent(stream, "image/png", (int)stream.Length);
-                }
+                request.ReplyWithPng(Resources.Error70x70);
                 return;
             }
             string svgPath = Path.Combine(bookInfo.FolderPath, "thumbnail.svg");
@@ -843,11 +834,8 @@ namespace Bloom.web.controllers
                 var errorImg = Resources.placeHolderBookThumbnail;
                 if (_collectionModel.GetBookFromBookInfo(bookInfo).HasFatalError)
                     errorImg = Resources.Error70x70;
-                using (var stream = ConvertImageToStream(errorImg))
-                {
-                    request.ReplyWithStreamContent(stream, "image/png", (int)stream.Length);
-                    //request.Failed("Thumbnail doesn't exist, and making a new thumbnail is not yet implemented.");
-                }
+                request.ReplyWithPng(errorImg);
+                //request.Failed("Thumbnail doesn't exist, and making a new thumbnail is not yet implemented.");
             }
         }
 
@@ -949,18 +937,6 @@ namespace Bloom.web.controllers
             if (status != null)
                 ProcessExtra.SafeStartInFront(status.GetBloomLibraryBookUrl());
             apiRequest.PostSucceeded();
-        }
-
-        /// <summary>
-        /// Convert an image bitmap into a MemoryStream
-        /// </summary>
-        /// <remarks>The caller is responsible for ensuring the stream gets closed somehow</remarks>
-        private MemoryStream ConvertImageToStream(System.Drawing.Bitmap image)
-        {
-            var stream = new MemoryStream();
-            image.Save(stream, ImageFormat.Png);
-            stream.Seek(0L, SeekOrigin.Begin);
-            return stream;
         }
 
         private BookInfo GetBookInfoFromRequestParam(ApiRequest request)

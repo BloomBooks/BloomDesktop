@@ -1,7 +1,10 @@
 using Bloom;
+using Bloom.Api;
 using Bloom.Book;
 using Bloom.Collection;
+using Bloom.ImageProcessing;
 using Bloom.web.controllers;
+using BloomTests.Book;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -106,6 +109,46 @@ namespace BloomTests.web.controllers
             Assert.That((string)result["language1Name"], Is.EqualTo(settings.Language1.Name));
             Assert.That((string)result["language2Name"], Is.EqualTo(settings.Language2.Name));
             Assert.That((string)result["language3Name"], Is.EqualTo(settings.Language3.Name));
+        }
+
+        /// <summary>
+        /// The Front &amp; Back Matter page shows the QR code that books will get, so the picture
+        /// that the endpoint sends has to be the one that goes into a book's folder.
+        /// </summary>
+        [Test]
+        public void QrCodeEndpoint_LanguageTag_RepliesWithTheQrCodePngThatBooksGet()
+        {
+            var expectedPng = BookStorageTests.LanguageQrCodePng("xyz");
+            Assert.That(
+                ImageUtils.GetImageFileFormat(expectedPng),
+                Is.EqualTo(ImageFileFormat.Png),
+                "Sanity check: the QR code that books get should be a PNG"
+            );
+            Assert.That(
+                expectedPng,
+                Is.Not.EqualTo(BookStorageTests.LanguageQrCodePng("en")),
+                "Sanity check: each language should get its own QR code"
+            );
+            var bookSelection = new BookSelection();
+            var server = new BloomServer(bookSelection);
+            try
+            {
+                new CollectionSettingsApi(
+                    null,
+                    null,
+                    bookSelection,
+                    null,
+                    null
+                ).RegisterWithApiHandler(server.ApiHandler);
+
+                var reply = ApiTest.GetBytes(server, "collection/qrCode", "tag=xyz");
+
+                Assert.That(reply, Is.EqualTo(expectedPng));
+            }
+            finally
+            {
+                RetiredTestServers.Retire(server);
+            }
         }
 
         /// <summary>

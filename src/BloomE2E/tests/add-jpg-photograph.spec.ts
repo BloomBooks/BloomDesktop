@@ -1,7 +1,7 @@
 // A photograph saved as a JPEG goes into a picture box as it is: Bloom keeps the JPEG, with the
 // same pixels, and asks nothing about it. Bloom warns about a JPEG only when it looks like line
 // art saved in the wrong format, which it judges from three rows of the picture: one row more than
-// half white, and no row with more than 100 colours (JpegWarningDialog.ShouldWarnAboutJpeg). It
+// half white, and no row with more than 100 colours (JpegLineArtDetector.LooksLikeLineArt). It
 // checks this when a JPEG is pasted with the picture menu's Paste image and when one is added with
 // the Image Chooser (EditingView.ShouldBailOutBecauseUserAgreedNotToUseJpeg). The book's folder
 // keeps a JPEG as it is, adding only the picture's licence and credits to its metadata
@@ -153,7 +153,7 @@ async function describeSampledRows(
             const colors = new Set<number>();
             for (let i = 0; i < pixels.length; i += 4) {
                 const [r, gr, b] = [pixels[i], pixels[i + 1], pixels[i + 2]];
-                // JpegWarningDialog.GetPercentWhiteOfLine's threshold.
+                // JpegLineArtDetector.HasLotsOfWhiteSpace's threshold.
                 if (r + gr + b > 3 * 253) white++;
                 colors.add((r << 16) | (gr << 8) | b);
             }

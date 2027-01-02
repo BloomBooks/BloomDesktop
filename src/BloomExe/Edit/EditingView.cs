@@ -1282,7 +1282,7 @@ namespace Bloom.Edit
         {
             if (
                 ImageUtils.AppearsToBeJpeg(imageInfo)
-                && JpegWarningDialog.ShouldWarnAboutJpeg(imageInfo.Image)
+                && JpegLineArtDetector.LooksLikeLineArt(imageInfo.Image)
             )
             {
                 using (LegacyDpiDialogLauncher.EnterLegacyDpiScope())
