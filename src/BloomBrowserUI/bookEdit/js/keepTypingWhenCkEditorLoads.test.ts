@@ -97,11 +97,19 @@ function makeBox(html: string): HTMLElement {
 }
 
 function putCaret(node: Node, offset: number) {
-    const range = document.createRange();
-    range.setStart(node, offset);
-    range.collapse(true);
-    window.getSelection()!.removeAllRanges();
-    window.getSelection()!.addRange(range);
+    putSelection(node, offset, node, offset);
+}
+
+/** Select from the anchor to the focus, which comes first in a selection made right to left. */
+function putSelection(
+    anchorNode: Node,
+    anchorOffset: number,
+    focusNode: Node,
+    focusOffset: number,
+) {
+    window
+        .getSelection()!
+        .setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
 }
 
 /** Whether anything in the document still carries the caret marker. */
@@ -340,6 +348,96 @@ describe("keepTypingWhenCkEditorLoads", () => {
         expect(selection.focusNode).toBe(box.childNodes[1]);
         expect(selection.focusOffset).toBe(0);
         expect(markerLeft()).toBe(false);
+    });
+
+    // BL-17658: text selected with Ctrl+A while the editor loads stays selected across its rewrite,
+    // so Delete then removes all of it, not only the first letter.
+    it("keeps the whole text selected when it was selected while the editor loaded", () => {
+        const box = makeBox("<p>Book that stays good</p>");
+        const editor = new FakeInlineEditor(box);
+        keepTypingWhenCkEditorLoads(editor, box);
+        const text = box.firstChild!.firstChild!;
+        putSelection(text, 0, text, text.textContent!.length);
+        editor.fire("loaded");
+        expect(box.innerHTML, "no marker left, text joined again").toBe(
+            "<p>Book that stays good</p>",
+        );
+        expect(box.firstChild!.childNodes.length).toBe(1);
+        const selection = window.getSelection()!;
+        expect(selection.rangeCount).toBe(1);
+        expect(selection.isCollapsed).toBe(false);
+        expect(selection.toString()).toBe("Book that stays good");
+        expect(markerLeft()).toBe(false);
+    });
+
+    it.each([
+        { direction: "left to right", backward: false },
+        { direction: "right to left", backward: true },
+    ])(
+        "keeps a word selected $direction in the middle of a text, so Shift and an arrow key move the same end",
+        ({ backward }) => {
+            const box = makeBox("<p>Book that stays good</p>");
+            const editor = new FakeInlineEditor(box);
+            keepTypingWhenCkEditorLoads(editor, box);
+            const text = box.firstChild!.firstChild!;
+            if (backward) putSelection(text, 9, text, 5);
+            else putSelection(text, 5, text, 9);
+            editor.fire("loaded");
+            expect(box.innerHTML).toBe("<p>Book that stays good</p>");
+            const selection = window.getSelection()!;
+            expect(selection.toString()).toBe("that");
+            expect(selection.anchorNode).toBe(box.firstChild!.firstChild);
+            expect(selection.focusNode).toBe(box.firstChild!.firstChild);
+            expect(selection.anchorOffset).toBe(backward ? 9 : 5);
+            expect(selection.focusOffset).toBe(backward ? 5 : 9);
+        },
+    );
+
+    it("keeps a selection that runs from one paragraph into the next", () => {
+        const box = makeBox("<p>first</p><p>second</p>");
+        const editor = new FakeInlineEditor(box);
+        keepTypingWhenCkEditorLoads(editor, box);
+        putSelection(
+            box.childNodes[0].firstChild!,
+            2,
+            box.childNodes[1].firstChild!,
+            3,
+        );
+        editor.fire("loaded");
+        expect(box.innerHTML).toBe("<p>first</p><p>second</p>");
+        expect(window.getSelection()!.toString()).toBe("rstsec");
+        expect(markerLeft()).toBe(false);
+    });
+
+    it("keeps a selection of the whole box whose ends sit between paragraphs, as Ctrl+A's can, when the rewrite drops whitespace", () => {
+        const box = makeBox("\n<p>first</p>\n<p>second</p>\n");
+        const editor = new FakeInlineEditor(box, true);
+        keepTypingWhenCkEditorLoads(editor, box);
+        putSelection(box, 0, box, box.childNodes.length);
+        editor.fire("loaded");
+        expect(box.innerHTML, "no stray paragraph or marker").toBe(
+            "<p>first</p><p>second</p>",
+        );
+        const range = window.getSelection()!.getRangeAt(0);
+        expect(range.collapsed).toBe(false);
+        expect(range.toString()).toBe("firstsecond");
+        expect(box.childNodes[0].contains(range.startContainer)).toBe(true);
+        expect(box.childNodes[1].contains(range.endContainer)).toBe(true);
+    });
+
+    it("treats a selection of only the whitespace after the last paragraph as a caret between paragraphs", () => {
+        const box = makeBox("\n<p>first</p>\n");
+        const editor = new FakeInlineEditor(box, true);
+        keepTypingWhenCkEditorLoads(editor, box);
+        putSelection(box, 2, box, 3);
+        editor.fire("loaded");
+        expect(box.innerHTML, "no stray paragraph or marker").toBe(
+            "<p>first</p>",
+        );
+        const selection = window.getSelection()!;
+        expect(selection.isCollapsed).toBe(true);
+        expect(selection.focusNode).toBe(box);
+        expect(selection.focusOffset).toBe(box.childNodes.length);
     });
 
     it("leaves the selection alone when the caret was not in the box", () => {
