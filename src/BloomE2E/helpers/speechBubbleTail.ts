@@ -78,6 +78,11 @@ export interface IBubbleFamilySpec {
      * Undefined for a bubble that has never had a child or been one.
      */
     order: number | undefined;
+    /**
+     * The level ComicalJS draws the bubble at: a higher level is drawn in front, and the members
+     * of one family share a level.
+     */
+    level: number | undefined;
 }
 
 /**
@@ -97,6 +102,7 @@ export async function readBubbleFamilySpec(
             joiner?: boolean;
         })[];
         order?: number;
+        level?: number;
     };
     return {
         tails: (spec.tails ?? []).map((tail) => ({
@@ -108,6 +114,7 @@ export async function readBubbleFamilySpec(
             joiner: !!tail.joiner,
         })),
         order: spec.order,
+        level: spec.level,
     };
 }
 

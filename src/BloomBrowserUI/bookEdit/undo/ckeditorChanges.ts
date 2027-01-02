@@ -54,17 +54,19 @@ function focusedCkeditor(): ICkeditorChangeSource | undefined {
 // last did, on the sequence the stack's entries share (changeOrder.ts). Typing is undone in the box
 // it was typed in, which is not always the box that has the focus: "add a row, type in it, click
 // another cell" leaves the typing in the new row's editor while the focus is elsewhere.
-// It has no size limit: it never holds more than the page's text boxes, and getCkeditorsToUndo
-// drops the ones with nothing left to undo. A box dropped while it still had typing would lose
-// its place in the order, and its older typing would be undone ahead of newer changes.
+// It has no size limit: it holds only editors of boxes typed in since the page loaded, and
+// getCkeditorsToUndo drops the ones with nothing left to undo. A box dropped while it still had
+// typing would lose its place in the order, and its older typing would be undone ahead of newer
+// changes. That is why an editor stays here while its box is off the page: undoing the delete of
+// a canvas element puts the same box back, with its typing.
 let changedEditors: Array<{ editor: ICkeditorChangeSource; order: number }> =
     [];
 
 /**
  * The CKEditors whose history an Undo of typing may take from, in the order to try them: the one
- * whose typing is the most recent first (orderOf). Each has something to undo and is still in the
- * page; an editor whose box a table undo rebuilt, for instance, is left out, since undoing there
- * would change nothing anyone can see.
+ * whose typing is the most recent first (orderOf). Each has something to undo and is in the page
+ * just now; an editor whose box a table undo rebuilt, or whose canvas element is deleted, is left
+ * out, since undoing there would change nothing anyone can see.
  *
  * The editor that has the focus (CKEditor's current instance) is among them even when none of its
  * changes was recorded. Such an editor counts as having made the latest change, and on a tie the
@@ -72,21 +74,26 @@ let changedEditors: Array<{ editor: ICkeditorChangeSource; order: number }> =
  */
 export function getCkeditorsToUndo(): ICkeditorChangeSource[] {
     const focusedEditor = focusedCkeditor();
-    // Editors with nothing left to undo, or whose boxes have left the page, are dropped here, so
-    // removed boxes' editors are not kept alive.
-    changedEditors = changedEditors.filter((e) => canUndoIn(e.editor));
+    // Editors with nothing left to undo are dropped here.
+    changedEditors = changedEditors.filter((e) => hasUndo(e.editor));
     const candidates = changedEditors
         .map((e) => e.editor)
         .filter((e) => e !== focusedEditor);
-    if (focusedEditor && canUndoIn(focusedEditor))
+    if (focusedEditor && hasUndo(focusedEditor))
         candidates.unshift(focusedEditor);
-    // A stable sort, so the focused editor, put first above, stays first among equals.
-    return candidates.sort((a, b) => orderOf(b) - orderOf(a));
+    // An editor whose box is off the page is only passed over: it stays in changedEditors.
+    // The sort is stable, so the focused editor, put first above, stays first among equals.
+    return candidates.filter(isInPage).sort((a, b) => orderOf(b) - orderOf(a));
 }
 
-// Whether `editor` has something to undo and its box is still in the page.
-function canUndoIn(editor: ICkeditorChangeSource): boolean {
-    return !!editor.undoManager?.undoable() && !!editor.element?.$.isConnected;
+// Whether `editor` has something in its history to undo.
+function hasUndo(editor: ICkeditorChangeSource): boolean {
+    return !!editor.undoManager?.undoable();
+}
+
+// Whether the box that `editor` edits is in the page.
+function isInPage(editor: ICkeditorChangeSource): boolean {
+    return !!editor.element?.$.isConnected;
 }
 
 /** The CKEditor an Undo of typing would try first (see getCkeditorsToUndo), if any. */
@@ -179,10 +186,9 @@ export function trackCkeditorChanges(
     editor.on("change", () => {
         const duringUndoOrRedo = runningUndoOrRedo;
         const recordIfUndoable = () => {
-            if (editor.undoManager?.undoable())
-                recordChange(editor, duringUndoOrRedo, stack);
+            if (hasUndo(editor)) recordChange(editor, duringUndoOrRedo, stack);
         };
-        if (!editor.undoManager?.undoable() && editor === focusedCkeditor())
+        if (!hasUndo(editor) && editor === focusedCkeditor())
             queueMicrotask(recordIfUndoable);
         else recordIfUndoable();
     });

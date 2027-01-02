@@ -33,8 +33,10 @@ import {
     getBackgroundCanvasElementFromBloomCanvas,
     getImageFromCanvasElement,
     getImageOrVideoFromCanvasElement,
+    getMarkedCoverImage,
     kImageContainerClass,
     normalizeCoverImageDesignation,
+    restoreCoverImageDesignation,
     SetupMetadataButton,
     UpdateImageTooltipVisibility,
     HandleImageError,
@@ -129,8 +131,15 @@ import {
 } from "./CanvasElementClickOutside";
 import {
     moveCanvasElementInZOrder,
+    syncBubbleLevelsToDomOrder,
     type ZOrderMove,
 } from "./CanvasElementZOrder";
+import {
+    deleteCanvasElementUndoably,
+    kDeleteCanvasElementLabel,
+} from "./CanvasElementDeleteUndo";
+import { runUndoable } from "../../undo/runUndoable";
+import { theOneUndoStack } from "../../undo/UndoStack";
 import { adjustCanvasElementChildrenIfSizeChanged } from "./CanvasElementResizeAdjustments";
 import {
     adjustBackgroundImageSize as adjustCanvasBackgroundImageSize,
@@ -145,6 +154,7 @@ import {
     forgetImageOperationUndoFor,
     IImageCropInfo,
     initializeImageUndoManager,
+    keepImageOperationUndoThrough,
     prepareUndoForImageOperation,
     pushUndoForImageTransform,
 } from "../ImageUndoManager";
@@ -3042,13 +3052,13 @@ export class CanvasElementManager {
         if (!textOverPicDiv || !textOverPicDiv.parentElement) {
             return;
         }
-        const page = textOverPicDiv.closest(
-            ".bloom-page",
-        ) as HTMLElement | null;
         if (textOverPicDiv.classList.contains(kBackgroundImageClass)) {
             // just revert it to a placeholder
             const img = getImageFromCanvasElement(textOverPicDiv);
             if (img) {
+                const page = textOverPicDiv.closest(
+                    ".bloom-page",
+                ) as HTMLElement | null;
                 prepareUndoForImageOperation(img);
                 img.classList.remove("bloom-imageLoadError");
                 img.onerror = HandleImageError;
@@ -3064,7 +3074,35 @@ export class CanvasElementManager {
             }
             return;
         }
-        const containerElement = textOverPicDiv.parentElement;
+        // The background image's branch above is undone by the image undo it records; this one
+        // by an entry on the one undo stack (PLAN.md Stage 2b).
+        let coverImageAfterRemoval: HTMLElement | undefined;
+        runUndoable(kDeleteCanvasElementLabel, () => {
+            theOneUndoStack.push(
+                deleteCanvasElementUndoably(textOverPicDiv, {
+                    removeCanvasElement: (element) => {
+                        coverImageAfterRemoval =
+                            this.removeCanvasElement(element);
+                    },
+                    finishRestoringCanvasElement: (element) =>
+                        this.finishRestoringCanvasElement(
+                            element,
+                            coverImageAfterRemoval,
+                        ),
+                }),
+            );
+        });
+    }
+
+    // Take a canvas element off the page: the delete itself, and what its redo does again.
+    // (Not the background image, which deleteCanvasElement only reverts to a placeholder.)
+    // Returns the image that is marked as the book's cover image once the element is gone, if
+    // any: taking away the marked one hands the mark on, and undoing the delete needs to know
+    // where it went (see finishRestoringCanvasElement).
+    private removeCanvasElement(
+        textOverPicDiv: HTMLElement,
+    ): HTMLElement | undefined {
+        const containerElement = textOverPicDiv.parentElement!;
         // Make sure comical is up-to-date.
         if (
             containerElement.getElementsByClassName(kComicalGeneratedClass)
@@ -3096,11 +3134,78 @@ export class CanvasElementManager {
         this.setActiveElement(undefined);
         // By this point it's really gone, so this will clean up if it had a target.
         this.removeDetachedTargets();
-        if (page) {
-            normalizeCoverImageDesignation(page);
-            // The deleted element may have been what made the page overflow (BL-17375).
-            OverflowChecker.UpdatePageOverflowMark(page);
+        return this.updatePageAfterCanvasElementChange(containerElement);
+    }
+
+    // Bring up to date what the page of `bloomCanvas` says about its canvas elements as a whole,
+    // after one of them was deleted or put back. `restored` is the element that was put back, and
+    // `coverImageAfterRemoval` what removeCanvasElement returned when it was deleted. Returns the
+    // image that is marked as the book's cover image afterwards, if any.
+    private updatePageAfterCanvasElementChange(
+        bloomCanvas: HTMLElement,
+        restored?: HTMLElement,
+        coverImageAfterRemoval?: HTMLElement,
+    ): HTMLElement | undefined {
+        const page = bloomCanvas.closest<HTMLElement>(".bloom-page");
+        if (!page) {
+            return undefined;
         }
+        if (restored) {
+            // This has to come before the normalizing, which keeps the first mark it finds.
+            restoreCoverImageDesignation(
+                page,
+                restored,
+                coverImageAfterRemoval,
+            );
+        }
+        normalizeCoverImageDesignation(page);
+        // The element may be what makes the page overflow (BL-17375).
+        OverflowChecker.UpdatePageOverflowMark(page);
+        return getMarkedCoverImage(page);
+    }
+
+    // Finish undoing a delete. CanvasElementDeleteUndo has put the element back in its old place
+    // in the stacking order and in its comic family; this does what adding an element does
+    // around that. A drag game's rule that draggables are above everything else is enforced here
+    // rather than by the undo, so it holds whatever happened in between. A rectangle gets no such
+    // treatment: it starts at the bottom, but the layer commands may move it, and it goes back
+    // where it was. `coverImageAfterRemoval` is what removeCanvasElement returned for the delete
+    // being undone; with it, the element gets back the cover image mark that the delete handed on.
+    private finishRestoringCanvasElement(
+        canvasElement: HTMLElement,
+        coverImageAfterRemoval: HTMLElement | undefined,
+    ) {
+        const bloomCanvas = canvasElement.parentElement as HTMLElement;
+        this.adjustCanvasElementOrdering();
+        // The element is back in the DOM; its bubble level has to say the same as its place.
+        syncBubbleLevelsToDomOrder(bloomCanvas);
+        // It is the same element that was deleted, so its editables still have their focus
+        // handlers and their CKEditor instances; attaching again would make CKEditor throw.
+        // This also rebuilds the source and hint bubbles the delete destroyed: SetupElements
+        // prepares them for every translation group in the canvas. SetupElements clears the
+        // picture undo steps as well, and the ones recorded before the delete are what Undo takes
+        // back next, so they are kept through it.
+        keepImageOperationUndoThrough(() =>
+            this.refreshCanvasElementEditing(
+                bloomCanvas,
+                new Bubble(canvasElement),
+                false,
+                true,
+            ),
+        );
+        // SetupElements selects the element only after a delay, when it has made the source
+        // bubbles. Which element is selected decides what the next Undo takes back (a turn or a
+        // changed picture is offered only for the selected one), and that Undo can come before
+        // the delay is over. So select the element now, unless canvas element editing is off (as
+        // it is while the Image Description tool is open), when SetupElements selects nothing.
+        if (this.isCanvasElementEditingOn) {
+            this.setActiveElement(canvasElement);
+        }
+        this.updatePageAfterCanvasElementChange(
+            bloomCanvas,
+            canvasElement,
+            coverImageAfterRemoval,
+        );
     }
 
     // We verify that 'textElement' is the active element before calling this method.

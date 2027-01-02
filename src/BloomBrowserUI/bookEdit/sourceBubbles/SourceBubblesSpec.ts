@@ -4,6 +4,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import $ from "jquery";
 import BloomSourceBubbles from "./BloomSourceBubbles";
 import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
+import bloomQtipUtils from "../js/bloomQtipUtils";
 
 describe("SourceBubbles", () => {
     // reset fixture
@@ -444,5 +445,70 @@ describe("SourceBubbles", () => {
         expect(listItems[0].getAttribute("id")).toBe("fr"); // first source lang
         expect(listItems[1].getAttribute("id")).toBe("tpi"); // collection lang 2
         expect(listItems[2].getAttribute("id")).toBe("es"); // alphabetical
+    });
+
+    describe("a bubble that might overlap its neighbours", () => {
+        const jqueryPlugins = $.fn as unknown as Record<string, unknown>;
+        let qtipWas: unknown;
+        let qtip: ReturnType<typeof vi.fn>;
+
+        beforeEach(() => {
+            qtipWas = jqueryPlugins.qtip;
+            qtip = vi.fn();
+            jqueryPlugins.qtip = qtip;
+            vi.spyOn(
+                bloomQtipUtils,
+                "mightCauseHorizontallyOverlappingBubbles",
+            ).mockReturnValue(true);
+            $("body").append(
+                [
+                    "<div id='testTarget' class='bloom-translationGroup'>",
+                    "   <div class='bloom-editable' lang='es'>Spanish text</div>",
+                    "   <div class='bloom-editable bloom-content1 bloom-visibility-code-on' lang='en' tabindex='0'>English text</div>",
+                    "</div>",
+                    "<div id='elsewhere' tabindex='0'></div>",
+                ].join("\n"),
+            );
+        });
+        afterEach(() => {
+            jqueryPlugins.qtip = qtipWas;
+        });
+
+        // Makes the group's source bubble, and returns what Bloom told qtip about showing it.
+        function makeBubbleAndGetShowOptions(): {
+            event: string;
+            ready: boolean;
+        } {
+            const group = document.getElementById("testTarget")!;
+            BloomSourceBubbles.MakeSourceBubblesIntoQtips(
+                group,
+                BloomSourceBubbles.MakeSourceTextDivForGroup(group),
+            );
+            expect(qtip).toHaveBeenCalledTimes(1);
+            return qtip.mock.calls[0][0].show;
+        }
+
+        it("waits for the focus to arrive in its group", () => {
+            document.getElementById("elsewhere")!.focus();
+
+            const show = makeBubbleAndGetShowOptions();
+
+            expect(show.event).toBe("focusin");
+            expect(show.ready).toBe(false);
+        });
+
+        it("shows as it is made when its group already has the focus", () => {
+            const box = document.querySelector<HTMLElement>(
+                "#testTarget .bloom-content1",
+            )!;
+            box.focus();
+            // sanity check: the focus is in the group
+            expect(document.activeElement).toBe(box);
+
+            const show = makeBubbleAndGetShowOptions();
+
+            expect(show.event).toBe("focusin");
+            expect(show.ready).toBe(true);
+        });
     });
 });

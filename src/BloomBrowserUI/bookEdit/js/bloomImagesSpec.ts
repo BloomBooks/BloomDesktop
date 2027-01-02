@@ -7,6 +7,7 @@ import {
     isBrandingImage,
     normalizeCoverImageDesignation,
     refreshImgTransparentParam,
+    restoreCoverImageDesignation,
     refreshTransparencyIfBackgroundImage,
 } from "./bloomImages";
 import { getOwnCanvasElementContent } from "../toolbox/canvas/canvasElementDomUtils";
@@ -170,6 +171,63 @@ describe("normalizeCoverImageDesignation", () => {
         const cover = page.querySelector("#cover") as HTMLElement;
         expect(logo.hasAttribute("data-book")).toBe(false);
         expect(cover.getAttribute("data-book")).toBe("coverImage");
+    });
+});
+
+describe("restoreCoverImageDesignation", () => {
+    // A cover on which an undo has just put the picture "restored" back, still with the mark it
+    // had when it was taken off. `stayed` is the picture that was on the page all along.
+    function coverWithRestoredPicture(stayedSrc: string): {
+        page: HTMLElement;
+        restored: HTMLElement;
+        stayed: HTMLElement;
+    } {
+        const page = makeCustomCover(
+            picture("stayed", stayedSrc) + picture("restored", "restored.png"),
+        );
+        const restored = page
+            .querySelector("#restored")!
+            .closest(".bloom-canvas-element") as HTMLElement;
+        restored.querySelector("img")!.setAttribute("data-book", "coverImage");
+        const stayed = page.querySelector("#stayed") as HTMLElement;
+        return { page, restored, stayed };
+    }
+    const marked = (page: HTMLElement) =>
+        Array.from(page.querySelectorAll('[data-book="coverImage"]')).map(
+            (img) => img.id,
+        );
+
+    it("keeps the mark of a restored picture when nothing was marked while it was away", () => {
+        // A placeholder does not take the mark over.
+        const { page, restored } = coverWithRestoredPicture("placeHolder.png");
+
+        restoreCoverImageDesignation(page, restored, undefined);
+
+        expect(marked(page)).toEqual(["restored"]);
+    });
+
+    it("takes the mark back from the picture that got it when the restored one was taken off", () => {
+        const { page, restored, stayed } =
+            coverWithRestoredPicture("stayed.png");
+        stayed.setAttribute("data-book", "coverImage");
+        // sanity check: both are marked until the restore settles it
+        expect(marked(page)).toEqual(["stayed", "restored"]);
+
+        restoreCoverImageDesignation(page, restored, stayed);
+
+        expect(marked(page)).toEqual(["restored"]);
+    });
+
+    it("drops the mark of a restored picture when another picture was marked while it was away", () => {
+        const { page, restored, stayed } =
+            coverWithRestoredPicture("stayed.png");
+        stayed.setAttribute("data-book", "coverImage");
+
+        // "stayed" was still a placeholder when the other picture was taken off, so nothing was
+        // marked then. It has been given a real picture since, and the mark with it.
+        restoreCoverImageDesignation(page, restored, undefined);
+
+        expect(marked(page)).toEqual(["stayed"]);
     });
 });
 

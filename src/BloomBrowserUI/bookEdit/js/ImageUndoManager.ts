@@ -185,6 +185,20 @@ export class ImageUndoManager {
         this.pendingImageOperationUndo = undefined;
     }
 
+    /**
+     * Run `action` and keep the image operation undo state through it. An undo that sets the
+     * page's canvas elements up again needs this: the setup clears this state
+     * (CanvasElementManager.initializeCanvasElementEditing), and the steps recorded before the
+     * step being undone are the next ones for Undo to take back.
+     */
+    public keepImageOperationUndoThrough(action: () => void): void {
+        const stack = this.imageOperationUndoStack;
+        const pending = this.pendingImageOperationUndo;
+        action();
+        this.imageOperationUndoStack = stack;
+        this.pendingImageOperationUndo = pending;
+    }
+
     /** Commit the pending image operation undo after the replacement has actually happened. */
     public commitPendingImageOperationUndo(
         imageOrContainer: HTMLElement,
@@ -488,6 +502,10 @@ export function forgetImageOperationUndoFor(canvasElement: HTMLElement): void {
 
 export function clearImageOperationUndoState(): void {
     getImageUndoManager().clearImageOperationUndoState();
+}
+
+export function keepImageOperationUndoThrough(action: () => void): void {
+    getImageUndoManager().keepImageOperationUndoThrough(action);
 }
 
 export function commitPendingImageOperationUndo(

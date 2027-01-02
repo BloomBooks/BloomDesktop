@@ -98,6 +98,9 @@ function getFirstNonPlaceholderImage(
     return candidates.find((img) => !isPlaceHolderImage(GetRawImageUrl(img)));
 }
 
+/** Matches the element that is marked as the book's cover image. */
+const kCoverImageSelector = '[data-book="coverImage"]';
+
 // This is called when we add or remove images on a page. If it is the outside front
 // cover and has a custom layout, we want to make sure that
 // - there is at most one image marked as the cover image,
@@ -112,8 +115,8 @@ export function normalizeCoverImageDesignation(page: HTMLElement): void {
 
     const contentImages = getContentImages(page);
     const markedImages = Array.from(
-        page.querySelectorAll('[data-book="coverImage"]'),
-    ) as HTMLElement[];
+        page.querySelectorAll<HTMLElement>(kCoverImageSelector),
+    );
     // A mark on something that is not one of the book's own images is wrong however it got there,
     // so it does not get a vote here, and the loop below strips it. That is what heals a book
     // already saved with its branding logo marked as the cover image.
@@ -147,6 +150,42 @@ export function normalizeCoverImageDesignation(page: HTMLElement): void {
     }
 
     chosenElement?.setAttribute("data-book", "coverImage");
+}
+
+/** The image on `page` that is marked as the cover image, if any. */
+export function getMarkedCoverImage(
+    page: HTMLElement,
+): HTMLElement | undefined {
+    return page.querySelector<HTMLElement>(kCoverImageSelector) ?? undefined;
+}
+
+/**
+ * Settle the cover image mark when an undo has put `restored` back on `page`. The element was
+ * taken off the page with whatever mark it had then, and `markedAfterRemoval` is the image that
+ * was marked once it was gone (see normalizeCoverImageDesignation), if any.
+ *
+ * While that image is still the marked one, the removal is all that has changed the mark, so the
+ * undo gives the mark back to the image in `restored`. Otherwise the user has chosen a cover
+ * image since, and the choice stands. Call this before normalizeCoverImageDesignation, which
+ * keeps the first marked image it finds.
+ */
+export function restoreCoverImageDesignation(
+    page: HTMLElement,
+    restored: HTMLElement,
+    markedAfterRemoval: HTMLElement | undefined,
+): void {
+    const restoredMark = restored.querySelector(kCoverImageSelector);
+    if (!restoredMark) {
+        return;
+    }
+    const markedNow = Array.from(
+        page.querySelectorAll<HTMLElement>(kCoverImageSelector),
+    ).find((marked) => !restored.contains(marked));
+    if (markedNow === markedAfterRemoval) {
+        markedNow?.removeAttribute("data-book");
+    } else {
+        restoredMark.removeAttribute("data-book");
+    }
 }
 
 export function cleanupImages() {

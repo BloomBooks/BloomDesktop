@@ -629,7 +629,13 @@ export default class BloomSourceBubbles {
 
                 show: {
                     event: showEvents ? showEventsStr : showEvents,
-                    ready: shouldShowAlways || !!showImmediately,
+                    // A bubble that waits for the focus to arrive in its group would wait in
+                    // vain when the focus is there already (the user clicked in the group
+                    // before its bubble was made), so that one shows as it is made.
+                    ready:
+                        shouldShowAlways ||
+                        !!showImmediately ||
+                        group.contains(document.activeElement),
                 },
                 style: {
                     tip: {
