@@ -7,6 +7,7 @@ import {
 import { theOneLanguageDataInstance } from "./libSynphony/synphony_lib";
 import { TextFragment } from "./libSynphony/bloomSynphonyExtensions";
 import theOneLocalizationManager from "../../../lib/localizationManager/localizationManager";
+import { kTableInTextClass } from "../../js/tableInTextConstants";
 
 describe("getWordLength tests", () => {
     it("counts simple letters", () => {
@@ -320,5 +321,53 @@ describe("ReaderToolsModel undo with an inline image in the block", () => {
         model.restartHistoryIn(group);
         expect(model.canUndo()).toBe(false);
         group.remove();
+    });
+});
+
+// A table in a block's text has cells that are text boxes of their own. The table library and the
+// cells hold the live table, and what was typed in a cell is only in the live table.
+describe("ReaderToolsModel undo and redo with a table in the block's text", () => {
+    it("put the block's own text back but keep the live table, with what was typed in its cells", () => {
+        const box = document.createElement("div");
+        box.innerHTML =
+            "<p>before</p>" +
+            `<div class="bloom-table ${kTableInTextClass}" contenteditable="false"><div class="bloom-cell"><div class="bloom-translationGroup">` +
+            '<div class="bloom-editable"><p>cell</p></div>' +
+            "</div></div></div>";
+        document.body.appendChild(box);
+        const liveTable = box.querySelector(`.${kTableInTextClass}`);
+        const model = new ReaderToolsModel();
+        model.noteFocus(box);
+        box.querySelector(".bloom-cell p")!.textContent = "typed in cell";
+        box.querySelector("p")!.textContent = "after typing";
+        // What doMarkup records after the typing; -1 leaves the selection alone.
+        model.undoStack.push({
+            html: box.innerHTML,
+            text: box.textContent,
+            offset: -1,
+        });
+        // Sanity check: there is typing to undo, and the first snapshot has the cell's old text.
+        expect(model.canUndo()).toBe(true);
+        expect(model.undoStack[0].html).toContain("<p>cell</p>");
+
+        model.undo();
+
+        expect(box.querySelector("p")!.textContent).toBe("before");
+        expect(
+            box.querySelector(`.${kTableInTextClass}`),
+            "Undo should leave the live table in the block, not a copy from the snapshot.",
+        ).toBe(liveTable);
+        expect(box.querySelector(".bloom-cell p")!.textContent).toBe(
+            "typed in cell",
+        );
+
+        model.redo();
+
+        expect(box.querySelector("p")!.textContent).toBe("after typing");
+        expect(
+            box.querySelector(`.${kTableInTextClass}`),
+            "Redo should leave the live table in the block, not a copy from the snapshot.",
+        ).toBe(liveTable);
+        box.remove();
     });
 });
