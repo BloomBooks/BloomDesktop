@@ -5,6 +5,8 @@
 // border is too. On Device sizes the margin is 10px, less than the text padding, so the text is
 // inset from the section's edge, and the table must be inset with it. In a side-by-side split the
 // edge the two sections share is not next to the page margin, so there the table is not inset.
+// The same holds for a table in a section that has been split again, such as a table between two
+// text boxes: it lines up with the text of both, except on an edge inside the page.
 // Two kinds of text box are inset further, and the table with them: on a full-bleed page in the
 // Edge to Edge theme the box itself is inset from the section's edge, at the top and bottom of the
 // page as well as its sides, and a gray box keeps its full padding at every size.
@@ -27,7 +29,13 @@ import {
     setBookAppearance,
 } from "../helpers/bookSettings";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
-import { addTableInChangeLayout, sections } from "../helpers/origami";
+import {
+    addSectionInChangeLayout,
+    addTableInChangeLayout,
+    sections,
+    type SplitEdge,
+} from "../helpers/origami";
+import { waitForTableAttached } from "../helpers/tables";
 import {
     expectDistancesFromEdge,
     getDistancesFromEdge,
@@ -44,10 +52,16 @@ test.use({
     experimentalFeatures: ["tables"],
 });
 
-// The page's top-level text box, and the table in the other section.
-function textBox(page: Page): Locator {
+// Every text box in a section of the page, however deeply the page is split.
+function textBoxes(page: Page): Locator {
     return editablePageFrame(page).locator(
         ".marginBox .split-pane-component-inner > .bloom-translationGroup",
+    );
+}
+// The page's text box in a section of the page's top-level split, and the table in a section.
+function textBox(page: Page): Locator {
+    return editablePageFrame(page).locator(
+        ".marginBox > .split-pane > .split-pane-component > .split-pane-component-inner > .bloom-translationGroup",
     );
 }
 function table(page: Page): Locator {
@@ -89,7 +103,7 @@ async function setPageRightToLeft(page: Page, rtl: boolean): Promise<void> {
 /** Make a book with a Just Text page, show the page, and add a table on its `edge` side. */
 async function makeTextPageWithTable(
     page: Page,
-    edge: "top" | "left",
+    edge: SplitEdge,
 ): Promise<void> {
     await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Just Text");
@@ -98,34 +112,116 @@ async function makeTextPageWithTable(
     await addTableInChangeLayout(page, edge);
 }
 
-/** How far the text box's text is inset from the box's own left edge, in mm. */
-async function getTextInsetFromBox(page: Page): Promise<number> {
+/**
+ * Make a book with a Just Text page whose text box has a table below it, then split the table's
+ * section again from its `edge` and make the new section a text box, the way a person does in
+ * Change Layout. The table is then in a split inside the page's top-level split.
+ */
+async function makeTextPageWithNestedTable(
+    page: Page,
+    edge: "bottom" | "right",
+): Promise<void> {
+    await makeTextPageWithTable(page, "bottom");
+    // Splitting from the bottom puts the table after the text box, in section 1.
+    await expect(sectionHolding(page, ".bloom-table")).toHaveCount(1);
+    await addSectionInChangeLayout(page, edge, "text", 1);
+    await waitForTableAttached(page);
+    await expect(textBoxes(page)).toHaveCount(2);
+    await expect(
+        editablePageFrame(page).locator(
+            ".marginBox > .split-pane > .split-pane-component .split-pane .split-pane-component-inner > .bloom-table",
+        ),
+        "the table should be in a nested split",
+    ).toHaveCount(1);
+}
+
+/** How far the text box's text is inset from the box's own `side` edge, in mm. */
+async function getTextInsetFromBox(
+    page: Page,
+    side: "left" | "right" = "left",
+): Promise<number> {
     const box = await getDistancesFromEdge(textBox(page));
     const text = await getDistancesFromEdge(textBox(page), true);
-    return text.left - box.left;
+    return text[side] - box[side];
 }
 
 /**
- * Check, softly, that the table above or below the text box has its left and right edges where
- * the text's are. `where` says which case this is, for the failure messages.
+ * Check, softly, that the table above or below the page's text boxes has its left and right edges
+ * where the text of each of them has its own. `where` says which case this is, for the failure
+ * messages.
  */
 async function expectTableLinedUpWithText(
     page: Page,
     where: string,
 ): Promise<void> {
-    await expect(textBox(page)).toHaveCount(1);
     await expect(table(page)).toHaveCount(1);
+    const boxCount = await textBoxes(page).count();
+    expect(boxCount, "the page's text boxes").toBeGreaterThan(0);
+    // Each is how far from the page's edges, in mm.
+    const tableEdges = await getDistancesFromEdge(table(page));
+    for (let index = 0; index < boxCount; index++) {
+        const text = await getDistancesFromEdge(
+            textBoxes(page).nth(index),
+            true,
+        );
+        const edges = `text box ${index} ${JSON.stringify(text)}, table ${JSON.stringify(tableEdges)}`;
+        for (const side of ["left", "right"] as const)
+            expect
+                .soft(
+                    Math.abs(tableEdges[side] - text[side]),
+                    `${side} edges ${where}: ${edges}`,
+                )
+                .toBeLessThanOrEqual(kMarginToleranceMm);
+    }
+}
+
+/**
+ * Check, softly, a table in the left section of a side-by-side split on a Device page: on its left
+ * edge, at the page's edge, it is inset as far as the top-level text box's text is on that box's
+ * `textSide` edge (the box's own edge next to the page's side); on its right edge, which it shares
+ * with the section beside it, it reaches its own section's edge.
+ */
+async function expectTableInsetOnlyOnPageEdge(
+    page: Page,
+    textSide: "left" | "right",
+): Promise<void> {
+    await expect(textBox(page)).toHaveCount(1);
+    await expect(sectionHolding(page, ".bloom-table")).toHaveCount(1);
     // Each is how far from the page's edges, in mm.
     const text = await getDistancesFromEdge(textBox(page), true);
     const tableEdges = await getDistancesFromEdge(table(page));
-    const edges = `text ${JSON.stringify(text)}, table ${JSON.stringify(tableEdges)}`;
-    for (const side of ["left", "right"] as const)
-        expect
-            .soft(
-                Math.abs(tableEdges[side] - text[side]),
-                `${side} edges ${where}: ${edges}`,
-            )
-            .toBeLessThanOrEqual(kMarginToleranceMm);
+    const section = await getDistancesFromEdge(
+        sectionHolding(page, ".bloom-table"),
+    );
+    const where = `text ${JSON.stringify(text)}, table ${JSON.stringify(tableEdges)}, its section ${JSON.stringify(section)}`;
+    // The text must be inset from its box on the page's edge, or the next check would pass
+    // without checking that the table is inset with it.
+    expect
+        .soft(
+            await getTextInsetFromBox(page, textSide),
+            `the text's inset from its box ${where}`,
+        )
+        .toBeGreaterThan(kMarginToleranceMm);
+    // On the page's edge the table is inset as far as the text is on its own page edge.
+    expect
+        .soft(
+            Math.abs(tableEdges.left - text[textSide]),
+            `the table's and the text's distances from the page's side edges: ${where}`,
+        )
+        .toBeLessThanOrEqual(kMarginToleranceMm);
+    // The table's section must end well inside the page, or the next check could not tell an
+    // inset from none.
+    expect(
+        section.right,
+        `the table's section should end inside the page: ${where}`,
+    ).toBeGreaterThan(text.right + kMarginToleranceMm);
+    // On the edge it shares with the section beside it, it reaches its own section's edge.
+    expect
+        .soft(
+            Math.abs(tableEdges.right - section.right),
+            `the table's inner edge against its section's: ${where}`,
+        )
+        .toBeLessThanOrEqual(kMarginToleranceMm);
 }
 
 test("a table in a Change Layout section lines up with the text at paper and Device sizes, in Default and Rounded Border Ebook", async ({
@@ -244,38 +340,41 @@ test("in a side-by-side split on a Device page, a table is inset on the page's e
     const page = bloomApp.page;
     await makeTextPageWithTable(page, "left");
     await setPageSize(page, "Device16x9Landscape");
-    await expect(textBox(page)).toHaveCount(1);
-    await expect(sectionHolding(page, ".bloom-table")).toHaveCount(1);
+    // The text box is on the right, so its own page edge is its right one.
+    await expectTableInsetOnlyOnPageEdge(page, "right");
+});
 
-    // Each is how far from the page's edges, in mm.
-    const box = await getDistancesFromEdge(textBox(page));
-    const text = await getDistancesFromEdge(textBox(page), true);
-    const tableEdges = await getDistancesFromEdge(table(page));
-    const section = await getDistancesFromEdge(
-        sectionHolding(page, ".bloom-table"),
-    );
-    const where = `text ${JSON.stringify(text)}, table ${JSON.stringify(tableEdges)}, its section ${JSON.stringify(section)}`;
-    expect(
-        tableEdges.right,
-        `the table should be on the left of the text: ${where}`,
-    ).toBeGreaterThan(text.right);
-    // The text must be inset from its box on the page's edge, or the next check would pass
-    // without checking that the table is inset with it.
-    expect
-        .soft(text.right - box.right, `the text's inset from its box ${where}`)
-        .toBeGreaterThan(kMarginToleranceMm);
-    // On the page's edge the table is inset as far as the text is on its own page edge.
-    expect
-        .soft(
-            Math.abs(tableEdges.left - text.right),
-            `the table's and the text's distances from the page's side edges: ${where}`,
-        )
-        .toBeLessThanOrEqual(kMarginToleranceMm);
-    // On the edge it shares with the text's section, it reaches its own section's edge.
-    expect
-        .soft(
-            Math.abs(tableEdges.right - section.right),
-            `the table's inner edge against its section's: ${where}`,
-        )
-        .toBeLessThanOrEqual(kMarginToleranceMm);
+test("a table between two text boxes, in a nested split, lines up with the text of both at paper and Device sizes", async ({
+    bloomApp,
+}) => {
+    const page = bloomApp.page;
+    await makeTextPageWithNestedTable(page, "bottom");
+    for (const size of ["A5Portrait", "Device16x9Landscape"]) {
+        if ((await getPageSize(page)) !== size) await setPageSize(page, size);
+        if (size.startsWith("Device")) {
+            // The text must be inset from its box, or the test would pass without checking that
+            // the table is inset with it.
+            expect
+                .soft(
+                    await getTextInsetFromBox(page),
+                    `the text's inset from its box at ${size}`,
+                )
+                .toBeGreaterThan(kMarginToleranceMm);
+            await setPageRightToLeft(page, true);
+            await expectTableLinedUpWithText(page, `at ${size}, right to left`);
+            await setPageRightToLeft(page, false);
+        }
+        await expectTableLinedUpWithText(page, `at ${size}`);
+    }
+});
+
+test("a table split side by side with a text box, in a nested split on a Device page, is inset on the page's edge but not on the edge it shares", async ({
+    bloomApp,
+}) => {
+    const page = bloomApp.page;
+    await makeTextPageWithNestedTable(page, "right");
+    await setPageSize(page, "Device16x9Landscape");
+    // The top-level text box is above the table, so its own edge on the table's side of the page
+    // is its left one.
+    await expectTableInsetOnlyOnPageEdge(page, "left");
 });
