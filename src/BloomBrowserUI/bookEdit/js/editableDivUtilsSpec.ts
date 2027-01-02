@@ -256,12 +256,17 @@ describe("EditableDivUtils Tests", () => {
 
     // copyCkEditorDataToClone runs on every save gather of a page with a text box. These give the
     // live box a stand-in editor; without one the function returns early and none of it runs.
-    const pageWithEditor = (liveHtml: string, editorData: string) => {
+    const pageWithEditor = (
+        liveHtml: string,
+        editorData: string,
+        status?: string,
+    ) => {
         const live = document.createElement("div");
         live.innerHTML = `<div class="bloom-editable">${liveHtml}</div>`;
         const liveBox = live.querySelector("div.bloom-editable")!;
         (liveBox as HTMLElement & { bloomCkEditor?: object }).bloomCkEditor = {
             getData: () => editorData,
+            status,
         };
         const clone = live.cloneNode(true) as HTMLElement;
         return { live, liveBox, clone };
@@ -283,6 +288,20 @@ describe("EditableDivUtils Tests", () => {
             liveBefore,
         );
         expect(liveBox.innerHTML).toBe("<p>typed<span>debris</span></p>");
+    });
+
+    it("copyCkEditorDataToClone keeps what was typed in a box whose editor has not loaded yet", () => {
+        const { live, clone } = pageWithEditor(
+            "<p>typed before the editor loaded</p>",
+            "<p></p>",
+            "unloaded",
+        );
+
+        EditableDivUtils.copyCkEditorDataToClone(live, clone);
+
+        expect(clone.querySelector("div.bloom-editable")!.innerHTML).toBe(
+            "<p>typed before the editor loaded</p>",
+        );
     });
 
     it("copyCkEditorDataToClone keeps U+200B word breaks that ckeditor's getData() reports", () => {

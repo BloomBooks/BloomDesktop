@@ -427,6 +427,11 @@ export class EditableDivUtils {
             if (!ckeditorOfThisBox) {
                 return; // no editor attached (e.g. an invisible language), so nothing to clean.
             }
+            // An editor that has not loaded yet answers getData() with the box as it was when the
+            // editor was made, not with what has been typed since (keepTypingWhenCkEditorLoads
+            // hands it the typing only once it loads). The box itself holds the typing, so the
+            // clone keeps it.
+            if (ckeditorOfThisBox.status === "unloaded") return;
             const ckEditorData = ckeditorOfThisBox.getData();
             if (ckEditorData !== liveDiv.innerHTML) {
                 this.safelyReplaceContentWithCkEditorData(

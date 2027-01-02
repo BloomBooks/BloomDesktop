@@ -343,6 +343,14 @@ export function stopWatchingPageForSnapshots(): void {
 }
 
 /**
+ * Whether the page is being watched: C# has accepted this load and holds a snapshot of it, so
+ * what changes the page from now on is a change made after the page loaded.
+ */
+export function isWatchingPageForSnapshots(): boolean {
+    return pageIdBeingWatched !== undefined;
+}
+
+/**
  * True when nothing about the page is waiting to reach Bloom: no change waiting out the quiet
  * time, no gather under way, and no post queued or in flight. For the e2e suite, which waits on
  * this rather than guessing how long a snapshot takes to arrive.

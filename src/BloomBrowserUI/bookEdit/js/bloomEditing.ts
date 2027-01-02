@@ -124,7 +124,11 @@ import { addScrollbarsToPage, cleanupNiceScroll } from "bloom-player";
 import { removeNiceScrollArtifacts } from "./niceScrollCleanup";
 import { removeScrollOffsets, trackScrollOffsets } from "./scrollOffset";
 import { removeEditorChromeFromClone } from "./editorChromeCleanup";
-import { sendSnapshotNow, stopWatchingPageForSnapshots } from "./pageSnapshot";
+import {
+    isWatchingPageForSnapshots,
+    sendSnapshotNow,
+    stopWatchingPageForSnapshots,
+} from "./pageSnapshot";
 import { setupBookLinkGrids } from "./linkGrid";
 import { fitImageOverTextSplits } from "./autoFitImageOverTextSplits";
 import PlaceholderProvider from "./PlaceholderProvider";
@@ -2153,6 +2157,11 @@ const kCommandsThatRebuildText = [
     "removeFormat",
 ];
 
+// The longest an editor attached after the page loaded holds back the page's snapshot; see
+// attachToCkEditor. It must stay well under kMaxWaitForBusyPageMs in EditingModel.cs, how long a
+// save in C# waits for a busy page, to leave room for the gather and the post.
+const kMaxCkEditorHoldAfterLoadMs = 1000;
+
 export function attachToCkEditor(element) {
     // Map from ckeditor id strings to the div the ckeditor is wrapping.
     const mapCkeditDiv = new Object();
@@ -2187,15 +2196,31 @@ export function attachToCkEditor(element) {
     const ckEditorDelayId = "attachToCkEditor " + ckedit.id;
     addRequestPageContentDelay(ckEditorDelayId);
     let ckEditorDelayReleased = false;
+    let holdTimer: number | undefined;
     const releaseCkEditorDelay = () => {
         if (ckEditorDelayReleased) return;
         ckEditorDelayReleased = true;
+        window.clearTimeout(holdTimer);
         removeRequestPageContentDelay(ckEditorDelayId);
     };
     // (instanceReady is not on CKEditor’s TypeScript type; toolbox.ts declares it the same way.)
     if ((ckedit as { instanceReady?: boolean }).instanceReady)
         releaseCkEditorDelay();
-    else ckedit.on("instanceReady", releaseCkEditorDelay);
+    else {
+        ckedit.on("instanceReady", releaseCkEditorDelay);
+        // An editor attached after the page loaded is on a box that a change just made or moved,
+        // such as a canvas element dropped from the Canvas tool, so the page differs from the book
+        // whatever the gather reads in the box. Its editor may be the page's first, which fetches
+        // CKEditor's config file, plugins and language files, and those can wait in the browser's
+        // queue; a save that stops waiting for the busy page would then write the page without the
+        // new element (BL-17607). So such a hold ends after kMaxCkEditorHoldAfterLoadMs, and the
+        // gather reads the box from the DOM.
+        if (isWatchingPageForSnapshots())
+            holdTimer = window.setTimeout(
+                releaseCkEditorDelay,
+                kMaxCkEditorHoldAfterLoadMs,
+            );
+    }
 
     // Record the div of the edit box for use later in positioning the format bar.
     mapCkeditDiv[ckedit.id] = element;
