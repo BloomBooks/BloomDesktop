@@ -799,6 +799,72 @@ namespace BloomTests.Book
             Assert.AreEqual("changed", data.GetVariableOrNull("bookTitle", "xyz").Xml);
         }
 
+        /// <summary>
+        /// A box in the second metadata language (Language 3) is emptied when its text is the same
+        /// as the first metadata language's (Language 2), so that the two do not repeat each other.
+        /// When Language 2 and Language 3 are the same language, that box is also the
+        /// first-language box, and emptying it lost a title the user had just typed on the
+        /// cover (BL-17466).
+        /// </summary>
+        [Test]
+        public void SuckInDataFromEditedDom_Language2SameAsLanguage3_TitleTypedOnCoverIsKept()
+        {
+            var collectionSettings = CreateCollection(
+                Language1LangTag: "en",
+                Language1Name: "English",
+                Language2Tag: "en",
+                Language2Name: "English",
+                Language3Tag: "en",
+                Language3Name: "English"
+            );
+            HtmlDom bookDom = new HtmlDom(
+                @"<html ><head></head><body>
+				<div id='bloomDataDiv'></div>
+				<div class='bloom-page cover' id='cover'>
+					<div class='bloom-translationGroup'>
+						<div class='bloom-editable bloom-visibility-code-on' data-book='bookTitle' lang='en'></div>
+					</div>
+				</div>
+				<div class='bloom-page titlePage' id='titlePage'>
+					<div class='bloom-translationGroup'>
+						<div class='bloom-editable bloom-visibility-code-on' data-book='bookTitle' lang='en'></div>
+					</div>
+				</div>
+				</body></html>"
+            );
+            var data = new BookData(bookDom, collectionSettings, null);
+            Assert.That(
+                data.MetadataLanguage2Tag,
+                Is.EqualTo(data.MetadataLanguage1Tag),
+                "the test needs both metadata languages to be the same"
+            );
+            Assert.That(data.GetVariableOrNull("bookTitle", "en").Xml, Is.Null.Or.Empty);
+
+            HtmlDom editedPageDom = new HtmlDom(
+                @"<html ><head></head><body>
+				<div class='bloom-page cover' id='cover'>
+					<div class='bloom-translationGroup'>
+						<div class='bloom-editable bloom-visibility-code-on' data-book='bookTitle' lang='en'><p>My title</p></div>
+					</div>
+				</div>
+				</body></html>"
+            );
+
+            data.SuckInDataFromEditedDom(editedPageDom);
+
+            Assert.AreEqual("<p>My title</p>", data.GetVariableOrNull("bookTitle", "en").Xml);
+            var assertThatHtml = AssertThatXmlIn.Dom(bookDom.RawDom);
+            assertThatHtml.HasSpecifiedNumberOfMatchesForXpath(
+                "//div[@id='bloomDataDiv']/div[@data-book='bookTitle' and @lang='en' and p='My title']",
+                1
+            );
+            // Both the cover, where the user typed it, and the title page show the title.
+            assertThatHtml.HasSpecifiedNumberOfMatchesForXpath(
+                "//div[contains(@class,'bloom-page')]//div[@data-book='bookTitle' and @lang='en' and p='My title']",
+                2
+            );
+        }
+
         // This simulates a case where the English title has been deleted on the cover.
         // It should get deleted everywhere.
         [Test]
@@ -4264,6 +4330,68 @@ namespace BloomTests.Book
             Assert.That(
                 customTitle.GetAttribute("style"),
                 Does.Contain("-webkit-text-stroke-color")
+            );
+        }
+
+        /// <summary>
+        /// A box in Language 3 is emptied when its text is the same as Language 2's, so that the two
+        /// do not repeat each other. A custom cover page's lang is the page's own, and its saved
+        /// content is the whole margin box, stored under "*", which the Language 2 lookup also finds.
+        /// So when the page's lang was Language 3, every element on the custom cover was thrown away
+        /// on save, leaving an empty margin box (BL-17466).
+        /// </summary>
+        [TestCase("en", "en", TestName = "CustomCover_Language2SameAsLanguage3_KeepsElements")]
+        [TestCase("fr", "en", TestName = "CustomCover_PageLangIsLanguage3_KeepsElements")]
+        public void SuckInDataFromEditedDom_CustomCoverInLanguage3_KeepsElements(
+            string language2,
+            string language3
+        )
+        {
+            var collectionSettings = CreateCollection(
+                Language1LangTag: "en",
+                Language1Name: "English",
+                Language2Tag: language2,
+                Language2Name: null,
+                Language3Tag: language3,
+                Language3Name: null
+            );
+            var bookDom = new HtmlDom(
+                @"<html><head></head><body>
+				<div id='bloomDataDiv'></div>
+				<div class='bloom-page bloom-customLayout' data-xmatter-page='frontCover' data-custom-layout-id='customOutsideFrontCover' id='customCover1' lang='en'>
+                    <div class='marginBox'></div>
+				</div>
+			</body></html>"
+            );
+            var data = new BookData(bookDom, collectionSettings, null);
+            Assert.That(
+                data.MetadataLanguage2Tag,
+                Is.EqualTo("en"),
+                "the test needs the cover page's lang to be Language 3"
+            );
+
+            var editedPageDom = new HtmlDom(
+                @"<html><head></head><body>
+				<div class='bloom-page bloom-customLayout' data-xmatter-page='frontCover' data-custom-layout-id='customOutsideFrontCover' id='customCover1' lang='en'>
+					<div class='marginBox'>
+                        <div class='bloom-canvas' id='theCanvas'>
+                            <div class='bloom-canvas-element' id='theBubble'></div>
+                        </div>
+					</div>
+				</div>
+			</body></html>"
+            );
+
+            data.SuckInDataFromEditedDom(editedPageDom);
+
+            var assertThatHtml = AssertThatXmlIn.Dom(bookDom.RawDom);
+            assertThatHtml.HasSpecifiedNumberOfMatchesForXpath(
+                "//div[@id='bloomDataDiv']/div[@data-book='customOutsideFrontCover']",
+                1
+            );
+            assertThatHtml.HasSpecifiedNumberOfMatchesForXpath(
+                "//div[@id='customCover1']/div[@class='marginBox']/div[@id='theCanvas']/div[@id='theBubble']",
+                1
             );
         }
 
