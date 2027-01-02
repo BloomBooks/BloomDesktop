@@ -2153,6 +2153,32 @@ const kCommandsThatRebuildText = [
     "removeFormat",
 ];
 
+// Whether a refit of the page's pictures is waiting to run (see refitPicturesSoon).
+let picturesRefitPending = false;
+const kRefitPicturesDelayId = "refitPicturesAfterCkEditorIsReady";
+
+// When it is ready, CKEditor writes its copy of the content back into its box, and that can change
+// the box's height: an empty box's <p></p> becomes <p><br></p>, a line taller. A picture that
+// shares the page's height with the box (the front cover's, below the title) was fitted to the
+// room it had when the page was set up, so fit it again. The editors of a page get ready one after
+// another, and each refit reads the page's layout just after a box changed, so one refit, in a
+// task of its own, serves all the editors that got ready before it runs. Until it has run, a
+// gather would save the picture fitted to the old room, so gathers wait for it. (A timeout, not
+// requestAnimationFrame, which a hidden window may never call, leaving gathers waiting.)
+function refitPicturesSoon(): void {
+    if (picturesRefitPending) return;
+    picturesRefitPending = true;
+    addRequestPageContentDelay(kRefitPicturesDelayId);
+    window.setTimeout(() => {
+        picturesRefitPending = false;
+        try {
+            theOneCanvasElementManager.adjustAfterTextBoxResize();
+        } finally {
+            removeRequestPageContentDelay(kRefitPicturesDelayId);
+        }
+    }, 0);
+}
+
 export function attachToCkEditor(element) {
     // Map from ckeditor id strings to the div the ckeditor is wrapping.
     const mapCkeditDiv = new Object();
@@ -2178,6 +2204,7 @@ export function attachToCkEditor(element) {
     ckedit.on("instanceReady", () =>
         removeCkEditorAttributesFromInlineImages(element),
     );
+    ckedit.on("instanceReady", refitPicturesSoon);
 
     // Until this editor is ready, a gather reads the box from the DOM rather than from getData(),
     // and they differ: SetupElements puts an empty <p></p> into an empty editable, which getData()
