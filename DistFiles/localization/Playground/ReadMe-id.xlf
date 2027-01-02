@@ -4,17 +4,17 @@
     <body>
       <trans-unit id="playground.template.title">
         <source xml:lang="en">Playground</source>
-        <target xml:lang="id" state="needs-translation">Playground</target>
+        <target xml:lang="id" state="translated">Taman Bermain</target>
         <note>ID: playground.template.title</note>
       </trans-unit>
       <trans-unit id="playground.template.use">
         <source xml:lang="en">Use this source book to explore all the features Bloom offers with a subscription. It's a great way to try out advanced tools and layout options before upgrading.</source>
-        <target xml:lang="id" state="needs-translation">Use this source book to explore all the features Bloom offers with a subscription. It's a great way to try out advanced tools and layout options before upgrading.</target>
+        <target xml:lang="id" state="translated">Gunakan buku sumber ini untuk menjelajahi semua fitur yang ditawarkan Bloom dengan langganan. Ini cara yang bagus untuk mencoba alat dan pilihan layout lanjutan sebelum meningkatkan langganan.</target>
         <note>ID: playground.template.use</note>
       </trans-unit>
       <trans-unit id="playground.template.warning">
         <source xml:lang="en">Books created with this template will include a watermark and cannot be printed, published or distributed.</source>
-        <target xml:lang="id" state="needs-translation">Books created with this template will include a watermark and cannot be printed, published or distributed.</target>
+        <target xml:lang="id" state="translated">Buku yang dibuat dengan template ini akan memiliki tanda air dan tidak dapat dicetak, diterbitkan, atau didistribusikan.</target>
         <note>ID: playground.template.warning</note>
       </trans-unit>
     </body>
