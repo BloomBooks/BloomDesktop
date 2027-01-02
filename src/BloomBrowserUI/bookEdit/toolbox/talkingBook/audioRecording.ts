@@ -1400,6 +1400,9 @@ export default class AudioRecording implements IAudioRecorder {
         if (this.isHighlightStale()) {
             await this.ensureHighlightIsOnTheCurrentPageAsync();
         }
+        if (this.isCurrentAnUnmarkedSentenceBox()) {
+            return;
+        }
 
         // If we were paused highlighting one sentence but are recording in text box mode,
         // things could get confusing. At least make sure the selection reflects what we
@@ -4006,16 +4009,31 @@ export default class AudioRecording implements IAudioRecorder {
             return null;
         }
 
-        const firstSentence = firstSentenceArray[0];
+        // Start in the text box that has the focus (CKEditor gives it to the box the person clicked
+        // or typed in, even before this tool can follow the click), else in the first text box.
+        // Choose the box before the sentence: while the tool is setting the page up, only the box
+        // last typed in may have its sentences marked, wherever it is on the page.
+        const recordableBoxes = this.getRecordableDivs();
+        const focused = pageDocBody.ownerDocument.activeElement;
+        const startBox =
+            (focused && recordableBoxes.find((box) => box.contains(focused))) ??
+            recordableBoxes[0];
+        // When the start box has no marked sentence yet, the box itself is current: falling back
+        // to a sentence in another box would send the next import or recording there.
+        // setupAndUpdateMarkupAsync marks the page up next and then chooses again.
+        const startElement =
+            firstSentenceArray.find((element) => startBox?.contains(element)) ??
+            startBox ??
+            firstSentenceArray[0];
 
         // If in Hard Split mode, should actually set it to the Text Box, not the Sentence.
-        let nextHighlight: Element = firstSentence;
-        const textBoxOfFirst = this.getTextBoxOfElement(firstSentence);
-        if (textBoxOfFirst) {
+        let nextHighlight: Element = startElement;
+        const textBoxOfStart = this.getTextBoxOfElement(startElement);
+        if (textBoxOfStart) {
             const textBoxRecordingMode =
-                this.getRecordingModeOfTextBox(textBoxOfFirst);
+                this.getRecordingModeOfTextBox(textBoxOfStart);
             if (textBoxRecordingMode === RecordingMode.TextBox) {
-                nextHighlight = textBoxOfFirst;
+                nextHighlight = textBoxOfStart;
             }
         }
         await this.setSoundAndHighlightAsync({
@@ -4038,7 +4056,7 @@ export default class AudioRecording implements IAudioRecorder {
         //     this.enableRecordingModeControl();
         // }
 
-        return firstSentence;
+        return startElement;
     }
 
     public setLevelCanvas(canvas: HTMLCanvasElement | null) {
@@ -4583,8 +4601,26 @@ export default class AudioRecording implements IAudioRecorder {
         return this.updateButtonStateAsync(expectedVerb);
     }
 
+    // In By Sentence mode a recording is named after a marked sentence. While the tool sets a
+    // page up, the box that it starts in can be current before its sentences are marked (see
+    // setCurrentAudioElementToDefaultAsync). A recording made then would be named after the box,
+    // and no sentence would play it, so Speak waits until the box is marked.
+    private isCurrentAnUnmarkedSentenceBox(): boolean {
+        const current = this.getCurrentAudioSentence();
+        return (
+            !!current &&
+            current.classList.contains(kBloomEditableTextBoxClass) &&
+            !current.classList.contains(kAudioSentence) &&
+            this.getRecordingModeOfTextBox(current) === RecordingMode.Sentence
+        );
+    }
+
     private async updateButtonStateAsync(expectedVerb: string): Promise<void> {
-        this.setEnabledOrExpecting("record", expectedVerb);
+        if (this.isCurrentAnUnmarkedSentenceBox()) {
+            this.setStatus("record", Status.Disabled);
+        } else {
+            this.setEnabledOrExpecting("record", expectedVerb);
+        }
 
         await this.updateListenButtonStateAsync();
 
@@ -4608,6 +4644,10 @@ export default class AudioRecording implements IAudioRecorder {
         );
 
         this.updateButtonStateHelper(expectedVerb, response);
+        // The Advanced section's By Sentence radio depends on haveAudio, which the line above
+        // has just set for the current box. A display update made before this check finished
+        // still describes the box that was current before.
+        this.updateDisplay(false);
     }
 
     private updateButtonStateHelper(
@@ -5432,11 +5472,12 @@ export default class AudioRecording implements IAudioRecorder {
     // and the import does not start.
     // The page stays live while the server answers, so the user may move to another text box in
     // the meantime; the answer counts only if the import would still write to the element it was
-    // asked about, and otherwise the server is asked about the new one.
+    // asked about, and otherwise the server is asked about the new one. So the server is asked even
+    // about an element with no id yet, which getCurrentAudioId gives the id that the import would.
     private async doesImportTargetHaveRecordingAsync(): Promise<boolean> {
         for (;;) {
             await this.ensureHighlightIsOnTheCurrentPageAsync();
-            const targetId = this.getCurrentAudioSentence()?.id;
+            const targetId = this.getCurrentAudioId();
             if (!targetId) return false;
             const response = await axios.get(
                 `${kAnyRecordingApiUrl}${targetId}`,

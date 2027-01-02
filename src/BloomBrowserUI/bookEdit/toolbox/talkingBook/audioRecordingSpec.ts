@@ -160,6 +160,17 @@ const setHighlightedElementFromDom = (recording: AudioRecording) => {
 //   * Await whatever async stuff needs to be awaited.
 //   * Let vitest handle the rest
 
+// An AudioRecording in the given mode, with the tool running so doesEffectiveToolPlayAudio()
+// returns true.
+function makeRecorder(mode: RecordingMode): AudioRecording {
+    const recording = new AudioRecording();
+    recording.recordingMode = mode;
+    (
+        recording as unknown as { isTalkingBookToolRunning: boolean }
+    ).isTalkingBookToolRunning = true;
+    return recording;
+}
+
 describe("audio recording tests", () => {
     beforeAll(async () => {
         installHighlightPolyfill(globalThis.window);
@@ -189,7 +200,7 @@ describe("audio recording tests", () => {
     // to return while spying on axios.get, and Jasmine doesn't allow more than one spy on the same function.
     // (maybe vitest would allow that?)
     function setupDefaultApiResponses() {
-        vi.spyOn(axios, "get").mockImplementation((url: string) => {
+        return vi.spyOn(axios, "get").mockImplementation((url: string) => {
             if (url.includes(kAnyRecordingApiUrl)) {
                 return Promise.resolve({ data: false });
             } else {
@@ -1971,6 +1982,204 @@ describe("audio recording tests", () => {
             expect(recording.getAudioCurrentElement()).toBe(firstDiv);
         });
 
+        // BL-17448: a person who clicks in a text box while the tool is still setting the page
+        // up (just after the toolbox opens) gives that box the focus before the tool can follow
+        // the click. The tool must start in that box, or an import or recording made next goes
+        // into the first box instead.
+        it.each([
+            {
+                mode: RecordingMode.TextBox,
+                second: '<div id="box2" class="bloom-editable audio-sentence bloom-visibility-code-on" lang="en" contenteditable="true" data-audiorecordingmode="TextBox"><p>Three. Four.</p></div>',
+                expectedId: "box2",
+            },
+            {
+                mode: RecordingMode.Sentence,
+                second: '<div id="box2" class="bloom-editable bloom-visibility-code-on" lang="en" contenteditable="true" data-audiorecordingmode="Sentence"><p><span id="b2s1" class="audio-sentence">Three.</span> <span id="b2s2" class="audio-sentence">Four.</span></p></div>',
+                expectedId: "b2s1",
+            },
+        ])(
+            "starts in the text box that has the focus, not the first one ($mode)",
+            async ({ mode, second, expectedId }) => {
+                setupDefaultApiResponses();
+                const first =
+                    mode === RecordingMode.TextBox
+                        ? '<div id="box1" class="bloom-editable audio-sentence bloom-visibility-code-on" lang="en" contenteditable="true" data-audiorecordingmode="TextBox"><p>One. Two.</p></div>'
+                        : '<div id="box1" class="bloom-editable bloom-visibility-code-on" lang="en" contenteditable="true" data-audiorecordingmode="Sentence"><p><span id="b1s1" class="audio-sentence">One.</span> <span id="b1s2" class="audio-sentence">Two.</span></p></div>';
+                SetupIFrameFromHtml(
+                    `<div class="bloom-translationGroup">${first}</div><div class="bloom-translationGroup">${second}</div>`,
+                );
+                const box2 = getFrameElementById("page", "box2")!;
+                box2.focus();
+                expect(
+                    box2.ownerDocument.activeElement?.id,
+                    "test setup: the second box should have the focus",
+                ).toBe("box2");
+
+                const recording = makeRecorder(mode);
+
+                await recording.handleNewPageReady();
+
+                expect(recording.getAudioCurrentElement()?.id).toBe(expectedId);
+            },
+        );
+
+        // BL-17448: typing marks the sentences of only the box typed in, so when the toolbox opens
+        // after the person typed in the second box, that box may be the only one marked. The tool
+        // must still start in the first box, not at the first sentence it finds marked.
+        it("starts in the first text box even when only a later box has its sentences marked", async () => {
+            setupDefaultApiResponses();
+            SetupIFrameFromHtml(
+                '<div class="bloom-translationGroup"><div id="box1" class="bloom-editable bloom-visibility-code-on" lang="en" data-audiorecordingmode="TextBox"><p>One. Two.</p></div></div>' +
+                    '<div class="bloom-translationGroup"><div id="box2" class="bloom-editable bloom-visibility-code-on" lang="en"><p><span id="b2s1" class="audio-sentence">Three.</span> <span id="b2s2" class="audio-sentence">Four.</span></p></div></div>',
+            );
+            const recording = makeRecorder(RecordingMode.TextBox);
+
+            // System under test: what the tool's first look at the page does, before it marks up
+            // the page.
+            await recording.setCurrentAudioElementToDefaultAsync();
+
+            expect(recording.getAudioCurrentElement()?.id).toBe("box1");
+        });
+
+        // BL-17448: Import Recording asks Bloom whether the box it will write to has a recording,
+        // and asks again if the person moves to another box while Bloom answers. A box with no id
+        // yet must be asked about too: an answer given without asking catches no such move, and
+        // the import then replaces the other box's recording without asking.
+        it("asks Bloom about the import's target even when it has no id yet", async () => {
+            const getSpy = setupDefaultApiResponses();
+            SetupIFrameFromHtml(
+                '<div class="bloom-translationGroup"><div id="box1" class="bloom-editable audio-sentence bloom-visibility-code-on" lang="en" contenteditable="true" data-audiorecordingmode="TextBox"><p>One. Two.</p></div></div>' +
+                    '<div class="bloom-translationGroup"><div class="bloom-editable audio-sentence bloom-visibility-code-on" lang="en" contenteditable="true" data-audiorecordingmode="TextBox"><p>Three. Four.</p></div></div>',
+            );
+            const box2 = getFrameElementById(
+                "page",
+                "box1",
+            )!.ownerDocument.querySelectorAll<HTMLElement>(
+                ".bloom-editable",
+            )[1];
+            box2.focus();
+            const recording = makeRecorder(RecordingMode.TextBox);
+            await recording.setCurrentAudioElementToDefaultAsync();
+            expect(
+                recording.getAudioCurrentElement(),
+                "test setup: the second box should be current",
+            ).toBe(box2);
+            getSpy.mockClear();
+
+            const hasRecording = await (
+                recording as unknown as {
+                    doesImportTargetHaveRecordingAsync: () => Promise<boolean>;
+                }
+            ).doesImportTargetHaveRecordingAsync();
+
+            expect(hasRecording).toBe(false);
+            expect(
+                box2.id,
+                "the box should have the id the import would give it",
+            ).not.toBe("");
+            expect(getSpy).toHaveBeenCalledWith(
+                `${kAnyRecordingApiUrl}${box2.id}`,
+            );
+        });
+
+        // BL-17448: a box that the person clicked in By Sentence mode may have no marked sentences
+        // yet when the tool first looks at the page. The tool must still start in that box, not
+        // at a marked sentence in another box, or the next import goes into that other box.
+        it("starts in the focused text box even before its sentences are marked (Sentence mode)", async () => {
+            setupDefaultApiResponses();
+            SetupIFrameFromHtml(
+                '<div class="bloom-translationGroup"><div id="box1" class="bloom-editable bloom-visibility-code-on" lang="en" contenteditable="true" data-audiorecordingmode="Sentence"><p><span id="b1s1" class="audio-sentence">One.</span> <span id="b1s2" class="audio-sentence">Two.</span></p></div></div>' +
+                    '<div class="bloom-translationGroup"><div id="box2" class="bloom-editable bloom-visibility-code-on" lang="en" contenteditable="true" data-audiorecordingmode="Sentence"><p>Three. Four.</p></div></div>',
+            );
+            const box2 = getFrameElementById("page", "box2")!;
+            box2.focus();
+            expect(
+                box2.ownerDocument.activeElement?.id,
+                "test setup: the second box should have the focus",
+            ).toBe("box2");
+            const recording = makeRecorder(RecordingMode.Sentence);
+
+            // System under test: what the tool's first look at the page does, before it marks up
+            // the page.
+            await recording.setCurrentAudioElementToDefaultAsync();
+
+            expect(recording.getAudioCurrentElement()?.id).toBe("box2");
+        });
+
+        // The By Sentence radio is disabled while the current box has a whole-box recording. The
+        // tool can show a new box before it has asked Bloom about the box's recordings, so the
+        // answer must update the radio too.
+        it("updates whether the current box has a whole-box recording once Bloom answers", async () => {
+            setupDefaultApiResponses();
+            SetupIFrameFromHtml(
+                '<div class="bloom-translationGroup"><div id="box1" class="bloom-editable audio-sentence bloom-visibility-code-on" lang="en" contenteditable="true" data-audiorecordingmode="TextBox"><p>One.</p></div></div>' +
+                    '<div class="bloom-translationGroup"><div id="box2" class="bloom-editable audio-sentence bloom-visibility-code-on" lang="en" contenteditable="true" data-audiorecordingmode="TextBox"><p>Two.</p></div></div>',
+            );
+            const recording = makeRecorder(RecordingMode.TextBox);
+            await recording.setCurrentAudioElementToDefaultAsync();
+            // As after box 1, which has a recording, was current.
+            (recording as unknown as { haveAudio: boolean }).haveAudio = true;
+            (
+                recording as unknown as { updateDisplay(b: boolean): void }
+            ).updateDisplay(false);
+            const box2 = getFrameElementById("page", "box2")!;
+            await recording.setSoundAndHighlightAsync({
+                newElement: box2,
+                shouldScrollToElement: false,
+            });
+            expect(
+                recording.getAudioCurrentElement()?.id,
+                "test setup: box 2 should be current",
+            ).toBe("box2");
+
+            // System under test: Bloom answers that box 2 has no recording.
+            await recording.changeStateAndSetExpectedAsync("record");
+
+            expect(recording.uiState.haveACurrentTextboxModeRecording).toBe(
+                false,
+            );
+        });
+
+        // A By Sentence recording is named after a marked sentence. A recording started while the
+        // unmarked start box is current would be named after the box, and no sentence would play it.
+        it("does not record a By Sentence box before its sentences are marked", async () => {
+            setupDefaultApiResponses();
+            const postSpy = vi
+                .spyOn(axios, "post")
+                .mockResolvedValue({ data: {} } as never);
+            SetupIFrameFromHtml(
+                '<div class="bloom-translationGroup"><div id="box1" class="bloom-editable bloom-visibility-code-on" lang="en" contenteditable="true" data-audiorecordingmode="Sentence"><p><span id="b1s1" class="audio-sentence">One.</span></p></div></div>' +
+                    '<div class="bloom-translationGroup"><div id="box2" class="bloom-editable bloom-visibility-code-on" lang="en" contenteditable="true" data-audiorecordingmode="Sentence"><p>Three. Four.</p></div></div>',
+            );
+            const box2 = getFrameElementById("page", "box2")!;
+            box2.focus();
+            const recording = makeRecorder(RecordingMode.Sentence);
+            await recording.setCurrentAudioElementToDefaultAsync();
+            expect(
+                recording.getAudioCurrentElement()?.id,
+                "test setup: the unmarked box should be current",
+            ).toBe("box2");
+
+            // System under test
+            await recording.changeStateAndSetExpectedAsync("record");
+            await recording.startRecordCurrentAsync();
+
+            expect(recording.uiState.buttons.record).toBe(Status.Disabled);
+            expect(
+                postSpy.mock.calls.some(([url]) =>
+                    String(url).includes("startRecord"),
+                ),
+            ).toBe(false);
+
+            // Once the box is marked and its first sentence current, Speak is offered again.
+            box2.innerHTML =
+                '<p><span id="b2s1" class="audio-sentence">Three.</span> <span id="b2s2" class="audio-sentence">Four.</span></p>';
+            await recording.setCurrentAudioElementToDefaultAsync();
+            await recording.changeStateAndSetExpectedAsync("record");
+            expect(recording.getAudioCurrentElement()?.id).toBe("b2s1");
+            expect(recording.uiState.buttons.record).not.toBe(Status.Disabled);
+        });
+
         // BL-15300 regression (Problem 1): in a picture book (e.g. Moon and Cap) the recordable
         // text lives inside a canvas element (text over picture). Highlighting text makes that
         // canvas element the CanvasElementManager's "active" element, and that reference is not
@@ -2255,16 +2464,6 @@ describe("audio recording tests", () => {
             // Recorded sentence by sentence: one audio file per sentence, no box timings.
             const sentenceBox = `<div id="sentenceBox" class="bloom-editable bloom-visibility-code-on" lang="en" data-audiorecordingmode="Sentence"><p><span id="sent1" class="audio-sentence"${sentenceCurrent}>One.</span> <span id="sent2" class="audio-sentence">Two.</span></p></div>`;
             return `<div class="bloom-translationGroup">${wholeBox}</div><div class="bloom-translationGroup">${sentenceBox}</div>`;
-        };
-
-        const makeRecorder = (mode: RecordingMode) => {
-            const recording = new AudioRecording();
-            recording.recordingMode = mode;
-            // Simulate the tool running so doesEffectiveToolPlayAudio() returns true.
-            (
-                recording as unknown as { isTalkingBookToolRunning: boolean }
-            ).isTalkingBookToolRunning = true;
-            return recording;
         };
 
         it("says no when the current box is recorded by sentence", () => {
