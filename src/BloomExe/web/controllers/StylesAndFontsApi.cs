@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using Bloom.Api;
 using Bloom.Book;
+using Bloom.Edit;
 using Bloom.SafeXml;
 using L10NSharp;
 using Newtonsoft.Json;
@@ -14,25 +15,42 @@ namespace Bloom.web.controllers
     public class StylesAndFontsApi
     {
         private readonly BookSelection _bookSelection;
+        private readonly EditingModel _editingModel;
 
-        public StylesAndFontsApi(BookSelection bookSelection)
+        public StylesAndFontsApi(BookSelection bookSelection, EditingModel editingModel = null)
         {
             _bookSelection = bookSelection;
+            _editingModel = editingModel;
         }
 
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
         {
+            // Both on the UI thread, where the page being edited is merged into the book, so that
+            // the book's DOM does not change while they copy or read it.
             apiHandler.RegisterEndpointHandler(
                 "stylesAndFonts/getDataRows",
                 HandleGetDataRows,
-                false
+                true
             );
             apiHandler.RegisterBooleanEndpointHandler(
                 "stylesAndFonts/unusedLanguageDataExists",
                 request => DoesUnusedLanguageDataExist(),
                 null,
-                false
+                true
             );
+        }
+
+        /// <summary>
+        /// The book's DOM, including the page being edited as the user sees it. A change made on
+        /// the page (such as a font chosen in the Format dialog) reaches the book only when the
+        /// page is saved, which normally happens when the user leaves the page. The Book and Page
+        /// Settings dialog opens over the page without leaving it, so the book alone would not show
+        /// such a change on its Fonts page (BL-17567).
+        /// </summary>
+        private HtmlDom GetBookDom()
+        {
+            return _editingModel?.GetBookDomWithPageBeingEdited()
+                ?? _bookSelection.CurrentSelection.OurHtmlDom;
         }
 
         /// <summary>
@@ -41,17 +59,16 @@ namespace Bloom.web.controllers
         /// </summary>
         private bool DoesUnusedLanguageDataExist()
         {
+            var dom = GetBookDom();
             // Get all the languages used in the book and their default fonts.
             InitializeFontAndLanguageData(
+                dom,
                 out var langToDefaultFont,
                 out _,
                 out var unusedLanguages
             );
             // Get all the user-modified styles that set a font for the style.
-            var modifiedStylesAndFonts = GetUserModifiedStylesAndFonts(
-                _bookSelection.CurrentSelection.OurHtmlDom,
-                out _
-            );
+            var modifiedStylesAndFonts = GetUserModifiedStylesAndFonts(dom, out _);
             foreach (var unusedLang in unusedLanguages)
             {
                 if (langToDefaultFont.ContainsKey(unusedLang))
@@ -75,6 +92,7 @@ namespace Bloom.web.controllers
         }
 
         private void InitializeFontAndLanguageData(
+            HtmlDom dom,
             out Dictionary<string, string> langToDefaultFont,
             out Dictionary<string, List<string>> fontToLangs,
             out HashSet<string> unusedLanguages
@@ -82,7 +100,7 @@ namespace Bloom.web.controllers
         {
             var book = _bookSelection.CurrentSelection;
             fontToLangs = new Dictionary<string, List<string>>();
-            langToDefaultFont = GetLanguagesAndDefaultFonts(fontToLangs, book, book.OurHtmlDom);
+            langToDefaultFont = GetLanguagesAndDefaultFonts(fontToLangs, book, dom);
 
             var collectionLanguages = GetCurrentLanguageSet();
             unusedLanguages = new HashSet<string>();
@@ -165,21 +183,23 @@ namespace Bloom.web.controllers
         internal List<StyleAndFont> GetDataRows(string languagesSelection)
         {
             var book = _bookSelection.CurrentSelection;
+            var dom = GetBookDom();
             // Get all the styles used in the book.
             var stylesInBook = GetStylesUsedInBook(
-                book.OurHtmlDom,
+                dom,
                 book.FolderPath,
                 out var stylesUsedWithLangStar
             );
             // Get all the languages used in the book and their default fonts.
             InitializeFontAndLanguageData(
+                dom,
                 out var langToDefaultFont,
                 out var fontToLangs,
                 out var unusedLanguages
             );
             // Get all the user-modified styles that set a font for the style.
             var modifiedStylesAndFonts = GetUserModifiedStylesAndFonts(
-                book.OurHtmlDom,
+                dom,
                 out var langStarStylesAndFonts
             );
             // Add the styles that are in the book but not covered by the user-modified styles.
