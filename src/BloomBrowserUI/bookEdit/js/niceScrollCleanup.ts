@@ -14,6 +14,14 @@ const kVerticalAlignClassesRemovedForNiceScroll = [
 const kRemovedForNiceScrollSuffix = "-removed";
 
 /**
+ * Whether niceScroll has given `box` a scroll bar. niceScroll sets an inline overflow on the box it
+ * scrolls, which nothing in Bloom does, and bloom-player's cleanupNiceScroll() takes it off again.
+ */
+export function hasNiceScrollBar(box: HTMLElement): boolean {
+    return !!box.style.overflowY;
+}
+
+/**
  * The vertical alignment class that a translation group has: bloom-vertical-align-center or
  * -bottom, whether it is in force or set aside as a marker while a box of the group has a scroll
  * bar; undefined for the default, top.
@@ -103,9 +111,9 @@ export function removeNiceScrollArtifacts(root: HTMLElement): void {
             kSelectorForPotentialNiceScrollElements,
         ),
     )) {
-        // An inline overflow-y is niceScroll's fingerprint (nothing in Bloom sets one). Checking
-        // for it means we can't blank an author's inline width on a box niceScroll never touched.
-        if (!scrollBox.style.overflowY) {
+        // Checking for niceScroll's fingerprint means we can't blank an author's inline width on a
+        // box niceScroll never touched.
+        if (!hasNiceScrollBar(scrollBox)) {
             continue;
         }
         // Longhands named explicitly: whether clearing a shorthand clears its longhands varies
