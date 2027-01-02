@@ -180,11 +180,22 @@ export async function movePageToSlotOf(
     }
 
     await dragPageOntoSlotOf(page, pageId, targetPageId);
+    await waitForPageInSlot(page, pageId, targetIndex);
+}
 
+/**
+ * Wait until Bloom lists the page with this id at `index` among the book's pages, as it does once
+ * it has moved the page there, and until the Edit tab has settled after the move.
+ */
+export async function waitForPageInSlot(
+    page: Page,
+    pageId: string,
+    index: number,
+): Promise<void> {
     await expect
-        .poll(async () => (await getPages(page))[targetIndex]?.id, {
+        .poll(async () => (await getPages(page))[index]?.id, {
             timeout: slowed(60000),
-            message: `Bloom never listed page ${pageId} in the slot of ${targetPageId}.`,
+            message: `Bloom never listed page ${pageId} at index ${index}.`,
         })
         .toBe(pageId);
     await waitForEditTabSettled(page);
@@ -220,11 +231,17 @@ export async function getPageListOrderOnScreen(page: Page): Promise<string[]> {
  * page may be front or back matter, so a test can make the drags that Bloom refuses; Bloom then
  * shows a WinForms message box, which readAndCloseMessageBox (nativeDialogs.ts) answers.
  * movePageToSlotOf is the drag that is meant to move a page, and waits until it has.
+ *
+ * With `releaseOverDraggedThumbnail`, the mouse is released only once the dragged thumbnail has
+ * caught up with the pointer. When nothing else lies over it there (react-grid-layout's
+ * placeholder usually does), the browser follows the mouseup with a click on the dragged
+ * thumbnail.
  */
 export async function dragPageOntoSlotOf(
     page: Page,
     pageId: string,
     targetPageId: string,
+    options?: { releaseOverDraggedThumbnail?: boolean },
 ): Promise<void> {
     const source = thumbnail(page, pageId);
     const target = thumbnail(page, targetPageId);
@@ -276,6 +293,25 @@ export async function dragPageOntoSlotOf(
     await page.mouse.down();
     await page.mouse.move(startX + 5, startY + 5, { steps: 2 });
     await page.mouse.move(endX, endY, { steps: 15 });
+    if (options?.releaseOverDraggedThumbnail)
+        await expect
+            .poll(
+                async () => {
+                    const box = await source.boundingBox();
+                    return (
+                        !!box &&
+                        endX >= box.x &&
+                        endX <= box.x + box.width &&
+                        endY >= box.y &&
+                        endY <= box.y + box.height
+                    );
+                },
+                {
+                    timeout: slowed(10000),
+                    message: "the dragged thumbnail never followed the pointer",
+                },
+            )
+            .toBe(true);
     await page.mouse.up();
 }
 

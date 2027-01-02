@@ -705,6 +705,8 @@ const PageList: React.FunctionComponent<{ initialPageLayout: string }> = (
                 const pageElt = e.currentTarget.closest("[id]")!;
                 const pageId = pageElt.getAttribute("id");
                 const caption = pageElt.getAttribute("data-caption");
+                // The click that ends a drag is the drag, which onDragStop has sent as a move.
+                if (pageId === pageMovedByDragJustNow) return;
                 postPageClicked(pageId!, caption ?? "");
             }
         }
@@ -1050,6 +1052,13 @@ $(window).ready(() => {
     );
 });
 
+// The page that a drag has just moved, until the browser has finished handling the mouseup that
+// ended the drag. The browser follows that mouseup with a click on the dragged thumbnail, and
+// handleGridItemClick must not send it to Bloom as a page click: Bloom would start opening the
+// page, and if the click reached Bloom before the move, Bloom would decline the move because it
+// was in the middle of changing pages. The move already selects the page that it moved.
+let pageMovedByDragJustNow: string | undefined;
+
 // Function invoked when dragging a page ends. Note that it is often
 // called when all the user intended was to click the page, presumably
 // because some tiny movement was made while the mouse is down.
@@ -1078,6 +1087,11 @@ function onDragStop(
     }
     // Needs more smarts if we ever do other than two columns.
     const newIndex = newItem.y * 2 + newItem.x;
+
+    pageMovedByDragJustNow = movedPageId;
+    window.setTimeout(() => {
+        pageMovedByDragJustNow = undefined;
+    }, 0);
 
     postJson("pageList/pageMoved", { movedPageId, newIndex });
 }
