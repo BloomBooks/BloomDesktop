@@ -216,6 +216,35 @@ describe("audio recording tests", () => {
         }
     }
 
+    describe("- input device display", () => {
+        // The Motion tool's Preview constructs an AudioRecording only to play recordings.
+        // Asking Bloom for audio/devices then can take seconds and delay the narration.
+        it("constructing does not ask for the input device, but opening the tool does", async () => {
+            const updateSpy = vi
+                .spyOn(
+                    AudioRecording.prototype as any,
+                    "updateInputDeviceDisplay",
+                )
+                .mockImplementation(() => undefined);
+            try {
+                const recording = new AudioRecording(false);
+                expect(updateSpy).not.toHaveBeenCalled();
+
+                vi.spyOn(recording, "addAudioLevelListener").mockImplementation(
+                    () => undefined,
+                );
+                vi.spyOn(
+                    recording as any,
+                    "addMicErrorListener",
+                ).mockImplementation(() => undefined);
+                await recording.setupForRecordingAsync();
+                expect(updateSpy).toHaveBeenCalledTimes(1);
+            } finally {
+                updateSpy.mockRestore();
+            }
+        });
+    });
+
     describe("- Next()", () => {
         it("Record=Sentence, last sentence returns disabled for Next button", () => {
             SetupIFrameFromHtml(
@@ -2788,17 +2817,21 @@ describe("audio recording tests", () => {
         let elem = document.createElement("div");
         translationGroup.appendChild(elem);
         elem.classList.add("bloom-editable");
-        expect(recording.isRecordableDiv(elem), "Case 1A: no text").toBe(false);
+        expect(AudioRecording.isRecordableDiv(elem), "Case 1A: no text").toBe(
+            false,
+        );
 
         elem.appendChild(document.createTextNode("Hello world"));
-        expect(recording.isRecordableDiv(elem), "Case 1B: text").toBe(true);
+        expect(AudioRecording.isRecordableDiv(elem), "Case 1B: text").toBe(
+            true,
+        );
 
         const parent = document.createElement("div");
         document.body.appendChild(parent);
         parent.classList.add("bloom-noAudio");
         parent.appendChild(elem);
         expect(
-            recording.isRecordableDiv(elem),
+            AudioRecording.isRecordableDiv(elem),
             "Case 2: parent is no-audio",
         ).toBe(false);
 
@@ -2806,7 +2839,7 @@ describe("audio recording tests", () => {
         document.body.appendChild(elem);
         elem.appendChild(document.createTextNode("Layout: Basic Image"));
         expect(
-            recording.isRecordableDiv(elem),
+            AudioRecording.isRecordableDiv(elem),
             "Case 3: not recordable (no bloom-editable class)",
         ).toBe(false);
 
@@ -2820,7 +2853,7 @@ describe("audio recording tests", () => {
         elem.classList.add("bloom-editable");
         elem.appendChild(document.createTextNode("Hello world"));
         expect(
-            recording.isRecordableDiv(elem),
+            AudioRecording.isRecordableDiv(elem),
             "Case 4: Element not visible",
         ).toBe(false);
     });
