@@ -401,6 +401,17 @@ describe("All books", () => {
             .then(() => true)
             .catch(() => false);
         if (!havePage) return ["no .bloom-page ever appeared"];
+        // The preview draws only the first few pages as it loads, and the rest afterwards, one at a
+        // time (Book.DeferPreviewOfLaterPages, deferredPreviewPages.ts). Wait until it has drawn
+        // them all, or the screenshot shows the later pages blank.
+        const allDrawn = await page
+            .waitForSelector(".bloom-previewDeferred", {
+                state: "detached",
+                timeout: 60000,
+            })
+            .then(() => true)
+            .catch(() => false);
+        if (!allDrawn) return ["some pages of the preview were never drawn"];
         // The preview is one page containing the whole book, so the whole document is what we
         // are about to screenshot.
         return await page.evaluate(settleAndReportProblems, null);

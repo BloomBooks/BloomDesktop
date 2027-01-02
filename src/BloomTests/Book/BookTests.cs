@@ -81,6 +81,36 @@ namespace BloomTests.Book
                 .HasSpecifiedNumberOfMatchesForXpath("//video[@preload='none']", 1);
         }
 
+        [Test]
+        public void GetPreviewHtmlFileForWholeBook_BookHasSixPages_DefersAllButTheFirstThree()
+        {
+            var pages = string.Join(
+                "",
+                Enumerable
+                    .Range(1, 6)
+                    .Select(i =>
+                        $"<div class='bloom-page numberedPage' id='page{i}' data-page-number='{i}'><div class='marginBox'>Page {i}</div></div>"
+                    )
+            );
+            SetDom(pages);
+
+            var result = CreateBook().GetPreviewHtmlFileForWholeBook();
+
+            var deferred = result
+                .RawDom.StripXHtmlNameSpace()
+                .SafeSelectNodes(
+                    $"//div[contains(@class,'bloom-page') and contains(@class,'{Bloom.Book.Book.kPreviewDeferredPageClass}')]"
+                )
+                .Cast<SafeXmlElement>()
+                .Select(page => page.GetAttribute("id"));
+            Assert.That(deferred, Is.EqualTo(new[] { "page4", "page5", "page6" }));
+            // The book itself is not touched: only the preview's copy is marked.
+            Assert.That(
+                _bookDom.RawDom.InnerXml,
+                Does.Not.Contain(Bloom.Book.Book.kPreviewDeferredPageClass)
+            );
+        }
+
         // A book's head with its user styles and both named cover-color rules, the legacy one
         // first, which is not where a newly made rule would go, so a rule that moves shows.
         private const string kHeadWithBothCoverColorRules =
