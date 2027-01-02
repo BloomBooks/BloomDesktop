@@ -34,18 +34,27 @@ export function getLocalization({
             temporarilyDisableI18nWarning,
         )
         .done((result) => {
-            const text = result.text ?? english;
-            let incorporatingParameters =
-                theOneLocalizationManager.simpleFormat(text, l10nParams || []);
-
-            // some legacy strings will have an ampersand which winforms interpreted as an accelerator key
-            // enhance: we could conceivably implement this, using the html "accesskey" attribute
-            if (incorporatingParameters.indexOf("&") == 0) {
-                incorporatingParameters = incorporatingParameters.substring(
-                    1,
-                    9999,
-                );
-            }
-            callback(incorporatingParameters, result.success);
+            callback(
+                formatL10nText(result.text ?? english, l10nParams),
+                result.success,
+            );
         });
+}
+
+/** Fills `params` into `text` in place of {0}, {1}, ... or %0, %1, .... */
+export function fillL10nParams(text: string, params?: string[]): string {
+    return theOneLocalizationManager.simpleFormat(text, params || []);
+}
+
+/**
+ * Makes a string from the XLF files ready to show to the user, whether it is a translation or the
+ * English shown until the translation arrives: fills in its params and drops a legacy accelerator
+ * ampersand. Text that is not looked up in the XLF files only gets its params filled in, since a
+ * leading ampersand there (in a collection's name, say) is real.
+ */
+export function formatL10nText(text: string, params?: string[]): string {
+    const formatted = fillL10nParams(text, params);
+    // some legacy strings will have an ampersand which winforms interpreted as an accelerator key
+    // enhance: we could conceivably implement this, using the html "accesskey" attribute
+    return formatted.indexOf("&") == 0 ? formatted.substring(1) : formatted;
 }
