@@ -375,6 +375,7 @@ export const AdjustTimingsDialog: React.FunctionComponent<{
                             // The message's OK button opens the file.
                             showBloomMessageBox();
                         }}
+                        disabled={shouldAdjustSegments}
                         icon={<EditIcon />}
                         english={"Edit timings file..."}
                         subLabelL10nId="EditTab.Toolbox.TalkingBookTool.EditTimingsFile.Extra"
@@ -396,7 +397,11 @@ export const AdjustTimingsDialog: React.FunctionComponent<{
                 </Menu>
             </DialogMiddle>
             <DialogBottomButtons>
+                {/* Until the control has decoded the recording and fitted the first guesses to it,
+                    the times are only shares of the text's length, perhaps of a nominal length of
+                    1, so OK and Edit Timings File, which save them, wait for it. */}
                 <DialogOkButton
+                    enabled={!shouldAdjustSegments}
                     onClick={() => {
                         // Update the data-audiorecordingendtimes attribute in the props.currentTextBox div to match
                         // the current state of the adjustments.

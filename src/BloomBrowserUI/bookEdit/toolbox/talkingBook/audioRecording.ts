@@ -5138,14 +5138,13 @@ export default class AudioRecording implements IAudioRecorder {
         if (!currentTextBox) return [];
         const segments =
             this.extractFragmentsAndSetSpanIdsForAudioSegmentation();
-        // Generate crude estimate of audio lengths based on text lengths and total time,
-        // which should be known if we have an audio recording to adjust at all.
+        // Generate crude estimate of audio lengths based on text lengths and total time.
+        // The box has no data-duration until the tool's player has loaded its recording,
+        // which may not have happened yet just after Import Recording; then the times are
+        // shares of a nominal length of 1. Either way AdjustTimingsControl scales them to
+        // the length of the recording it decodes.
         const durationText = currentTextBox.getAttribute("data-duration");
-        const duration = durationText ? parseFloat(durationText) : 0;
-        if (!duration) {
-            // should never happen
-            return [];
-        }
+        const duration = (durationText && parseFloat(durationText)) || 1;
         let textLength = 0;
         for (const segment of segments) {
             // ??1 here and below prevents any segment being completely empty.
