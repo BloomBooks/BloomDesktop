@@ -3890,21 +3890,15 @@ namespace Bloom.Publish.Rab
         }
 
         /// <summary>
-        /// Writes Reading App Builder's shared settings file through a temp file so interrupted saves do not leave partial XML behind.
+        /// Writes Reading App Builder's shared settings file with RobustFile so interrupted saves do not leave partial XML behind.
         /// </summary>
         private void SaveRabSettingsDocument(string settingsPath, XDocument document)
         {
-            string tempFilePath;
-            using (var temp = TempFile.InFolderOf(settingsPath))
+            using (var stream = new MemoryStream())
             {
-                tempFilePath = temp.Path;
+                document.Save(stream);
+                RobustFile.WriteAllBytes(settingsPath, stream.ToArray());
             }
-
-            document.Save(tempFilePath);
-            if (RobustFile.Exists(settingsPath))
-                RobustFile.Replace(tempFilePath, settingsPath, null);
-            else
-                RobustFile.Move(tempFilePath, settingsPath);
         }
 
         internal virtual RabPrepareStepStatus[] GetPrepareSteps(

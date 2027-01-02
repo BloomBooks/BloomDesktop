@@ -249,8 +249,9 @@ public static class DoctorSessionStore
     };
 
     /// <summary>
-    /// Writes a session file, temp-then-rename so that a reader never sees half a JSON document. Returns
-    /// false rather than throwing: Bloom must not fail because a diagnostic file could not be written.
+    /// Writes a session file with RobustFile, which swaps in a complete file, so that a reader never sees
+    /// half a JSON document. Returns false rather than throwing: Bloom must not fail because a diagnostic
+    /// file could not be written.
     /// </summary>
     public static bool TryWrite(DoctorSession session, string? directory = null)
     {
@@ -258,18 +259,7 @@ public static class DoctorSessionStore
         {
             var path = PathFor(session.ProcessId, directory);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var temp = path + ".tmp";
-            RobustFile.WriteAllText(temp, JsonSerializer.Serialize(session, Options));
-            // A rename within one volume is atomic; a copy is not, and this file is rewritten repeatedly.
-            //
-            // Replace-or-Move rather than an overwriting Move, because RobustFile.Move has no overwrite
-            // overload. Replace is the better primitive anyway when the target exists: it swaps the file
-            // in one step, so a reader never sees the path missing, which an unlink-then-rename would
-            // allow. Move covers the first write, when there is nothing to replace.
-            if (RobustFile.Exists(path))
-                RobustFile.Replace(temp, path, null);
-            else
-                RobustFile.Move(temp, path);
+            RobustFile.WriteAllText(path, JsonSerializer.Serialize(session, Options));
             return true;
         }
         catch (Exception)
