@@ -29,7 +29,6 @@ namespace Bloom.web.controllers
     {
         private readonly BookSelection _bookSelection;
         private readonly PageSelection _pageSelection;
-        private bool _importedVideoIntoBloom;
         private const string noVideoClass = "bloom-noVideoSelected";
 
         public EditingView View { get; set; }
@@ -45,7 +44,6 @@ namespace Bloom.web.controllers
         {
             _bookSelection = bookSelection;
             _pageSelection = pageSelection;
-            DeactivateTime = DateTime.MaxValue; // no action needed on first activate.
         }
 
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
@@ -680,7 +678,6 @@ namespace Bloom.web.controllers
                 {
                     using (PerformanceMeasurement.Global.Measure("Import Video", path))
                     {
-                        _importedVideoIntoBloom = true;
                         // Copy and convert the video in the temp folder, so an import that fails or
                         // is cancelled never leaves a file in the book (BL-17056).
                         using (var workingCopy = TempFile.WithExtension(Path.GetExtension(path)))
@@ -691,7 +688,6 @@ namespace Bloom.web.controllers
                             {
                                 if (_importCancelled)
                                 {
-                                    _importedVideoIntoBloom = false;
                                     // Cancelling the import is not really a failure as such, but gets reported
                                     // the same way to the sign language tool.
                                     ReportProcessingFailure(processResult);
@@ -745,7 +741,6 @@ namespace Bloom.web.controllers
                 Logger.WriteEvent(
                     $"SignLanguageApi.ProcessVideo: exception processing video {path}: {e.Message}"
                 );
-                _importedVideoIntoBloom = false;
                 ReportProcessingFailure(processResult);
             }
             finally
@@ -1092,20 +1087,27 @@ namespace Bloom.web.controllers
             return videoUri.LocalPath.Substring(1); // most callers won't want the initial slash '/', LocalPath ensures no encoding
         }
 
-        DateTime GetRealLastModifiedTime(FileInfo info)
-        {
-            if (info.LastWriteTime > info.CreationTime)
-                return info.LastWriteTime;
-            else
-                return info.CreationTime;
-        }
-
         public static string GetNewVideoFileName(string extension = ".mp4")
         {
             return Guid.NewGuid().ToString() + extension;
         }
 
-        public DateTime DeactivateTime { get; set; }
+        /// <summary>
+        /// The videos of the current book when Bloom's window was last deactivated, or null when
+        /// there was no book then, or CheckForChangedVideoOnActivate has already compared them.
+        /// </summary>
+        private VideoFolderSnapshot _videosAtDeactivate;
+
+        /// <summary>
+        /// Records the videos of the current book when Bloom's window is deactivated in Edit mode,
+        /// so that CheckForChangedVideoOnActivate can tell which of them were changed in another
+        /// program while the window was inactive.
+        /// </summary>
+        public void RecordVideosOnDeactivate()
+        {
+            _videosAtDeactivate =
+                CurrentBook == null ? null : VideoFolderSnapshot.Take(CurrentBook.FolderPath);
+        }
 
         /// <summary>
         /// In case the user has been editing video files outside of Bloom, for example,
@@ -1126,33 +1128,20 @@ namespace Bloom.web.controllers
             // It's not inconceivable that whatever caches videos will keep a cached one
             // for another book, but I think trying to modify books we don't even have open
             // is to dangerous, as well as quite difficult.
-            if (CurrentBook == null)
+            var videosAtDeactivate = _videosAtDeactivate;
+            _videosAtDeactivate = null;
+            if (
+                CurrentBook == null
+                || videosAtDeactivate == null
+                || !string.Equals(
+                    videosAtDeactivate.BookFolderPath,
+                    CurrentBook.FolderPath,
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
                 return;
 
-            // On Linux, this method interferes with successfully referencing a newly imported video file.
-            // See https://issues.bloomlibrary.org/youtrack/issue/BL-6723.  Ignoring just the one call to
-            // this method suffices for things  to work.  (On Windows, the sequence of events differs, but
-            // this change is safe.)
-            if (_importedVideoIntoBloom)
-            {
-                _importedVideoIntoBloom = false;
-                return;
-            }
-            var videoFolderPath = BookStorage.GetVideoDirectoryAndEnsureExistence(
-                CurrentBook.FolderPath
-            );
-            var filesModifiedSinceDeactivate = new DirectoryInfo(videoFolderPath)
-                .GetFiles("*.mp4")
-                .Where(f => GetRealLastModifiedTime(f) > DeactivateTime)
-                .Select(f => f.FullName)
-                .ToList();
-            var moreFilesModified = new DirectoryInfo(videoFolderPath)
-                .GetFiles("*.webm")
-                .Where(f => GetRealLastModifiedTime(f) > DeactivateTime)
-                .Select(f => f.FullName)
-                .ToList();
-            filesModifiedSinceDeactivate.AddRange(moreFilesModified);
-
+            var filesModifiedSinceDeactivate = videosAtDeactivate.ChangedFiles();
             if (!filesModifiedSinceDeactivate.Any())
                 return;
 

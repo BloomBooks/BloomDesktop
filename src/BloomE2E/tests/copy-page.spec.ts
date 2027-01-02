@@ -71,6 +71,12 @@ function expectPageHasEverything(
     ).toBe(true);
 
     expect(page.videoSources, `${what}: videos on the page`).toHaveLength(1);
+    // Bloom adds a "?now=" query, and drops the trim, only to a video that was edited in
+    // another program; a pasted video is not one (BL-17570).
+    expect(
+        page.videoSources[0],
+        `${what}: Bloom took the video for one edited outside Bloom`,
+    ).not.toContain("?now=");
     expect(
         bookFileExists(bookFolder, page.videoSources[0]),
         `${what}: the video file ${page.videoSources[0]} is missing from ${bookFolder}`,
