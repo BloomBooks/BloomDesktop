@@ -1598,13 +1598,25 @@ export default class AudioRecording implements IAudioRecorder {
         this.awaitingNewRecording = false;
 
         const current = this.getCurrentAudioSentence();
-        if (current) {
-            const player = this.getMediaPlayer();
+        if (!current) {
+            return;
+        }
+        const duration = this.getMediaPlayer().duration;
+        // A browser that cannot tell how long a recording is (an Ogg file named .mp3, for example)
+        // reports Infinity or NaN, which must not be saved (BL-17647). A new recording then leaves
+        // the element with no length, so that a length of an earlier recording does not stay, and
+        // Bloom's C# measures the file when it saves the page (Book.AddMissingAudioDurations). Any
+        // other recording keeps the length that it has.
+        if (!isFinite(duration)) {
             if (isNewRecording) {
-                this.writeDuration(current, player.duration);
-            } else {
-                this.noteDuration(current, player.duration);
+                current.removeAttribute("data-duration");
             }
+            return;
+        }
+        if (isNewRecording) {
+            this.writeDuration(current, duration);
+        } else {
+            this.noteDuration(current, duration);
         }
     }
 
@@ -5495,7 +5507,15 @@ export default class AudioRecording implements IAudioRecorder {
                     from: encodeURIComponent(importPath),
                     to: encodeURIComponent(targetPath),
                 },
-                this.finishNewRecordingOrImportAsync.bind(this),
+                () => {
+                    // The imported file replaces any earlier recording, whose length no longer
+                    // applies. The player notes the new length when it loads the file; when the
+                    // browser cannot tell it, Bloom's C# measures the file when it saves the page.
+                    this.getCurrentAudioSentence()?.removeAttribute(
+                        "data-duration",
+                    );
+                    return this.finishNewRecordingOrImportAsync();
+                },
             );
         }, kImportRecordingDelayId);
     }

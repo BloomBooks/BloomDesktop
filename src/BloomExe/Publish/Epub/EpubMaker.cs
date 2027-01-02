@@ -1245,23 +1245,7 @@ namespace Bloom.Publish.Epub
                 if (highlightSegments.Length == 0)
                 {
                     // Traditional approach, no sub-elements.
-                    var dataDurationAttr = audioSentenceElement.GetAttribute("data-duration");
-                    TimeSpan clipTimeSpan;
-                    if (!string.IsNullOrEmpty(dataDurationAttr))
-                    {
-                        // Make sure we parse "3.14159" properly since that's the form we'll see regardless of current locale.
-                        // (See http://issues.bloomlibrary.org/youtrack/issue/BL-4374.)
-                        clipTimeSpan = TimeSpan.FromSeconds(
-                            Double.Parse(
-                                dataDurationAttr,
-                                System.Globalization.CultureInfo.InvariantCulture
-                            )
-                        );
-                    }
-                    else
-                    {
-                        clipTimeSpan = Utils.MiscUtils.GetMp3TimeSpan(path);
-                    }
+                    TimeSpan clipTimeSpan = GetRecordingLength(audioSentenceElement, path);
 
                     // Determine start time based on whether we have oneAudioPerPage (implies that we need to merge all the aduio files into one big file) or not
                     TimeSpan clipStart = mergedAudioPath != null ? pageDuration : new TimeSpan(0);
@@ -1286,24 +1270,31 @@ namespace Bloom.Publish.Epub
                     string timingsStr = audioSentenceElement.GetAttribute(
                         "data-audiorecordingendtimes"
                     ); // These should be in seconds
+                    var segmentEndTimesSecs = new List<float>();
                     if (String.IsNullOrEmpty(timingsStr))
-                        timingsStr = audioSentenceElement.GetAttribute("data-duration"); // audio hasn't been split (https://issues.bloomlibrary.org/youtrack/issue/BL-9370)
-                    string[] timingFields = timingsStr.Split(' ');
-                    var segmentEndTimesSecs = new List<float>(timingFields.Length);
-                    foreach (var timing in timingFields)
                     {
-                        if (
-                            !float.TryParse(
-                                timing,
-                                NumberStyles.Float | NumberStyles.AllowThousands,
-                                CultureInfo.InvariantCulture,
-                                out var time
-                            )
-                        )
+                        // audio hasn't been split (https://issues.bloomlibrary.org/youtrack/issue/BL-9370)
+                        segmentEndTimesSecs.Add(
+                            (float)GetRecordingLength(audioSentenceElement, path).TotalSeconds
+                        );
+                    }
+                    else
+                    {
+                        foreach (var timing in timingsStr.Split(' '))
                         {
-                            time = float.NaN;
+                            if (
+                                !float.TryParse(
+                                    timing,
+                                    NumberStyles.Float | NumberStyles.AllowThousands,
+                                    CultureInfo.InvariantCulture,
+                                    out var time
+                                ) || !float.IsFinite(time)
+                            )
+                            {
+                                time = float.NaN;
+                            }
+                            segmentEndTimesSecs.Add(time);
                         }
-                        segmentEndTimesSecs.Add(time);
                     }
 
                     // Keeps track of the duration of the current element including all sub-elements, but not any earlier elements on the page)
@@ -1375,6 +1366,19 @@ namespace Bloom.Publish.Epub
             var overlayPath = Path.Combine(_contentFolder, overlayName);
             using (var writer = XmlWriter.Create(overlayPath))
                 root.WriteTo(writer);
+        }
+
+        /// <summary>
+        /// The length of an element's recording: its data-duration when that is a finite number of
+        /// seconds, and otherwise the length measured from the recording at path. A book may have
+        /// data-duration="Infinity" (BL-17647).
+        /// </summary>
+        private static TimeSpan GetRecordingLength(SafeXmlElement audioSentenceElement, string path)
+        {
+            // TryGetAudioDurationSeconds parses "3.14159" the same way whatever the current locale (BL-4374).
+            return HtmlDom.TryGetAudioDurationSeconds(audioSentenceElement, out var seconds)
+                ? TimeSpan.FromSeconds(seconds)
+                : Utils.MiscUtils.GetMp3TimeSpan(path);
         }
 
         /// <summary>
@@ -2052,9 +2056,10 @@ namespace Bloom.Publish.Epub
                                 null
                             );
                             var audioId = activeDescription.GetOptionalStringAttribute("id", null);
-                            // If we don't have the id and data-duration values, playback won't work in the epub,
-                            // and we may as well leave the current aside (which contains the text) alone.
-                            if (!String.IsNullOrEmpty(duration) && !String.IsNullOrEmpty(audioId))
+                            // Without the id, playback won't work in the epub, and we may as well leave the
+                            // current aside (which contains the text) alone. A missing data-duration is
+                            // measured from the recording when the overlay is made (GetRecordingLength).
+                            if (!String.IsNullOrEmpty(audioId))
                             {
                                 aside.InnerXml = "";
                                 var divAudio = description.OwnerDocument.CreateElement("div");
@@ -2067,7 +2072,8 @@ namespace Bloom.Publish.Epub
                                 );
                                 if (!String.IsNullOrEmpty(endTimes))
                                     divAudio.SetAttribute("data-audiorecordingendtimes", endTimes);
-                                divAudio.SetAttribute("data-duration", duration);
+                                if (!String.IsNullOrEmpty(duration))
+                                    divAudio.SetAttribute("data-duration", duration);
                                 divAudio.SetAttribute("id", audioId);
                                 aside.AppendChild(divAudio);
                             }

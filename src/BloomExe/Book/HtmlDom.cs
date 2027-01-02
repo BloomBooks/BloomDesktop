@@ -3259,6 +3259,24 @@ namespace Bloom.Book
             );
         }
 
+        /// <summary>
+        /// Reads the length of an element's recording from its data-duration. Returns false when the
+        /// element has none, or when it is not a finite number of seconds that is not negative: some
+        /// books have data-duration="Infinity", written when the browser could not tell how long a
+        /// recording was (BL-17647). Such a length is to be treated as missing.
+        /// </summary>
+        public static bool TryGetAudioDurationSeconds(SafeXmlElement element, out double seconds)
+        {
+            return double.TryParse(
+                    element.GetAttribute("data-duration"),
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out seconds
+                )
+                && double.IsFinite(seconds)
+                && seconds >= 0;
+        }
+
         public static SafeXmlNode[] SelectAudioSentenceElementsWithRecordingMd5(
             SafeXmlElement element
         )
