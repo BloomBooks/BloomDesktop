@@ -10,6 +10,9 @@
 // The window is normally too short to type into reliably, so this test holds it open: it holds
 // back CKEditor's config.js, which every editor on a page waits for, types while it is held, and
 // then lets it through.
+//
+// The second test does the same for a selection made while the editor loads, in a box that holds a
+// picture (BL-17593).
 
 import type { Request, Route } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
@@ -21,13 +24,26 @@ import {
     getPages,
     goToPage,
     makeBookFromTemplate,
+    typeInGroup,
     waitForBloomToHaveTyping,
     waitForEditTabSettled,
 } from "../helpers/bookMaking";
 import { readBook } from "../helpers/bookHtml";
+import { fixtureImagePath } from "../helpers/images";
 import { switchTab } from "../helpers/workspace";
 import { slowed } from "../fixtures/slowMode";
-
+import {
+    getStatusOfFocusedEditor,
+    holdCkEditorStartup,
+    waitForEditorsToBeReady,
+} from "../helpers/ckeditorStartup";
+import {
+    addInlineImage,
+    changeInlineImagePicture,
+    getBlockText,
+    getInlineImages,
+    selectAllAndDeleteInBlock,
+} from "../helpers/inlineImages";
 test.use({
     collectionSpec: { name: "typing-before-ckeditor", languages: ["en"] },
 });
@@ -133,4 +149,87 @@ test("text typed while CKEditor is still loading survives its arrival (BL-17022)
         (p) => p.id === contentPage.id,
     );
     expect(saved?.text).toContain(expected);
+});
+
+// The selection, not only the caret, has to come through the editor's arrival. In a box that holds
+// a picture and an empty paragraph, Bloom's own Ctrl+A selects the paragraph and leaves the picture
+// out (onSelectAllKeyDown in inlineImageInteractions.ts), and Delete then has nothing to delete. If
+// the editor's rewrite drops that selection, the browser puts the caret at the start of the box,
+// before the picture, where nothing typed goes in (BL-17593).
+test("text typed after CKEditor loads, over a Ctrl+A made while it loaded, goes into a box that holds a picture (BL-17593)", async ({
+    page,
+}) => {
+    test.setTimeout(slowed(300000));
+    const bookFolder = await makeBookFromTemplate(page, "Basic Book");
+    await addPage(page, "Just Text");
+    const [contentPage] = await getContentPages(page);
+    const otherPage = (await getPages(page)).find(
+        (p) => p.id !== contentPage.id,
+    );
+    if (!otherPage)
+        throw new Error("test setup: the book should have more than one page");
+    const group = ".bloom-translationGroup";
+    await goToPage(page, contentPage.id);
+    // The picture's menu opens from a click in the box's text, so the box needs some for now.
+    await typeInGroup(page, group, "en", "Text to delete.");
+    const imageId = await addInlineImage(page, group, "en");
+    await changeInlineImagePicture(
+        page,
+        group,
+        "en",
+        imageId,
+        fixtureImagePath("bird.png"),
+    );
+    await selectAllAndDeleteInBlock(page, group, "en");
+    await expect
+        .poll(async () => getBlockText(page, group, "en"), {
+            timeout: slowed(30000),
+            message: "test setup: Ctrl+A then Delete did not empty the box.",
+        })
+        .toBe("");
+    await goToPage(page, otherPage.id);
+
+    const hold = await holdCkEditorStartup(page);
+    await apiPost(page, "editView/jumpToPage", contentPage.id, "text/plain");
+    await hold.requested;
+    const box = editablePageFrame(page)
+        .locator(`.bloom-page[id="${contentPage.id}"]`)
+        .locator(`${group} .bloom-editable[lang="en"]`)
+        .first();
+    await box.waitFor({ state: "visible", timeout: slowed(30000) });
+    await box.click();
+    await expect(
+        box,
+        "clicking the box should give it the focus",
+    ).toBeFocused();
+    await box.press("Control+a");
+    await box.press("Delete");
+    expect(
+        await getStatusOfFocusedEditor(page),
+        "test setup: the box's editor should still be loading when Ctrl+A and Delete go in",
+    ).not.toBe("ready");
+    expect(
+        (await getInlineImages(page, group)).flatMap((b) => b.images).length,
+        "test setup: the box should still hold its picture",
+    ).toBeGreaterThan(0);
+
+    await hold.release();
+    await waitForEditorsToBeReady(page);
+
+    const typed = "Typed after the editor was ready.";
+    await page.keyboard.insertText(typed);
+    await expect(
+        box,
+        "Text typed after the editor became ready should go into the box. A selection that the " +
+            "editor's arrival dropped leaves the caret before the picture, where typing is lost.",
+    ).toHaveText(typed, { useInnerText: true, timeout: slowed(15000) });
+
+    // And it is what Bloom saves.
+    await waitForEditTabSettled(page);
+    await waitForBloomToHaveTyping(page, typed);
+    await switchTab(page, "collection");
+    const saved = (await readBook(page, bookFolder)).pages.find(
+        (p) => p.id === contentPage.id,
+    );
+    expect(saved?.text).toContain(typed);
 });
