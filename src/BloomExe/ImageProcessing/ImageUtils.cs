@@ -24,7 +24,6 @@ using SIL.IO;
 using SIL.PlatformUtilities;
 using SIL.Progress;
 using SIL.Windows.Forms.ClearShare;
-using SIL.Windows.Forms.ImageToolbox;
 using TagLib;
 using TagLib.Png;
 using TagLib.Xmp;
@@ -71,7 +70,7 @@ namespace Bloom.ImageProcessing
         public const double MaxImageAspectPortrait = 3840.0 / 2800.0;
         public const double MaxImageAspectLandscape = 2800.0 / 3840.0;
 
-        public static bool AppearsToBeJpeg(PalasoImage imageInfo)
+        public static bool AppearsToBeJpeg(BloomImage imageInfo)
         {
             // A user experienced a crash due to a null object in this section of the code.
             // I've added a couple of checks to prevent that kind of crash here.
@@ -134,7 +133,7 @@ namespace Bloom.ImageProcessing
         /// ink shares a single hue (e.g., shades of one dark color).
         /// Returns false if the image already has any transparent pixels.
         /// </summary>
-        public static bool ShouldMakeBackgroundTransparent(PalasoImage imageInfo)
+        public static bool ShouldMakeBackgroundTransparent(BloomImage imageInfo)
         {
             // We want to make the white background of line-art pictures transparent.
             // We support PNG and JPEG input; other formats (BMP, TIFF, etc.) are not line art.
@@ -690,7 +689,7 @@ namespace Bloom.ImageProcessing
             return Path.GetFileName(filename)?.ToLowerInvariant() == "placeholder.png";
         }
 
-        public static bool AppearsToBePng(PalasoImage imageInfo)
+        public static bool AppearsToBePng(BloomImage imageInfo)
         {
             if (imageInfo == null || imageInfo.Image == null)
                 return false;
@@ -836,7 +835,7 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
-        /// System.Drawing (and therefore PalasoImage) cannot read some image formats that web
+        /// System.Drawing (and therefore BloomImage) cannot read some image formats that web
         /// sites commonly serve, currently WebP. If the file at sourcePath is in one of these
         /// formats (judging by its content, not its name), use GraphicsMagick to convert it to a
         /// JPEG (for an opaque lossy image, typically a photo) or else a PNG. The new file goes
@@ -991,7 +990,7 @@ namespace Bloom.ImageProcessing
         /// </summary>
         /// <returns>The name of the file, now in the book's folder.</returns>
         public static string ProcessAndSaveImageIntoFolder(
-            PalasoImage imageInfo,
+            BloomImage imageInfo,
             string bookFolderPath,
             bool isSameFile,
             bool resizeFileIfNeeded = true
@@ -1331,7 +1330,7 @@ namespace Bloom.ImageProcessing
         {
             try
             {
-                using var imageInfo = PalasoImage.FromFileRobustly(sourcePath);
+                using var imageInfo = BloomImage.FromFileRobustly(sourcePath);
                 var size =
                     maxShortSide > 0 && maxLongSide > 0
                         ? GetDesiredImageSize(
@@ -1434,7 +1433,7 @@ namespace Bloom.ImageProcessing
         /// </summary>
         /// <returns>true if successful, false if an error occurs or GraphicsMagick can't be found</returns>
         private static bool TryStripMetadataWithGraphicsMagick(
-            PalasoImage imageInfo,
+            BloomImage imageInfo,
             string sourcePath,
             string destinationPath
         )
@@ -1479,7 +1478,7 @@ namespace Bloom.ImageProcessing
             return false;
         }
 
-        public static void StripMetadataFromImageFile(PalasoImage imageInfo)
+        public static void StripMetadataFromImageFile(BloomImage imageInfo)
         {
             using (
                 var tempFile = TempFile.WithExtension(
@@ -1578,7 +1577,7 @@ namespace Bloom.ImageProcessing
 
         private static string GetFileNameToUseForSavingImage(
             string bookFolderPath,
-            PalasoImage imageInfo,
+            BloomImage imageInfo,
             bool isJpeg
         )
         {
@@ -1920,7 +1919,7 @@ namespace Bloom.ImageProcessing
                     ++completed;
                     continue;
                 }
-                using (var pi = PalasoImage.FromFileRobustly(path))
+                using (var pi = BloomImage.FromFileRobustly(path))
                 {
                     // If the image isn't jpeg (which it shouldn't be), and we can't be sure it's already
                     // opaque, change the image to be opaque.  As explained above, some PDF viewers don't
@@ -2042,7 +2041,7 @@ namespace Bloom.ImageProcessing
             {
                 try
                 {
-                    using (var originalImage = PalasoImage.FromFileRobustly(path))
+                    using (var originalImage = BloomImage.FromFileRobustly(path))
                     {
                         makeTransparent = ShouldMakeBackgroundTransparent(originalImage);
                     }
@@ -2210,18 +2209,14 @@ namespace Bloom.ImageProcessing
             return CreateScaledBitmap(image, newWidth, newHeight, 0, 0);
         }
 
-        private static void RemoveTransparency(
-            PalasoImage original,
-            string path,
-            IProgress progress
-        )
+        private static void RemoveTransparency(BloomImage original, string path, IProgress progress)
         {
             progress.WriteStatus("RemovingTransparency from image: " + Path.GetFileName(path));
             using (var b = new Bitmap(original.Image.Width, original.Image.Height))
             {
                 DrawImageWithWhiteBackground(original.Image, b);
                 original.Image = b;
-                PalasoImage.SaveImageRobustly(original, path); // BL-4148: this method preserves existing metadata
+                BloomImage.SaveImageRobustly(original, path); // BL-4148: this method preserves existing metadata
             }
         }
 
@@ -2383,7 +2378,7 @@ namespace Bloom.ImageProcessing
         /// <returns>Returns null if the resize wouldn't make the file smaller,
         /// else the new image.</returns>
         private static Image TryResizeImageWithGraphicsMagick(
-            PalasoImage imageInfo,
+            BloomImage imageInfo,
             Size size,
             bool makeOpaque = false
         )
@@ -2489,7 +2484,7 @@ namespace Bloom.ImageProcessing
 
         static string _createdTempImageFile;
 
-        private static string CreateSourceFileForImage(PalasoImage imageInfo, bool isJpegImage)
+        private static string CreateSourceFileForImage(BloomImage imageInfo, bool isJpegImage)
         {
             // This must be from a paste instead of the ImageChooser dialog.
             var sourcePath = Path.GetTempFileName();
@@ -2768,7 +2763,7 @@ namespace Bloom.ImageProcessing
             if (!imagePath.EndsWith(".png", StringComparison.InvariantCultureIgnoreCase))
                 return;
 
-            using (var imageInfo = PalasoImage.FromFileRobustly(imagePath))
+            using (var imageInfo = BloomImage.FromFileRobustly(imagePath))
             using (
                 var transparentImage = RuntimeImageProcessor.MakePngBackgroundTransparent(imageInfo)
             )
@@ -2836,7 +2831,7 @@ namespace Bloom.ImageProcessing
         /// failure.  If the process works, but the decision is to not use jpeg, any file at the given path will be
         /// deleted.
         /// </summary>
-        public static bool TryChangeFormatToJpegIfHelpful(PalasoImage image, string jpegFilePath)
+        public static bool TryChangeFormatToJpegIfHelpful(BloomImage image, string jpegFilePath)
         {
             try
             {
@@ -3102,14 +3097,14 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
-        /// Store the current file paths for PalasoImage objects.
+        /// Store the current file paths for BloomImage objects.
         /// </summary>
         static Dictionary<string, string> _currentFilePaths = new Dictionary<string, string>();
 
         /// <summary>
-        /// Extend PalasoImage to store a "current file path" for the image.
+        /// Extend BloomImage to store a "current file path" for the image.
         /// </summary>
-        public static void SetCurrentFilePath(this PalasoImage image, string filePath)
+        public static void SetCurrentFilePath(this BloomImage image, string filePath)
         {
             var key = image.GetFileKey();
             if (filePath == null)
@@ -3119,9 +3114,9 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
-        /// Extend PalasoImage to retrieve a "current file path" for the image.
+        /// Extend BloomImage to retrieve a "current file path" for the image.
         /// </summary>
-        public static string GetCurrentFilePath(this PalasoImage image)
+        public static string GetCurrentFilePath(this BloomImage image)
         {
             var key = image.GetFileKey();
             if (_currentFilePaths.TryGetValue(key, out string filePath))
@@ -3130,9 +3125,9 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
-        /// Get the key for storing the current file path for a PalasoImage object.
+        /// Get the key for storing the current file path for a BloomImage object.
         /// </summary>
-        private static string GetFileKey(this PalasoImage image)
+        private static string GetFileKey(this BloomImage image)
         {
             return image.OriginalFilePath == null
                 ? image.GetHashCode().ToString()
@@ -3241,7 +3236,7 @@ namespace Bloom.ImageProcessing
             }
         }
 
-        public static void SaveImageMetadata(PalasoImage imageInfo, string imagePath)
+        public static void SaveImageMetadata(BloomImage imageInfo, string imagePath)
         {
             RobustFileIO.RetryOnceIfFileInUse(
                 imagePath,
@@ -4346,7 +4341,7 @@ namespace Bloom.ImageProcessing
             string destinationPath
         )
         {
-            using (var imageInfo = PalasoImage.FromFileRobustly(sourcePath))
+            using (var imageInfo = BloomImage.FromFileRobustly(sourcePath))
             {
                 if (!ShouldMakeBackgroundTransparent(imageInfo))
                     return false;
@@ -4370,7 +4365,7 @@ namespace Bloom.ImageProcessing
             }
             else
             {
-                using (var imageInfo = PalasoImage.FromFileRobustly(sourcePath))
+                using (var imageInfo = BloomImage.FromFileRobustly(sourcePath))
                 {
                     RobustImageIO.SaveImage(imageInfo.Image, destinationPath, ImageFormat.Png);
                 }

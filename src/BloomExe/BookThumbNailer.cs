@@ -15,7 +15,6 @@ using Bloom.Publish;
 using Bloom.SafeXml;
 using SIL.IO;
 using SIL.Reporting;
-using SIL.Windows.Forms.ImageToolbox;
 
 namespace Bloom
 {
@@ -313,7 +312,7 @@ namespace Bloom
                 }
                 if (madeTransparent)
                     imageSrc = transparentImageFile;
-                using (var coverImage = PalasoImage.FromFileRobustly(imageSrc))
+                using (var coverImage = BloomImage.FromFileRobustly(imageSrc))
                 {
                     if (
                         imageSrc == transparentImageFile
@@ -340,7 +339,7 @@ namespace Bloom
                             ImageUtils.SaveAsTopQualityJpeg(coverImage.Image, destFilePath);
                             break;
                         default:
-                            PalasoImage.SaveImageRobustly(coverImage, destFilePath);
+                            BloomImage.SaveImageRobustly(coverImage, destFilePath);
                             break;
                     }
                     if (callback != null)

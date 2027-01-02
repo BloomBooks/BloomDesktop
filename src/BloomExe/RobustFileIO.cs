@@ -129,7 +129,7 @@ namespace Bloom
                 using (var jpegFile = TempFile.WithExtension(".jpg"))
                 {
                     RobustFile.Copy(path, jpegFile.Path, true);
-                    return MetadataFromFileInternal(jpegFile.Path);
+                    return MetadataFromFileAsNamed(jpegFile.Path);
                 }
             }
             if (ImageUtils.HasJpegExtension(path) && ImageUtils.IsPngFile(path))
@@ -137,14 +137,19 @@ namespace Bloom
                 using (var pngFile = TempFile.WithExtension(".png"))
                 {
                     RobustFile.Copy(path, pngFile.Path, true);
-                    return MetadataFromFileInternal(pngFile.Path);
+                    return MetadataFromFileAsNamed(pngFile.Path);
                 }
             }
             // Assume everything is okay.
-            return MetadataFromFileInternal(path);
+            return MetadataFromFileAsNamed(path);
         }
 
-        private static Metadata MetadataFromFileInternal(string path)
+        /// <summary>
+        /// Get the image metadata from the file, retrying while it is locked. Unlike
+        /// MetadataFromFile, this trusts the file's extension, so it throws on a JPEG named .png
+        /// or a PNG named .jpg.
+        /// </summary>
+        public static Metadata MetadataFromFileAsNamed(string path)
         {
             return RetryUtility.Retry(() => Metadata.FromFile(path));
         }

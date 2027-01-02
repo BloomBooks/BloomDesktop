@@ -9,7 +9,6 @@ using NUnit.Framework;
 using SIL.Reporting;
 using SIL.TestUtilities;
 using SIL.Windows.Forms.ClearShare;
-using SIL.Windows.Forms.ImageToolbox;
 
 namespace BloomTests
 {
@@ -111,7 +110,7 @@ namespace BloomTests
                 Logger.Init();
                 try
                 {
-                    using (var original = PalasoImage.FromFileRobustly(src.Combine("chosen.png")))
+                    using (var original = BloomImage.FromFileRobustly(src.Combine("chosen.png")))
                     {
                         PageEditingModel.ChangePicture(
                             dest.Path,
@@ -177,27 +176,27 @@ namespace BloomTests
                 }
             }
     */
-        private PalasoImage MakeSamplePngImage(string path)
+        private BloomImage MakeSamplePngImage(string path)
         {
             var x = new Bitmap(kSampleImageDimension, kSampleImageDimension);
             x.Save(path, ImageFormat.Png);
             x.Dispose();
-            return PalasoImage.FromFileRobustly(path);
+            return BloomImage.FromFileRobustly(path);
         }
 
-        private PalasoImage MakeSampleTifImage(string path)
+        private BloomImage MakeSampleTifImage(string path)
         {
             var x = new Bitmap(kSampleImageDimension, kSampleImageDimension);
             x.Save(path, ImageFormat.Tiff);
-            return PalasoImage.FromFileRobustly(path);
+            return BloomImage.FromFileRobustly(path);
         }
 
-        private PalasoImage MakeSampleJpegImage(string path)
+        private BloomImage MakeSampleJpegImage(string path)
         {
             var x = new Bitmap(kSampleImageDimension, kSampleImageDimension);
             x.Save(path, ImageFormat.Jpeg);
             //nb: even if we reload the image from the file, the rawformat will be memory bitmap, not jpg as we'd wish
-            return PalasoImage.FromFileRobustly(path);
+            return BloomImage.FromFileRobustly(path);
         }
 
         /// <summary>

@@ -2,10 +2,10 @@ using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using Bloom;
+using Bloom.ImageProcessing;
 using Bloom.Utils;
 using NUnit.Framework;
 using SIL.IO;
-using SIL.Windows.Forms.ImageToolbox;
 
 namespace BloomTests.Utils
 {
@@ -80,7 +80,7 @@ namespace BloomTests.Utils
         public void CopyImageToClipboard_PictureFromAFile_PutsThePictureAndItsPath()
         {
             using (var picture = MakePicture(3, 2))
-            using (var image = PalasoImage.FromFileRobustly(picture.Path))
+            using (var image = BloomImage.FromFileRobustly(picture.Path))
             {
                 Assert.That(image.OriginalFilePath, Is.EqualTo(picture.Path), "Sanity check.");
 
@@ -102,7 +102,7 @@ namespace BloomTests.Utils
         public void CopyImageToClipboard_PictureWithoutAFile_CanBePastedBack()
         {
             using (var bitmap = new Bitmap(5, 4))
-            using (var image = PalasoImage.FromImage(bitmap))
+            using (var image = BloomImage.FromImage(bitmap))
             {
                 Assert.That(image.OriginalFilePath, Is.Null.Or.Empty, "Sanity check.");
 

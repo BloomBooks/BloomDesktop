@@ -5,13 +5,13 @@ using System.Text;
 using Bloom;
 using Bloom.Book;
 using Bloom.Edit;
+using Bloom.ImageProcessing;
 using Bloom.web;
 using Bloom.web.controllers;
 using BloomTests.web.controllers;
 using NUnit.Framework;
 using SIL.TestUtilities;
 using SIL.Windows.Forms.ClearShare;
-using SIL.Windows.Forms.ImageToolbox;
 
 namespace BloomTests.Edit
 {
@@ -136,7 +136,7 @@ namespace BloomTests.Edit
                 WriteTiffWithXmpCreator(tiffPath, creator);
 
                 // Paste Image loads a copied file this way (BloomClipboard).
-                using (var pasted = PalasoImage.FromFileRobustly(tiffPath))
+                using (var pasted = BloomImage.FromFileRobustly(tiffPath))
                 {
                     Assert.That(
                         pasted.Metadata.Creator,

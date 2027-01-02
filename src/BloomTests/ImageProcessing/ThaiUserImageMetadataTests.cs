@@ -4,11 +4,11 @@ using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
 using Bloom;
+using Bloom.ImageProcessing;
 using BloomTemp;
 using NUnit.Framework;
 using SIL.Code;
 using SIL.IO;
-using SIL.Windows.Forms.ImageToolbox;
 
 namespace BloomTests.ImageProcessing
 {
@@ -81,7 +81,7 @@ namespace BloomTests.ImageProcessing
             Assert.That(RobustFileIO.MetadataFromFile(imagePath).Creator, Is.Null.Or.Empty);
 
             // This is libpalaso's route into TagLib#, as used whenever a picture's credits change.
-            using (var image = PalasoImage.FromFileRobustly(imagePath))
+            using (var image = BloomImage.FromFileRobustly(imagePath))
             {
                 image.Metadata.Creator = "joe";
                 image.Metadata.CopyrightNotice = "Copyright 1999 by me";

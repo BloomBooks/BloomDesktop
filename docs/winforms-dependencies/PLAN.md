@@ -181,7 +181,14 @@ A suggested way through it:
    transparency and save members, and move callers to them. System.Drawing stays inside, so this can
    ship on its own. Bloom's copy can also hold the current file path, which `ImageUtils` now keeps in
    a separate table (`SetCurrentFilePath`, `GetCurrentFilePath`).
-3. **Change what is inside `BloomImage` and `ImageUtils`**, then the other files.
+3. **Change what is inside `BloomImage` and `ImageUtils`**, then the other files. When
+   `BloomImage`'s loading is reworked, it should identify a file's format with
+   `ImageUtils.GetImageFileFormat` rather than trusting its extension or its own header check, and
+   it should keep an imported picture's rotation when its pixels are copied unchanged. A JPEG
+   whose name or header misleads `BloomImage` (such as a CMYK JPEG from Adobe software named
+   `.png`) can otherwise lose its rotation or fail to copy; Devin's two threads on PR 9313 describe
+   the cases ([rotation](https://github.com/BloomBooks/BloomDesktop/pull/9313#discussion_r4971006017),
+   [CMYK](https://github.com/BloomBooks/BloomDesktop/pull/9313#discussion_r4971024750)).
 4. **Forbid System.Drawing.Common's types** in `src/BloomExe/BannedSymbols.txt`, one finished area at a
    time if possible, so that they do not come back.
 

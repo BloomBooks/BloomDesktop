@@ -20,7 +20,6 @@ using SIL.Core.ClearShare;
 using SIL.IO;
 using SIL.Reporting;
 using SIL.Windows.Forms.ClearShare;
-using SIL.Windows.Forms.ImageToolbox;
 
 namespace Bloom.web.controllers
 {
@@ -251,7 +250,7 @@ namespace Bloom.web.controllers
             TemporaryFolder conversionFolder = null;
             try
             {
-                // PalasoImage cannot read some formats that web sites serve (e.g. WebP), so
+                // BloomImage cannot read some formats that web sites serve (e.g. WebP), so
                 // convert those to JPEG or PNG first, keeping the original file's base name.
                 conversionFolder = new TemporaryFolder(
                     "BloomImageGalleryConversion-" + Guid.NewGuid()
@@ -288,7 +287,7 @@ namespace Bloom.web.controllers
                     return;
                 }
 
-                using (var palasoImage = PalasoImage.FromFileRobustly(sourceFilePath))
+                using (var bloomImage = BloomImage.FromFileRobustly(sourceFilePath))
                 {
                     // A JPEG that looks like line art gets the same JPEG Warning as Paste image
                     // (BL-17237). The box is a WinForms dialog, so it must be shown on the UI thread.
@@ -300,7 +299,7 @@ namespace Bloom.web.controllers
                             View.Invoke(
                                 (Func<bool>)(
                                     () =>
-                                        View.ShouldBailOutBecauseUserAgreedNotToUseJpeg(palasoImage)
+                                        View.ShouldBailOutBecauseUserAgreedNotToUseJpeg(bloomImage)
                                 )
                             )
                     )
@@ -314,7 +313,7 @@ namespace Bloom.web.controllers
                         View.Model.CurrentBook.FolderPath,
                         "",
                         UrlPathString.CreateFromUnencodedString(""),
-                        palasoImage
+                        bloomImage
                     );
 
                     // Metadata.Write (used inside ChangePicture) writes from the

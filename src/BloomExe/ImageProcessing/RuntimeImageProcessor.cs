@@ -12,7 +12,6 @@ using Bloom.Publish;
 using BloomTemp;
 using SIL.IO;
 using SIL.Reporting;
-using SIL.Windows.Forms.ImageToolbox;
 
 namespace Bloom.ImageProcessing
 {
@@ -319,7 +318,7 @@ namespace Bloom.ImageProcessing
             int newWidth
         )
         {
-            using (var originalImage = PalasoImage.FromFileRobustly(originalPath))
+            using (var originalImage = BloomImage.FromFileRobustly(originalPath))
             {
                 if (originalImage.Image.Width <= newWidth)
                     return false;
@@ -361,7 +360,7 @@ namespace Bloom.ImageProcessing
             {
                 coverImagePath = BloomFileLocator.GetFileFromDistFiles("Blank.png");
             }
-            using (var coverImage = PalasoImage.FromFileRobustly(coverImagePath))
+            using (var coverImage = BloomImage.FromFileRobustly(coverImagePath))
             {
                 var coverImageWidth = coverImage.Image.Width;
                 var coverImageHeight = coverImage.Image.Height;
@@ -488,7 +487,7 @@ namespace Bloom.ImageProcessing
             return true;
         }
 
-        public static Image MakePngBackgroundTransparent(PalasoImage originalImage)
+        public static Image MakePngBackgroundTransparent(BloomImage originalImage)
         {
             if (ImageUtils.HasTransparency(originalImage.Image))
                 return originalImage.Image.Clone() as Image;

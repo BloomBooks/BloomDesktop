@@ -14,7 +14,6 @@ using Bloom.SafeXml;
 using NUnit.Framework;
 using SIL.IO;
 using SIL.TestUtilities;
-using SIL.Windows.Forms.ImageToolbox;
 using Metadata = SIL.Windows.Forms.ClearShare.Metadata;
 
 namespace BloomTests.ImageProcessing
@@ -34,12 +33,8 @@ namespace BloomTests.ImageProcessing
             string jpegPath = Path.Combine(Path.GetTempPath(), Path.GetTempFileName() + ".jpg");
             try
             {
-                Assert.IsTrue(
-                    ImageUtils.TryChangeFormatToJpegIfHelpful(
-                        PalasoImage.FromFileRobustly(path),
-                        jpegPath
-                    )
-                );
+                using var image = BloomImage.FromFileRobustly(path);
+                Assert.IsTrue(ImageUtils.TryChangeFormatToJpegIfHelpful(image, jpegPath));
                 Assert.IsTrue(File.Exists(jpegPath));
             }
             finally
@@ -57,12 +52,8 @@ namespace BloomTests.ImageProcessing
                 "bird.png"
             );
             string jpegPath = Path.Combine(Path.GetTempPath(), Path.GetTempFileName() + ".jpg");
-            Assert.IsFalse(
-                ImageUtils.TryChangeFormatToJpegIfHelpful(
-                    PalasoImage.FromFileRobustly(path),
-                    jpegPath
-                )
-            );
+            using var image = BloomImage.FromFileRobustly(path);
+            Assert.IsFalse(ImageUtils.TryChangeFormatToJpegIfHelpful(image, jpegPath));
             Assert.IsFalse(File.Exists(jpegPath));
         }
 
@@ -198,7 +189,7 @@ namespace BloomTests.ImageProcessing
                     Is.EqualTo(expectedFormat)
                 );
                 // The point of converting is that System.Drawing can then read the image.
-                using (var image = PalasoImage.FromFileRobustly(convertedPath))
+                using (var image = BloomImage.FromFileRobustly(convertedPath))
                 {
                     Assert.That(image.Image.Width, Is.GreaterThan(0));
                 }
@@ -401,7 +392,7 @@ namespace BloomTests.ImageProcessing
                 try
                 {
                     string fileName;
-                    using (var image = PalasoImage.FromFileRobustly(src.Combine("drawing.png")))
+                    using (var image = BloomImage.FromFileRobustly(src.Combine("drawing.png")))
                         fileName = ImageUtils.ProcessAndSaveImageIntoFolder(
                             image,
                             dest.Path,
@@ -446,7 +437,7 @@ namespace BloomTests.ImageProcessing
                 string fileName;
                 using (FreezeDoctorSupport.WorkingOnPicture(sourcePath))
                 {
-                    using (var image = PalasoImage.FromFileRobustly(sourcePath))
+                    using (var image = BloomImage.FromFileRobustly(sourcePath))
                         fileName = ImageUtils.ProcessAndSaveImageIntoFolder(
                             image,
                             dest.Path,
@@ -479,7 +470,7 @@ namespace BloomTests.ImageProcessing
                     picture.Save(sourcePath, ImageFormat.Png);
 
                 using (FreezeDoctorSupport.WorkingOnPicture(sourcePath))
-                using (var image = PalasoImage.FromFileRobustly(sourcePath))
+                using (var image = BloomImage.FromFileRobustly(sourcePath))
                 {
                     // With its file gone, copying the picture into the book fails.
                     File.Delete(sourcePath);
@@ -609,7 +600,7 @@ namespace BloomTests.ImageProcessing
                 _pathToTestImages,
                 testImageName
             );
-            using (var image = PalasoImage.FromFileRobustly(inputPath))
+            using (var image = BloomImage.FromFileRobustly(inputPath))
             {
                 using (
                     var folder = new TemporaryFolder(
@@ -665,7 +656,7 @@ namespace BloomTests.ImageProcessing
                 sourceFileName
             );
             var originalFileSize = new FileInfo(inputPath).Length;
-            using (var image = PalasoImage.FromFileRobustly(inputPath))
+            using (var image = BloomImage.FromFileRobustly(inputPath))
             {
                 using (
                     var folder = new TemporaryFolder(
@@ -1216,7 +1207,7 @@ namespace BloomTests.ImageProcessing
             {
                 var sourcePath = sourceFolder.Combine("dylan.jpg");
                 CreateLargeJpeg(sourcePath, kDylanWidth, kDylanHeight);
-                using (var image = PalasoImage.FromFileRobustly(sourcePath))
+                using (var image = BloomImage.FromFileRobustly(sourcePath))
                 {
                     Assert.That(
                         image.Image.Width,
@@ -1459,7 +1450,7 @@ namespace BloomTests.ImageProcessing
                 _pathToTestImages,
                 relativePath.Replace('/', Path.DirectorySeparatorChar)
             );
-            using (var image = PalasoImage.FromFileRobustly(imagePath))
+            using (var image = BloomImage.FromFileRobustly(imagePath))
             {
                 var isBW = ImageUtils.ShouldMakeBackgroundTransparent(image);
                 Assert.That(isBW, Is.EqualTo(expectedResult));
@@ -1494,15 +1485,15 @@ namespace BloomTests.ImageProcessing
                     _pathToTestImages,
                     relPath.Replace('/', Path.DirectorySeparatorChar)
                 );
-                using var palasoImage = PalasoImage.FromFileRobustly(imagePath);
-                var bmp = palasoImage.Image as Bitmap;
+                using var bloomImage = BloomImage.FromFileRobustly(imagePath);
+                var bmp = bloomImage.Image as Bitmap;
                 if (bmp == null)
                 {
                     sb.AppendLine($"<p><b>{Path.GetFileName(relPath)}</b>: not a Bitmap</p>");
                     continue;
                 }
                 var buckets = ImageUtils.GetDominantColorBucketsForDiagnostics(bmp);
-                var result = ImageUtils.ShouldMakeBackgroundTransparent(palasoImage);
+                var result = ImageUtils.ShouldMakeBackgroundTransparent(bloomImage);
                 sb.AppendLine(
                     $"<h2>{Path.GetFileName(relPath)} ({bmp.Width}×{bmp.Height}) — "
                     + $"{buckets.Length} buckets — "
@@ -1544,7 +1535,7 @@ namespace BloomTests.ImageProcessing
                 "ImageWithProblematicMetadata.jpg"
             );
 
-            using (var image = PalasoImage.FromFileRobustly(imagePath))
+            using (var image = BloomImage.FromFileRobustly(imagePath))
             {
                 using (var tempFile = TempFile.WithExtension(".jpg"))
                 {
@@ -1591,7 +1582,7 @@ namespace BloomTests.ImageProcessing
             AssertSaveWaitsForFileHeldOpenBriefly(
                 (imagePath, copyright) =>
                 {
-                    using (var image = PalasoImage.FromFileRobustly(imagePath))
+                    using (var image = BloomImage.FromFileRobustly(imagePath))
                     {
                         image.Metadata.CopyrightNotice = copyright;
                         ImageUtils.SaveImageMetadata(image, imagePath);

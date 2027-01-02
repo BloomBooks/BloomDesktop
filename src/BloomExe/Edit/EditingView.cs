@@ -28,7 +28,6 @@ using L10NSharp;
 using SIL.IO;
 using SIL.Reporting;
 using SIL.Windows.Forms.ClearShare;
-using SIL.Windows.Forms.ImageToolbox;
 using SIL.Windows.Forms.Miscellaneous;
 using SIL.Windows.Forms.Widgets;
 using TempFile = SIL.IO.TempFile;
@@ -602,7 +601,7 @@ namespace Bloom.Edit
 
             // The fileName comes straight from the html src attribute, so it may carry a query
             // string (e.g. "image1.png?transparent=yes"). Reduce it to the actual file name on
-            // disk before we try to load the image; otherwise PalasoImage fails to find the file
+            // disk before we try to load the image; otherwise BloomImage fails to find the file
             // and we wrongly report it as corrupt. (BL-16446)
             //
             // The server already decoded the query parameter once, so normally what we have here
@@ -737,7 +736,7 @@ namespace Bloom.Edit
                 )
             )
             {
-                PalasoImage clipboardImage = null;
+                BloomImage clipboardImage = null;
                 try
                 {
                     if (imageIsGif)
@@ -881,12 +880,12 @@ namespace Bloom.Edit
                             // keeps a shrunken picture only when it is smaller than the source
                             // file, which only makes sense when the source is already a PNG.
                             using (var temp = TempFile.TrackExisting(pathToPngVersion))
-                            using (var palasoImage = MakePngVersion(clipboardImage, temp.Path))
+                            using (var bloomImage = MakePngVersion(clipboardImage, temp.Path))
                             {
                                 pictureChanged = _model.ChangePicture(
                                     imageId,
                                     priorImageSrc,
-                                    palasoImage,
+                                    bloomImage,
                                     "clipboard",
                                     pageBackgroundColor
                                 );
@@ -919,19 +918,19 @@ namespace Bloom.Edit
 
         /// <summary>
         /// Save <paramref name="image"/> as a PNG file at <paramref name="pngPath"/> and load that
-        /// file as a new PalasoImage. The PNG is saved from the bitmap alone, so the file loses
+        /// file as a new BloomImage. The PNG is saved from the bitmap alone, so the file loses
         /// most of the original's metadata (its XMP, for one); the new image carries the
         /// original's (creator, copyright, license) so that the picture in the book keeps them.
         /// </summary>
-        internal static PalasoImage MakePngVersion(PalasoImage image, string pngPath)
+        internal static BloomImage MakePngVersion(BloomImage image, string pngPath)
         {
             SIL.IO.RobustImageIO.SaveImage(image.Image, pngPath, ImageFormat.Png);
-            var pngVersion = PalasoImage.FromFileRobustly(pngPath);
+            var pngVersion = BloomImage.FromFileRobustly(pngPath);
             pngVersion.Metadata = image.Metadata;
             return pngVersion;
         }
 
-        private static PalasoImage GetImageFromClipboard()
+        private static BloomImage GetImageFromClipboard()
         {
             return BloomClipboard.GetImageFromClipboard();
         }
@@ -1045,7 +1044,7 @@ namespace Bloom.Edit
                     BloomClipboard.SetText(path);
                     return true;
                 }
-                using (var image = PalasoImage.FromFileRobustly(path))
+                using (var image = BloomImage.FromFileRobustly(path))
                 {
                     BloomClipboard.CopyImageToClipboard(image);
                 }
@@ -1141,7 +1140,7 @@ namespace Bloom.Edit
         /// Get the original dimensions of the image if we can from the stored metadata.
         /// </summary>
         private bool TryGetOriginalImageDimensions(
-            PalasoImage palasoImage,
+            BloomImage bloomImage,
             out int height,
             out int width
         )
@@ -1151,30 +1150,30 @@ namespace Bloom.Edit
             try
             {
                 // Yes, this is cheating, but why Taglib hides the original height and width is
-                // beyond me, and we know (and have control over) PalasoImage's internals.
+                // beyond me, and we know the internals of libpalaso's Metadata, which holds it.
                 BindingFlags bindFlags =
                     BindingFlags.Instance
                     | BindingFlags.Static
                     | BindingFlags.Public
                     | BindingFlags.NonPublic;
-                var metaInfo = palasoImage
+                var metaInfo = bloomImage
                     .Metadata.GetType()
                     .GetField("_originalTaglibMetadata", bindFlags);
-                var taglibMetadata = metaInfo.GetValue(palasoImage.Metadata) as TagLib.Image.File;
+                var taglibMetadata = metaInfo.GetValue(bloomImage.Metadata) as TagLib.Image.File;
                 if (taglibMetadata == null)
                 {
                     // TagLib doesn't understand IPTC profiles very well, which can cause
                     // exceptions leading to a null _originalTaglibMetadata value.  We can
                     // remove the IPTC profile using graphicsmagick, but that starts getting
                     // involved:
-                    // 1) check palasoImage.Metadata.ExceptionCaughtWhileLoading.StackTrace for
+                    // 1) check bloomImage.Metadata.ExceptionCaughtWhileLoading.StackTrace for
                     //    "ReadAPP13Segment" to verify that it has a problem with the IPTC profile.
                     // 2) if so, we can run GraphicsMagick from here to remove the IPTC profile,
                     //    creating a temporary file, and then try reading that image's metadata
                     //    again to get the original dimensions.  (This doesn't need to preserve
                     //    quality but does need to preserve the size.)  The command would be
                     //
-                    //    gm convert {palasoImage.OriginalFilePath} +profile iptc {tempFile.Path}
+                    //    gm convert {bloomImage.OriginalFilePath} +profile iptc {tempFile.Path}
                     //
                     // 3) if that works, we need to flag somehow that the image needs to remove
                     //    the IPTC profile when it gets saved and optionally resized.  Removing
@@ -1278,7 +1277,7 @@ namespace Bloom.Edit
         /// for any other picture. Must be called on the UI thread. Both Paste image and the
         /// Image Chooser (ImageGalleryApi.HandleImageGalleryResult) use it.
         /// </summary>
-        internal bool ShouldBailOutBecauseUserAgreedNotToUseJpeg(PalasoImage imageInfo)
+        internal bool ShouldBailOutBecauseUserAgreedNotToUseJpeg(BloomImage imageInfo)
         {
             if (
                 ImageUtils.AppearsToBeJpeg(imageInfo)
@@ -1731,12 +1730,12 @@ namespace Bloom.Edit
                     {
                         string extension = ".png";
                         // Don't be tempted to close this 'using' after we're done with the
-                        // palasoImage. Disposing it will also dispose the image, so keep
+                        // bloomImage. Disposing it will also dispose the image, so keep
                         // it until we're done with that.
-                        using (var palasoImage = new PalasoImage(image))
+                        using (var bloomImage = BloomImage.FromImage(image))
                         {
                             // Determine output format (keep original JPEG vs default to PNG)
-                            var isJpeg = ImageUtils.AppearsToBeJpeg(palasoImage);
+                            var isJpeg = ImageUtils.AppearsToBeJpeg(bloomImage);
                             if (isJpeg)
                                 extension = ".jpg";
 
