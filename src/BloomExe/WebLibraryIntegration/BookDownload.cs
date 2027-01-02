@@ -659,7 +659,7 @@ namespace Bloom.WebLibraryIntegration
                     )
                         throw;
                     // Maybe we don't need to write it...it hasn't changed since a previous download?
-                    if (!SameFileContent(destFileName, file.FullName))
+                    if (!Bloom.Utils.MiscUtils.FilesHaveSameContent(destFileName, file.FullName))
                         success = false;
                 }
             }
@@ -671,30 +671,6 @@ namespace Bloom.WebLibraryIntegration
                     && success;
             }
             return success;
-        }
-
-        // Return true if both files exist, are readable, and have the same content.
-        static bool SameFileContent(string path1, string path2)
-        {
-            if (!RobustFile.Exists(path1))
-                return false;
-            if (!RobustFile.Exists(path2))
-                return false;
-            try
-            {
-                var first = RobustFile.ReadAllBytes(path1);
-                var second = RobustFile.ReadAllBytes(path2);
-                if (first.Length != second.Length)
-                    return false;
-                for (int i = 0; i < first.Length; i++)
-                    if (first[i] != second[i])
-                        return false;
-                return true;
-            }
-            catch (IOException)
-            {
-                return false; // can't even read
-            }
         }
     }
 }

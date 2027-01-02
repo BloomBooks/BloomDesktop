@@ -25,18 +25,8 @@ namespace Bloom.ToPalaso
             foreach (var path in files1)
             {
                 var path2 = Path.Combine(dir2, Path.GetFileName(path));
-                if (!RobustFile.Exists(path2))
+                if (!Bloom.Utils.MiscUtils.FilesHaveSameContent(path, path2))
                     return false;
-                var content1 = RobustFile.ReadAllBytes(path);
-                var content2 = RobustFile.ReadAllBytes(path2);
-                if (content1.Length != content2.Length)
-                    return false;
-
-                for (int i = 0; i < content1.Length; i++)
-                {
-                    if (content1[i] != content2[i])
-                        return false;
-                }
             }
             // Compare subdirectories.
             var dirs1 = Directory.EnumerateDirectories(dir1).ToList();

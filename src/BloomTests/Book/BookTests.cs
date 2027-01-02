@@ -1941,6 +1941,474 @@ namespace BloomTests.Book
             Assert.That(File.Exists(Path.Combine(book.FolderPath, "something.js")));
         }
 
+        // BL-17664: a page copied from another book must keep its own pictures and sounds, even
+        // when this book already has a different file of the same name.
+        [Test]
+        public void InsertPageAfter_FromBookWithDifferentPictureOfSameName_CopiesPictureUnderNewName()
+        {
+            var book = CreateBook();
+            var existingPage = book.GetPages().First();
+            using (var sourceFolder = new TemporaryFolder("InsertPage_DifferentPictureSameName"))
+            {
+                File.WriteAllText(Path.Combine(book.FolderPath, "my cat.jpg"), "this book's cat");
+                File.WriteAllText(
+                    Path.Combine(sourceFolder.FolderPath, "my cat.jpg"),
+                    "the other book's cat"
+                );
+                var templatePage = CreateTemplatePageInFolder(
+                    "<div class='bloom-page'><img src='my%20cat.jpg'/>"
+                        + "<div class='bloom-canvas' style=\"background-image:url('my%20cat.jpg')\"></div></div>",
+                    sourceFolder.FolderPath
+                );
+
+                book.InsertPageAfter(existingPage, templatePage.Object, 2);
+
+                Assert.That(
+                    File.ReadAllText(Path.Combine(book.FolderPath, "my cat.jpg")),
+                    Is.EqualTo("this book's cat"),
+                    "the book's own picture must not change"
+                );
+                foreach (var index in new[] { 1, 2 })
+                {
+                    var newPage = ((SafeXmlElement)GetPageFromBookDom(book, index));
+                    var urls = BookStorage.GetImagePathsRelativeToBook(newPage);
+                    Assert.That(urls, Has.Count.EqualTo(1), "both uses share one new name");
+                    Assert.That(urls[0], Is.Not.EqualTo("my cat.jpg"));
+                    Assert.That(
+                        File.ReadAllText(Path.Combine(book.FolderPath, urls[0])),
+                        Is.EqualTo("the other book's cat"),
+                        "the new page shows its own picture"
+                    );
+                    var img = newPage.SafeSelectNodes(".//img")[0] as SafeXmlElement;
+                    Assert.That(
+                        img.GetAttribute("src"),
+                        Is.EqualTo(UrlPathString.CreateFromUnencodedString(urls[0]).UrlEncoded),
+                        "the src stays URL-encoded"
+                    );
+                }
+                Assert.That(
+                    Directory.GetFiles(book.FolderPath, "my cat*.jpg"),
+                    Has.Length.EqualTo(2),
+                    "copying two pages at once copies the picture once"
+                );
+            }
+        }
+
+        [Test]
+        public void InsertPageAfter_FromBookWithSamePictureOfSameName_ReusesPicture()
+        {
+            var book = CreateBook();
+            var existingPage = book.GetPages().First();
+            using (var sourceFolder = new TemporaryFolder("InsertPage_SamePictureSameName"))
+            {
+                File.WriteAllText(Path.Combine(book.FolderPath, "cat.jpg"), "the same cat");
+                File.WriteAllText(Path.Combine(sourceFolder.FolderPath, "cat.jpg"), "the same cat");
+                var templatePage = CreateTemplatePageInFolder(
+                    "<div class='bloom-page'><img src='cat.jpg'/></div>",
+                    sourceFolder.FolderPath
+                );
+
+                book.InsertPageAfter(existingPage, templatePage.Object);
+
+                var img =
+                    ((SafeXmlElement)GetPageFromBookDom(book, 1)).SafeSelectNodes(".//img")[0]
+                    as SafeXmlElement;
+                Assert.That(img.GetAttribute("src"), Is.EqualTo("cat.jpg"));
+                Assert.That(Directory.GetFiles(book.FolderPath, "cat*.jpg"), Has.Length.EqualTo(1));
+            }
+        }
+
+        [Test]
+        public void InsertPageAfter_FromBookWithDifferentPlaceholder_KeepsPlaceholderName()
+        {
+            var book = CreateBook();
+            var existingPage = book.GetPages().First();
+            using (var sourceFolder = new TemporaryFolder("InsertPage_DifferentPlaceholder"))
+            {
+                File.WriteAllText(
+                    Path.Combine(book.FolderPath, "placeHolder.png"),
+                    "old placeholder"
+                );
+                File.WriteAllText(
+                    Path.Combine(sourceFolder.FolderPath, "placeHolder.png"),
+                    "new placeholder"
+                );
+                var templatePage = CreateTemplatePageInFolder(
+                    "<div class='bloom-page'><img src='placeHolder.png'/></div>",
+                    sourceFolder.FolderPath
+                );
+
+                book.InsertPageAfter(existingPage, templatePage.Object);
+
+                // Bloom knows a placeholder only by its name, so it must keep it.
+                var img =
+                    ((SafeXmlElement)GetPageFromBookDom(book, 1)).SafeSelectNodes(".//img")[0]
+                    as SafeXmlElement;
+                Assert.That(img.GetAttribute("src"), Is.EqualTo("placeHolder.png"));
+                Assert.That(
+                    Directory.GetFiles(book.FolderPath, "placeHolder*.png"),
+                    Has.Length.EqualTo(1)
+                );
+            }
+        }
+
+        [TestCase("data-sound")]
+        [TestCase("data-correct-sound")]
+        [TestCase("data-wrong-sound")]
+        public void InsertPageAfter_FromBookWithDifferentSoundOfSameName_CopiesSoundUnderNewName(
+            string attribute
+        )
+        {
+            var book = CreateBook();
+            var existingPage = book.GetPages().First();
+            using (var sourceFolder = new TemporaryFolder("InsertPage_DifferentSoundSameName"))
+            {
+                var bookAudio = Directory.CreateDirectory(Path.Combine(book.FolderPath, "audio"));
+                var sourceAudio = Directory.CreateDirectory(
+                    Path.Combine(sourceFolder.FolderPath, "audio")
+                );
+                File.WriteAllText(
+                    Path.Combine(bookAudio.FullName, "ding dong.mp3"),
+                    "this book's ding"
+                );
+                File.WriteAllText(
+                    Path.Combine(sourceAudio.FullName, "ding dong.mp3"),
+                    "the other book's ding"
+                );
+                var templatePage = CreateTemplatePageInFolder(
+                    MakePageWithSound(attribute, "ding dong.mp3"),
+                    sourceFolder.FolderPath
+                );
+
+                book.InsertPageAfter(existingPage, templatePage.Object, 2);
+
+                Assert.That(
+                    File.ReadAllText(Path.Combine(bookAudio.FullName, "ding dong.mp3")),
+                    Is.EqualTo("this book's ding"),
+                    "the book's own sound must not change"
+                );
+                var newNames = new[] { 1, 2 }
+                    .Select(i =>
+                        GetSoundOfPage(((SafeXmlElement)GetPageFromBookDom(book, i)), attribute)
+                    )
+                    .ToArray();
+                Assert.That(newNames[0], Is.Not.EqualTo("ding dong.mp3"));
+                Assert.That(newNames[1], Is.EqualTo(newNames[0]));
+                Assert.That(
+                    File.ReadAllText(Path.Combine(bookAudio.FullName, newNames[0])),
+                    Is.EqualTo("the other book's ding"),
+                    "the new page plays its own sound"
+                );
+            }
+        }
+
+        [Test]
+        public void InsertPageAfter_PageUsesDifferentSoundOfSameNameTwice_CopiesItOnce()
+        {
+            var book = CreateBook();
+            var existingPage = book.GetPages().First();
+            using (var sourceFolder = new TemporaryFolder("InsertPage_SoundUsedTwice"))
+            {
+                var bookAudio = Directory.CreateDirectory(Path.Combine(book.FolderPath, "audio"));
+                var sourceAudio = Directory.CreateDirectory(
+                    Path.Combine(sourceFolder.FolderPath, "audio")
+                );
+                File.WriteAllText(Path.Combine(bookAudio.FullName, "ding.mp3"), "this book's ding");
+                File.WriteAllText(
+                    Path.Combine(sourceAudio.FullName, "ding.mp3"),
+                    "the other book's ding"
+                );
+                var templatePage = CreateTemplatePageInFolder(
+                    "<div class='bloom-page' data-correct-sound='ding.mp3'>"
+                        + "<div class='bloom-translationGroup' data-sound='ding.mp3'></div></div>",
+                    sourceFolder.FolderPath
+                );
+
+                book.InsertPageAfter(existingPage, templatePage.Object);
+
+                var newPage = (SafeXmlElement)GetPageFromBookDom(book, 1);
+                var correctSound = GetSoundOfPage(newPage, "data-correct-sound");
+                Assert.That(correctSound, Is.Not.EqualTo("ding.mp3"));
+                Assert.That(GetSoundOfPage(newPage, "data-sound"), Is.EqualTo(correctSound));
+                Assert.That(Directory.GetFiles(bookAudio.FullName), Has.Length.EqualTo(2));
+            }
+        }
+
+        [Test]
+        public void InsertPageAfter_SamePageFromBookWithDifferentFilesInsertedAgain_ReusesEarlierCopies()
+        {
+            var book = CreateBook();
+            var existingPage = book.GetPages().First();
+            using (var sourceFolder = new TemporaryFolder("InsertPage_InsertedAgain"))
+            {
+                var bookAudio = Directory.CreateDirectory(Path.Combine(book.FolderPath, "audio"));
+                var sourceAudio = Directory.CreateDirectory(
+                    Path.Combine(sourceFolder.FolderPath, "audio")
+                );
+                File.WriteAllText(Path.Combine(book.FolderPath, "cat.jpg"), "this book's cat");
+                File.WriteAllText(Path.Combine(sourceFolder.FolderPath, "cat.jpg"), "other cat");
+                File.WriteAllText(
+                    Path.Combine(bookAudio.FullName, "ding  dong.mp3"),
+                    "this book's ding"
+                );
+                File.WriteAllText(
+                    Path.Combine(sourceAudio.FullName, "ding  dong.mp3"),
+                    "other ding"
+                );
+                var templatePage = CreateTemplatePageInFolder(
+                    "<div class='bloom-page' data-correct-sound='ding  dong.mp3'><img src='cat.jpg'/>"
+                        + "<div class='bloom-canvas' style=\"background-image:url('cat.jpg'); width: 200px\"></div></div>",
+                    sourceFolder.FolderPath
+                );
+
+                book.InsertPageAfter(existingPage, templatePage.Object);
+                book.InsertPageAfter(existingPage, templatePage.Object);
+
+                var pages = new[] { 1, 2 }
+                    .Select(i => (SafeXmlElement)GetPageFromBookDom(book, i))
+                    .ToArray();
+                var pictures = pages
+                    .Select(p => BookStorage.GetImagePathsRelativeToBook(p).Single())
+                    .ToArray();
+                var sounds = pages.Select(p => GetSoundOfPage(p, "data-correct-sound")).ToArray();
+                Assert.That(pictures[0], Is.Not.EqualTo("cat.jpg"));
+                Assert.That(
+                    pictures[1],
+                    Is.EqualTo(pictures[0]),
+                    "the second insert reuses the copy"
+                );
+                Assert.That(sounds[0], Is.Not.EqualTo("ding  dong.mp3"));
+                Assert.That(sounds[1], Is.EqualTo(sounds[0]), "the second insert reuses the copy");
+                Assert.That(Directory.GetFiles(book.FolderPath, "cat*.jpg"), Has.Length.EqualTo(2));
+                Assert.That(Directory.GetFiles(bookAudio.FullName), Has.Length.EqualTo(2));
+                foreach (var page in pages)
+                {
+                    var canvas = (SafeXmlElement)page.SafeSelectNodes(".//div[@style]")[0];
+                    Assert.That(
+                        canvas.GetAttribute("style"),
+                        Is.EqualTo($"background-image:url('{pictures[0]}'); width: 200px"),
+                        "only the picture's url changes in the style"
+                    );
+                }
+            }
+        }
+
+        [Test]
+        public void InsertPageAfter_DifferentSoundOfSameNameMatchesOnlyANarration_DoesNotShareTheNarration()
+        {
+            var book = CreateBook();
+            var existingPage = book.GetPages().First();
+            using (var sourceFolder = new TemporaryFolder("InsertPage_SoundMatchesNarration"))
+            {
+                var bookAudio = Directory.CreateDirectory(Path.Combine(book.FolderPath, "audio"));
+                var sourceAudio = Directory.CreateDirectory(
+                    Path.Combine(sourceFolder.FolderPath, "audio")
+                );
+                File.WriteAllText(Path.Combine(bookAudio.FullName, "ding.mp3"), "this book's ding");
+                // A narration recording that happens to hold the same bytes as the page's sound.
+                // Clearing that narration deletes its file, so the page must not use it.
+                var narration = "i1f2a3b4c-5d6e-7f80-91a2-b3c4d5e6f708.mp3";
+                File.WriteAllText(Path.Combine(bookAudio.FullName, narration), "other ding");
+                File.WriteAllText(Path.Combine(sourceAudio.FullName, "ding.mp3"), "other ding");
+                var templatePage = CreateTemplatePageInFolder(
+                    MakePageWithSound("data-correct-sound", "ding.mp3"),
+                    sourceFolder.FolderPath
+                );
+
+                book.InsertPageAfter(existingPage, templatePage.Object);
+
+                var sound = GetSoundOfPage(
+                    (SafeXmlElement)GetPageFromBookDom(book, 1),
+                    "data-correct-sound"
+                );
+                Assert.That(sound, Is.Not.EqualTo("ding.mp3").And.Not.EqualTo(narration));
+                Assert.That(
+                    File.ReadAllText(Path.Combine(bookAudio.FullName, sound)),
+                    Is.EqualTo("other ding")
+                );
+            }
+        }
+
+        [Test]
+        public void InsertPageAfter_FromBookWithDifferentLicensePicture_KeepsLicenseName()
+        {
+            var book = CreateBook();
+            var existingPage = book.GetPages().First();
+            using (var sourceFolder = new TemporaryFolder("InsertPage_DifferentLicense"))
+            {
+                File.WriteAllText(Path.Combine(book.FolderPath, "license.png"), "this book's");
+                File.WriteAllText(Path.Combine(sourceFolder.FolderPath, "license.png"), "other");
+                var templatePage = CreateTemplatePageInFolder(
+                    "<div class='bloom-page'><img src='license.png'/></div>",
+                    sourceFolder.FolderPath
+                );
+
+                book.InsertPageAfter(existingPage, templatePage.Object);
+
+                var newPage = (SafeXmlElement)GetPageFromBookDom(book, 1);
+                Assert.That(
+                    BookStorage.GetImagePathsRelativeToBook(newPage).Single(),
+                    Is.EqualTo("license.png")
+                );
+                Assert.That(
+                    Directory.GetFiles(book.FolderPath, "license*.png"),
+                    Has.Length.EqualTo(1)
+                );
+            }
+        }
+
+        [Test]
+        public void InsertPageAfter_RenamedPictureWithQuery_KeepsQuery()
+        {
+            var book = CreateBook();
+            var existingPage = book.GetPages().First();
+            using (var sourceFolder = new TemporaryFolder("InsertPage_RenamedPictureQuery"))
+            {
+                File.WriteAllText(Path.Combine(book.FolderPath, "cat.jpg"), "this book's cat");
+                File.WriteAllText(
+                    Path.Combine(sourceFolder.FolderPath, "cat.jpg"),
+                    "the other book's cat"
+                );
+                var templatePage = CreateTemplatePageInFolder(
+                    "<div class='bloom-page'><img src='cat.jpg?optional=true'/></div>",
+                    sourceFolder.FolderPath
+                );
+
+                book.InsertPageAfter(existingPage, templatePage.Object);
+
+                var img =
+                    ((SafeXmlElement)GetPageFromBookDom(book, 1)).SafeSelectNodes(".//img")[0]
+                    as SafeXmlElement;
+                var src = img.GetAttribute("src");
+                Assert.That(src, Does.EndWith("?optional=true"));
+                Assert.That(src, Does.Not.StartWith("cat.jpg"));
+                var newName = src.Split('?')[0];
+                Assert.That(
+                    File.ReadAllText(Path.Combine(book.FolderPath, newName)),
+                    Is.EqualTo("the other book's cat")
+                );
+            }
+        }
+
+        [TestCase("data-sound")]
+        [TestCase("data-correct-sound")]
+        public void InsertPageAfter_FromBookWithSameSoundOfSameName_ReusesSound(string attribute)
+        {
+            var book = CreateBook();
+            var existingPage = book.GetPages().First();
+            using (var sourceFolder = new TemporaryFolder("InsertPage_SameSoundSameName"))
+            {
+                var bookAudio = Directory.CreateDirectory(Path.Combine(book.FolderPath, "audio"));
+                var sourceAudio = Directory.CreateDirectory(
+                    Path.Combine(sourceFolder.FolderPath, "audio")
+                );
+                File.WriteAllText(Path.Combine(bookAudio.FullName, "ding.mp3"), "the same ding");
+                File.WriteAllText(Path.Combine(sourceAudio.FullName, "ding.mp3"), "the same ding");
+                var templatePage = CreateTemplatePageInFolder(
+                    MakePageWithSound(attribute, "ding.mp3"),
+                    sourceFolder.FolderPath
+                );
+
+                book.InsertPageAfter(existingPage, templatePage.Object);
+
+                Assert.That(
+                    GetSoundOfPage(((SafeXmlElement)GetPageFromBookDom(book, 1)), attribute),
+                    Is.EqualTo("ding.mp3")
+                );
+                Assert.That(Directory.GetFiles(bookAudio.FullName), Has.Length.EqualTo(1));
+            }
+        }
+
+        [TestCase("data-sound")]
+        [TestCase("data-correct-sound")]
+        public void InsertPageAfter_FromBookWithSoundThisBookLacks_CopiesSound(string attribute)
+        {
+            var book = CreateBook();
+            var existingPage = book.GetPages().First();
+            using (var sourceFolder = new TemporaryFolder("InsertPage_MissingSound"))
+            {
+                var sourceAudio = Directory.CreateDirectory(
+                    Path.Combine(sourceFolder.FolderPath, "audio")
+                );
+                File.WriteAllText(
+                    Path.Combine(sourceAudio.FullName, "ding.mp3"),
+                    "the other book's ding"
+                );
+                var templatePage = CreateTemplatePageInFolder(
+                    MakePageWithSound(attribute, "ding.mp3"),
+                    sourceFolder.FolderPath
+                );
+
+                book.InsertPageAfter(existingPage, templatePage.Object);
+
+                Assert.That(
+                    GetSoundOfPage(((SafeXmlElement)GetPageFromBookDom(book, 1)), attribute),
+                    Is.EqualTo("ding.mp3")
+                );
+                Assert.That(
+                    File.ReadAllText(Path.Combine(book.FolderPath, "audio", "ding.mp3")),
+                    Is.EqualTo("the other book's ding")
+                );
+            }
+        }
+
+        [Test]
+        public void InsertPageAfter_DuplicatePageInSameBook_ReusesPictureAndSound()
+        {
+            var book = CreateBook();
+            var existingPage = book.GetPages().First();
+            File.WriteAllText(Path.Combine(book.FolderPath, "cat.jpg"), "cat");
+            Directory.CreateDirectory(Path.Combine(book.FolderPath, "audio"));
+            File.WriteAllText(Path.Combine(book.FolderPath, "audio", "ding.mp3"), "ding");
+            var templatePage = CreateTemplatePageInFolder(
+                "<div class='bloom-page' data-correct-sound='ding.mp3'><img src='cat.jpg'/></div>",
+                book.FolderPath
+            );
+
+            book.InsertPageAfter(existingPage, templatePage.Object);
+
+            var newPage = ((SafeXmlElement)GetPageFromBookDom(book, 1));
+            Assert.That(
+                (newPage.SafeSelectNodes(".//img")[0] as SafeXmlElement).GetAttribute("src"),
+                Is.EqualTo("cat.jpg")
+            );
+            Assert.That(GetSoundOfPage(newPage, "data-correct-sound"), Is.EqualTo("ding.mp3"));
+            Assert.That(Directory.GetFiles(book.FolderPath, "cat*.jpg"), Has.Length.EqualTo(1));
+            Assert.That(
+                Directory.GetFiles(Path.Combine(book.FolderPath, "audio")),
+                Has.Length.EqualTo(1)
+            );
+        }
+
+        private Mock<IPage> CreateTemplatePageInFolder(string divContent, string folderPath)
+        {
+            var templatePage = CreateTemplatePage(divContent);
+            var mockTemplateBook = new Moq.Mock<Bloom.Book.Book>();
+            mockTemplateBook.Setup(x => x.FolderPath).Returns(folderPath);
+            mockTemplateBook
+                .Setup(x => x.OurHtmlDom.GetTemplateStyleSheets())
+                .Returns(new string[] { });
+            templatePage.Setup(x => x.Book).Returns(mockTemplateBook.Object);
+            return templatePage;
+        }
+
+        // data-correct-sound and data-wrong-sound go on the page; data-sound on an element in it.
+        private static string MakePageWithSound(string attribute, string fileName)
+        {
+            if (attribute == "data-sound")
+                return $"<div class='bloom-page'><div class='bloom-translationGroup' data-sound='{fileName}'></div></div>";
+            return $"<div class='bloom-page' {attribute}='{fileName}'></div>";
+        }
+
+        private static string GetSoundOfPage(SafeXmlElement page, string attribute)
+        {
+            if (attribute == "data-sound")
+                return (
+                    page.SafeSelectNodes(".//div[@data-sound]")[0] as SafeXmlElement
+                ).GetAttribute(attribute);
+            return page.GetAttribute(attribute);
+        }
+
         [Test]
         public void InsertPageAfter_SourcePageHasLineage_GetsLineageOfSourcePlusItsAncestor()
         {
