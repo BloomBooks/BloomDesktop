@@ -25,6 +25,7 @@ import {
 // including ones these tests never call.
 vi.mock("../../react_components/featureStatus", () => ({
     getFeatureStatusAsync: () => Promise.resolve(undefined),
+    featureStatusUrl: () => "",
     useGetFeatureStatus: () => undefined,
     useGetFeatureAvailabilityMessage: () => "",
     openBloomSubscriptionSettings: () => {},
