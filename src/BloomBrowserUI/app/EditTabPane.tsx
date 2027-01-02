@@ -6,6 +6,8 @@ import {
     editingDisabledProps,
     prepareForPageLoad,
     setToolboxIsShowing,
+    applyBooksToolboxVisibility,
+    noteBooksToolboxVisibilityPending,
     useCanToggleToolbox,
     useEditingDisabled,
     useToolboxIsShowing,
@@ -48,6 +50,7 @@ export const EditTabPane: React.FunctionComponent<{ active: boolean }> = (
             return;
         }
 
+        noteBooksToolboxVisibilityPending();
         get("editView/frameSources", (result) => {
             const data =
                 typeof result.data === "string"
@@ -56,7 +59,7 @@ export const EditTabPane: React.FunctionComponent<{ active: boolean }> = (
             // Before the page frame is created, since the page reads it as it loads.
             takePageViewSettingsFromBloom(data.pageViewSettings);
             setSources(data);
-            setToolboxIsShowing(data.toolboxIsShowing ?? true);
+            applyBooksToolboxVisibility(data.toolboxIsShowing ?? true);
         });
     }, [props.active]);
 

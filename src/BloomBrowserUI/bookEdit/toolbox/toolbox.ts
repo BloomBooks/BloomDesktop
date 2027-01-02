@@ -45,6 +45,7 @@ import {
     toPersistedToolName,
 } from "./toolIds";
 import { setSavedToolboxSettings } from "./toolboxSettings";
+import { getWorkspaceBundleExports } from "../js/workspaceFrames";
 export { isLongPressEvaluating };
 export { callOnBlur as registerMenuCloseOnBlur };
 
@@ -355,6 +356,7 @@ export class ToolBox {
                 });
             // The handler above fires on every later toggle, but nothing announces the state
             // the checkbox is already in, so read it once now.
+            toolboxWasShowingWhenWeStartedListening = this.toolboxIsShowing();
             syncToolboxVisibilityFromDom();
         });
         hookupLinkHandler();
@@ -877,6 +879,13 @@ interface IToolboxStateWhenFetched {
     toolboxVisible: boolean;
 }
 
+// Whether the workspace's checkbox already showed the toolbox when initialize() attached its
+// handler, until the first restore of the book's saved settings has used it. A Tools-tab click
+// made before then toggles the checkbox while nothing listens, and the snapshot that the restore
+// compares with already holds that click, so without this the restore would take the click for
+// the state it fetched and shut the toolbox (BL-17679).
+let toolboxWasShowingWhenWeStartedListening = false;
+
 function captureToolboxStateForRestore(): IToolboxStateWhenFetched {
     return {
         expandedToolId: getToolboxUiState().expandedToolId,
@@ -919,7 +928,21 @@ function restoreToolboxSettingsWhenPageReady(
         const shouldBeVisible = !!opts["visibility"];
 
         const isVisibleNow = toolbox.toolboxIsShowing();
+        // A toolbox that was showing when we started listening and still shows against a saved
+        // "hidden" is the person's: keep it open, and have the book remember it, as
+        // showToolboxChanged() would have. Until the Edit tab has applied the book's saved
+        // visibility, though, the checkbox shows only its default, which nobody chose.
+        const openedBeforeWeListened =
+            toolboxWasShowingWhenWeStartedListening &&
+            getWorkspaceBundleExports().editTabHasAppliedTheBooksVisibility() &&
+            isVisibleNow &&
+            !shouldBeVisible;
+        toolboxWasShowingWhenWeStartedListening = false;
+        if (openedBeforeWeListened) {
+            saveToolboxVisibility(true);
+        }
         const somebodyChangedVisibility =
+            openedBeforeWeListened ||
             isVisibleNow !== stateWhenFetched.toolboxVisible;
         if (!somebodyChangedVisibility && isVisibleNow !== shouldBeVisible) {
             toolbox.toggleToolbox();
@@ -1092,11 +1115,16 @@ function offerToolAndMaybeExpand(
     }
 }
 
-function showToolboxChanged(nowShowing: boolean): void {
+// Has Bloom remember, for the current book, whether its toolbox shows.
+function saveToolboxVisibility(showing: boolean): void {
     postString(
         "editView/saveToolboxSetting",
-        "visibility\t" + (nowShowing ? "visible" : ""),
+        "visibility\t" + (showing ? "visible" : ""),
     );
+}
+
+function showToolboxChanged(nowShowing: boolean): void {
+    saveToolboxVisibility(nowShowing);
     const expandedTool = findExpandedTool();
     if (expandedTool && !nowShowing) {
         postString(
