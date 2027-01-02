@@ -20,6 +20,7 @@ import { playwright } from "@vitest/browser-playwright";
 import { compilePugFiles } from "./scripts/compilePug.mjs";
 import { compileLessFiles } from "./scripts/compileLess.mjs";
 import { createCssInjector } from "./scripts/cssInjector.mjs";
+import { restartOnInstallPlugin } from "./scripts/restartOnInstall.mjs";
 
 // Custom plugin to compile Pug files to HTML
 // There are a couple of npm packages for pug, but as of October 2025, they are experimental
@@ -617,6 +618,9 @@ export default defineConfig(async ({ command }) => {
                       compileMarkdownPlugin(outputBrowserDir), // Compile Markdown files to HTML during build
                   ]),
             reportBuildErrorPlugin(),
+            // Restart the dev server after a pnpm install, so that it bundles the new packages.
+            // A test run starts a server of its own each time, so it needs none.
+            ...(process.env.VITEST ? [] : [restartOnInstallPlugin()]),
             postBuildPlugin(outputBrowserDir), // Process manifest and create final bundles (build only)
 
             // STATIC FILE COPYING (BUILD ONLY)
