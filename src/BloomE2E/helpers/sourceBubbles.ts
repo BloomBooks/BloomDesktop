@@ -88,52 +88,28 @@ export async function scrollSourceBubbleIntoView(
 ): Promise<boolean> {
     const frame = editablePageFrame(page);
     const args = { groupSelector, groupIndex };
-    // Where the bubble lies in the frame's view, and whether all of it is in the view.
-    const read = () =>
-        frame.evaluate(({ groupSelector, groupIndex }) => {
-            const group = document.querySelectorAll(groupSelector)[groupIndex];
-            const bubbleId = group?.getAttribute("aria-describedby");
-            const bubble = bubbleId ? document.getElementById(bubbleId) : null;
-            if (!bubble) return { at: "none", inView: false };
-            const r = bubble.getBoundingClientRect();
-            return {
-                at: [r.left, r.top, r.width, r.height].join(","),
-                inView:
-                    r.width > 0 &&
-                    r.height > 0 &&
-                    r.left >= -1 &&
-                    r.top >= -1 &&
-                    r.right <= document.documentElement.clientWidth + 1 &&
-                    r.bottom <= document.documentElement.clientHeight + 1,
-            };
-        }, args);
     await frame.evaluate(({ groupSelector, groupIndex }) => {
         const group = document.querySelectorAll(groupSelector)[groupIndex];
         const bubbleId = group?.getAttribute("aria-describedby");
         const bubble = bubbleId ? document.getElementById(bubbleId) : null;
         bubble?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }, args);
-    // qTip slides a bubble to its new place over 200 ms after a scroll (the effect in
-    // jquery.qtip.js's position defaults), so wait until the bubble holds still.
-    let last = "";
-    let inView = false;
-    await expect
-        .poll(
-            async () => {
-                const now = await read();
-                const steady = now.at === last;
-                last = now.at;
-                inView = now.inView;
-                return steady;
-            },
-            {
-                timeout: slowed(15000),
-                intervals: [100],
-                message: "The source bubble never held still after the scroll.",
-            },
-        )
-        .toBe(true);
-    return inView;
+    await waitForSourceBubblesToHoldStill(page, "the scroll");
+    return frame.evaluate(({ groupSelector, groupIndex }) => {
+        const group = document.querySelectorAll(groupSelector)[groupIndex];
+        const bubbleId = group?.getAttribute("aria-describedby");
+        const bubble = bubbleId ? document.getElementById(bubbleId) : null;
+        if (!bubble) return false;
+        const r = bubble.getBoundingClientRect();
+        return (
+            r.width > 0 &&
+            r.height > 0 &&
+            r.left >= -1 &&
+            r.top >= -1 &&
+            r.right <= document.documentElement.clientWidth + 1 &&
+            r.bottom <= document.documentElement.clientHeight + 1
+        );
+    }, args);
 }
 
 /** A translation group's source bubble, as a person looking at the group sees it. */
@@ -405,15 +381,54 @@ export async function getGroupTexts(
 }
 
 /**
+ * Wait until every source bubble on the page holds still. qTip slides a bubble to its new place
+ * over 200 ms after the page scrolls (the effect in jquery.qtip.js's position defaults), so a test
+ * that scrolled the page waits for this before it reads where the bubbles are. `after` says what
+ * moved the page, for the failure message.
+ */
+async function waitForSourceBubblesToHoldStill(
+    page: Page,
+    after: string,
+): Promise<void> {
+    const frame = editablePageFrame(page);
+    let last = "";
+    await expect
+        .poll(
+            async () => {
+                const now = await frame.evaluate(() =>
+                    JSON.stringify(
+                        Array.from(document.querySelectorAll(".qtip")).map(
+                            (bubble) => {
+                                const r = bubble.getBoundingClientRect();
+                                return [r.left, r.top, r.width, r.height];
+                            },
+                        ),
+                    ),
+                );
+                const steady = now === last;
+                last = now;
+                return steady;
+            },
+            {
+                timeout: slowed(15000),
+                intervals: [100],
+                message: `The source bubbles never held still after ${after}.`,
+            },
+        )
+        .toBe(true);
+}
+
+/**
  * A point of the page frame, in its viewport's coordinates, where a click lands on what `kind`
  * names: the page's picture, away from every text box, canvas element and source bubble; or the
- * background around the page.
+ * background around the page. Only what is in the frame's view counts; undefined when no such
+ * point is in view.
  */
 async function findPointInPageFrame(
     page: Page,
     kind: "picture" | "outsidePage",
-): Promise<{ x: number; y: number }> {
-    const point = await editablePageFrame(page).evaluate((kind) => {
+): Promise<{ x: number; y: number } | undefined> {
+    return editablePageFrame(page).evaluate((kind) => {
         const width = document.documentElement.clientWidth;
         const height = document.documentElement.clientHeight;
         const pageRect = document
@@ -495,21 +510,37 @@ async function findPointInPageFrame(
             );
         });
     }, kind);
-    if (!point)
-        throw new Error(
-            kind === "picture"
-                ? "The page shows no part of a picture that no text box, canvas element or source bubble covers."
-                : "The page frame shows nothing outside the page to click on.",
-        );
-    return point;
 }
 
 /**
  * Click on the page's picture, at a spot that no text box, canvas element or source bubble covers,
  * the way a person clicks on the picture to select it.
+ *
+ * A page can be wider than the page frame's view (a landscape page at 100% in a small window, such
+ * as the nightly runner's), so that the picture lies mostly beyond the edge of the frame and the
+ * source bubble covers the part still in view. A person then scrolls the picture into view before
+ * clicking it, and so does this, when no uncovered part of the picture is in view. It centres the
+ * picture across the view, so that the middle of the picture, where findPointInPageFrame starts
+ * its search, is in view; "nearest" would leave a picture wider than the view where it is.
  */
 export async function clickOnPicture(page: Page): Promise<void> {
-    const point = await findPointInPageFrame(page, "picture");
+    let point = await findPointInPageFrame(page, "picture");
+    if (!point) {
+        await editablePageFrame(page).evaluate(() =>
+            document
+                .querySelector(".bloom-canvas")
+                ?.scrollIntoView({ block: "nearest", inline: "center" }),
+        );
+        await waitForSourceBubblesToHoldStill(
+            page,
+            "the page scrolled the picture into view",
+        );
+        point = await findPointInPageFrame(page, "picture");
+    }
+    if (!point)
+        throw new Error(
+            "The page shows no part of a picture that no text box, canvas element or source bubble covers, even with the picture scrolled into view.",
+        );
     await clickInPageFrameAt(page, point.x, point.y);
 }
 
@@ -581,6 +612,10 @@ export async function expectPictureSelected(
 /** Click in the Edit tab outside the page, on the background around it. */
 export async function clickOutsidePage(page: Page): Promise<void> {
     const point = await findPointInPageFrame(page, "outsidePage");
+    if (!point)
+        throw new Error(
+            "The page frame shows nothing outside the page to click on.",
+        );
     await clickInPageFrameAt(page, point.x, point.y);
 }
 
@@ -645,33 +680,10 @@ export async function expectMouseMovesLeaveSourceBubbles(
             { selector: kTargets, index },
         );
         if (scrolledOver) {
-            // qTip slides a bubble to its new place over 200 ms after a scroll (the effect in
-            // jquery.qtip.js's position defaults), so wait until every bubble holds still.
-            let last = "";
-            await expect
-                .poll(
-                    async () => {
-                        const now = await frame.evaluate(() =>
-                            JSON.stringify(
-                                Array.from(
-                                    document.querySelectorAll(".qtip"),
-                                ).map((bubble) => {
-                                    const r = bubble.getBoundingClientRect();
-                                    return [r.left, r.top, r.width, r.height];
-                                }),
-                            ),
-                        );
-                        const steady = now === last;
-                        last = now;
-                        return steady;
-                    },
-                    {
-                        timeout: slowed(15000),
-                        intervals: [100],
-                        message: `The source bubbles never held still after the page scrolled ${scrolledOver} into view.`,
-                    },
-                )
-                .toBe(true);
+            await waitForSourceBubblesToHoldStill(
+                page,
+                `the page scrolled ${scrolledOver} into view`,
+            );
             await checkAfter(
                 `Once the page scrolled ${scrolledOver} into view, before the pointer moved`,
             );
