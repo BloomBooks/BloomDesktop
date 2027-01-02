@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Linq;
 using System.Windows.Forms;
 using Bloom.Api;
 using Bloom.Utils;
@@ -27,7 +26,13 @@ namespace Bloom.web.controllers
                         // TSF keeps the active input method per thread, so ask on the form's (UI) thread.
                         // Use a MethodInvoker: WinForms calls it directly, while a Func<bool> goes
                         // through Delegate.DynamicInvoke, whose generated stub threw on ARM64 (BL-17067).
-                        var form = Application.OpenForms.Cast<Form>().Last();
+                        var form = Shell.GetShellOrOtherOpenForm();
+                        if (form == null || form.IsDisposed)
+                        {
+                            // No form to ask on, as while Bloom reloads a collection.
+                            request.ReplyWithText("true");
+                            return;
+                        }
                         var usingInputProcessor = false;
                         form.Invoke(
                             (MethodInvoker)(
